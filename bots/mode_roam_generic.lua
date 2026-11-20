@@ -119,8 +119,8 @@ function GetDesireHelper()
 
 	-- general items or conditions.
 	local generalRoaming = ConsiderGeneralRoamingInConditions()
-	if generalRoaming then
-		if generalRoaming > 0 and generalRoaming <= 1 then
+	if generalRoaming and generalRoaming > 0 then
+		if generalRoaming <= 1 then
 			return Clamp(generalRoaming, 0, 0.99)
 		else
 			return generalRoaming

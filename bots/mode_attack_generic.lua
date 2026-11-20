@@ -4,6 +4,7 @@ if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() o
 
 local Utils = require( GetScriptDirectory()..'/FunLib/utils')
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 
 local local_mode_attack_generic
 if bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then
@@ -63,7 +64,8 @@ function Generic.GetDesire()
 		end
 	end
 
-	-- Counterattack enemy heroes attacking this bot within 1200u
+	-- Counterattack enemy heroes attacking this bot within 1200u, gated by real combat power (NW + level + numbers)
+	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
 	for _, enemy in ipairs(nEnemyHeroes) do
 		if J.IsValidHero(enemy)
 		and not J.IsSuspiciousIllusion(enemy)
@@ -72,8 +74,13 @@ function Generic.GetDesire()
 		then
 			local nAllyNear = J.GetAlliesNearLoc(botLocation, 1200)
 			local nEnemyNear = J.GetEnemiesNearLoc(botLocation, 1200)
-			if #nEnemyNear <= #nAllyNear + 1 and botHP > 0.25 then
-				return GetActualDesire(0.95)
+			local freeKill = J.GetHP(enemy) < 0.25 and botHP > 0.35
+			if freeKill then
+				return GetActualDesire(0.92)
+			end
+			if localFight.ratio >= 0.72 and #nEnemyNear <= #nAllyNear + 1 and botHP > 0.28 then
+				local atkDesire = (localFight.ratio >= 0.95) and 0.88 or 0.72
+				return GetActualDesire(atkDesire)
 			end
 		end
 	end

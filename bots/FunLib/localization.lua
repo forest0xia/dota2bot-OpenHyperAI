@@ -136,7 +136,9 @@ local Localization = {
         lane_bot = "bot lane",
         say_defend_need_human = "Need you to help defend %s — we can't hold without you!",
         say_defend_give_up = "Too far behind to defend %s — split farm, save Glyph!",
-        say_push_highground = "Net worth advantage secured — group up and push high ground!",
+        say_push_highground = "Economy advantage secured — everyone group up to push %s high ground!",
+        say_push_outer = "Grouping up to push %s Tier %d tower!",
+        say_push_end = "All three lanes are down — group up mid to end the game!",
         say_gank_squad = "Grouping up to hunt an isolated target!",
     },
     zh = {
@@ -276,7 +278,9 @@ local Localization = {
         lane_bot = "下路",
         say_defend_need_human = "需要你来一起守%s，不然打不过！",
         say_defend_give_up = "经济差太大守不住%s，分头打钱，不交塔防！",
-        say_push_highground = "经济领先够多了，抱团推高！",
+        say_push_highground = "经济领先足够，全员集合推%s高地！",
+        say_push_outer = "集合推%s%d塔！",
+        say_push_end = "三路已破，全员中路集合一波推基地！",
         say_gank_squad = "带人去抓对面刷钱的！",
     },
     ru = {
@@ -435,7 +439,9 @@ local Localization = {
         lane_bot = "низ",
         say_defend_need_human = "Нужна твоя помощь в защите (%s) — без тебя не удержим!",
         say_defend_give_up = "Слишком сильно отстаем, %s не удержать — расходимся на фарм, Глиф не тратим!",
-        say_push_highground = "Есть преимущество по золоту — собираемся и заходим на хайграунд!",
+        say_push_highground = "Преимущество по золоту есть — собираемся все вместе и заходим на хайграунд (%s)!",
+        say_push_outer = "Собираемся на %s — пушим Т%d!",
+        say_push_end = "Все три стороны сломаны — собираемся в миде и заканчиваем игру!",
         say_gank_squad = "Собираемся в ганк на одиночную цель!",
     },
     ja = {
@@ -568,7 +574,9 @@ local Localization = {
         lane_bot = "ボット",
         say_defend_need_human = "%sの防衛に来てほしい！君がいないと守りきれない！",
         say_defend_give_up = "資産差が大きすぎて%sは守れない！散らばってファーム、グリフは温存！",
-        say_push_highground = "資産リード十分！集合してハイグラウンドを攻めよう！",
+        say_push_highground = "資産リード十分！全員集合して%sのハイグラウンドを攻めよう！",
+        say_push_outer = "集合して%sのティア%dタワーを折ろう！",
+        say_push_end = "全レーンの兵舎を破壊した！ミッドに集合して一気に終わらせよう！",
         say_gank_squad = "孤立した敵をガンクしに行こう！",
     },
 }

@@ -371,14 +371,18 @@ function GetDesireHelper()
 	end
 
 	-- Gradual farm desire cap: ramps from 0.35 during laning to 0.5 by 20min (turbo: 14min),
-	-- and yields cleanly to team push timeline (14m T1 / 20m T2) or HG economic lead.
+	-- and yields cleanly ONLY when a committed team push campaign is active or team is strong enough to push.
 	local timeline = Strategy.GetPushTimelineState()
 	local hgEval = Strategy.EvaluateHighGroundPush()
+	local activeCamp = Strategy.GetActivePushCampaign()
+	local teamPower = Strategy.EvaluateTeamCombatPower()
 	local nFarmRampStart = J.IsModeTurbo() and 8 * 60 or 10 * 60
 	local nFarmRampEnd   = J.IsModeTurbo() and 14 * 60 or 20 * 60
 	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.35, 0.5)
-	if timeline.pushT1Now or timeline.pushT2Now or hgEval.allowed then
-		nFarmCap = math.min(nFarmCap, 0.38)
+	if (activeCamp ~= nil and activeCamp.active)
+	or hgEval.allowed
+	or (teamPower.ratio >= 0.88 and (timeline.pushT1Now or timeline.pushT2Now)) then
+		nFarmCap = math.min(nFarmCap, 0.36)
 	end
 
 	-- Pause farming to defend threatened Tier 3+/Base towers (even vs solo hero) or defendable Tier 2 towers

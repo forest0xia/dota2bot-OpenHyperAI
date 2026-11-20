@@ -1,6 +1,7 @@
 local X = {}
 
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 
 local bot = GetBot()
@@ -357,6 +358,14 @@ function GetDesireHelper()
         end
 
         if not bWeAreStronger and nEnemyNearbyCount >= nAllyNearbyCount then nDesire = nDesire + 0.25 end
+        -- Real NW + level + numbers combat-power awareness: back off proactively when severely outgunned
+        -- (never prevents mandatory T3/Ancient base defense)
+        local localFight = Strategy.EvaluateLocalFight(bot, 1500)
+        local defendingBase = hTeamAncient ~= nil and GetUnitToUnitDistance(bot, hTeamAncient) <= 2800
+        if localFight.suicide and not defendingBase then
+            local powerFear = RemapValClamped(localFight.ratio, 0.25, 0.68, 0.65, 0.35)
+            nDesire = nDesire + powerFear
+        end
         if nAllyNearbyCount >= nEnemyNearbyCount or bWeAreStronger then
             if bot:HasModifier('modifier_oracle_false_promise_timer') and J.GetModifierTime(bot, 'modifier_oracle_false_promise_timer') > 2.0 and J.IsUnitNearby(bot, nAllyHeroes, 1200, 'npc_dota_hero_oracle', true) then
                 nDesire = nDesire - 0.25

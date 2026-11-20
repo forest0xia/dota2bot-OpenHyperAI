@@ -934,39 +934,43 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     local recentlyHit = bot:WasRecentlyDamagedByAnyHero(5) or bot:WasRecentlyDamagedByTower(5)
     local threatenedLane = GetThreatenedLane()
     local panic = {active = false, floor = 0}
-    local enemiesAtAncient = ancient and jmz.Utils.CountEnemyHeroesNear(
+    local enemiesAtAncient = ancient ~= nil and jmz.Utils.CountEnemyHeroesNear(
         ancient:GetLocation(),
-        2400
+        BASE_THREAT_RADIUS
     ) or 0
     local enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team)
     if enemiesOnHG >= 1 or enemiesAtAncient >= 1 or buildingTier >= 3 and defenseEval.attackerCount >= 1 then
         if lane ~= threatenedLane and not (buildingTier >= 3 and defenseEval.attackerCount >= 1) then
             return BotModeDesire.VeryLow
         end
-        baseThreatUntil = DotaTime() + BASE_THREAT_HOLD
-        local targetAnchor = enemiesAtAncient >= 1 and ancient and jmz.AdjustLocationWithOffsetTowardsFountain(
+        if enemiesAtAncient >= 1 or buildingTier >= 4 then
+            baseThreatUntil = DotaTime() + BASE_THREAT_HOLD
+        end
+        local targetAnchor = enemiesAtAncient >= 1 and ancient ~= nil and jmz.AdjustLocationWithOffsetTowardsFountain(
             ancient:GetLocation(),
-            300
-        ) or furthestBuilding:GetLocation()
+            250
+        ) or GetHighGroundEdgeWaitPoint(nTeam, lane)
         panic = {active = true, floor = 0.96, forceLoc = targetAnchor}
         bot.laneToDefend = lane
-        local enemyTeamIds = GetTeamPlayers(gameState.enemyTeam)
-        local incoming = __TS__ArrayFilter(
-            GetIncomingTeleports(),
-            function(____, tp)
-                if not tp then
-                    return false
+        if enemiesAtAncient >= 1 or buildingTier >= 4 then
+            local enemyTeamIds = GetTeamPlayers(gameState.enemyTeam)
+            local incoming = __TS__ArrayFilter(
+                GetIncomingTeleports(),
+                function(____, tp)
+                    if not tp then
+                        return false
+                    end
+                    local isEnemy = __TS__ArraySome(
+                        enemyTeamIds,
+                        function(____, id) return id == tp.playerid end
+                    )
+                    local tpLaneLoc = threatenedLane == Lane.Top and GetLaneFrontLocation(nTeam, Lane.Top, 0) or (threatenedLane == Lane.Bot and GetLaneFrontLocation(nTeam, Lane.Bot, 0) or GetLaneFrontLocation(nTeam, Lane.Mid, 0))
+                    return not isEnemy and jmz.GetDistance(tp.location, tpLaneLoc) <= 3000
                 end
-                local isEnemy = __TS__ArraySome(
-                    enemyTeamIds,
-                    function(____, id) return id == tp.playerid end
-                )
-                local tpLaneLoc = threatenedLane == Lane.Top and GetLaneFrontLocation(nTeam, Lane.Top, 0) or (threatenedLane == Lane.Bot and GetLaneFrontLocation(nTeam, Lane.Bot, 0) or GetLaneFrontLocation(nTeam, Lane.Mid, 0))
-                return not isEnemy and jmz.GetDistance(tp.location, tpLaneLoc) <= 3000
+            )
+            if #incoming >= 1 then
+                baseThreatUntil = DotaTime() + BASE_THREAT_HOLD + 4
             end
-        )
-        if #incoming >= 1 then
-            baseThreatUntil = DotaTime() + BASE_THREAT_HOLD + 4
         end
     end
     if not panic.active and defenseEval.attackerCount == 0 then
@@ -1206,9 +1210,9 @@ ____Customize_1.ThinkLess = ____Customize_Enable_0
 PING_DELTA = 5
 local SEARCH_RANGE_DEFAULT = 1600
 MAX_DESIRE_CAP = 0.98
-BASE_THREAT_RADIUS = 2600
-local BASE_LEASH_OUTBOUND = 1200
-BASE_THREAT_HOLD = 8
+BASE_THREAT_RADIUS = 1550
+local BASE_LEASH_OUTBOUND = 1500
+BASE_THREAT_HOLD = 6
 CACHE_ENEMY_AROUND_LOC_HZ = 0.35
 CACHE_LASTSEEN_WINDOW = 5
 nTeam = GetTeam()
@@ -1283,7 +1287,7 @@ function ____exports.DefendThink(bot, lane)
             bot:Action_MoveToLocation(moveLoc)
             return
         end
-        local nSearchRange = 1400
+        local nSearchRange = 2200
         local ancientLoc = ancient:GetLocation()
         local enemiesCacheKey = "ancientEnemies_" .. tostring(math.floor(now * 5))
         local enemiesNear
@@ -1328,31 +1332,36 @@ function ____exports.DefendThink(bot, lane)
     end
     if buildingTier >= 3 then
         local edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane)
-        local enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1600)
-        if jmz.IsValidHero(enemiesNearHG[1]) and jmz.IsInRange(
-            bot,
-            enemiesNearHG[1],
-            math.max(nSearchRange, 1100)
-        ) then
-            bot:Action_AttackUnit(enemiesNearHG[1], true)
+        local enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1800)
+        if jmz.IsValidHero(enemiesNearHG[1]) then
+            if jmz.IsInRange(
+                bot,
+                enemiesNearHG[1],
+                math.max(nSearchRange, 1200)
+            ) then
+                bot:Action_AttackUnit(enemiesNearHG[1], true)
+            else
+                bot:Action_AttackMove(enemiesNearHG[1]:GetLocation())
+            end
             return
         end
+        local creepsAtHG = bot:GetNearbyLaneCreeps(1200, true)
+        if creepsAtHG and #creepsAtHG > 0 and GetUnitToLocationDistance(bot, hub) <= 1400 then
+            for ____, c in ipairs(creepsAtHG) do
+                if jmz.IsValid(c) and jmz.CanBeAttacked(c) then
+                    bot:Action_AttackUnit(c, true)
+                    return
+                end
+            end
+        end
         local enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam)
-        local nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1400)
-        local nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400)
+        local nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1600)
         if enemyAtHG >= 1 and #nearEdgeEnemies > 0 then
             bot:Action_AttackMove(nearEdgeEnemies[1]:GetLocation())
-        elseif enemyAtHG == 0 and #nearEdgeEnemies > 0 and #nearEdgeAllies >= #nearEdgeEnemies + 1 then
+        else
             local attackMoveLoc = add(
                 edgeInside,
-                jmz.RandomForwardVector(120)
-            )
-            bot:Action_AttackMove(attackMoveLoc)
-        else
-            local deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 160)
-            local attackMoveLoc = add(
-                deeper,
-                jmz.RandomForwardVector(120)
+                jmz.RandomForwardVector(140)
             )
             bot:Action_AttackMove(attackMoveLoc)
         end

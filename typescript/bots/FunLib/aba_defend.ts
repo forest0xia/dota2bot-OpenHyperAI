@@ -22,10 +22,10 @@ const SEARCH_RANGE_DEFAULT = 1600;
 // const CLOSE_RANGE = 1200;
 const MAX_DESIRE_CAP = 0.98;
 
-// Base threat (Ancient defense)
-const BASE_THREAT_RADIUS = 2600;
-const BASE_LEASH_OUTBOUND = 1200;
-const BASE_THREAT_HOLD = 8.0; // Allow teammates time to TP/walk in before scattering
+// Base threat (Ancient / T4 defense ONLY — must not pull T3/Barracks defenders back to T4!)
+const BASE_THREAT_RADIUS = 1550;
+const BASE_LEASH_OUTBOUND = 1500;
+const BASE_THREAT_HOLD = 6.0; // Allow teammates time to TP/walk in before scattering
 
 // Perf: cache intervals (seconds)
 const CACHE_ENEMY_AROUND_LOC_HZ = 0.35; // cache for weighted enemy scans around a location
@@ -693,36 +693,42 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // Panic hint (no early return): HG pressure or ancient poke
     let panic: PanicHint = { active: false, floor: 0 };
 
-    // Count enemies around Ancient & on our high ground
-    const enemiesAtAncient = ancient ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), 2400) : 0;
+    // Count enemies around Ancient/T4 (strictly inside base core) & on our high ground
+    const enemiesAtAncient = ancient !== null ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), BASE_THREAT_RADIUS) : 0;
     const enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team);
 
-    // Any enemy hero on our high ground or hitting Ancient/T3 (even a single fed carry!) → MUST DEFEND (n = +inf)
+    // Any enemy hero on our high ground or hitting Ancient/T3/Barracks → MUST DEFEND (n = +inf)
     if (enemiesOnHG >= 1 || enemiesAtAncient >= 1 || (buildingTier >= 3 && defenseEval.attackerCount >= 1)) {
         if (lane !== threatenedLane && !(buildingTier >= 3 && defenseEval.attackerCount >= 1)) {
             return BotModeDesire.VeryLow;
         }
-        baseThreatUntil = DotaTime() + BASE_THREAT_HOLD;
+        // Only activate Ancient-tethering baseThreatUntil when enemies are ACTUALLY near T4/Ancient
+        // (prevents T3/Barracks defenders from running back and turtling behind T4!)
+        if (enemiesAtAncient >= 1 || buildingTier >= 4) {
+            baseThreatUntil = DotaTime() + BASE_THREAT_HOLD;
+        }
         const targetAnchor =
-            enemiesAtAncient >= 1 && ancient
-                ? jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 300)
-                : furthestBuilding.GetLocation();
+            enemiesAtAncient >= 1 && ancient !== null
+                ? jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 250)
+                : GetHighGroundEdgeWaitPoint(nTeam, lane);
         panic = { active: true, floor: 0.96, forceLoc: targetAnchor };
         (bot as any).laneToDefend = lane;
-        const enemyTeamIds = GetTeamPlayers(gameState.enemyTeam);
-        const incoming = GetIncomingTeleports().filter(tp => {
-            if (!tp) return false;
-            const isEnemy = enemyTeamIds.some(id => id === tp.playerid);
-            const tpLaneLoc =
-                threatenedLane === Lane.Top
-                    ? GetLaneFrontLocation(nTeam, Lane.Top, 0)
-                    : threatenedLane === Lane.Bot
-                      ? GetLaneFrontLocation(nTeam, Lane.Bot, 0)
-                      : GetLaneFrontLocation(nTeam, Lane.Mid, 0);
-            return !isEnemy && jmz.GetDistance(tp.location, tpLaneLoc) <= 3000;
-        });
-        if (incoming.length >= 1) {
-            baseThreatUntil = DotaTime() + BASE_THREAT_HOLD + 4;
+        if (enemiesAtAncient >= 1 || buildingTier >= 4) {
+            const enemyTeamIds = GetTeamPlayers(gameState.enemyTeam);
+            const incoming = GetIncomingTeleports().filter(tp => {
+                if (!tp) return false;
+                const isEnemy = enemyTeamIds.some(id => id === tp.playerid);
+                const tpLaneLoc =
+                    threatenedLane === Lane.Top
+                        ? GetLaneFrontLocation(nTeam, Lane.Top, 0)
+                        : threatenedLane === Lane.Bot
+                          ? GetLaneFrontLocation(nTeam, Lane.Bot, 0)
+                          : GetLaneFrontLocation(nTeam, Lane.Mid, 0);
+                return !isEnemy && jmz.GetDistance(tp.location, tpLaneLoc) <= 3000;
+            });
+            if (incoming.length >= 1) {
+                baseThreatUntil = DotaTime() + BASE_THREAT_HOLD + 4;
+            }
         }
     }
 
@@ -971,7 +977,7 @@ export function DefendThink(bot: Unit, lane: Lane) {
             return;
         }
 
-        const nSearchRange = 1400;
+        const nSearchRange = 2200;
         const ancientLoc = ancient.GetLocation();
         // Use a simpler cache approach for Lua compatibility
         const enemiesCacheKey = `ancientEnemies_${Math.floor(now * 5)}`;
@@ -1010,26 +1016,35 @@ export function DefendThink(bot: Unit, lane: Lane) {
     if (IsValidBuildingTarget(bld)) hub = bld.GetLocation();
     if (!hub) hub = GetLaneFrontLocation(nTeam, lane, 0);
 
-    // If we are defending tier ≥3 lane: actively fight attackers on/near our high ground!
+    // If we are defending tier ≥3 lane (T3 / Barracks): fight right at the T3/Barracks high-ground choke!
     if (buildingTier >= 3) {
         const edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane);
-        const enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1600);
-        if (jmz.IsValidHero(enemiesNearHG[0]) && jmz.IsInRange(bot, enemiesNearHG[0], math.max(nSearchRange, 1100))) {
-            bot.Action_AttackUnit(enemiesNearHG[0], true);
+        const enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1800);
+        if (jmz.IsValidHero(enemiesNearHG[0])) {
+            if (jmz.IsInRange(bot, enemiesNearHG[0], math.max(nSearchRange, 1200))) {
+                bot.Action_AttackUnit(enemiesNearHG[0], true);
+            } else {
+                bot.Action_AttackMove(enemiesNearHG[0].GetLocation());
+            }
             return;
         }
-        const enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam); // 0/1/2+
-        const nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1400);
-        const nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400);
-
+        // Clear enemy creeps attacking T3/Barracks so they don't melt structures for free
+        const creepsAtHG = bot.GetNearbyLaneCreeps(1200, true);
+        if (creepsAtHG && creepsAtHG.length > 0 && GetUnitToLocationDistance(bot, hub) <= 1400) {
+            for (const c of creepsAtHG) {
+                if (jmz.IsValid(c) && jmz.CanBeAttacked(c)) {
+                    bot.Action_AttackUnit(c, true);
+                    return;
+                }
+            }
+        }
+        const enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam);
+        const nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1600);
         if (enemyAtHG >= 1 && nearEdgeEnemies.length > 0) {
             bot.Action_AttackMove(nearEdgeEnemies[0].GetLocation());
-        } else if (enemyAtHG === 0 && nearEdgeEnemies.length > 0 && nearEdgeAllies.length >= nearEdgeEnemies.length + 1) {
-            const attackMoveLoc = add(edgeInside, jmz.RandomForwardVector(120));
-            bot.Action_AttackMove(attackMoveLoc);
         } else {
-            const deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 160);
-            const attackMoveLoc = add(deeper, jmz.RandomForwardVector(120));
+            // Stand directly behind our threatened T3/Barracks (250u toward Ancient) — never turtle back at T4!
+            const attackMoveLoc = add(edgeInside, jmz.RandomForwardVector(140));
             bot.Action_AttackMove(attackMoveLoc);
         }
         return;

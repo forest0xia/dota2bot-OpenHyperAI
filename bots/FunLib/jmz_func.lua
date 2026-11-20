@@ -4704,8 +4704,11 @@ function J.WeAreStronger(bot, nRadius)
 					then
 						table.insert(tAllyHeroes, unit)
 					end
-					ourPower = ourPower + (math.log(1 + unit:GetOffensivePower())) * (math.sqrt(unit:GetAttackDamage() * unit:GetAttackSpeed() * 5)) * fMul
-					ourPowerRaw = ourPowerRaw + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul
+					local nwA = (unit.GetNetWorth and unit:GetNetWorth()) or 0
+					local lvMulA = 0.70 + 0.04 * (unit:GetLevel() or 1)
+					local econFactorA = math.sqrt((nwA + 1500) / 3000) * lvMulA
+					ourPower = ourPower + (math.log(1 + unit:GetOffensivePower())) * (math.sqrt(unit:GetAttackDamage() * unit:GetAttackSpeed() * 5)) * fMul * econFactorA
+					ourPowerRaw = ourPowerRaw + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul * econFactorA
 				end
 			else
 				if not unit:HasModifier('modifier_arc_warden_tempest_double')
@@ -4722,7 +4725,10 @@ function J.WeAreStronger(bot, nRadius)
 					then
 						table.insert(tEnemyHeroes, unit)
 					end
-					enemyPower = enemyPower + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul
+					local nwE = (unit.GetNetWorth and unit:GetNetWorth()) or 0
+					local lvMulE = 0.70 + 0.04 * (unit:GetLevel() or 1)
+					local econFactorE = math.sqrt((nwE + 1500) / 3000) * lvMulE
+					enemyPower = enemyPower + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul * econFactorE
 				end
 			end
 		end
@@ -4750,6 +4756,16 @@ function J.WeAreStronger(bot, nRadius)
 			local power = #nEnemyTowers * (math.sqrt(Max(0, nEnemyTowers[1]:GetAttackDamage() * nEnemyTowers[1]:GetAttackSpeed() * 5.0)))
 			enemyPower = enemyPower + power
 		end
+	end
+
+	-- Numbers / chain-CC advantage multiplier (outnumbering by 1+ enables chain-stuns)
+	if #tAllyHeroes > #tEnemyHeroes and #tEnemyHeroes >= 1 then
+		local numMul = 1.0 + 0.20 * math.min(#tAllyHeroes - #tEnemyHeroes, 3)
+		ourPower = ourPower * numMul
+		ourPowerRaw = ourPowerRaw * numMul
+	elseif #tEnemyHeroes > #tAllyHeroes and #tAllyHeroes >= 1 then
+		local numMul = 1.0 + 0.20 * math.min(#tEnemyHeroes - #tAllyHeroes, 3)
+		enemyPower = enemyPower * numMul
 	end
 
 	if not J.IsEarlyGame() and J.IsInTeamFight(bot, 1600) and #tAllyHeroes >= #tEnemyHeroes then

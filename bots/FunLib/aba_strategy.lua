@@ -1,15 +1,15 @@
 -- ============================================================================
 -- aba_strategy.lua
--- Shared team-level macro decision engine for Open Hyper AI:
+-- Shared team-level macro & combat decision engine for Open Hyper AI:
 --   1. Live ally/enemy net worth & remaining respawn tracker (Bot VM legal)
---   2. Push timeline (14m T1 / 20m T2; Turbo 10m / 14m)
---   3. High-ground siege economic gate:
---        a = sum(alive ally NW) + sum(dead ally NW w/ BoT & revive < 10s * (10-r)/10)
---        b = sum(alive enemy NW) + sum(dead enemy NW w/ revive < 15s * (15-r)/15)
---        allow high-ground push iff a > b + 5000 (or enemy team wiped)
---   4. Tower defense economics, proportional force allocation, human chat
+--   2. Unified combat power model (NW + Level + HP + Numbers chain-CC + Tower)
+--   3. Push timeline (14m T1 / 20m T2; Turbo 10m / 14m) & Razed-lane tracking
+--   4. High-ground economic gate (a > b + 5000) + Sticky Push Campaign
+--      state machine with hysteresis, lane-specific chat/ping announcements,
+--      and T3 -> Melee/Ranged Barracks seamless continuation
+--   5. Tower defense economics, proportional force allocation, human chat
 --      callouts, and Glyph conservation (T1 n=2000, T2 n=5000, T3+ n=+inf)
---   5. Coordinated 2-3 hero gank & enemy-jungle invasion squad planner
+--   6. Coordinated 2-3 hero gank & enemy-jungle invasion squad planner
 -- ============================================================================
 
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
@@ -38,11 +38,23 @@ local DIRE_JUNGLE_SPOTS = {
 	Vector(-1600,  4500, 128), -- Dire safe-lane jungle
 }
 
+local LANE_TOWER_SLOTS = {
+	[LANE_TOP] = { TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3 },
+	[LANE_MID] = { TOWER_MID_1, TOWER_MID_2, TOWER_MID_3 },
+	[LANE_BOT] = { TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3 },
+}
+
+local LANE_RAX_SLOTS = {
+	[LANE_TOP] = { BARRACKS_TOP_MELEE, BARRACKS_TOP_RANGED },
+	[LANE_MID] = { BARRACKS_MID_MELEE, BARRACKS_MID_RANGED },
+	[LANE_BOT] = { BARRACKS_BOT_MELEE, BARRACKS_BOT_RANGED },
+}
+
 -- Shared per-team VM state
 local State = {
 	lastTrackerUpdate = -100,
-	allies = {},        -- [pid] = { pid, unit, nw, alive, reviveTime, hasBoT, canTP, isHuman, pos }
-	enemies = {},       -- [pid] = { pid, nw, alive, reviveTime, lastNWTime, lastLoc, lastSeenAgo, level }
+	allies = {},        -- [pid] = { pid, unit, nw, alive, reviveTime, hasBoT, canTP, isHuman, pos, loc, hp, mp, level }
+	enemies = {},       -- [pid] = { pid, unit, nw, lastSeenNW, alive, reviveTime, lastNWTime, lastLoc, lastSeenAgo, level, hp }
 	deathTime = {},     -- [pid] = DotaTime() when alive -> false
 	wasAlive = {},      -- [pid] = bool
 	fullRespawn = {},   -- [pid] = seconds
@@ -50,18 +62,29 @@ local State = {
 	lastHGUpdate = -100,
 	hgCache = nil,
 
-	lastDefendEval = {}, -- [lane] = { t, result }
+	-- Sticky committed push campaign (prevents threshold flapping during grouping!)
+	pushCampaign = nil, -- { active, lane, targetTier, startedAt, hgWaitStartAt }
+	pushCooldownUntil = -100,
+	lastCampaignEval = -100,
+
+	lastDefendEval = {}, -- [lane] = { t, building, eval }
 	chatCooldown = {},   -- [key] = lastGameTime
 	undefendable = {},   -- [lane] = { untilTime, tower }
 	assignedDefenders = {}, -- [pid] = { lane, untilTime }
 
-	gankPlan = nil,      -- { kind, targetPid, targetLoc, squad = { [pid]=true }, squadList, createdAt, expiresAt, targetNW, squadNW }
+	gankPlan = nil,
 	lastGankPlanEval = -100,
 	lastJungleInvadeAt = -999,
 }
 
 local function IsTurbo()
 	return GetGameMode() == 23
+end
+
+local function ClampNum(v, lo, hi)
+	if v < lo then return lo end
+	if v > hi then return hi end
+	return v
 end
 
 local function EstimateRespawnDuration(level, fullOverride)
@@ -103,12 +126,10 @@ end
 
 local function UnitCanTeleportSoon(unit)
 	if unit == nil or unit:IsNull() or not unit:IsAlive() then return false end
-	-- Check TP scroll in slot 15
 	local tp = unit:GetItemInSlot(15)
 	if tp ~= nil and (tp:GetCooldownTimeRemaining() or 999) <= 3.0 and (tp:GetCurrentCharges() == nil or tp:GetCurrentCharges() > 0) then
 		return true
 	end
-	-- Check Boots of Travel in active inventory
 	for slot = 0, 5 do
 		local item = unit:GetItemInSlot(slot)
 		if item ~= nil then
@@ -119,16 +140,15 @@ local function UnitCanTeleportSoon(unit)
 			end
 		end
 	end
-	-- Check global mobility spells
 	local uName = unit:GetUnitName()
 	if uName == 'npc_dota_hero_furion' then
 		local ab = unit:GetAbilityByName('furion_teleportation')
-		if ab ~= nil and ab:IsTrained() and ab:GetCooldownTimeRemaining() <= 3.0 then
+		if ab ~= nil and ab:IsTrained() and (ab:GetCooldownTimeRemaining() or 999) <= 3.0 then
 			return true
 		end
 	elseif uName == 'npc_dota_hero_tinker' then
 		local ab = unit:GetAbilityByName('tinker_keen_teleport')
-		if ab ~= nil and ab:IsTrained() and ab:GetCooldownTimeRemaining() <= 3.0 then
+		if ab ~= nil and ab:IsTrained() and (ab:GetCooldownTimeRemaining() or 999) <= 3.0 then
 			return true
 		end
 	end
@@ -187,7 +207,6 @@ function S.UpdateTracker()
 	local enemyTeam = GetOpposingTeam()
 	local turbo = IsTurbo()
 
-	-- Allies (match exact handles by PlayerID so order never desyncs)
 	local memberByPid = {}
 	for i = 1, 5 do
 		local m = GetTeamMember(i)
@@ -206,16 +225,18 @@ function S.UpdateTracker()
 		if member ~= nil and not member:IsNull() then
 			pid = member:GetPlayerID()
 			local alive = member:IsAlive()
+			local level = member:GetLevel() or 1
 			local nw = (member.GetNetWorth and member:GetNetWorth()) or 0
 			local invCost = GetInventoryCost(member)
 			if invCost > nw then nw = invCost end
 			local fullRespawn = (not alive and member.GetRespawnTime) and member:GetRespawnTime() or nil
-			local reviveTime = TrackRespawn(pid, alive, member:GetLevel(), fullRespawn)
+			local reviveTime = TrackRespawn(pid, alive, level, fullRespawn)
 
 			State.allies[pid] = {
 				pid = pid,
 				unit = member,
 				nw = nw,
+				level = level,
 				alive = alive,
 				reviveTime = reviveTime,
 				hasBoT = UnitHasBootsOfTravel(member),
@@ -235,6 +256,7 @@ function S.UpdateTracker()
 				pid = pid,
 				unit = nil,
 				nw = prev and prev.nw or (1000 + level * 650),
+				level = level,
 				alive = alive,
 				reviveTime = reviveTime,
 				hasBoT = prev and prev.hasBoT or false,
@@ -248,7 +270,6 @@ function S.UpdateTracker()
 		end
 	end
 
-	-- Visible enemies: refresh exact NW / inventory cost
 	local visibleEnemies = {}
 	for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}) do
 		if J.IsValidHero(enemy)
@@ -275,6 +296,7 @@ function S.UpdateTracker()
 		local nw = lastSeenNW
 
 		local vis = visibleEnemies[pid]
+		local hp = alive and (prev and prev.hp or 1.0) or 0
 		if vis ~= nil then
 			local directNW = (vis.GetNetWorth and vis:GetNetWorth()) or 0
 			local invCost = GetInventoryCost(vis)
@@ -284,6 +306,7 @@ function S.UpdateTracker()
 				nw = measured
 				lastNWTime = now
 			end
+			hp = J.GetHP(vis)
 		else
 			-- Non-compounding fog growth estimate from lastSeenNW (capped at 90s drift)
 			local dtFog = math.max(0, now - lastNWTime)
@@ -295,6 +318,9 @@ function S.UpdateTracker()
 				fogBonus = math.min(dtFog, 90) * gps
 			end
 			nw = lastSeenNW + fogBonus
+			if alive and dtFog > 8 then
+				hp = math.min(1.0, hp + 0.05)
+			end
 		end
 
 		local lastLoc = nil
@@ -324,6 +350,7 @@ function S.UpdateTracker()
 			lastLoc = lastLoc,
 			lastSeenAgo = lastSeenAgo,
 			level = level,
+			hp = hp,
 		}
 	end
 
@@ -331,8 +358,164 @@ function S.UpdateTracker()
 end
 
 -- ============================================================================
--- 2. Push Timeline (14m T1 / 20m T2; Turbo 10m / 14m)
+-- 2. Unified Combat Power Model (NW + Level + HP + Numbers Chain-CC + Tower)
 -- ============================================================================
+function S.ComputeHeroPower(nw, level, hpPct)
+	local nwScore = math.max(0, nw or 0) + 1500
+	local lvFactor = 0.70 + 0.04 * math.max(1, math.min(30, level or 1))
+	local hpFactor = ClampNum(0.25 + 0.75 * (hpPct or 1.0), 0.25, 1.0)
+	return nwScore * lvFactor * hpFactor
+end
+
+local function ApplyNumbersMultiplier(basePower, myCount, oppCount)
+	if myCount > oppCount and oppCount >= 1 then
+		-- Outnumbering enables chain-CC / focus-fire (+22% per extra hero, up to +66%)
+		local diff = math.min(myCount - oppCount, 3)
+		return basePower * (1.0 + 0.22 * diff)
+	end
+	return basePower
+end
+
+function S.EvaluateAreaFight(loc, radius, extraAllyBot)
+	S.UpdateTracker()
+	if loc == nil then
+		return { allyPower = 0, enemyPower = 0, ratio = 1.0, allyCount = 0, enemyCount = 0, winnable = true, suicide = false }
+	end
+	local r = radius or 1500
+	local allyBase = 0
+	local enemyBase = 0
+	local allyCount = 0
+	local enemyCount = 0
+	local extraPid = (extraAllyBot ~= nil and not extraAllyBot:IsNull()) and extraAllyBot:GetPlayerID() or nil
+	local countedExtra = false
+
+	for pid, ally in pairs(State.allies) do
+		if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, loc) <= r then
+			allyBase = allyBase + S.ComputeHeroPower(ally.nw, ally.level, ally.hp)
+			allyCount = allyCount + 1
+			if pid == extraPid then countedExtra = true end
+		end
+	end
+	if extraPid ~= nil and not countedExtra then
+		local extra = State.allies[extraPid]
+		if extra ~= nil and extra.alive then
+			allyBase = allyBase + S.ComputeHeroPower(extra.nw, extra.level, extra.hp)
+			allyCount = allyCount + 1
+		end
+	end
+
+	for _, enemy in pairs(State.enemies) do
+		if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 5.0 then
+			if J.GetDistance(enemy.lastLoc, loc) <= r then
+				enemyBase = enemyBase + S.ComputeHeroPower(enemy.nw, enemy.level, enemy.hp)
+				enemyCount = enemyCount + 1
+			end
+		end
+	end
+
+	local allyPower = ApplyNumbersMultiplier(allyBase, allyCount, enemyCount)
+	local enemyPower = ApplyNumbersMultiplier(enemyBase, enemyCount, allyCount)
+
+	-- Add nearby tower defensive combat value
+	local myTeam = GetTeam()
+	local enemyTeam = GetOpposingTeam()
+	for _, lane in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+		local slots = LANE_TOWER_SLOTS[lane]
+		for tier = 1, 3 do
+			local twA = GetTower(myTeam, slots[tier])
+			if twA ~= nil and J.GetDistance(twA:GetLocation(), loc) <= 900 then
+				allyPower = allyPower + (tier == 1 and 2500 or (tier == 2 and 5500 or 9000))
+			end
+			local twE = GetTower(enemyTeam, slots[tier])
+			if twE ~= nil and J.GetDistance(twE:GetLocation(), loc) <= 900 then
+				enemyPower = enemyPower + (tier == 1 and 2500 or (tier == 2 and 5500 or 9000))
+			end
+		end
+	end
+
+	local ratio = (enemyPower <= 1) and 9.99 or (allyPower / enemyPower)
+	return {
+		allyPower = math.floor(allyPower),
+		enemyPower = math.floor(enemyPower),
+		ratio = ratio,
+		allyCount = allyCount,
+		enemyCount = enemyCount,
+		winnable = (enemyCount == 0) or (ratio >= 0.85),
+		suicide = (enemyCount > 0) and (ratio < 0.68),
+	}
+end
+
+function S.EvaluateLocalFight(bot, radius)
+	if bot == nil or bot:IsNull() then
+		return { allyPower = 0, enemyPower = 0, ratio = 1.0, allyCount = 0, enemyCount = 0, winnable = true, suicide = false }
+	end
+	return S.EvaluateAreaFight(bot:GetLocation(), radius or 1400, bot)
+end
+
+function S.EvaluateTeamCombatPower()
+	S.UpdateTracker()
+	local allyBase = 0
+	local enemyBase = 0
+	local aliveAllies = 0
+	local aliveEnemies = 0
+
+	for _, ally in pairs(State.allies) do
+		if ally.alive then
+			allyBase = allyBase + S.ComputeHeroPower(ally.nw, ally.level, math.max(0.5, ally.hp))
+			aliveAllies = aliveAllies + 1
+		elseif ally.hasBoT and ally.reviveTime < 10.0 then
+			local w = (10.0 - ally.reviveTime) / 10.0
+			allyBase = allyBase + S.ComputeHeroPower(ally.nw, ally.level, 1.0) * w
+		end
+	end
+	for _, enemy in pairs(State.enemies) do
+		if enemy.alive then
+			enemyBase = enemyBase + S.ComputeHeroPower(enemy.nw, enemy.level, math.max(0.6, enemy.hp))
+			aliveEnemies = aliveEnemies + 1
+		elseif enemy.reviveTime < 15.0 then
+			local w = (15.0 - enemy.reviveTime) / 15.0
+			enemyBase = enemyBase + S.ComputeHeroPower(enemy.nw, enemy.level, 1.0) * w
+		end
+	end
+
+	local allyPower = ApplyNumbersMultiplier(allyBase, aliveAllies, aliveEnemies)
+	local enemyPower = ApplyNumbersMultiplier(enemyBase, aliveEnemies, aliveAllies)
+	local ratio = (enemyPower <= 1) and 9.99 or (allyPower / enemyPower)
+
+	return {
+		allyPower = math.floor(allyPower),
+		enemyPower = math.floor(enemyPower),
+		ratio = ratio,
+		aliveAllies = aliveAllies,
+		aliveEnemies = aliveEnemies,
+	}
+end
+
+-- ============================================================================
+-- 3. Lane Tier, Razed-Lane Check & Push Timeline (14m T1 / 20m T2; Turbo 10m/14m)
+-- ============================================================================
+function S.GetLaneTier(lane)
+	local enemyTeam = GetOpposingTeam()
+	local tSlots = LANE_TOWER_SLOTS[lane] or LANE_TOWER_SLOTS[LANE_MID]
+	local rSlots = LANE_RAX_SLOTS[lane] or LANE_RAX_SLOTS[LANE_MID]
+	if GetTower(enemyTeam, tSlots[1]) ~= nil then return 1 end
+	if GetTower(enemyTeam, tSlots[2]) ~= nil then return 2 end
+	if GetTower(enemyTeam, tSlots[3]) ~= nil
+	or GetBarracks(enemyTeam, rSlots[1]) ~= nil
+	or GetBarracks(enemyTeam, rSlots[2]) ~= nil then
+		return 3
+	end
+	return 4
+end
+
+function S.IsLaneRazed(lane)
+	return S.GetLaneTier(lane) >= 4
+end
+
+function S.AreAllLanesRazed()
+	return S.IsLaneRazed(LANE_TOP) and S.IsLaneRazed(LANE_MID) and S.IsLaneRazed(LANE_BOT)
+end
+
 function S.GetPushTimelineState()
 	local now = DotaTime()
 	local turbo = IsTurbo()
@@ -368,7 +551,7 @@ function S.GetPushTimelineState()
 end
 
 -- ============================================================================
--- 3. High-Ground Siege Net Worth Gate (a > b + 5000)
+-- 4. High-Ground Economic Gate & Sticky Team Push Campaign (with Hysteresis!)
 -- ============================================================================
 function S.EvaluateHighGroundPush()
 	local now = DotaTime()
@@ -398,13 +581,15 @@ function S.EvaluateHighGroundPush()
 			b = b + enemy.nw
 			aliveEnemies = aliveEnemies + 1
 		elseif enemy.reviveTime < 15.0 then
-			-- Dead enemy reviving in <15s spawns right inside their base to defend HG
+			-- Dead enemy reviving in <15s spawns inside base to defend HG
 			b = b + enemy.nw * ((15.0 - enemy.reviveTime) / 15.0)
 		end
 	end
 
 	local lead = a - b
-	local allowed = (lead > 5000) or (b == 0 and aliveAllies >= 2)
+	-- Numbers-advantage bonus: outnumbering by 2+ heroes enables chain-CC kills even at smaller NW lead
+	local numbersMargin = (aliveAllies >= aliveEnemies + 2) and 3000 or 0
+	local allowed = (lead + numbersMargin > 5000) or (b == 0 and aliveAllies >= 2)
 
 	State.hgCache = {
 		allowed = allowed,
@@ -417,8 +602,265 @@ function S.EvaluateHighGroundPush()
 	return State.hgCache
 end
 
+local function GetLaneObjectiveLocation(lane, tier)
+	local enemyTeam = GetOpposingTeam()
+	if tier <= 3 then
+		local tSlots = LANE_TOWER_SLOTS[lane] or LANE_TOWER_SLOTS[LANE_MID]
+		local tw = GetTower(enemyTeam, tSlots[tier])
+		if tw ~= nil then return tw:GetLocation() end
+		if tier == 3 then
+			local rSlots = LANE_RAX_SLOTS[lane] or LANE_RAX_SLOTS[LANE_MID]
+			local rm = GetBarracks(enemyTeam, rSlots[1])
+			if rm ~= nil then return rm:GetLocation() end
+			local rr = GetBarracks(enemyTeam, rSlots[2])
+			if rr ~= nil then return rr:GetLocation() end
+		end
+	end
+	local anc = GetAncient(enemyTeam)
+	if anc ~= nil then return anc:GetLocation() end
+	return GetLaneFrontLocation(GetTeam(), lane, 0)
+end
+
+local function AnnouncePushCampaign(bot, lane, tier, allRazed)
+	if bot == nil then return end
+	local laneName = GetLaneDisplayName(lane)
+	local pingLoc = GetLaneObjectiveLocation(lane, tier)
+	local msg = nil
+	local key = nil
+
+	if allRazed or tier >= 4 then
+		msg = Localization.Get('say_push_end')
+		key = 'push_campaign_end'
+	elseif tier == 3 then
+		local fmt = Localization.Get('say_push_highground')
+		if fmt then msg = string.format(fmt, laneName) end
+		key = 'push_campaign_hg_' .. tostring(lane)
+	else
+		local fmt = Localization.Get('say_push_outer')
+		if fmt then msg = string.format(fmt, laneName, tier) end
+		key = 'push_campaign_outer_' .. tostring(lane) .. '_' .. tostring(tier)
+	end
+
+	if msg and SendTeamChatOnce(bot, key, msg, 30) then
+		if pingLoc ~= nil then
+			pcall(bot.ActionImmediate_Ping, bot, pingLoc.x, pingLoc.y, true)
+		end
+	end
+end
+
+function S.GetActivePushCampaign()
+	return State.pushCampaign
+end
+
+function S.EvaluatePushCampaign(bot, preferredLane)
+	S.UpdateTracker()
+	local now = DotaTime()
+	local myTeam = GetTeam()
+	local ourAncient = GetAncient(myTeam)
+	local hgEval = S.EvaluateHighGroundPush()
+	local teamPower = S.EvaluateTeamCombatPower()
+	local timeline = S.GetPushTimelineState()
+	local allRazed = S.AreAllLanesRazed()
+
+	-- Always abort push campaign if our own High Ground / Ancient is under attack
+	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+	or (ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2000) >= 1) then
+		State.pushCampaign = nil
+		return {
+			active = false,
+			lane = nil,
+			targetTier = 0,
+			reason = "abort_defend_base",
+			hgAllowed = hgEval.allowed,
+			lead = hgEval.lead,
+			teamPowerRatio = teamPower.ratio,
+		}
+	end
+
+	-- 1. Check existing committed campaign (with LOWER hysteresis exit threshold!)
+	local camp = State.pushCampaign
+	if camp ~= nil then
+		local curTier = S.GetLaneTier(camp.lane)
+		local objectiveDone = false
+		if camp.targetTier == 1 and curTier > 1 then
+			objectiveDone = true
+		elseif camp.targetTier == 2 and curTier > 2 then
+			objectiveDone = true
+		elseif camp.targetTier == 3 and S.IsLaneRazed(camp.lane) then
+			-- Tier 3 campaign stays committed through T3 AND BOTH Melee & Ranged Barracks!
+			objectiveDone = true
+		end
+
+		if objectiveDone then
+			-- Objective taken! Disperse cleanly with NO cooldown so next frame picks next target/tier
+			State.pushCampaign = nil
+			camp = nil
+		else
+			-- Check failure / abort (much more forgiving than entry so team doesn't flap!)
+			local wiped = (hgEval.aliveAllies <= 2 and hgEval.aliveEnemies >= hgEval.aliveAllies + 1)
+				or (hgEval.aliveAllies <= hgEval.aliveEnemies - 2)
+			local timedOut = (now - camp.startedAt) > 95.0
+			local ecoCollapsed = false
+
+			if camp.targetTier >= 3 then
+				-- HG Hysteresis: Entry requires +5000 lead; STAY allowed down to +1500 (or -1500 with numbers lead!)
+				local hasNumbersEdge = (hgEval.aliveAllies >= hgEval.aliveEnemies + 1) and (hgEval.lead > -1500)
+				local powerStillAhead = (teamPower.ratio >= 1.05)
+				if hgEval.lead < 1500 and not hasNumbersEdge and not powerStillAhead and hgEval.enemyPower > 0 then
+					ecoCollapsed = true
+				end
+			else
+				-- Outer tower hysteresis: Entry requires >= 0.88 combat ratio; STAY allowed down to 0.70!
+				if teamPower.ratio < 0.70 and hgEval.aliveAllies <= hgEval.aliveEnemies then
+					ecoCollapsed = true
+				end
+			end
+
+			if wiped or timedOut or ecoCollapsed then
+				State.pushCampaign = nil
+				camp = nil
+				if wiped or ecoCollapsed then
+					State.pushCooldownUntil = now + 18.0
+				end
+			end
+		end
+	end
+
+	-- 2. Try starting a new campaign if none active and off failure cooldown
+	if camp == nil and now >= State.pushCooldownUntil then
+		local lane = allRazed and LANE_MID or preferredLane
+		if lane ~= nil and (allRazed or not S.IsLaneRazed(lane)) then
+			local tier = allRazed and 4 or S.GetLaneTier(lane)
+			local enemyDead = 5 - hgEval.aliveEnemies
+			local timelineUrgent = (tier == 1 and timeline.pushT1Now) or (tier == 2 and timeline.pushT2Now)
+			local pickoffWindow = (enemyDead >= 1 and hgEval.aliveAllies > hgEval.aliveEnemies and now >= (timeline.isTurbo and 6 * 60 or 8 * 60))
+
+			if tier >= 3 then
+				-- Entry for HG / Final Ancient push: strict +5000 gate (with numbers margin) & >=3 alive (or wipe)
+				local enoughHeroes = (hgEval.aliveAllies >= 3) or (hgEval.enemyPower == 0 and hgEval.aliveAllies >= 2)
+				if hgEval.allowed and enoughHeroes then
+					camp = {
+						active = true,
+						lane = lane,
+						targetTier = tier,
+						startedAt = now,
+						hgWaitStartAt = nil,
+					}
+					State.pushCampaign = camp
+					AnnouncePushCampaign(bot, lane, tier, allRazed)
+				end
+			else
+				-- Entry for T1 / T2 push: MUST also be combat-viable (no behind-team suicide into mid T1!)
+				local combatViable = (teamPower.ratio >= 0.88)
+					or (hgEval.aliveAllies >= hgEval.aliveEnemies + 2)
+					or (enemyDead >= 2)
+				if combatViable and (timelineUrgent or pickoffWindow) and hgEval.aliveAllies >= 2 then
+					camp = {
+						active = true,
+						lane = lane,
+						targetTier = tier,
+						startedAt = now,
+						hgWaitStartAt = nil,
+					}
+					State.pushCampaign = camp
+					AnnouncePushCampaign(bot, lane, tier, false)
+				end
+			end
+		end
+	end
+
+	if camp ~= nil then
+		local reason = camp.targetTier >= 4 and "ok_end_mid"
+			or (camp.targetTier == 3 and ("ok_hg_lead(" .. tostring(hgEval.lead) .. ")")
+			or ("ok_campaign_t" .. tostring(camp.targetTier)))
+		return {
+			active = true,
+			lane = camp.lane,
+			targetTier = camp.targetTier,
+			reason = reason,
+			hgAllowed = true,
+			lead = hgEval.lead,
+			teamPowerRatio = teamPower.ratio,
+			startedAt = camp.startedAt,
+		}
+	end
+
+	return {
+		active = false,
+		lane = nil,
+		targetTier = 0,
+		reason = hgEval.allowed and "idle_no_lane" or "ret_hg_nw_gate",
+		hgAllowed = hgEval.allowed,
+		lead = hgEval.lead,
+		teamPowerRatio = teamPower.ratio,
+		startedAt = 0,
+	}
+end
+
+-- Track when team started waiting to gather at HG ramp so a lone split-pushing human never deadlocks 4 bots forever
+function S.GetHighGroundStagingStatus(lane, laneFrontLoc)
+	S.UpdateTracker()
+	local now = DotaTime()
+	local aliveAllies = 0
+	local stagedAllies = 0
+	local aliveEnemies = 0
+	local humanFarAway = false
+	local enemyAncient = GetAncient(GetOpposingTeam())
+	local enemyAncLoc = enemyAncient and enemyAncient:GetLocation() or nil
+
+	for _, ally in pairs(State.allies) do
+		if ally.alive and ally.loc ~= nil then
+			aliveAllies = aliveAllies + 1
+			local nearFront = J.GetDistance(ally.loc, laneFrontLoc) <= 2200
+			local nearEnemyBase = (enemyAncLoc ~= nil) and (J.GetDistance(ally.loc, enemyAncLoc) <= 4400)
+			if nearFront or nearEnemyBase then
+				stagedAllies = stagedAllies + 1
+			elseif ally.isHuman then
+				humanFarAway = true
+			end
+		end
+	end
+	for _, enemy in pairs(State.enemies) do
+		if enemy.alive then
+			aliveEnemies = aliveEnemies + 1
+		end
+	end
+
+	-- Enemy essentially wiped -> push immediately without stalling
+	if aliveEnemies <= 1 then
+		if State.pushCampaign ~= nil then State.pushCampaign.hgWaitStartAt = nil end
+		return { ready = true, aliveAllies = aliveAllies, stagedAllies = stagedAllies, aliveEnemies = aliveEnemies }
+	end
+
+	local required = aliveAllies
+	if humanFarAway and State.pushCampaign ~= nil then
+		if State.pushCampaign.hgWaitStartAt == nil then
+			State.pushCampaign.hgWaitStartAt = now
+		end
+		-- Wait up to 18s for human to join the announced HG lane; if human prefers split-pushing, proceed with 4 bots
+		if (now - State.pushCampaign.hgWaitStartAt) >= 18.0 and aliveAllies >= 4 then
+			required = aliveAllies - 1
+		end
+	elseif State.pushCampaign ~= nil then
+		State.pushCampaign.hgWaitStartAt = nil
+	end
+
+	local ready = stagedAllies >= math.max(2, required)
+	return {
+		ready = ready,
+		aliveAllies = aliveAllies,
+		stagedAllies = stagedAllies,
+		aliveEnemies = aliveEnemies,
+	}
+end
+
+function S.AnnounceHighGroundPush(bot, lane)
+	local l = lane or LANE_MID
+	AnnouncePushCampaign(bot, l, S.AreAllLanesRazed() and 4 or 3, S.AreAllLanesRazed())
+end
+
 -- ============================================================================
--- 4. Tower Defense Economics, Proportional Allocation & Human Callout
+-- 5. Tower Defense Economics, Proportional Allocation & Human Callout
 -- ============================================================================
 local function GetEnemyAttackersNear(loc, radius)
 	local attackers = {}
@@ -435,7 +877,6 @@ local function GetEnemyAttackersNear(loc, radius)
 		end
 	end
 
-	-- Include incoming enemy TPs near the building
 	local enemyTeamIds = {}
 	for _, pid in ipairs(GetTeamPlayers(GetOpposingTeam()) or {}) do
 		enemyTeamIds[pid] = true
@@ -459,10 +900,11 @@ end
 function S.EvaluateTowerDefense(bot, lane, building, tier)
 	S.UpdateTracker()
 	if bot == nil or building == nil or building:IsNull() then
-		return { decision = "none", assigned = false, desire = 0 }
+		return { decision = "none", assigned = false, desire = 0, attackerCount = 0, attackerNW = 0, undefendable = false, needHuman = false }
 	end
 
 	local now = DotaTime()
+	local turbo = IsTurbo()
 	local cached = State.lastDefendEval[lane]
 	local eval = nil
 	if cached ~= nil and (now - cached.t) < 0.45 and cached.building == building then
@@ -472,7 +914,9 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 		local attackers, attackerNW = GetEnemyAttackersNear(loc, 2200)
 		local attackerCount = #attackers
 
-		if attackerCount == 0 then
+		-- During early laning phase, let standard laning + retreat handle 1v1 lane skirmishes on T1
+		local earlyLaning = now < (turbo and (5 * 60) or (8 * 60))
+		if attackerCount == 0 or (earlyLaning and tier == 1 and attackerCount <= 1) then
 			eval = {
 				decision = "no_heroes",
 				attackerCount = 0,
@@ -482,7 +926,6 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 				needHuman = false,
 			}
 		else
-			-- Gather allies who can respond (already close <= 3000u, TP/BoT ready, or TPing in)
 			local incomingAllyTp = {}
 			local myTeamIds = {}
 			for _, pid in ipairs(GetTeamPlayers(GetTeam()) or {}) do
@@ -532,8 +975,24 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 			-- Tower home-turf advantage n: T1=2000, T2=5000, T3+=+inf (always defend)
 			local towerAdvantage = (tier == 1 and 2000) or (tier == 2 and 5000) or math.huge
 
-			-- Case 1: T1/T2 undefendable even with all responders (including human)
-			if tier <= 2 and (totalRespondNW + towerAdvantage < attackerNW) then
+			-- Also account for level/power disparity on T1/T2 so vastly underleveled bots don't feed a fed carry
+			local attackerPower = 0
+			for _, a in ipairs(attackers) do
+				attackerPower = attackerPower + S.ComputeHeroPower(a.nw, a.level, math.max(0.5, a.hp))
+			end
+			local responderBasePower = 0
+			local responderCount = #botResponders + #humanResponders
+			for _, r in ipairs(botResponders) do
+				responderBasePower = responderBasePower + S.ComputeHeroPower(r.ally.nw, r.ally.level, math.max(0.4, r.ally.hp))
+			end
+			for _, r in ipairs(humanResponders) do
+				responderBasePower = responderBasePower + S.ComputeHeroPower(r.ally.nw, r.ally.level, math.max(0.4, r.ally.hp))
+			end
+			local responderPower = ApplyNumbersMultiplier(responderBasePower, responderCount, attackerCount) + (tier == 1 and 2500 or (tier == 2 and 5500 or 0))
+			local nwUndefendable = (tier <= 2) and (totalRespondNW + towerAdvantage < attackerNW)
+			local powerUndefendable = (tier <= 2) and (responderPower < attackerPower * 0.72)
+
+			if nwUndefendable or powerUndefendable then
 				State.undefendable[lane] = { untilTime = now + 14.0, tower = building }
 				J.Utils.GameStates = J.Utils.GameStates or {}
 				J.Utils.GameStates.undefendableTowers = State.undefendable
@@ -577,7 +1036,6 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 				local assignedIds = {}
 
 				if tier >= 3 then
-					-- T3 / Barracks / T4 / Ancient: ALL alive bots must defend!
 					for _, r in ipairs(botResponders) do
 						assignedIds[r.pid] = true
 						State.assignedDefenders[r.pid] = { lane = lane, untilTime = now + 2.0 }
@@ -593,8 +1051,6 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 						needHuman = needHuman,
 					}
 				elseif attackerCount <= 2 then
-					-- Single or dual enemy push on T1/T2: proportional force allocation!
-					-- Prefer already-close heroes and supports first; keep other jungle cores farming.
 					table.sort(botResponders, function(x, y)
 						local sx = x.dist + ((x.ally.pos <= 2 and not x.isClose) and 2200 or 0)
 						local sy = y.dist + ((y.ally.pos <= 2 and not y.isClose) and 2200 or 0)
@@ -612,8 +1068,6 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 						end
 					end
 
-					-- If bots alone still can't beat attackerNW and human hasn't arrived yet:
-					-- don't feed 1-by-1 into a fed solo/duo pusher on T1/T2
 					local waitHuman = needHuman and (not humanAlreadyThere) and (botRespondNW + towerAdvantage < attackerNW)
 					eval = {
 						decision = waitHuman and "wait_human" or "defend_proportional",
@@ -626,7 +1080,6 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 						needHuman = needHuman,
 					}
 				else
-					-- Group push (3+ enemies) on T1/T2 that is defendable: rally responders
 					local waitHuman = needHuman and (not humanAlreadyThere) and (botRespondNW + towerAdvantage < attackerNW)
 					if not waitHuman then
 						for _, r in ipairs(botResponders) do
@@ -659,9 +1112,14 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 	elseif eval.decision == "defend_group" and isAssigned then
 		desire = 0.86
 	elseif eval.decision == "defend_proportional" and isAssigned then
-		desire = 0.80
+		desire = 0.78
 	elseif eval.decision == "wait_human" then
 		desire = 0
+	end
+
+	-- Don't force a near-dead bot to die on an outer T1/T2 tower (allow RETREAT to save them)
+	if tier <= 2 and desire > 0 and J.GetHP(bot) < 0.28 then
+		desire = desire * 0.45
 	end
 
 	return {
@@ -678,7 +1136,7 @@ end
 function S.IsTowerUndefendable(tower)
 	if tower == nil or tower:IsNull() then return false end
 	local now = DotaTime()
-	for lane, entry in pairs(State.undefendable) do
+	for _, entry in pairs(State.undefendable) do
 		if entry ~= nil and entry.untilTime ~= nil and now <= entry.untilTime then
 			if entry.tower == tower then
 				return true
@@ -696,7 +1154,7 @@ function S.IsAssignedDefender(bot)
 end
 
 -- ============================================================================
--- 5. Coordinated 2-3 Hero Gank & Enemy Jungle Invasion Squad
+-- 6. Coordinated 2-3 Hero Gank & Enemy Jungle Invasion Squad
 -- ============================================================================
 local function CountOtherEnemiesNear(targetPid, loc, radius)
 	local c = 0
@@ -725,7 +1183,12 @@ local function RefreshGankPlan(bot)
 		return nil
 	end
 
-	-- Pause ganking if our base/high ground is under attack
+	-- Don't peel off from an active committed team push campaign or base defense
+	if State.pushCampaign ~= nil and State.pushCampaign.active then
+		State.gankPlan = nil
+		return nil
+	end
+
 	local myTeam = GetTeam()
 	local ourAncient = GetAncient(myTeam)
 	local enemyAncient = GetAncient(GetOpposingTeam())
@@ -734,12 +1197,11 @@ local function RefreshGankPlan(bot)
 		return nil
 	end
 	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
-	or J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2800) >= 1 then
+	or J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2600) >= 1 then
 		State.gankPlan = nil
 		return nil
 	end
 
-	-- Revalidate existing active plan
 	local plan = State.gankPlan
 	if plan ~= nil then
 		if now > plan.expiresAt then
@@ -748,14 +1210,13 @@ local function RefreshGankPlan(bot)
 			local target = State.enemies[plan.targetPid]
 			if target == nil or not target.alive or target.lastLoc == nil or target.lastSeenAgo > 12.0 then
 				plan = nil
-			elseif CountOtherEnemiesNear(plan.targetPid, target.lastLoc, 1800) >= 3 then
-				-- Target grouped up with whole enemy team -> abort gank (push/group counters gank!)
+			elseif CountOtherEnemiesNear(plan.targetPid, target.lastLoc, 1800) >= 2 then
+				-- Target grouped up with 2+ allies -> abort gank (push/group counters gank!)
 				plan = nil
 			else
 				plan.targetLoc = target.lastLoc
 			end
 		elseif plan.kind == "invade_jungle" then
-			-- If a squad member reached the jungle waypoint and saw nobody, finish sweep
 			local reachedCount = 0
 			for _, pid in ipairs(plan.squadList) do
 				local ally = State.allies[pid]
@@ -775,7 +1236,7 @@ local function RefreshGankPlan(bot)
 		end
 	end
 
-	-- Try Priority A: Visible / recently seen isolated high-NW farmer
+	-- Priority A: Visible / recently seen isolated high-NW farmer
 	local bestTarget = nil
 	local bestScore = -1
 	for pid, enemy in pairs(State.enemies) do
@@ -784,8 +1245,7 @@ local function RefreshGankPlan(bot)
 			if distToEnemyBase > 3600 then
 				local nearbyEnemyAllies = CountOtherEnemiesNear(pid, enemy.lastLoc, 2000)
 				if nearbyEnemyAllies <= 1 then
-					-- Prefer richer, more isolated targets
-					local score = enemy.nw * (nearbyEnemyAllies == 0 and 1.35 or 0.9)
+					local score = enemy.nw * (nearbyEnemyAllies == 0 and 1.35 or 0.85)
 					if score > bestScore then
 						bestScore = score
 						bestTarget = enemy
@@ -797,30 +1257,31 @@ local function RefreshGankPlan(bot)
 
 	local targetLoc = nil
 	local targetPid = nil
-	local targetNW = 0
+	local targetPower = 0
 	local planKind = nil
 
 	if bestTarget ~= nil then
 		planKind = "hunt_hero"
 		targetLoc = bestTarget.lastLoc
 		targetPid = bestTarget.pid
-		targetNW = bestTarget.nw
+		targetPower = S.ComputeHeroPower(bestTarget.nw, bestTarget.level, math.max(0.5, bestTarget.hp))
 	else
 		-- Priority B: Enemy jungle invasion sweep (after 12m / Turbo 8m, every 55s)
 		local invadeStart = turbo and (8 * 60) or (12 * 60)
 		local missingAlive = 0
-		local maxMissingNW = 0
+		local maxMissingPower = 0
 		for _, enemy in pairs(State.enemies) do
 			if enemy.alive and enemy.lastSeenAgo >= 8.0 then
 				missingAlive = missingAlive + 1
-				if enemy.nw > maxMissingNW then maxMissingNW = enemy.nw end
+				local p = S.ComputeHeroPower(enemy.nw, enemy.level, 1.0)
+				if p > maxMissingPower then maxMissingPower = p end
 			end
 		end
 		if now >= invadeStart and missingAlive >= 1 and (now - State.lastJungleInvadeAt) >= 55.0 then
 			local spots = (myTeam == TEAM_RADIANT) and DIRE_JUNGLE_SPOTS or RADIANT_JUNGLE_SPOTS
 			planKind = "invade_jungle"
 			targetLoc = spots[RandomInt(1, #spots)]
-			targetNW = math.max(maxMissingNW, 6000)
+			targetPower = math.max(maxMissingPower, 8000)
 		end
 	end
 
@@ -829,7 +1290,7 @@ local function RefreshGankPlan(bot)
 		return nil
 	end
 
-	-- Select 2-3 healthy, high-tempo allies within 5800u whose combined NW beats targetNW * 1.15
+	-- Select 2-3 healthy, high-tempo allies whose chain-CC weighted combat power beats targetPower * 1.15
 	local candidates = {}
 	for pid, ally in pairs(State.allies) do
 		if ally.alive and not ally.isHuman and ally.loc ~= nil
@@ -837,10 +1298,10 @@ local function RefreshGankPlan(bot)
 		and not S.IsAssignedDefender(ally.unit) then
 			local dist = J.GetDistance(ally.loc, targetLoc)
 			if dist <= 5800 then
-				-- Prioritize active tempo cores (Pos 2/3) & supports (Pos 4/5) and richer heroes nearby
 				local roleBonus = (ally.pos == 2 or ally.pos == 3 or ally.pos == 4) and 1.25 or 1.0
-				local score = (ally.nw * roleBonus) / (1 + dist / 2500)
-				candidates[#candidates + 1] = { pid = pid, ally = ally, dist = dist, score = score }
+				local pwr = S.ComputeHeroPower(ally.nw, ally.level, ally.hp)
+				local score = (pwr * roleBonus) / (1 + dist / 2500)
+				candidates[#candidates + 1] = { pid = pid, ally = ally, power = pwr, dist = dist, score = score }
 			end
 		end
 	end
@@ -854,18 +1315,20 @@ local function RefreshGankPlan(bot)
 
 	local squad = {}
 	local squadList = {}
-	local squadNW = 0
+	local squadBasePower = 0
 	for i = 1, math.min(3, #candidates) do
 		local c = candidates[i]
 		squad[c.pid] = true
 		squadList[#squadList + 1] = c.pid
-		squadNW = squadNW + c.ally.nw
-		if #squadList >= 2 and squadNW >= targetNW * 1.25 then
+		squadBasePower = squadBasePower + c.power
+		local effPower = ApplyNumbersMultiplier(squadBasePower, #squadList, 1)
+		if #squadList >= 2 and effPower >= targetPower * 1.25 then
 			break
 		end
 	end
 
-	if #squadList < 2 or squadNW < targetNW * 1.10 then
+	local finalSquadPower = ApplyNumbersMultiplier(squadBasePower, #squadList, 1)
+	if #squadList < 2 or finalSquadPower < targetPower * 1.10 then
 		State.gankPlan = nil
 		return nil
 	end
@@ -878,10 +1341,10 @@ local function RefreshGankPlan(bot)
 		kind = planKind,
 		targetPid = targetPid,
 		targetLoc = targetLoc,
-		targetNW = targetNW,
+		targetPower = targetPower,
 		squad = squad,
 		squadList = squadList,
-		squadNW = squadNW,
+		squadPower = finalSquadPower,
 		createdAt = now,
 		expiresAt = now + (planKind == "hunt_hero" and 24.0 or 20.0),
 	}
@@ -911,7 +1374,6 @@ function S.GetBotGankOrder(bot)
 	end
 
 	local distToTarget = GetUnitToLocationDistance(bot, plan.targetLoc)
-	-- Check if at least one squadmate is within 1500u of us before diving deep
 	local squadmatesNear = 0
 	for _, matePid in ipairs(plan.squadList) do
 		if matePid ~= pid then
@@ -942,13 +1404,6 @@ function S.IsInGankSquad(bot)
 	if bot == nil or State.gankPlan == nil then return false end
 	if DotaTime() > State.gankPlan.expiresAt then return false end
 	return State.gankPlan.squad[bot:GetPlayerID()] == true
-end
-
-function S.AnnounceHighGroundPush(bot)
-	local msg = Localization.Get('say_push_highground')
-	if msg then
-		SendTeamChatOnce(bot, 'push_highground_call', msg, 45)
-	end
 end
 
 return S

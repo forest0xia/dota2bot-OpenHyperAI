@@ -158,9 +158,10 @@ function GetDesireHelper()
             return 0.65
         end
         if nEnemiesInOurHalf >= 2 and vInvasionCenter ~= nil then
+            local invFight = Strategy.EvaluateAreaFight(vInvasionCenter, 1800, bot)
             local botDist = GetUnitToLocationDistance(bot, vInvasionCenter)
 
-            if IsSupport and botDist <= 3500 and J.GetHP(bot) > 0.5 then
+            if invFight.ratio >= 0.75 and IsSupport and botDist <= 3500 and J.GetHP(bot) > 0.5 then
                 bot.teamRoamTPLocation = vInvasionCenter
                 bot.teamRoamTPTime = GameTime()
                 bot.ohaInvasionUntil = GameTime() + 6
@@ -168,7 +169,7 @@ function GetDesireHelper()
                 return 0.65
             end
 
-            if IsHeroCore and J.GetPosition(bot) <= 3 and botDist <= 5000 then
+            if invFight.ratio >= 0.75 and IsHeroCore and J.GetPosition(bot) <= 3 and botDist <= 5000 then
                 local bIsNearestCore = true
                 local nAllySupportNear = 0
                 for _, ally in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
@@ -392,6 +393,10 @@ function ConsiderHelpAlly()
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestAlly:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestAlly:GetLocation(), 1600)
+        local helpFight = Strategy.EvaluateAreaFight(nClosestAlly:GetLocation(), 1600, bot)
+        if helpFight.ratio < 0.72 then
+            return nil, false
+        end
 
         for _, enemyHero in pairs(nInRangeEnemy) do
             if J.IsValidHero(enemyHero)
@@ -1453,6 +1458,10 @@ function X.ConsiderHelpWhenCoreIsTargeted()
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestCore:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestCore:GetLocation(), 1600)
+        local coreFight = Strategy.EvaluateAreaFight(nClosestCore:GetLocation(), 1600, bot)
+        if coreFight.ratio < 0.72 then
+            return nil, false
+        end
 
         for _, enemyHero in pairs(nInRangeEnemy) do
             if  J.IsValidHero(enemyHero)
