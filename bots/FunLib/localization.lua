@@ -131,6 +131,13 @@ local Localization = {
         say_defend_top = {"Defend top!", "They're pushing top!", "Help top lane!"},
         say_defend_mid = {"Defend mid!", "They're pushing mid!", "Help mid lane!"},
         say_defend_bot = {"Defend bot!", "They're pushing bot!", "Help bot lane!"},
+        lane_top = "top lane",
+        lane_mid = "mid lane",
+        lane_bot = "bot lane",
+        say_defend_need_human = "Need you to help defend %s — we can't hold without you!",
+        say_defend_give_up = "Too far behind to defend %s — split farm, save Glyph!",
+        say_push_highground = "Net worth advantage secured — group up and push high ground!",
+        say_gank_squad = "Grouping up to hunt an isolated target!",
     },
     zh = {
         welcome_msgs = {
@@ -264,6 +271,13 @@ local Localization = {
         say_defend_top = {"防守上路！", "上路有人推！", "支援上路！"},
         say_defend_mid = {"防守中路！", "中路有人推！", "支援中路！"},
         say_defend_bot = {"防守下路！", "下路有人推！", "支援下路！"},
+        lane_top = "上路",
+        lane_mid = "中路",
+        lane_bot = "下路",
+        say_defend_need_human = "需要你来一起守%s，不然打不过！",
+        say_defend_give_up = "经济差太大守不住%s，分头打钱，不交塔防！",
+        say_push_highground = "经济领先够多了，抱团推高！",
+        say_gank_squad = "带人去抓对面刷钱的！",
     },
     ru = {
         welcome_msgs = {
@@ -416,6 +430,13 @@ local Localization = {
         say_defend_top = {"Защищаем верх!", "Враги пушат верх!", "Нужна помощь сверху!"},
         say_defend_mid = {"Защищаем мид!", "Враги пушат центр!", "Нужна помощь в миде!"},
         say_defend_bot = {"Защищаем низ!", "Враги пушат низ!", "Нужна помощь снизу!"},
+        lane_top = "верх",
+        lane_mid = "мид",
+        lane_bot = "низ",
+        say_defend_need_human = "Нужна твоя помощь в защите (%s) — без тебя не удержим!",
+        say_defend_give_up = "Слишком сильно отстаем, %s не удержать — расходимся на фарм, Глиф не тратим!",
+        say_push_highground = "Есть преимущество по золоту — собираемся и заходим на хайграунд!",
+        say_gank_squad = "Собираемся в ганк на одиночную цель!",
     },
     ja = {
         welcome_msgs = {
@@ -542,6 +563,13 @@ local Localization = {
         say_defend_top = {"トップ守れ！", "敵がトップ押してる！", "トップ助けて！"},
         say_defend_mid = {"ミッド守れ！", "敵がミッド押してる！", "ミッド助けて！"},
         say_defend_bot = {"ボット守れ！", "敵がボット押してる！", "ボット助けて！"},
+        lane_top = "トップ",
+        lane_mid = "ミッド",
+        lane_bot = "ボット",
+        say_defend_need_human = "%sの防衛に来てほしい！君がいないと守りきれない！",
+        say_defend_give_up = "資産差が大きすぎて%sは守れない！散らばってファーム、グリフは温存！",
+        say_push_highground = "資産リード十分！集合してハイグラウンドを攻めよう！",
+        say_gank_squad = "孤立した敵をガンクしに行こう！",
     },
 }
 
