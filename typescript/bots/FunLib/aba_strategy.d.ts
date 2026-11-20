@@ -93,6 +93,8 @@ export function GetHighGroundStagingStatus(lane: Lane, laneFrontLoc: Vector): Hi
 export function EvaluateTowerDefense(bot: Unit, lane: Lane, building: Unit | null, tier: number): TowerDefenseEval;
 export function IsTowerUndefendable(tower: Unit | null): boolean;
 export function IsAssignedDefender(bot: Unit): boolean;
+export function IsBehindMidGame(): boolean;
+export function HasActiveCarryFarmers(): boolean;
 export function GetBotGankOrder(bot: Unit): GankOrder;
 export function IsInGankSquad(bot: Unit): boolean;
 export function AnnounceHighGroundPush(bot: Unit, lane?: Lane): void;

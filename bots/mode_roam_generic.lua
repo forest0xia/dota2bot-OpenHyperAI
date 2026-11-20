@@ -1017,10 +1017,16 @@ function ThinkStrategyGankSquad()
 	local order = activeGankOrder
 	if order == nil or not order.active or order.targetLoc == nil then return end
 
-	-- Engage visible enemy hero if we have numbers or they are low
+	-- Engage visible enemy hero if combat power favors us or they are low
+	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
 	local nearbyEnemies = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
-	local nearbyAllies = bot:GetNearbyHeroes(1400, false, BOT_MODE_NONE)
 	if nearbyEnemies ~= nil and #nearbyEnemies > 0 then
+		if order.kind == "space_push" and localFight.ratio < 0.78 then
+			-- Enemies rotated to answer our space-making push -> back off safely without feeding!
+			local safeBack = J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 900)
+			bot:Action_MoveToLocation(safeBack)
+			return
+		end
 		local bestEnemy = nil
 		local bestDist = 99999
 		for _, e in ipairs(nearbyEnemies) do
@@ -1036,11 +1042,41 @@ function ThinkStrategyGankSquad()
 				end
 			end
 		end
-		if bestEnemy ~= nil and (#nearbyAllies >= #nearbyEnemies or J.GetHP(bestEnemy) < 0.4) then
+		if bestEnemy ~= nil and (localFight.ratio >= 0.82 or J.GetHP(bestEnemy) < 0.35) then
 			bot:SetTarget(bestEnemy)
 			bot:Action_AttackUnit(bestEnemy, true)
 			return
 		end
+	end
+
+	-- Pos 3/4/5 opposite-lane space-making pressure push: shove lane creeps & chip outer tower behind creeps!
+	if order.kind == "space_push" then
+		local enemyLaneCreeps = bot:GetNearbyLaneCreeps(1200, true)
+		if enemyLaneCreeps ~= nil and #enemyLaneCreeps > 0 and J.IsValid(enemyLaneCreeps[1]) and J.CanBeAttacked(enemyLaneCreeps[1]) then
+			bot:Action_AttackUnit(enemyLaneCreeps[1], true)
+			return
+		end
+		local enemyTowers = bot:GetNearbyTowers(1100, true)
+		local allyCreeps = bot:GetNearbyLaneCreeps(1000, false)
+		if enemyTowers ~= nil and #enemyTowers > 0 and J.IsValidBuilding(enemyTowers[1]) and J.CanBeAttacked(enemyTowers[1]) then
+			if #allyCreeps >= 2 and enemyTowers[1]:GetAttackTarget() ~= bot then
+				bot:Action_AttackUnit(enemyTowers[1], true)
+				return
+			else
+				local behind = J.VectorTowards(enemyTowers[1]:GetLocation(), J.GetTeamFountain(), 950)
+				bot:Action_MoveToLocation(behind)
+				return
+			end
+		end
+		local dist = GetUnitToLocationDistance(bot, order.targetLoc)
+		if order.shouldWaitForSquad and dist < 1200 then
+			local holdLoc = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 950)
+			bot:Action_MoveToLocation(holdLoc)
+			return
+		end
+		local pushPt = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 220)
+		bot:Action_AttackMove(pushPt)
+		return
 	end
 
 	-- Stage just outside vision until at least one squadmate closes in

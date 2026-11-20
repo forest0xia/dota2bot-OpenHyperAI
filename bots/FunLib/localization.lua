@@ -139,6 +139,7 @@ local Localization = {
         say_push_highground = "Economy advantage secured — everyone group up to push %s high ground!",
         say_push_outer = "Grouping up to push %s Tier %d tower!",
         say_push_end = "All three lanes are down — group up mid to end the game!",
+        say_space_push = "Pos 3/4/5 pressuring %s to create space — cores keep farming safely!",
         say_gank_squad = "Grouping up to hunt an isolated target!",
     },
     zh = {
@@ -281,6 +282,7 @@ local Localization = {
         say_push_highground = "经济领先足够，全员集合推%s高地！",
         say_push_outer = "集合推%s%d塔！",
         say_push_end = "三路已破，全员中路集合一波推基地！",
+        say_space_push = "三四五号位去%s抱团牵制推塔，大哥安心刷钱！",
         say_gank_squad = "带人去抓对面刷钱的！",
     },
     ru = {
@@ -442,6 +444,7 @@ local Localization = {
         say_push_highground = "Преимущество по золоту есть — собираемся все вместе и заходим на хайграунд (%s)!",
         say_push_outer = "Собираемся на %s — пушим Т%d!",
         say_push_end = "Все три стороны сломаны — собираемся в миде и заканчиваем игру!",
+        say_space_push = "Тройка и саппорты давят %s ради спейса — коры, спокойно фармите!",
         say_gank_squad = "Собираемся в ганк на одиночную цель!",
     },
     ja = {
@@ -577,6 +580,7 @@ local Localization = {
         say_push_highground = "資産リード十分！全員集合して%sのハイグラウンドを攻めよう！",
         say_push_outer = "集合して%sのティア%dタワーを折ろう！",
         say_push_end = "全レーンの兵舎を破壊した！ミッドに集合して一気に終わらせよう！",
+        say_space_push = "3・4・5番で%sを押してスペースを作るよ、コアは安心してファームして！",
         say_gank_squad = "孤立した敵をガンクしに行こう！",
     },
 }

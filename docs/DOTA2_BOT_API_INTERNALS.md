@@ -59,7 +59,7 @@ During `CDOTA_Bot::Init`, the engine iterates `mode = 0..31` over `EDOTABotMode`
 | 27 | `BOT_CHALLENGE_MODE_ENDGAME` | `mode_bot_challenge_mode_endgame_generic.lua` | — | Engine slot present |
 | 28 | `WATCHER` | `mode_watcher_generic.lua` | — | C++ `Think` exists; no `GetDesire` export / Lua constant |
 | 29 | `WISDOM_SHRINE` | `mode_wisdom_shrine_generic.lua` | — | Engine mode (`CDOTA_BotMode_WisdomShrine`); no Lua `BOT_MODE_*` constant |
-| 30 | `LOTUS_POOL` | `mode_lotus_pool_generic.lua` | — | Engine mode (`CDOTA_BotMode_LotusPool`); no Lua `BOT_MODE_*` constant |
+| 30 | `LOTUS_POOL` | `mode_lotus_pool_generic.lua` | — | Active override in OHA (`ability_lotus_pool` is `PASSIVE`, 350u capture ring); no Lua `BOT_MODE_*` constant |
 | 31 | `DEWARD` | `mode_deward_generic.lua` | — | Engine mode (`CDOTA_BotMode_Deward`); no Lua `BOT_MODE_*` constant |
 
 ### Mode Slot Gotchas

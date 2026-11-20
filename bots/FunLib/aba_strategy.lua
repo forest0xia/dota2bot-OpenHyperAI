@@ -1051,9 +1051,11 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 						needHuman = needHuman,
 					}
 				elseif attackerCount <= 2 then
+					local behindMid = S.IsBehindMidGame()
+					local carryPullPenalty = behindMid and 3600 or 2200
 					table.sort(botResponders, function(x, y)
-						local sx = x.dist + ((x.ally.pos <= 2 and not x.isClose) and 2200 or 0)
-						local sy = y.dist + ((y.ally.pos <= 2 and not y.isClose) and 2200 or 0)
+						local sx = x.dist + ((x.ally.pos <= 2 and not x.isClose) and carryPullPenalty or 0)
+						local sy = y.dist + ((y.ally.pos <= 2 and not y.isClose) and carryPullPenalty or 0)
 						return sx < sy
 					end)
 
@@ -1153,6 +1155,42 @@ function S.IsAssignedDefender(bot)
 	return entry ~= nil and DotaTime() <= (entry.untilTime or -1)
 end
 
+-- True in mid-game when behind: Pos 1/2 carries should rotate lane<->jungle to catch up,
+-- while Pos 3/4/5 form a tempo/space-making squad (gank/defend/ward/opposite-lane pressure).
+function S.IsBehindMidGame()
+	S.UpdateTracker()
+	local now = DotaTime()
+	local turbo = IsTurbo()
+	local startT = turbo and (7 * 60) or (10 * 60)
+	if now < startT or J.IsLateGame() then
+		return false
+	end
+	if State.pushCampaign ~= nil and State.pushCampaign.active then
+		return false
+	end
+	local myTeam = GetTeam()
+	local ourAncient = GetAncient(myTeam)
+	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+	or (ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2400) >= 1) then
+		return false
+	end
+	local teamPower = S.EvaluateTeamCombatPower()
+	return teamPower.ratio < 0.92
+end
+
+-- True while at least one Pos 1 or Pos 2 carry still needs farm (not yet 6-slotted)
+function S.HasActiveCarryFarmers()
+	S.UpdateTracker()
+	for _, ally in pairs(State.allies) do
+		if ally.pos <= 2 and ally.nw < 24000 then
+			if ally.alive or ally.reviveTime <= 18.0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- ============================================================================
 -- 6. Coordinated 2-3 Hero Gank & Enemy Jungle Invasion Squad
 -- ============================================================================
@@ -1216,6 +1254,26 @@ local function RefreshGankPlan(bot)
 			else
 				plan.targetLoc = target.lastLoc
 			end
+		elseif plan.kind == "space_push" then
+			-- Refresh target lane front; abort immediately if enemies rotate to answer our pressure!
+			if plan.lane == nil or S.IsLaneRazed(plan.lane) or S.GetLaneTier(plan.lane) >= 3 then
+				plan = nil
+			else
+				local lf = GetLaneFrontLocation(myTeam, plan.lane, 0)
+				local enemiesNearLane = 0
+				for _, enemy in pairs(State.enemies) do
+					if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 8.0 then
+						if J.GetDistance(enemy.lastLoc, lf) <= 2600 then
+							enemiesNearLane = enemiesNearLane + 1
+						end
+					end
+				end
+				if enemiesNearLane >= 2 then
+					plan = nil
+				else
+					plan.targetLoc = lf
+				end
+			end
 		elseif plan.kind == "invade_jungle" then
 			local reachedCount = 0
 			for _, pid in ipairs(plan.squadList) do
@@ -1257,16 +1315,56 @@ local function RefreshGankPlan(bot)
 
 	local targetLoc = nil
 	local targetPid = nil
+	local targetLane = nil
 	local targetPower = 0
 	local planKind = nil
+	local behindMid = S.IsBehindMidGame()
 
 	if bestTarget ~= nil then
 		planKind = "hunt_hero"
 		targetLoc = bestTarget.lastLoc
 		targetPid = bestTarget.pid
 		targetPower = S.ComputeHeroPower(bestTarget.nw, bestTarget.level, math.max(0.5, bestTarget.hp))
-	else
-		-- Priority B: Enemy jungle invasion sweep (after 12m / Turbo 8m, every 55s)
+	elseif behindMid then
+		-- Priority B (Mid-game behind): Pos 3/4/5 group-pressure an opposite outer lane (T1/T2)
+		-- when 2+ enemies are visibly showing far away, forcing rotations to make space for Pos 1/2!
+		local visibleLocs = {}
+		for _, enemy in pairs(State.enemies) do
+			if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 7.0 then
+				visibleLocs[#visibleLocs + 1] = enemy.lastLoc
+			end
+		end
+		if #visibleLocs >= 2 then
+			local bestLane = nil
+			local bestLaneLoc = nil
+			local bestMinEnemyDist = -1
+			for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+				local tier = S.GetLaneTier(ln)
+				if tier <= 2 then
+					local lf = GetLaneFrontLocation(myTeam, ln, 0)
+					local minD = 99999
+					for _, eloc in ipairs(visibleLocs) do
+						local d = J.GetDistance(lf, eloc)
+						if d < minD then minD = d end
+					end
+					if minD >= 3600 and minD > bestMinEnemyDist then
+						bestMinEnemyDist = minD
+						bestLane = ln
+						bestLaneLoc = lf
+					end
+				end
+			end
+			if bestLane ~= nil and bestLaneLoc ~= nil then
+				planKind = "space_push"
+				targetLane = bestLane
+				targetLoc = bestLaneLoc
+				targetPower = 1 -- opposite lane is empty; any 2-3 Pos 3/4/5 squad can pressure it safely
+			end
+		end
+	end
+
+	if planKind == nil then
+		-- Priority C: Enemy jungle invasion sweep (after 12m / Turbo 8m, every 55s)
 		local invadeStart = turbo and (8 * 60) or (12 * 60)
 		local missingAlive = 0
 		local maxMissingPower = 0
@@ -1290,15 +1388,30 @@ local function RefreshGankPlan(bot)
 		return nil
 	end
 
-	-- Select 2-3 healthy, high-tempo allies whose chain-CC weighted combat power beats targetPower * 1.15
+	-- Select 2-3 healthy tempo allies.
+	-- When behind in mid-game (or space_push), PROTECT Pos 1/2 carries so they keep farming safely,
+	-- and form the 3-hero Pos 3 + Pos 4 + Pos 5 tempo squad!
 	local candidates = {}
 	for pid, ally in pairs(State.allies) do
 		if ally.alive and not ally.isHuman and ally.loc ~= nil
-		and ally.hp >= 0.65 and ally.mp >= 0.35
+		and ally.hp >= 0.62 and ally.mp >= 0.30
 		and not S.IsAssignedDefender(ally.unit) then
 			local dist = J.GetDistance(ally.loc, targetLoc)
-			if dist <= 5800 then
-				local roleBonus = (ally.pos == 2 or ally.pos == 3 or ally.pos == 4) and 1.25 or 1.0
+			local maxDist = (planKind == "space_push") and 6500 or 5800
+			local allowThisRole = true
+			if planKind == "space_push" then
+				allowThisRole = (ally.pos >= 3)
+			elseif behindMid then
+				-- Never pull Pos 1 out of comeback farm; only include Pos 2 if right next to a free gank
+				if ally.pos == 1 then
+					allowThisRole = false
+				elseif ally.pos == 2 and (planKind ~= "hunt_hero" or dist > 2200) then
+					allowThisRole = false
+				end
+			end
+			if allowThisRole and dist <= maxDist then
+				local roleBonus = (behindMid and ally.pos >= 3) and 1.80
+					or ((ally.pos == 2 or ally.pos == 3 or ally.pos == 4) and 1.25 or 1.0)
 				local pwr = S.ComputeHeroPower(ally.nw, ally.level, ally.hp)
 				local score = (pwr * roleBonus) / (1 + dist / 2500)
 				candidates[#candidates + 1] = { pid = pid, ally = ally, power = pwr, dist = dist, score = score }
@@ -1322,13 +1435,14 @@ local function RefreshGankPlan(bot)
 		squadList[#squadList + 1] = c.pid
 		squadBasePower = squadBasePower + c.power
 		local effPower = ApplyNumbersMultiplier(squadBasePower, #squadList, 1)
-		if #squadList >= 2 and effPower >= targetPower * 1.25 then
+		-- When behind or space-pushing, prefer gathering all 3 (Pos 3/4/5) for full 1.44x chain-CC power
+		if not behindMid and planKind ~= "space_push" and #squadList >= 2 and effPower >= targetPower * 1.25 then
 			break
 		end
 	end
 
 	local finalSquadPower = ApplyNumbersMultiplier(squadBasePower, #squadList, 1)
-	if #squadList < 2 or finalSquadPower < targetPower * 1.10 then
+	if #squadList < 2 or (planKind ~= "space_push" and finalSquadPower < targetPower * 1.08) then
 		State.gankPlan = nil
 		return nil
 	end
@@ -1339,6 +1453,7 @@ local function RefreshGankPlan(bot)
 
 	State.gankPlan = {
 		kind = planKind,
+		lane = targetLane,
 		targetPid = targetPid,
 		targetLoc = targetLoc,
 		targetPower = targetPower,
@@ -1346,12 +1461,19 @@ local function RefreshGankPlan(bot)
 		squadList = squadList,
 		squadPower = finalSquadPower,
 		createdAt = now,
-		expiresAt = now + (planKind == "hunt_hero" and 24.0 or 20.0),
+		expiresAt = now + (planKind == "space_push" and 28.0 or (planKind == "hunt_hero" and 24.0 or 20.0)),
 	}
 
-	local gankMsg = Localization.Get('say_gank_squad')
-	if gankMsg then
-		SendTeamChatOnce(bot, 'gank_squad_call', gankMsg, 50)
+	if planKind == "space_push" and targetLane ~= nil then
+		local fmt = Localization.Get('say_space_push')
+		if fmt then
+			SendTeamChatOnce(bot, 'space_push_call', string.format(fmt, GetLaneDisplayName(targetLane)), 55)
+		end
+	else
+		local gankMsg = Localization.Get('say_gank_squad')
+		if gankMsg then
+			SendTeamChatOnce(bot, 'gank_squad_call', gankMsg, 50)
+		end
 	end
 
 	return State.gankPlan
@@ -1387,11 +1509,12 @@ function S.GetBotGankOrder(bot)
 	end
 
 	local shouldWaitForSquad = (distToTarget < 1300) and (squadmatesNear == 0)
-	local desire = (plan.kind == "hunt_hero") and 0.72 or 0.64
+	local desire = (plan.kind == "hunt_hero") and 0.72 or (plan.kind == "space_push" and 0.68 or 0.64)
 
 	return {
 		active = true,
 		kind = plan.kind,
+		lane = plan.lane,
 		targetPid = plan.targetPid,
 		targetLoc = plan.targetLoc,
 		shouldWaitForSquad = shouldWaitForSquad,

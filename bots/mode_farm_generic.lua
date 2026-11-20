@@ -126,7 +126,8 @@ function GetDesireHelper()
 		or botActiveMode == BOT_MODE_RUNE
 		or botActiveMode == BOT_MODE_WARD
 		or botActiveMode == BOT_MODE_RETREAT
-		or botActiveMode == BOT_MODE_OUTPOST) and botActiveModeDesire > 0)
+		or botActiveMode == BOT_MODE_OUTPOST
+		or botActiveMode == 30) and botActiveModeDesire > 0)
     then
         return BOT_MODE_DESIRE_NONE
     end
@@ -376,6 +377,34 @@ function GetDesireHelper()
 	local hgEval = Strategy.EvaluateHighGroundPush()
 	local activeCamp = Strategy.GetActivePushCampaign()
 	local teamPower = Strategy.EvaluateTeamCombatPower()
+	local behindMid = Strategy.IsBehindMidGame()
+	local myPos = J.GetPosition(bot)
+	local carriesNeedFarm = Strategy.HasActiveCarryFarmers()
+
+	-- Role farm discipline: Pos 4/5 supports NEVER eat allied jungle while Pos 1/2 carries still need farm!
+	-- They may only catch an unclaimed pushed-in lane wave when no Pos 1/2/3 core is nearby.
+	if myPos >= 4 and carriesNeedFarm then
+		local unclaimedWave = bot:GetNearbyLaneCreeps(1100, true)
+		local coreNearby = false
+		if #unclaimedWave > 0 then
+			for i = 1, 5 do
+				local m = GetTeamMember(i)
+				if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and J.GetPosition(m) <= 3 then
+					if GetUnitToUnitDistance(m, bot) <= 2200 then
+						coreNearby = true
+						break
+					end
+				end
+			end
+		end
+		if #unclaimedWave > 0 and not coreNearby and J.GetHP(bot) > 0.45 then
+			hLaneCreepList = unclaimedWave
+			bot.farmLocation = J.GetCenterOfUnits(hLaneCreepList)
+			return 0.36
+		end
+		return BOT_MODE_DESIRE_NONE
+	end
+
 	local nFarmRampStart = J.IsModeTurbo() and 8 * 60 or 10 * 60
 	local nFarmRampEnd   = J.IsModeTurbo() and 14 * 60 or 20 * 60
 	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.35, 0.5)
@@ -383,6 +412,12 @@ function GetDesireHelper()
 	or hgEval.allowed
 	or (teamPower.ratio >= 0.88 and (timeline.pushT1Now or timeline.pushT2Now)) then
 		nFarmCap = math.min(nFarmCap, 0.36)
+	elseif behindMid and myPos <= 2 then
+		-- Mid-game behind: empower Pos 1/2 carries to efficiently rotate safe lane <-> safe jungle
+		nFarmCap = math.max(nFarmCap, 0.56)
+	elseif behindMid and myPos == 3 then
+		-- Mid-game behind: Pos 3 prioritizes creating space with Pos 4/5 over passive jungling
+		nFarmCap = math.min(nFarmCap, 0.38)
 	end
 
 	-- Pause farming to defend threatened Tier 3+/Base towers (even vs solo hero) or defendable Tier 2 towers
@@ -439,16 +474,21 @@ function GetDesireHelper()
 				and bot:GetNetWorth() < 15000
 			local nDeaths = GetHeroDeaths(bot:GetPlayerID())
 
-			if bEarlyGame and nDeaths < 5 then
+			-- When behind in mid-game, Pos 1/2 carries ALWAYS check safe lanes regardless of death count
+			-- so they alternate smoothly between safe lane waves and jungle camps!
+			if (bEarlyGame and nDeaths < 5) or (behindMid and myPos <= 2) then
 				-- Find the closest safe lane front to farm
 				local bestLane = nil
 				local bestDist = 99999
 				for _, lane in pairs({LANE_TOP, LANE_MID, LANE_BOT}) do
 					local laneFront = GetLaneFrontLocation(GetTeam(), lane, 0)
 					local dist = GetUnitToLocationDistance(bot, laneFront)
-					local nEnemiesAtLane = J.GetEnemiesNearLoc(laneFront, 1400)
-					-- Only consider safe lanes (no enemies or we're stronger)
-					if #nEnemiesAtLane == 0 and dist < bestDist then
+					local nEnemiesAtLane = J.GetLastSeenEnemiesNearLoc(laneFront, 1800)
+					local ancOur = GetAncient(GetTeam())
+					local ancEne = GetAncient(GetOpposingTeam())
+					local safeHalf = (ancOur == nil or ancEne == nil)
+						or (J.GetDistance(laneFront, ancOur:GetLocation()) <= J.GetDistance(laneFront, ancEne:GetLocation()) + 800)
+					if #nEnemiesAtLane == 0 and (not behindMid or safeHalf) and dist < bestDist then
 						bestDist = dist
 						bestLane = lane
 					end
@@ -462,6 +502,10 @@ function GetDesireHelper()
 			end
 
 			-- Late game or dangerous lanes: farm jungle camps
+			-- Mid-game behind: Pos 3 leaves allied-half safe jungle camps to Pos 1/2 carries!
+			if behindMid and myPos == 3 and carriesNeedFarm then
+				return BOT_MODE_DESIRE_NONE
+			end
 			if preferedCamp == nil then preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp);end
 
 			if preferedCamp ~= nil then
@@ -493,7 +537,10 @@ function GetDesireHelper()
 		end
 	end
 
-	if not J.IsInLaningPhase() and (bCore or J.IsLateGame() or bot:GetLevel() >= 18) then
+	if not J.IsInLaningPhase() and (bCore or (not carriesNeedFarm and (J.IsLateGame() or bot:GetLevel() >= 18))) then
+		if behindMid and myPos == 3 and carriesNeedFarm then
+			return BOT_MODE_DESIRE_NONE
+		end
 		hLaneCreepList = bot:GetNearbyLaneCreeps(1600, true)
 		if preferedCamp == nil then preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp) end
 		return Min(BOT_MODE_DESIRE_LOW, nFarmCap)
