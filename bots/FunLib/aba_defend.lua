@@ -203,6 +203,7 @@ end
 local ____exports = {}
 local getDefendState, updateDefendGameStateCache, updateDefendLocationStateCache, updateDefendUnitStateCache, _q, _keyLoc, _recentHeroCountNear, IsValidBuildingTarget, IsBaseThreatActive, WeightedEnemiesAroundLocation, GetThreatenedLane, GetClosestAllyPos, IsThereNoTeammateTravelBootsDefender, GetHighGroundEdgeWaitPoint, ConsiderPingedDefend, okLoc, Localization, PING_DELTA, MAX_DESIRE_CAP, BASE_THREAT_RADIUS, BASE_THREAT_HOLD, CACHE_ENEMY_AROUND_LOC_HZ, CACHE_LASTSEEN_WINDOW, nTeam, _threatLaneSticky, baseThreatUntil, fTraveBootsDefendTime, _cacheEnemyAroundLoc, DEFEND_CACHE_TTL, defendGameStateCache, defendLocationStateCache, defendUnitStateCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
+local Strategy = require(GetScriptDirectory().."/FunLib/aba_strategy")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
 local BotActionDesire = ____dota.BotActionDesire
@@ -399,7 +400,7 @@ function GetThreatenedLane()
         local hgEdge = GetHighGroundEdgeWaitPoint(nTeam, ln)
         local enemiesAtHGBuilding = jmz.GetLastSeenEnemiesNearLoc(hgEdge, 2000)
         local ourAncient = GetAncient(nTeam)
-        local enemiesAtBase = ourAncient and jmz.GetLastSeenEnemiesNearLoc(
+        local enemiesAtBase = ourAncient ~= nil and jmz.GetLastSeenEnemiesNearLoc(
             ourAncient:GetLocation(),
             2600
         ) or ({})
@@ -917,62 +918,37 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     if botLevel < 3 then
         return BotModeDesire.None
     end
-    local closeEnemiesDefend = jmz.GetEnemiesNearLoc(
-        bot:GetLocation(),
-        900
-    )
-    local closeAlliesDefend = jmz.GetAlliesNearLoc(
-        bot:GetLocation(),
-        900
-    )
-    if #closeEnemiesDefend > 0 and #closeAlliesDefend >= #closeEnemiesDefend then
-        return math.min(0.3, BotModeDesire.Moderate)
+    local furthestBuilding, urgentMul, buildingTier = unpack(____exports.GetFurthestBuildingOnLane(lane))
+    if not IsValidBuildingTarget(furthestBuilding) then
+        return BotModeDesire.None
     end
-    local teamIsPushing = false
-    do
-        local i = 1
-        while i <= #GetTeamPlayers(nTeam) do
-            local member = GetTeamMember(i)
-            if member and member ~= bot and member:IsAlive() then
-                local mode = member:GetActiveMode()
-                if mode == BotMode.PushTowerTop or mode == BotMode.PushTowerMid or mode == BotMode.PushTowerBot then
-                    local alliesNear = jmz.GetAlliesNearLoc(
-                        member:GetLocation(),
-                        1600
-                    )
-                    if #alliesNear >= 3 then
-                        teamIsPushing = true
-                        break
-                    end
-                end
-            end
-            i = i + 1
-        end
+    local defenseEval = Strategy.EvaluateTowerDefense(bot, lane, furthestBuilding, buildingTier)
+    if defenseEval.decision == "give_up" or defenseEval.decision == "wait_human" then
+        bot._defendReason = defenseEval.decision
+        return BotModeDesire.None
     end
-    if teamIsPushing then
-        return BotModeDesire.VeryLow
+    if defenseEval.decision == "defend_proportional" and not defenseEval.assigned then
+        bot._defendReason = "skip_unassigned_farm"
+        return BotModeDesire.None
     end
     local recentlyHit = bot:WasRecentlyDamagedByAnyHero(5) or bot:WasRecentlyDamagedByTower(5)
     local threatenedLane = GetThreatenedLane()
     local panic = {active = false, floor = 0}
     local enemiesAtAncient = ancient and jmz.Utils.CountEnemyHeroesNear(
         ancient:GetLocation(),
-        2200
+        2400
     ) or 0
     local enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team)
-    if enemiesOnHG >= 2 and not recentlyHit then
-        if lane ~= threatenedLane then
+    if enemiesOnHG >= 1 or enemiesAtAncient >= 1 or buildingTier >= 3 and defenseEval.attackerCount >= 1 then
+        if lane ~= threatenedLane and not (buildingTier >= 3 and defenseEval.attackerCount >= 1) then
             return BotModeDesire.VeryLow
         end
         baseThreatUntil = DotaTime() + BASE_THREAT_HOLD
-        panic = {
-            active = true,
-            floor = 0.96,
-            forceLoc = ancient and jmz.AdjustLocationWithOffsetTowardsFountain(
-                ancient:GetLocation(),
-                300
-            ) or ds.defendLoc
-        }
+        local targetAnchor = enemiesAtAncient >= 1 and ancient and jmz.AdjustLocationWithOffsetTowardsFountain(
+            ancient:GetLocation(),
+            300
+        ) or furthestBuilding:GetLocation()
+        panic = {active = true, floor = 0.96, forceLoc = targetAnchor}
         bot.laneToDefend = lane
         local enemyTeamIds = GetTeamPlayers(gameState.enemyTeam)
         local incoming = __TS__ArrayFilter(
@@ -993,38 +969,30 @@ function ____exports.GetDefendDesireHelper(bot, lane)
             baseThreatUntil = DotaTime() + BASE_THREAT_HOLD + 4
         end
     end
-    if enemiesAtAncient >= 1 then
-        if lane ~= threatenedLane then
-            return BotModeDesire.VeryLow
-        end
-        if ancient then
-            local defenders = jmz.GetAlliesNearLoc(
-                ancient:GetLocation(),
-                1600
-            )
-            local anyThere = __TS__ArraySome(
-                defenders,
-                function(____, a) return jmz.IsValidHero(a) end
-            )
-            if not anyThere then
-                local pos = jmz.GetPosition(bot)
-                local isSupport = pos == 4 or pos == 5
-                local closestSupportPos = GetClosestAllyPos(
-                    {4, 5},
-                    ancient:GetLocation()
-                )
-                if isSupport and pos == closestSupportPos then
-                    panic = {
-                        active = true,
-                        floor = math.max(panic.floor, 0.94),
-                        forceLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
-                            ancient:GetLocation(),
-                            300
+    if not panic.active and defenseEval.attackerCount == 0 then
+        local teamIsPushing = false
+        do
+            local i = 1
+            while i <= #GetTeamPlayers(nTeam) do
+                local member = GetTeamMember(i)
+                if member and member ~= bot and member:IsAlive() then
+                    local mode = member:GetActiveMode()
+                    if mode == BotMode.PushTowerTop or mode == BotMode.PushTowerMid or mode == BotMode.PushTowerBot then
+                        local alliesNear = jmz.GetAlliesNearLoc(
+                            member:GetLocation(),
+                            1600
                         )
-                    }
-                    bot.laneToDefend = lane
+                        if #alliesNear >= 3 then
+                            teamIsPushing = true
+                            break
+                        end
+                    end
                 end
+                i = i + 1
             end
+        end
+        if teamIsPushing then
+            return BotModeDesire.VeryLow
         end
     end
     local isBaseThreatActive = IsBaseThreatActive()
@@ -1076,7 +1044,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ds.weAreStronger = jmz.WeAreStronger(bot, 2500)
     local pos = jmz.GetPosition(bot)
     local bMyLane = bot:GetAssignedLane() == lane
-    if #ds.nInRangeEnemy > 0 or not bMyLane and pos == 1 and gameState.isLaningPhase or jmz.IsDoingRoshan(bot) and #jmz.GetAlliesNearLoc(
+    if not panic.active and not defenseEval.assigned and (not bMyLane and pos == 1 and gameState.isLaningPhase or jmz.IsDoingRoshan(bot) and #jmz.GetAlliesNearLoc(
         jmz.GetCurrentRoshanLocation(),
         2800
     ) >= 3 or jmz.IsDoingTormentor(bot) and (#jmz.GetAlliesNearLoc(
@@ -1085,7 +1053,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ) >= 2 or #jmz.GetAlliesNearLoc(
         jmz.GetTormentorWaitingLocation(team),
         2500
-    ) >= 2) and enemiesAtAncient == 0 then
+    ) >= 2) and enemiesAtAncient == 0) then
         return BotModeDesire.VeryLow
     end
     local pingFloor = 0
@@ -1096,10 +1064,6 @@ function ____exports.GetDefendDesireHelper(bot, lane)
             bot.laneToDefend = lane
             pingFloor = 0.95
         end
-    end
-    local furthestBuilding, urgentMul, buildingTier = unpack(____exports.GetFurthestBuildingOnLane(lane))
-    if not IsValidBuildingTarget(furthestBuilding) then
-        return BotModeDesire.None
     end
     local shouldDef = ____exports.ShouldDefend(bot, furthestBuilding, 1600)
     local isBaseBuilding = buildingTier >= 3
@@ -1191,8 +1155,13 @@ function ____exports.GetDefendDesireHelper(bot, lane)
             return BotModeDesire.None
         end
     end
+    if defenseEval.assigned and defenseEval.desire > 0 then
+        nDefendDesire = math.max(nDefendDesire, defenseEval.desire)
+        bot._defendReason = defenseEval.decision
+    end
     if panic.active then
         nDefendDesire = math.max(nDefendDesire, panic.floor)
+        bot._defendReason = "panic_hg_ancient"
     end
     if pingFloor > 0 then
         nDefendDesire = math.max(nDefendDesire, pingFloor)
@@ -1206,10 +1175,9 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         nEffAllies,
         #lEnemies
     )
-    if recentlyHit then
-        nDefendDesire = nDefendDesire * 0.4
-        if #ds.nInRangeEnemy >= #ds.nInRangeAlly and not ds.weAreStronger then
-            nDefendDesire = math.min(nDefendDesire, BotActionDesire.Low)
+    if recentlyHit and not panic.active then
+        if #ds.nInRangeEnemy > #ds.nInRangeAlly and not ds.weAreStronger then
+            nDefendDesire = math.min(nDefendDesire * 0.65, 0.55)
         end
     end
     if nDefendDesire > 0.7 then
@@ -1360,17 +1328,28 @@ function ____exports.DefendThink(bot, lane)
     end
     if buildingTier >= 3 then
         local edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane)
+        local enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1600)
+        if jmz.IsValidHero(enemiesNearHG[1]) and jmz.IsInRange(
+            bot,
+            enemiesNearHG[1],
+            math.max(nSearchRange, 1100)
+        ) then
+            bot:Action_AttackUnit(enemiesNearHG[1], true)
+            return
+        end
         local enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam)
-        local nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1200)
+        local nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1400)
         local nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400)
-        if enemyAtHG == 0 and #nearEdgeEnemies > 0 and #nearEdgeAllies >= #nearEdgeEnemies + 1 then
+        if enemyAtHG >= 1 and #nearEdgeEnemies > 0 then
+            bot:Action_AttackMove(nearEdgeEnemies[1]:GetLocation())
+        elseif enemyAtHG == 0 and #nearEdgeEnemies > 0 and #nearEdgeAllies >= #nearEdgeEnemies + 1 then
             local attackMoveLoc = add(
                 edgeInside,
                 jmz.RandomForwardVector(120)
             )
             bot:Action_AttackMove(attackMoveLoc)
         else
-            local deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 200)
+            local deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 160)
             local attackMoveLoc = add(
                 deeper,
                 jmz.RandomForwardVector(120)

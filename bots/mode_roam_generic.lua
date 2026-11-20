@@ -1,4 +1,5 @@
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
 local Customize = require( GetScriptDirectory()..'/Customize/general' )
 
 local bot = GetBot()
@@ -41,6 +42,7 @@ local cachedTombstoneZombieSlowState = 0
 local nInRangeEnemy, nInRangeAlly, allyTowers, enemyTowers, trySeduce, shouldTempRetreat, botTarget, shouldGoBackToFountain, nInCloseRangeEnemy, nInCloseRangeAlly
 
 local tangoDesire, tangoTarget, tangoSlot
+local activeGankOrder = nil
 
 local laneAndT1s = {
 	{LANE_TOP, TOWER_TOP_1},
@@ -62,6 +64,7 @@ function GetDesireHelper()
 
 	trySeduce = false
 	shouldTempRetreat = false
+	activeGankOrder = nil
 	TPScroll = J.Utils.GetItemFromFullInventory(bot, 'item_tpscroll')
 	botTarget = J.GetProperTarget(bot)
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
@@ -124,6 +127,16 @@ function GetDesireHelper()
 		end
 	end
 
+	-- Coordinated 2-3 hero gank & enemy-jungle invasion squad
+	if not J.IsInLaningPhase() and not J.IsDefending(bot) and not J.IsRetreating(bot) then
+		local gankOrder = Strategy.GetBotGankOrder(bot)
+		if gankOrder ~= nil and gankOrder.active then
+			activeGankOrder = gankOrder
+			bot._roamReason = gankOrder.kind or "gank_squad"
+			return gankOrder.desire
+		end
+	end
+
 	-- if J.IsValidHero(botTarget)
 	-- and (J.GetModifierTime(botTarget, 'modifier_dazzle_shallow_grave') > 0.5
 	-- 	or J.GetModifierTime(botTarget, 'modifier_oracle_false_promise_timer') > 0.5
@@ -147,6 +160,7 @@ function Think()
 	ThinkIndividualRoaming() -- unit special abilities
 	ThinkGeneralRoaming() -- general items or conditions.
 	ThinkActualGankingInLanes()
+	ThinkStrategyGankSquad()
 end
 
 function ThinkIndividualRoaming()
@@ -999,12 +1013,58 @@ function ThinkActualGankingInLanes()
 	end
 end
 
+function ThinkStrategyGankSquad()
+	local order = activeGankOrder
+	if order == nil or not order.active or order.targetLoc == nil then return end
+
+	-- Engage visible enemy hero if we have numbers or they are low
+	local nearbyEnemies = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
+	local nearbyAllies = bot:GetNearbyHeroes(1400, false, BOT_MODE_NONE)
+	if nearbyEnemies ~= nil and #nearbyEnemies > 0 then
+		local bestEnemy = nil
+		local bestDist = 99999
+		for _, e in ipairs(nearbyEnemies) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				if order.targetPid ~= nil and e:GetPlayerID() == order.targetPid then
+					bestEnemy = e
+					break
+				end
+				local d = GetUnitToUnitDistance(bot, e)
+				if d < bestDist then
+					bestDist = d
+					bestEnemy = e
+				end
+			end
+		end
+		if bestEnemy ~= nil and (#nearbyAllies >= #nearbyEnemies or J.GetHP(bestEnemy) < 0.4) then
+			bot:SetTarget(bestEnemy)
+			bot:Action_AttackUnit(bestEnemy, true)
+			return
+		end
+	end
+
+	-- Stage just outside vision until at least one squadmate closes in
+	local dist = GetUnitToLocationDistance(bot, order.targetLoc)
+	if order.shouldWaitForSquad and dist < 1100 then
+		local holdLoc = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 1050)
+		bot:Action_MoveToLocation(holdLoc)
+		return
+	end
+
+	if dist > 450 then
+		bot:Action_AttackMove(order.targetLoc)
+	else
+		bot:Action_AttackMove(order.targetLoc + RandomVector(350))
+	end
+end
+
 function OnStart()
 end
 
 function OnEnd()
 	laneToGank = nil
 	targetGate = nil
+	activeGankOrder = nil
 	if shouldGoBackToFountain and IsInHealthyState() then
 		shouldGoBackToFountain = false
 	end

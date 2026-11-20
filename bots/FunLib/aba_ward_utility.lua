@@ -442,15 +442,18 @@ function X.GetAvailabeObserverWardSpots(bot)
 		end
 	end
 
+	local bAllowMidGameOffensiveWards = DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)
 	for i = 1, #nTowerList do
-		local t = GetTower(GetOpposingTeam(),  nTowerList[i])
-		if t == nil then
-			if (t == GetTower(GetOpposingTeam(), TOWER_TOP_2) and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_TOP_3) and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_MID_2) and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_MID_3) and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_BOT_2) and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_BOT_3) and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
+		local towerSlot = nTowerList[i]
+		local t = GetTower(GetOpposingTeam(), towerSlot)
+		local isEnemyT1Slot = (towerSlot == TOWER_TOP_1 or towerSlot == TOWER_MID_1 or towerSlot == TOWER_BOT_1)
+		if t == nil or (bAllowMidGameOffensiveWards and isEnemyT1Slot) then
+			if (towerSlot == TOWER_TOP_2 and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
+			or (towerSlot == TOWER_TOP_3 and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
+			or (towerSlot == TOWER_MID_2 and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
+			or (towerSlot == TOWER_MID_3 and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
+			or (towerSlot == TOWER_BOT_2 and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
+			or (towerSlot == TOWER_BOT_3 and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
 			then
 				--
 			else
@@ -579,14 +582,15 @@ function X.GetPossibleSentryWardSpots(bot)
 		end
 
 		for i = 1, #nTowerList do
-			local t = GetTower(GetOpposingTeam(),  nTowerList[i])
+			local towerSlot = nTowerList[i]
+			local t = GetTower(GetOpposingTeam(), towerSlot)
 			if t == nil then
-				if (t == GetTower(GetOpposingTeam(), TOWER_TOP_2) and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_TOP_3) and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_MID_2) and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_MID_3) and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_BOT_2) and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_BOT_3) and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
+				if (towerSlot == TOWER_TOP_2 and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
+				or (towerSlot == TOWER_TOP_3 and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
+				or (towerSlot == TOWER_MID_2 and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
+				or (towerSlot == TOWER_MID_3 and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
+				or (towerSlot == TOWER_BOT_2 and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
+				or (towerSlot == TOWER_BOT_3 and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
 				then
 					--
 				else

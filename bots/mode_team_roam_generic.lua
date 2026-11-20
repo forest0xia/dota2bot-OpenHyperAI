@@ -8,6 +8,7 @@ local Localization = require(GetScriptDirectory()..'/FunLib/localization')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 local Item = require(GetScriptDirectory()..'/FunLib/aba_item')
 local Roles = require(GetScriptDirectory()..'/FunLib/aba_role')
 local AttackSpecialUnit = dofile(GetScriptDirectory()..'/FunLib/aba_special_units')
@@ -62,9 +63,11 @@ local function SetStickyTarget(t)
 end
 
 local function CapForLanePush(desire)
-    -- keep "team roam" from overpowering laning/pushing micro
-    if J.IsInLaningPhase() or J.IsPushing(bot) then
+    -- keep "team roam" from overpowering active pushing, tower defense, or gank squad micro
+    if J.IsInLaningPhase() then
         if desire > 0.9 then return 0.72 end  -- soft ceiling
+    elseif J.IsPushing(bot) or J.IsDefending(bot) or Strategy.IsAssignedDefender(bot) or Strategy.IsInGankSquad(bot) then
+        if desire < 0.96 and desire > 0.52 then return 0.52 end
     end
     return desire
 end
@@ -146,9 +149,9 @@ function GetDesireHelper()
         elseif nEnemiesNearBase >= 2 then
             if hAllyAncient then
                 bot.ohaInvasionUntil = GameTime() + 6
-                bot.ohaInvasionLoc = hAllyAncient:GetLocation()
+                bot.ohaInvasionLoc = vInvasionCenter or hAllyAncient:GetLocation()
             end
-            return 0.95
+            return 0.86
         end
 
         if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil then
@@ -249,7 +252,7 @@ function GetDesireHelper()
 
 	hTargetCreep = X.GetLastHitCreep()
 	if J.IsValid(hTargetCreep) and J.CanBeAttacked(hTargetCreep) then
-		return 1.5
+		return J.IsInLaningPhase() and 0.92 or 0.52
 	end
 
     if not bot:IsAlive() or bot:GetCurrentActionType() == BOT_ACTION_TYPE_DELAY then
@@ -324,6 +327,10 @@ end
 
 function X.GetLastHitCreep()
 	if J.IsRetreating(bot)
+	or J.IsPushing(bot)
+	or J.IsDefending(bot)
+	or Strategy.IsAssignedDefender(bot)
+	or Strategy.IsInGankSquad(bot)
 	or (not J.IsCore(bot) and J.IsThereCoreNearby(800))
 	or J.IsInTeamFight(bot, 1200)
 	then
@@ -335,6 +342,7 @@ function X.GetLastHitCreep()
 	for _, creep in pairs(nEnemyCreeps) do
 		if J.IsValid(creep)
 		and J.CanBeAttacked(creep)
+		and not creep:IsNeutralUnitType()
 		and J.IsInRange(bot, creep, bot:GetAttackRange() + 300)
 		and not J.IsRoshan(creep)
 		and not J.IsTormentor(creep)
@@ -458,12 +466,16 @@ function Think()
     end
 
     if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil then
-        local nInvasionEnemies = J.GetEnemiesNearLoc(bot.ohaInvasionLoc, 1600)
+        local nInvasionEnemies = J.GetEnemiesNearLoc(bot.ohaInvasionLoc, 3600)
         local hInvTarget = nil
+        local bestDist = 99999
         for _, enemy in ipairs(nInvasionEnemies) do
             if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) and X.CanBeAttacked(enemy) then
-                hInvTarget = enemy
-                break
+                local d = GetUnitToUnitDistance(bot, enemy)
+                if d < bestDist then
+                    bestDist = d
+                    hInvTarget = enemy
+                end
             end
         end
         if hInvTarget ~= nil then
@@ -473,9 +485,11 @@ function Think()
             return
         end
         if GetUnitToLocationDistance(bot, bot.ohaInvasionLoc) > 600 then
-            bot:Action_MoveToLocation(bot.ohaInvasionLoc + RandomVector(200))
+            bot:Action_AttackMove(bot.ohaInvasionLoc + RandomVector(250))
             return
         end
+        bot:Action_AttackMove(bot.ohaInvasionLoc + RandomVector(450))
+        return
     end
 
     if ShouldHelpAlly and J.Utils.IsValidUnit(targetUnit) then

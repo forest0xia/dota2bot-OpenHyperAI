@@ -10,6 +10,7 @@ local Customize = require( GetScriptDirectory()..'/Customize/general' )
 local bot = GetBot();
 local X = {}
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
 local RB = Vector(-7174.000000, -6671.00000, 0.000000)
 local DB = Vector(7023.000000, 6450.000000, 0.000000)
 
@@ -312,6 +313,15 @@ function GetDesireHelper()
 	if allyKills > enemyKills + 20 and nAliveAllyCount >= 4
 	then return BOT_MODE_DESIRE_NONE; end
 
+	-- Immediately yield farming when assigned to defend, in a gank squad, or our high ground/Ancient is under attack
+	if Strategy.IsAssignedDefender(bot)
+	or Strategy.IsInGankSquad(bot)
+	or J.Utils.CountEnemyHeroesOnHighGround(team) >= 1
+	or (GetAncient(team) ~= nil and J.Utils.CountEnemyHeroesNear(GetAncient(team):GetLocation(), 2600) >= 1)
+	then
+		return BOT_MODE_DESIRE_NONE
+	end
+
 	local nAlliesCount = J.GetAllyCount(bot,1400);
 	if nAlliesCount >= 4
 	   or (bot:GetLevel() >= 23 and nAlliesCount >= 3)
@@ -360,17 +370,33 @@ function GetDesireHelper()
 		end
 	end
 
-	-- Gradual farm desire cap: ramps from 0.35 during laning to 0.5 by 20min (turbo: 14min)
+	-- Gradual farm desire cap: ramps from 0.35 during laning to 0.5 by 20min (turbo: 14min),
+	-- and yields cleanly to team push timeline (14m T1 / 20m T2) or HG economic lead.
+	local timeline = Strategy.GetPushTimelineState()
+	local hgEval = Strategy.EvaluateHighGroundPush()
 	local nFarmRampStart = J.IsModeTurbo() and 8 * 60 or 10 * 60
 	local nFarmRampEnd   = J.IsModeTurbo() and 14 * 60 or 20 * 60
 	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.35, 0.5)
+	if timeline.pushT1Now or timeline.pushT2Now or hgEval.allowed then
+		nFarmCap = math.min(nFarmCap, 0.38)
+	end
 
-	-- Pause farming to defend threatened Tier 2+ towers under multi-hero pressure
+	-- Pause farming to defend threatened Tier 3+/Base towers (even vs solo hero) or defendable Tier 2 towers
 	local team = GetTeam()
-	local towerSlots = { TOWER_TOP_2, TOWER_TOP_3, TOWER_MID_2, TOWER_MID_3, TOWER_BOT_2, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }
-	for _, slot in pairs(towerSlots) do
+	local t3PlusSlots = { TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }
+	for _, slot in pairs(t3PlusSlots) do
 		local tw = GetTower(team, slot)
-		if tw ~= nil and tw:IsAlive() and tw:GetHealth() < tw:GetMaxHealth() then
+		if tw ~= nil and tw:IsAlive() then
+			local nEnemiesAtTower = J.GetLastSeenEnemiesNearLoc(tw:GetLocation(), 1600)
+			if #nEnemiesAtTower >= 1 then
+				return BOT_MODE_DESIRE_NONE
+			end
+		end
+	end
+	local t2Slots = { TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }
+	for _, slot in pairs(t2Slots) do
+		local tw = GetTower(team, slot)
+		if tw ~= nil and tw:IsAlive() and tw:GetHealth() < tw:GetMaxHealth() and not Strategy.IsTowerUndefendable(tw) then
 			local nEnemiesAtTower = J.GetLastSeenEnemiesNearLoc(tw:GetLocation(), 1400)
 			if #nEnemiesAtTower >= 2 then
 				return BOT_MODE_DESIRE_NONE

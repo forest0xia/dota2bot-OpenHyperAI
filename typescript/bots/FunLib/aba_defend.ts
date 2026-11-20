@@ -2,6 +2,7 @@
 declare function GetScriptDirectory(): string;
 
 import * as jmz from "bots/FunLib/jmz_func";
+import * as Strategy from "bots/FunLib/aba_strategy";
 // Avoid static resolution; mirror Lua's pcall(require(...))
 let [okLoc, Localization] = pcall(require, GetScriptDirectory() + "/FunLib/localization");
 if (!okLoc) Localization = { Get: (_: string) => "Defend here!" };
@@ -292,7 +293,7 @@ function GetThreatenedLane(): Lane {
         const hgEdge = GetHighGroundEdgeWaitPoint(nTeam, ln);
         const enemiesAtHGBuilding = jmz.GetLastSeenEnemiesNearLoc(hgEdge, 2000);
         const ourAncient = GetAncient(nTeam);
-        const enemiesAtBase = ourAncient ? jmz.GetLastSeenEnemiesNearLoc(ourAncient.GetLocation(), 2600) : [];
+        const enemiesAtBase = ourAncient !== null ? jmz.GetLastSeenEnemiesNearLoc(ourAncient.GetLocation(), 2600) : [];
         const threatCount = enemiesAtHGBuilding.length + enemiesAtBase.length;
         if (threatCount >= 1) {
             score = 999 + threatCount;
@@ -666,31 +667,22 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
-    // Cap defend desire when enemy heroes are very close — bot should fight, not defend
-    const closeEnemiesDefend = jmz.GetEnemiesNearLoc(bot.GetLocation(), 900);
-    const closeAlliesDefend = jmz.GetAlliesNearLoc(bot.GetLocation(), 900);
-    if (closeEnemiesDefend.length > 0 && closeAlliesDefend.length >= closeEnemiesDefend.length) {
-        return math.min(0.3, BotModeDesire.Moderate) as BotModeDesire;
+    // Pre-fetch building + tier and run economic / proportional tower defense evaluation
+    const [furthestBuilding, urgentMul, buildingTier] = GetFurthestBuildingOnLane(lane);
+    if (!IsValidBuildingTarget(furthestBuilding)) {
+        return BotModeDesire.None;
     }
+    const defenseEval = Strategy.EvaluateTowerDefense(bot, lane, furthestBuilding, buildingTier);
 
-    // Don't abandon a team push to defend a tower from creeps.
-    // If 3+ allies are grouped together pushing, defend desire is very low.
-    let teamIsPushing = false;
-    for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
-        const member = GetTeamMember(i);
-        if (member && member !== bot && member.IsAlive()) {
-            const mode = member.GetActiveMode();
-            if (mode === BotMode.PushTowerTop || mode === BotMode.PushTowerMid || mode === BotMode.PushTowerBot) {
-                const alliesNear = jmz.GetAlliesNearLoc(member.GetLocation(), 1600);
-                if (alliesNear.length >= 3) {
-                    teamIsPushing = true;
-                    break;
-                }
-            }
-        }
+    // If T1/T2 is economically undefendable (totalRespondNW + n < attackerNW): give up, split farm, save Glyph!
+    if (defenseEval.decision === "give_up" || defenseEval.decision === "wait_human") {
+        (bot as any)._defendReason = defenseEval.decision;
+        return BotModeDesire.None;
     }
-    if (teamIsPushing) {
-        return BotModeDesire.VeryLow;
+    // If single/duo enemy push on T1/T2 and this bot was NOT assigned as a defender: stay farming!
+    if (defenseEval.decision === "defend_proportional" && !defenseEval.assigned) {
+        (bot as any)._defendReason = "skip_unassigned_farm";
+        return BotModeDesire.None;
     }
 
     const recentlyHit = bot.WasRecentlyDamagedByAnyHero(5) || bot.WasRecentlyDamagedByTower(5);
@@ -702,16 +694,21 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     let panic: PanicHint = { active: false, floor: 0 };
 
     // Count enemies around Ancient & on our high ground
-    const enemiesAtAncient = ancient ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), 2200) : 0;
+    const enemiesAtAncient = ancient ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), 2400) : 0;
     const enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team);
 
-    // If more than 1 enemy hero on our high ground → force everyone to defend the threatened lane
-    if (enemiesOnHG >= 2 && !recentlyHit) {
-        if (lane !== threatenedLane) return BotModeDesire.VeryLow;
+    // Any enemy hero on our high ground or hitting Ancient/T3 (even a single fed carry!) → MUST DEFEND (n = +inf)
+    if (enemiesOnHG >= 1 || enemiesAtAncient >= 1 || (buildingTier >= 3 && defenseEval.attackerCount >= 1)) {
+        if (lane !== threatenedLane && !(buildingTier >= 3 && defenseEval.attackerCount >= 1)) {
+            return BotModeDesire.VeryLow;
+        }
         baseThreatUntil = DotaTime() + BASE_THREAT_HOLD;
-        panic = { active: true, floor: 0.96, forceLoc: ancient ? jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 300) : ds.defendLoc };
+        const targetAnchor =
+            enemiesAtAncient >= 1 && ancient
+                ? jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 300)
+                : furthestBuilding.GetLocation();
+        panic = { active: true, floor: 0.96, forceLoc: targetAnchor };
         (bot as any).laneToDefend = lane;
-        // Extend hold while an ally is teleporting into the threatened lane
         const enemyTeamIds = GetTeamPlayers(gameState.enemyTeam);
         const incoming = GetIncomingTeleports().filter(tp => {
             if (!tp) return false;
@@ -729,22 +726,24 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         }
     }
 
-    // If Ancient under attack → ensure at least one support goes (lane-gated)
-    if (enemiesAtAncient >= 1) {
-        if (lane !== threatenedLane) return BotModeDesire.VeryLow;
-
-        if (ancient) {
-            const defenders = jmz.GetAlliesNearLoc(ancient.GetLocation(), 1600);
-            const anyThere = defenders.some(a => jmz.IsValidHero(a));
-            if (!anyThere) {
-                const pos = jmz.GetPosition(bot);
-                const isSupport = pos === 4 || pos === 5;
-                const closestSupportPos = GetClosestAllyPos([4, 5], ancient.GetLocation());
-                if (isSupport && pos === closestSupportPos) {
-                    panic = { active: true, floor: math.max(panic.floor, 0.94), forceLoc: jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 300) };
-                    (bot as any).laneToDefend = lane;
+    // Don't abandon a team push to defend an outer T1/T2 from creeps alone (never blocks HG/Ancient panic!)
+    if (!panic.active && defenseEval.attackerCount === 0) {
+        let teamIsPushing = false;
+        for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
+            const member = GetTeamMember(i);
+            if (member && member !== bot && member.IsAlive()) {
+                const mode = member.GetActiveMode();
+                if (mode === BotMode.PushTowerTop || mode === BotMode.PushTowerMid || mode === BotMode.PushTowerBot) {
+                    const alliesNear = jmz.GetAlliesNearLoc(member.GetLocation(), 1600);
+                    if (alliesNear.length >= 3) {
+                        teamIsPushing = true;
+                        break;
+                    }
                 }
             }
+        }
+        if (teamIsPushing) {
+            return BotModeDesire.VeryLow;
         }
     }
 
@@ -794,16 +793,17 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     ds.weAreStronger = jmz.WeAreStronger(bot, 2500);
     // aliveAllyHeroes = gameState.aliveAllyCount; // Using cached value directly
 
-    // Bail-outs to avoid feed / conflicts
+    // Bail-outs to avoid conflicts (NEVER bail out just because an enemy is within 1600u of a defender!)
     const pos = jmz.GetPosition(bot);
     const bMyLane = bot.GetAssignedLane() === lane;
     if (
-        ds.nInRangeEnemy.length > 0 ||
-        (!bMyLane && pos === 1 && gameState.isLaningPhase) || // keep carry safe early
-        (jmz.IsDoingRoshan(bot) && jmz.GetAlliesNearLoc(jmz.GetCurrentRoshanLocation(), 2800).length >= 3) ||
-        (jmz.IsDoingTormentor(bot) &&
-            (jmz.GetAlliesNearLoc(jmz.GetTormentorLocation(team), 1600).length >= 2 || jmz.GetAlliesNearLoc(jmz.GetTormentorWaitingLocation(team), 2500).length >= 2) &&
-            enemiesAtAncient === 0)
+        !panic.active &&
+        !defenseEval.assigned &&
+        ((!bMyLane && pos === 1 && gameState.isLaningPhase) || // keep carry safe early
+            (jmz.IsDoingRoshan(bot) && jmz.GetAlliesNearLoc(jmz.GetCurrentRoshanLocation(), 2800).length >= 3) ||
+            (jmz.IsDoingTormentor(bot) &&
+                (jmz.GetAlliesNearLoc(jmz.GetTormentorLocation(team), 1600).length >= 2 || jmz.GetAlliesNearLoc(jmz.GetTormentorWaitingLocation(team), 2500).length >= 2) &&
+                enemiesAtAncient === 0))
     ) {
         return BotModeDesire.VeryLow;
     }
@@ -817,12 +817,6 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
             (bot as any).laneToDefend = lane;
             pingFloor = 0.95;
         }
-    }
-
-    // Compute desire anchored on furthest building
-    const [furthestBuilding, urgentMul, buildingTier] = GetFurthestBuildingOnLane(lane);
-    if (!IsValidBuildingTarget(furthestBuilding)) {
-        return BotModeDesire.None;
     }
 
     // Use ShouldDefend to gate/dampen
@@ -904,18 +898,24 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         }
     }
 
-    // Apply floors (panic/ping) after all dampeners
-    if (panic.active) nDefendDesire = math.max(nDefendDesire, panic.floor);
+    // Apply strategic floors (assigned defender / panic / ping) after all dampeners
+    if (defenseEval.assigned && defenseEval.desire > 0) {
+        nDefendDesire = math.max(nDefendDesire, defenseEval.desire);
+        (bot as any)._defendReason = defenseEval.decision;
+    }
+    if (panic.active) {
+        nDefendDesire = math.max(nDefendDesire, panic.floor);
+        (bot as any)._defendReason = "panic_hg_ancient";
+    }
     if (pingFloor > 0) nDefendDesire = math.max(nDefendDesire, pingFloor);
 
     // Ask for help if needed
     ConsiderPingedDefend(bot, lane, nDefendDesire, furthestBuilding, buildingTier, nEffAllies, lEnemies.length);
 
-    if (recentlyHit) {
-        // Cut desire and favor regrouping when outnumbered
-        nDefendDesire = nDefendDesire * 0.4;
-        if (ds.nInRangeEnemy.length >= ds.nInRangeAlly.length && !ds.weAreStronger) {
-            nDefendDesire = math.min(nDefendDesire, BotActionDesire.Low);
+    // Only dampen for recent hero hits on outer towers when NOT in high-ground/ancient panic
+    if (recentlyHit && !panic.active) {
+        if (ds.nInRangeEnemy.length > ds.nInRangeAlly.length && !ds.weAreStronger) {
+            nDefendDesire = math.min(nDefendDesire * 0.65, 0.55);
         }
     }
 
@@ -1010,20 +1010,25 @@ export function DefendThink(bot: Unit, lane: Lane) {
     if (IsValidBuildingTarget(bld)) hub = bld.GetLocation();
     if (!hub) hub = GetLaneFrontLocation(nTeam, lane, 0);
 
-    // If we are defending tier ≥3 lane hold the edge of the high ground
+    // If we are defending tier ≥3 lane: actively fight attackers on/near our high ground!
     if (buildingTier >= 3) {
         const edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane);
+        const enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1600);
+        if (jmz.IsValidHero(enemiesNearHG[0]) && jmz.IsInRange(bot, enemiesNearHG[0], math.max(nSearchRange, 1100))) {
+            bot.Action_AttackUnit(enemiesNearHG[0], true);
+            return;
+        }
         const enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam); // 0/1/2+
-        const nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1200);
+        const nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1400);
         const nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400);
 
-        // Default: hold just inside HG. Only step out if we have clear numbers.
-        if (enemyAtHG === 0 && nearEdgeEnemies.length > 0 && nearEdgeAllies.length >= nearEdgeEnemies.length + 1) {
+        if (enemyAtHG >= 1 && nearEdgeEnemies.length > 0) {
+            bot.Action_AttackMove(nearEdgeEnemies[0].GetLocation());
+        } else if (enemyAtHG === 0 && nearEdgeEnemies.length > 0 && nearEdgeAllies.length >= nearEdgeEnemies.length + 1) {
             const attackMoveLoc = add(edgeInside, jmz.RandomForwardVector(120));
             bot.Action_AttackMove(attackMoveLoc);
         } else {
-            // tuck slightly deeper if contested or alone
-            const deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 200);
+            const deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 160);
             const attackMoveLoc = add(deeper, jmz.RandomForwardVector(120));
             bot.Action_AttackMove(attackMoveLoc);
         }

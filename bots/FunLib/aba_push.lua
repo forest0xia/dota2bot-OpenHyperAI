@@ -25,21 +25,17 @@ end
 local ____exports = {}
 local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, presence_adjust, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
+local Strategy = require(GetScriptDirectory().."/FunLib/aba_strategy")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
 local BotMode = ____dota.BotMode
 local BotModeDesire = ____dota.BotModeDesire
 local DamageType = ____dota.DamageType
 local Lane = ____dota.Lane
-local Team = ____dota.Team
 local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
 local ____utils = require(GetScriptDirectory().."/FunLib/utils")
 local IsValidUnit = ____utils.IsValidUnit
-local GetLocationToLocationDistance = ____utils.GetLocationToLocationDistance
-local RadiantFountainTpPoint = ____utils.RadiantFountainTpPoint
-local DireFountainTpPoint = ____utils.DireFountainTpPoint
-local NonTier1Towers = ____utils.NonTier1Towers
 local ____global_cache = require(GetScriptDirectory().."/FunLib/global_cache")
 local getGlobalGameState = ____global_cache.getGlobalGameState
 local getGlobalLocationState = ____global_cache.getGlobalLocationState
@@ -130,9 +126,13 @@ function ____exports.GetPushDesireHelper(bot, lane)
         bot.laneToPush = lane
     end
     autoCleanupCache()
+    Strategy.UpdateTracker()
     local gameState = getGlobalGameState()
     local locationState = getGlobalLocationState()
-    local nMaxDesire = 0.82
+    local timeline = Strategy.GetPushTimelineState()
+    local laneTier = ____exports.GetLaneBuildingTier(lane)
+    local hgEval = Strategy.EvaluateHighGroundPush()
+    local nMaxDesire = 0.85
     local nSearchRange = 2000
     local botActiveMode = bot:GetActiveMode()
     local nModeDesire = bot:GetActiveModeDesire()
@@ -153,61 +153,56 @@ function ____exports.GetPushDesireHelper(bot, lane)
         ourAncient:GetLocation(),
         BASE_ANC_RADIUS
     )
-    if enemiesAtAncient >= 1 then
+    local enemiesOnOurHG = jmz.Utils.CountEnemyHeroesOnHighGround(team)
+    if enemiesAtAncient >= 1 or enemiesOnOurHG >= 1 then
+        bot._pushReason = "ret_enemies_at_ancient"
         return BotModeDesire.ExtraLow
     end
-    for ____, slot in ipairs(NonTier1Towers) do
-        do
-            local __continue18
-            repeat
-                local tw = GetTower(team, slot)
-                if not tw or not IsValidUnit(tw) or not tw:IsAlive() then
-                    __continue18 = true
-                    break
-                end
-                if tw:GetHealth() >= tw:GetMaxHealth() then
-                    __continue18 = true
-                    break
-                end
-                local enemiesAtTower = jmz.GetLastSeenEnemiesNearLoc(
-                    tw:GetLocation(),
-                    1400
-                )
-                if #enemiesAtTower >= 2 then
-                    return BotModeDesire.ExtraLow
-                end
-                __continue18 = true
-            until true
-            if not __continue18 then
-                break
-            end
-        end
-    end
-    if #alliesHere <= 1 and gameState.aliveEnemyCount >= 3 then
-        return BotModeDesire.None
+    if Strategy.IsAssignedDefender(bot) then
+        bot._pushReason = "ret_assigned_defender"
+        return BotModeDesire.ExtraLow
     end
     if gameState.aliveAllyCount <= gameState.aliveEnemyCount - 2 then
+        bot._pushReason = "ret_down_2plus_heroes"
         return BotModeDesire.None
     end
-    local enemyFountain = gameState.team == Team.Radiant and DireFountainTpPoint or RadiantFountainTpPoint
     local laneFront = GetLaneFrontLocation(gameState.team, lane, 0)
-    if GetLocationToLocationDistance(laneFront, enemyFountain) < 5000 then
-        if #alliesHere < 3 or gameState.aliveAllyCount < gameState.aliveEnemyCount then
-            nMaxDesire = math.min(nMaxDesire, 0.08)
-        end
+    local distBotToLaneFront = GetUnitToLocationDistance(bot, laneFront)
+    local distBotToEnemyAnc = hEnemyAncient and GetUnitToUnitDistance(bot, hEnemyAncient) or 99999
+    local distBotToOurAnc = ourAncient and GetUnitToUnitDistance(bot, ourAncient) or 99999
+    local inEnemyHalf = distBotToEnemyAnc + 600 < distBotToOurAnc
+    local alliesAtLaneFront = #jmz.GetAlliesNearLoc(laneFront, 2200)
+    if inEnemyHalf and distBotToLaneFront < 2000 and #alliesHere <= 1 and alliesAtLaneFront <= 1 and gameState.aliveEnemyCount >= 3 then
+        bot._pushReason = "ret_overextended_solo"
+        return BotModeDesire.None
     end
-    if jmz.GetHP(bot) < 0.5 then
+    local isHighGroundPush = laneTier >= 3
+    if isHighGroundPush then
+        if not hgEval.allowed then
+            bot._pushReason = "ret_hg_nw_gate"
+            return BotModeDesire.VeryLow
+        end
+        nMaxDesire = math.max(nMaxDesire, 0.9)
+    end
+    if jmz.GetHP(bot) < 0.45 then
         nMaxDesire = math.min(nMaxDesire, 0.25)
     end
+    local timelineUrgent = laneTier == 1 and timeline.pushT1Now or laneTier == 2 and timeline.pushT2Now
     if gameState.aliveEnemyCount >= 5 and gameState.aliveAllyCount <= gameState.aliveEnemyCount then
-        nMaxDesire = math.min(nMaxDesire, 0.41)
+        if isHighGroundPush and hgEval.allowed then
+            nMaxDesire = math.min(nMaxDesire, 0.86)
+        elseif timelineUrgent then
+            nMaxDesire = math.min(nMaxDesire, 0.72)
+        else
+            nMaxDesire = math.min(nMaxDesire, 0.58)
+        end
     end
     local closeEnemies = getCachedEnemiesNearLoc(
         bot:GetLocation(),
         900
     )
     if #closeEnemies > 0 and #alliesHere >= #closeEnemies then
-        nMaxDesire = math.min(nMaxDesire, 0.3)
+        nMaxDesire = math.min(nMaxDesire, 0.56)
     end
     if botActiveMode == BotMode.PushTowerTop then
         bot.laneToPush = Lane.Top
@@ -225,18 +220,21 @@ function ____exports.GetPushDesireHelper(bot, lane)
     if not bMyLane and jmz.IsCore(bot) and gameState.isLaningPhase or jmz.IsDoingRoshan(bot) and #jmz.GetAlliesNearLoc(locationState.roshanLocation, 2800) >= 3 or isMidOrEarlyGame and (#jmz.GetAlliesNearLoc(locationState.tormentorLocation, 1600) >= 3 or #jmz.GetAlliesNearLoc(locationState.tormentorWaitingLocation, 2500) >= 3) then
         return BOT_MODE_DESIRE_EXTRA_LOW
     end
-    do
-        local i = 1
-        while i <= #GetTeamPlayers(team) do
-            local member = GetTeamMember(i)
-            if member ~= nil and member:GetLevel() < 6 then
-                return BotModeDesire.None
+    if not timelineUrgent and currentTime < timeline.t1Deadline then
+        do
+            local i = 1
+            while i <= #GetTeamPlayers(team) do
+                local member = GetTeamMember(i)
+                if member ~= nil and member:GetLevel() < 6 then
+                    return BotModeDesire.None
+                end
+                i = i + 1
             end
-            i = i + 1
         end
     end
     local nH = jmz.Utils.NumHumanBotPlayersInTeam(GetOpposingTeam())
-    if nH > 0 and currentTime <= StartToPushTime then
+    local effectiveStartPushTime = timeline.isTurbo and 6 * 60 or StartToPushTime
+    if nH > 0 and currentTime <= effectiveStartPushTime then
         return BOT_MODE_DESIRE_EXTRA_LOW
     end
     if jmz.IsDefending(bot) and nModeDesire >= 0.8 then
@@ -276,6 +274,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local levelAdvantage = gameState.averageLevel - enemyAverageLevel
     local hasSignificantAdvantage = networthAdvantage > 15000 or levelAdvantage > 2
     local enemyDeadCount = 5 - gameState.aliveEnemyCount
+    local hasPickoffAdvantage = enemyDeadCount >= 1 and aAliveCount > eAliveCount and currentTime >= (timeline.isTurbo and 6 * 60 or 8 * 60)
     local powerplayBonus = 0
     if enemyDeadCount >= 2 then
         powerplayBonus = RemapValClamped(
@@ -286,6 +285,9 @@ function ____exports.GetPushDesireHelper(bot, lane)
             1
         )
         nMaxDesire = 0.95
+    elseif hasPickoffAdvantage then
+        powerplayBonus = 0.28
+        nMaxDesire = math.max(nMaxDesire, 0.85)
     end
     if #alliesHere < #enemiesHere and #alliesHere <= eAliveCount - 1 and aAliveCount < eAliveCount then
         if hasSignificantAdvantage and #alliesHere >= #enemiesHere - 1 then
@@ -324,9 +326,17 @@ function ____exports.GetPushDesireHelper(bot, lane)
     end
     local pushLane = ____exports.WhichLaneToPush(bot, lane)
     local isCurrentLanePushLane = pushLane == lane
-    if not jmz.IsCore(bot) and isCurrentLanePushLane or jmz.IsCore(bot) and (jmz.IsLateGame() and isCurrentLanePushLane or isMidOrEarlyGame) then
-        local allowNumbers = eAliveCount == 0 or enemyDeadCount >= 2 or aAliveCoreCount >= eAliveCoreCount or aAliveCoreCount >= 1 and aAliveCount >= eAliveCount + 2 or networthAdvantage > 8000 and aAliveCount >= eAliveCount - 1 or levelAdvantage > 2 and aAliveCount >= eAliveCount - 1
+    local shouldConsiderPush = isCurrentLanePushLane and (timelineUrgent or isHighGroundPush and hgEval.allowed or enemyDeadCount >= 2 or hasPickoffAdvantage or not jmz.IsCore(bot) or jmz.IsLateGame() or isMidOrEarlyGame)
+    if shouldConsiderPush then
+        local allowNumbers = isHighGroundPush and hgEval.allowed or timelineUrgent or eAliveCount == 0 or enemyDeadCount >= 2 or hasPickoffAdvantage or aAliveCoreCount >= eAliveCoreCount or aAliveCoreCount >= 1 and aAliveCount >= eAliveCount + 2 or networthAdvantage > 5000 and aAliveCount >= eAliveCount - 1 or levelAdvantage > 2 and aAliveCount >= eAliveCount - 1
         if allowNumbers then
+            if timelineUrgent then
+                nPushDesire = nPushDesire + 0.35
+            end
+            if isHighGroundPush and hgEval.allowed then
+                nPushDesire = nPushDesire + 0.45
+                Strategy.AnnounceHighGroundPush(bot)
+            end
             if gameState.hasAegis then
                 nPushDesire = nPushDesire + 0.3
             end
@@ -336,7 +346,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
                     3000,
                     20000,
                     0,
-                    1.5
+                    1.2
                 )
                 nPushDesire = nPushDesire + networthBonus
             end
@@ -346,7 +356,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
                     0,
                     8,
                     0,
-                    0.8
+                    0.6
                 )
                 nPushDesire = nPushDesire + levelBonus
             end
@@ -355,21 +365,24 @@ function ____exports.GetPushDesireHelper(bot, lane)
                     aAliveCount - eAliveCount,
                     1,
                     3,
-                    0.1,
-                    0.4
+                    0.15,
+                    0.45
                 )
                 nPushDesire = nPushDesire + groupBonus
             end
-            local maxPushScale = powerplayBonus > 0 and 1.5 or 1
-            return RemapValClamped(
+            local maxPushScale = powerplayBonus > 0 and 1.5 or 1.1
+            local resDesire = RemapValClamped(
                 (nPushDesire + powerplayBonus) * jmz.GetHP(bot),
                 0,
                 maxPushScale,
                 0,
                 nMaxDesire
             )
+            bot._pushReason = isHighGroundPush and ("ok_hg_lead(" .. tostring(hgEval.lead)) .. ")" or (timelineUrgent and "ok_timeline_t" .. tostring(laneTier) or (enemyDeadCount >= 2 and "ok_powerplay" or "ok_group_push"))
+            return resDesire
         end
     end
+    bot._pushReason = isCurrentLanePushLane and "ret_allowNumbers_false" or "ret_other_push_lane"
     return lane == Lane.Mid and BotModeDesire.VeryLow or BOT_MODE_DESIRE_EXTRA_LOW
 end
 function presence_adjust(score, loc)
@@ -443,6 +456,40 @@ function ____exports.WhichLaneToPush(_bot, _lane)
     local topTier = ____exports.GetLaneBuildingTier(Lane.Top)
     local midTier = ____exports.GetLaneBuildingTier(Lane.Mid)
     local botTier = ____exports.GetLaneBuildingTier(Lane.Bot)
+    local timeline = Strategy.GetPushTimelineState()
+    local hgEval = Strategy.EvaluateHighGroundPush()
+    if timeline.pushT1Now then
+        if topTier == 1 then
+            topLaneScore = topLaneScore * 0.25
+        end
+        if midTier == 1 then
+            midLaneScore = midLaneScore * 0.25
+        end
+        if botTier == 1 then
+            botLaneScore = botLaneScore * 0.25
+        end
+    elseif timeline.pushT2Now then
+        if topTier == 2 then
+            topLaneScore = topLaneScore * 0.3
+        end
+        if midTier == 2 then
+            midLaneScore = midLaneScore * 0.3
+        end
+        if botTier == 2 then
+            botLaneScore = botLaneScore * 0.3
+        end
+    end
+    if not hgEval.allowed then
+        if topTier >= 3 then
+            topLaneScore = topLaneScore * 4
+        end
+        if midTier >= 3 then
+            midLaneScore = midLaneScore * 4
+        end
+        if botTier >= 3 then
+            botLaneScore = botLaneScore * 4
+        end
+    end
     if midTier < topTier and midTier < botTier then
         midLaneScore = midLaneScore * 0.5
         if not jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Mid) then
@@ -652,7 +699,9 @@ local OBJECTIVE_LEASH_RANGE = 2600
 local SCORE_BARRACKS_MELEE = 0
 local SCORE_BARRACKS_RANGED = 0.1
 local SCORE_T3 = 0.5
-local SCORE_T4 = 1.8
+local SCORE_T2 = 0.55
+local SCORE_T1 = 0.6
+local SCORE_T4 = 1.2
 BASE_ANC_RADIUS = 2200
 local ObjectiveState = {}
 function ____exports.GetPushDesire(bot, lane)
@@ -688,6 +737,30 @@ local function UnitIsRangedBarracks(u)
         "ranged"
     )
 end
+local function UnitIsT1(u)
+    return u == GetTower(
+        GetOpposingTeam(),
+        Tower.Top1
+    ) or u == GetTower(
+        GetOpposingTeam(),
+        Tower.Mid1
+    ) or u == GetTower(
+        GetOpposingTeam(),
+        Tower.Bot1
+    )
+end
+local function UnitIsT2(u)
+    return u == GetTower(
+        GetOpposingTeam(),
+        Tower.Top2
+    ) or u == GetTower(
+        GetOpposingTeam(),
+        Tower.Mid2
+    ) or u == GetTower(
+        GetOpposingTeam(),
+        Tower.Bot2
+    )
+end
 local function UnitIsT3(u)
     return u == GetTower(
         GetOpposingTeam(),
@@ -718,7 +791,10 @@ local function ObjectiveScore(bot, u, targetLoc)
     if not UnitIsValidObjective(u) then
         return math.huge
     end
-    local base = UnitIsMeleeBarracks(u) and SCORE_BARRACKS_MELEE or UnitIsRangedBarracks(u) and SCORE_BARRACKS_RANGED or UnitIsT3(u) and SCORE_T3 or UnitIsT4(u) and SCORE_T4 or 2
+    if ____exports.HasBackdoorProtect(u) then
+        return math.huge
+    end
+    local base = UnitIsMeleeBarracks(u) and SCORE_BARRACKS_MELEE or UnitIsRangedBarracks(u) and SCORE_BARRACKS_RANGED or UnitIsT3(u) and SCORE_T3 or UnitIsT2(u) and SCORE_T2 or UnitIsT1(u) and SCORE_T1 or UnitIsT4(u) and SCORE_T4 or 2
     local dBot = GetUnitToUnitDistance(bot, u)
     if dBot > OBJECTIVE_LEASH_RANGE then
         return math.huge
@@ -850,6 +926,11 @@ function ____exports.PushThink(bot, lane)
         bot:Action_AttackUnit(hEnemyAncient, true)
         return
     end
+    local hgTarget = SelectOrStickHGTarget(bot, lane, targetLoc)
+    if hgTarget and not ____exports.HasBackdoorProtect(hgTarget) and jmz.IsInRange(bot, hgTarget, botAttackRange + 250) and #nAllyCreeps >= 2 and #enemiesHere == 0 then
+        bot:Action_AttackUnit(hgTarget, true)
+        return
+    end
     local nRange = math.min(700 + botAttackRange, 1600)
     if hEnemyAncient and botState.distanceToAncient < 2600 then
         nRange = 1600
@@ -866,29 +947,28 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue130
+            local __continue149
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue130 = true
+                    __continue149 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue130 = true
+                    __continue149 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue130 = true
+                    __continue149 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue130 then
+            if not __continue149 then
                 break
             end
         end
     end
-    local hgTarget = SelectOrStickHGTarget(bot, lane, targetLoc)
     if hgTarget then
         if jmz.IsInRange(bot, hgTarget, botAttackRange + 150) then
             bot:Action_AttackUnit(hgTarget, true)
@@ -1044,6 +1124,6 @@ function ____exports.FindBestHGTarget(bot, radius, targetLoc)
             end
         end
     end
-    return bestMelee or bestRanged or bestT3 or bestOther
+    return bestMelee or bestRanged or bestT3 or bestT4 or bestOther
 end
 return ____exports

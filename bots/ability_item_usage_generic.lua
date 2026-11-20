@@ -11,6 +11,7 @@ local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 local Utils = require( GetScriptDirectory()..'/FunLib/utils' )
 local BotBuild = dofile( GetScriptDirectory().."/BotLib/"..string.gsub( botName, "npc_dota_", "" ) )
 local Localization = require( GetScriptDirectory()..'/FunLib/localization' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
 if GAMEMODE_TURBO == nil then GAMEMODE_TURBO = 23 end
@@ -8559,6 +8560,7 @@ local function UseGlyph()
 			and tower:GetHealth() / tower:GetMaxHealth() < 0.36
 			and tower:CanBeSeen()
 			and X.IsTargetedByEnemy(tower)
+			and not Strategy.IsTowerUndefendable(tower)
 		then
 			bot:ActionImmediate_Glyph( )
 			return

@@ -7,6 +7,7 @@ local X = {}
 local bot = GetBot()
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
 local W = require(GetScriptDirectory() ..'/FunLib/aba_ward_utility')
+local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
 
@@ -20,7 +21,7 @@ local hTargetSpot = nil
 local fLastWardPlantTime = -math.huge
 
 function GetDesire()
-	if J.GetPosition(bot) <= 3 then return false end
+	if J.GetPosition(bot) <= 3 then return BOT_MODE_DESIRE_NONE end
 	-- local cacheKey = 'GetWardDesire'..tostring(bot:GetPlayerID())
 	-- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.6 * (1 + Customize.ThinkLess))
 	-- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
@@ -38,9 +39,12 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_NONE
 	end
 	local enemiesAtAncient = J.Utils.CountEnemyHeroesNear(GetAncient(GetTeam()):GetLocation(), 3200)
-    if enemiesAtAncient >= 1 then
+	local enemiesOnHG = J.Utils.CountEnemyHeroesOnHighGround(GetTeam())
+    if enemiesAtAncient >= 1 or enemiesOnHG >= 1 or Strategy.IsAssignedDefender(bot) then
         return BOT_MODE_DESIRE_NONE
     end
+
+	local nMaxWardDist = (DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4500 or 3200
 
     for i = 0, 5 do
         local hItem = bot:GetItemInSlot(i)
@@ -63,7 +67,7 @@ function GetDesireHelper()
 			end
 
 			if DotaTime() > fLastWardPlantTime + 1.0 then
-				if GetUnitToLocationDistance(bot, hTargetSpot.location) <= 3200 then
+				if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nMaxWardDist then
 					return BOT_MODE_DESIRE_VERYHIGH
 				end
 			end
@@ -87,7 +91,7 @@ function GetDesireHelper()
         hTargetSpot = W.GetClosestSentryWardSpot(bot, hPossibleSentryWardSpots)
 		if hTargetSpot and (not X.IsEnemyCloserToWardLocation(hTargetSpot.location) or J.IsRealInvisible(bot)) then
 			if DotaTime() > fLastWardPlantTime + 1.0 then
-				if GetUnitToLocationDistance(bot, hTargetSpot.location) <= 3200 then
+				if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nMaxWardDist then
 					return BOT_MODE_DESIRE_VERYHIGH
 				end
 			end
@@ -115,6 +119,7 @@ function Think()
 				end
 
 				hTargetSpot.plant_time_obs = DotaTime()
+				fLastWardPlantTime = DotaTime()
 				return
 			else
 				bot:Action_MoveToLocation(hTargetSpot.location)
@@ -141,6 +146,7 @@ function Think()
 				end
 
 				hTargetSpot.plant_time_sentry = DotaTime()
+				fLastWardPlantTime = DotaTime()
 				return
 			else
 				bot:Action_MoveToLocation(hTargetSpot.location)
