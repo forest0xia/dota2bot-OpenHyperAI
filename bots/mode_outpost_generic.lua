@@ -11,7 +11,14 @@ local ClosestOutpost = nil
 local ClosestOutpostDist = 10000
 
 local IsEnemyTier2Down = false
-local hAbilityCapture = bot:GetAbilityByName('ability_capture')
+local hAbilityCapture = nil
+
+local function GetCaptureAbility()
+	if hAbilityCapture == nil then
+		hAbilityCapture = bot:GetAbilityByName('ability_capture')
+	end
+	return hAbilityCapture
+end
 
 function GetDesire()
 	-- local cacheKey = 'GetOutpostDesire'..tostring(bot:GetPlayerID())
@@ -53,6 +60,13 @@ function GetDesireHelper()
 	-- Outpost
 	----------
 
+	-- Dota 2 7.41+/7.42 no longer pre-grants ability_capture on npc_dota_hero_base;
+	-- falling back to Action_AttackUnit cannot capture an Outpost.
+	-- Only attempt Outpost capture when ability_capture is actually present on the bot.
+	if GetCaptureAbility() == nil then
+		return BOT_MODE_DESIRE_NONE
+	end
+
 	if not IsEnemyTier2Down then return BOT_ACTION_DESIRE_NONE end
 
 	if not DidWeGetOutpost
@@ -60,14 +74,20 @@ function GetDesireHelper()
 		if botName == 'npc_dota_hero_invoker' then return BOT_ACTION_DESIRE_NONE end
 		for _, unit in pairs(GetUnitList(UNIT_LIST_ALL))
 		do
-			if unit:GetUnitName() == '#DOTA_OutpostName_North'
-			or unit:GetUnitName() == '#DOTA_OutpostName_South'
-			then
-				table.insert(Outposts, unit)
+			if unit ~= nil and not unit:IsNull() then
+				local uName = unit:GetUnitName()
+				if uName == '#DOTA_OutpostName_North'
+				or uName == '#DOTA_OutpostName_South'
+				or uName == 'npc_dota_watch_tower'
+				then
+					table.insert(Outposts, unit)
+				end
 			end
 		end
 
-		DidWeGetOutpost = true
+		if #Outposts > 0 then
+			DidWeGetOutpost = true
+		end
 	end
 
 	ClosestOutpost, ClosestOutpostDist = GetClosestOutpost()
@@ -111,10 +131,9 @@ function Think()
 			bot:Action_MoveToLocation(ClosestOutpost:GetLocation())
 			return
 		else
-			if hAbilityCapture then
-				bot:Action_UseAbilityOnEntity(hAbilityCapture, ClosestOutpost)
-			else
-				bot:Action_AttackUnit(ClosestOutpost, false)
+			local captureAbility = GetCaptureAbility()
+			if captureAbility ~= nil then
+				bot:Action_UseAbilityOnEntity(captureAbility, ClosestOutpost)
 			end
 			return
 		end
@@ -125,12 +144,12 @@ function GetClosestOutpost()
 	local closest = nil
 	local dist = 10000
 
-	for i = 1, 2
+	for i = 1, #Outposts
 	do
 		if Outposts[i] ~= nil
+		and not Outposts[i]:IsNull()
 		and Outposts[i]:GetTeam() ~= GetTeam()
 		and GetUnitToUnitDistance(bot, Outposts[i]) < dist
-		and not Outposts[i]:IsNull()
 		and not Outposts[i]:IsInvulnerable()
 		then
 			closest = Outposts[i]

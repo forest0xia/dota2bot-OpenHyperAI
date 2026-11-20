@@ -27,8 +27,8 @@ local lastGankDecisionTime = 0
 local gankDecisionHoldTime = 30 -- 30s commitment to a gank decision (was 90s — too long, bots wasted laning time)
 local TwinGates = J.Utils.GameStates.twinGates
 local targetGate
-local gateWarp = bot:GetAbilityByName("twin_gate_portal_warp")
-local enableGateUsage = false -- twin_gate_portal_warp to be fixed
+local gateWarp = nil
+local enableGateUsage = false -- requires twin_gate_portal_warp pre-granted by Server VScript (FretBots/Buff)
 local arriveGankLocTime = 0
 local gankTimeAfterArrival = 15 -- 15s stay at gank location (was 33s — too long doing nothing)
 local gankGapTime = 3 * 60 -- 3 min between ganks (was 6 min — too restrictive)
@@ -970,7 +970,12 @@ function ThinkActualGankingInLanes()
 			then
 				print('Trying to use gate '..botName)
 				local distanceToGate = GetUnitToUnitDistance(bot, targetGate)
-				if distanceToGate > 350 then
+				if gateWarp == nil then
+					gateWarp = bot:GetAbilityByName("twin_gate_portal_warp")
+				end
+				if gateWarp == nil then
+					-- Interact ability not present on hero; fall back to normal travel
+				elseif distanceToGate > 350 then
 					bot:Action_MoveToLocation(targetGate:GetLocation())
 					return
 				elseif gateWarp:IsFullyCastable()

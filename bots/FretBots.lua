@@ -37,6 +37,7 @@ require 'bots.FretBots.RoleDetermination'
 require 'bots.FretBots.NeutralItems'
 require 'bots.FretBots.modifiers.Modifier'
 local VectorTargeting = require 'bots.FretBots.VectorTargeting'
+local InteractAbilities = require 'bots.FretBots.InteractAbilities'
 
 -- Instantiate ourself
 if FretBots == nil then
@@ -63,6 +64,8 @@ function FretBots:Initialize()
 		FretBots:SetRandomSeed()
 		-- Register server-side vector-target order filter for bots
 		VectorTargeting:Initialize()
+		-- Pre-grant hidden interact abilities (Watcher, Outpost, Twin Gate) for bots
+		InteractAbilities:Initialize()
 		-- Register the listener that will check for all players spawning and then init datatables
 		ListenToGameEvent('dota_on_hero_finish_spawn', Dynamic_Wrap(FretBots, 'OnPlayerSpawned'), FretBots)
 		Timers:CreateTimer(playersLoadedTimerName, {endTime = 1, callback = FretBots['PlayersLoadedTimer']} )
@@ -106,8 +109,9 @@ function FretBots:PlayersLoadedTimer()
 		-- Register EntityHurt Listener
 		EntityHurt:RegisterEvents()
 		Modifier:Initialize()
-		-- Ensure vector-target order filter is registered even if GameModeEntity was unavailable earlier
+		-- Ensure vector-target order filter and interact abilities are initialized
 		VectorTargeting:Initialize()
+		InteractAbilities:Initialize()
 		-- Hero Specific extensions - these will stop themselves if they
 		-- determine that they are not enabled
 		-- Disabled until this works
