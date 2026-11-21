@@ -126,6 +126,20 @@ function T.Think(bot)
 	local stagingLoc = dec.stagingLoc or dec.waitingLoc or pitLoc
 	local waitLoc = dec.waitingLoc or pitLoc
 
+	-- 0. Post-kill Alleviation healing aura (900u radius, 15s duration): stay inside to heal back up before leaving!
+	if dec.phase == "post_kill_heal" then
+		ClearEnemyHeroTarget(bot)
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
+		local distHeal = GetUnitToLocationDistance(bot, pitLoc)
+		if distHeal > 580 then
+			bot:Action_MoveToLocation(pitLoc)
+		elseif DotaTime() >= bs.nextWaitJitter then
+			bot:Action_MoveToLocation(pitLoc + RandomVector(220))
+			bs.nextWaitJitter = DotaTime() + RandomFloat(0.9, 1.8)
+		end
+		return true
+	end
+
 	-- 1. HP < 50% OR MP < 50% before pit: refill fully at fountain (>=88% HP & >=85% MP) before heading to tower!
 	if dec.needHeal then
 		ClearEnemyHeroTarget(bot)

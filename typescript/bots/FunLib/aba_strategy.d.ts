@@ -160,7 +160,7 @@ export function HasActiveCarryFarmers(): boolean;
 export function GetBotGankOrder(bot: Unit): GankOrder;
 export function IsInGankSquad(bot: Unit): boolean;
 export function AnnounceHighGroundPush(bot: Unit, lane?: Lane): void;
-export function RecordTormentorKilled(killTime?: number): void;
+export function RecordTormentorKilled(killTime?: number, killedHereLoc?: Vector | null): void;
 export function GetTormentorLockLevel(): "none" | "soft" | "hard";
 export function EvaluateTormentorDecision(bot: Unit): TormentorDecision;
 export function CanUrsaSoloRoshan(bot: Unit): boolean;

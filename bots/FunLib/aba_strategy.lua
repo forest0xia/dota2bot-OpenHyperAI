@@ -92,6 +92,7 @@ local State = {
 	tormentorKilledCount = 0,
 	tormentorLastKillTime = 0,
 	tormentorPostKillUntil = 0,
+	tormentorPostKillLoc = nil,       -- Alleviation 900u healing zone location after killing Tormentor
 	tormentorSeenAliveThisCycle = false,
 	tormentorTriedAltPit = false,
 	tormentorPitOverride = nil, -- nil | "day" | "night"
@@ -2922,14 +2923,16 @@ local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, al
 	return canKill, #units, netDps, remShield, stats.shieldMax
 end
 
-function S.RecordTormentorKilled(killTime)
+function S.RecordTormentorKilled(killTime, killedHereLoc)
 	local t = killTime or DotaTime()
 	if State.tormentorLastKillTime > 0 and (t - State.tormentorLastKillTime) < 30.0 then
 		return
 	end
 	State.tormentorKilledCount = State.tormentorKilledCount + 1
 	State.tormentorLastKillTime = t
-	State.tormentorPostKillUntil = t + 2.5
+	-- Miniboss Alleviation leaves a 900u healing aura for 15s where Tormentor died -> hold up to 12s to soak free heal!
+	State.tormentorPostKillLoc = killedHereLoc
+	State.tormentorPostKillUntil = (killedHereLoc ~= nil) and (t + 12.0) or 0
 	State.tormentorSeenAliveThisCycle = false
 	State.tormentorTriedAltPit = false
 	State.tormentorPitOverride = nil
@@ -3034,6 +3037,41 @@ function S.EvaluateTormentorDecision(bot)
 		State.tormentorStage = "gather"
 		State.tormentorGatherStartedAt = nil
 		State.tormentorFullBotsAt = nil
+
+		-- Post-kill Alleviation healing zone (7.42: 900u radius, 15s duration):
+		-- Stay inside the free healing aura for a few seconds after killing Tormentor instead of walking home injured!
+		local healLoc = State.tormentorPostKillLoc
+		if healLoc ~= nil and now < (State.tormentorPostKillUntil or 0)
+		and bot ~= nil and not bot:IsNull() and bot:IsAlive()
+		and GetUnitToLocationDistance(bot, healLoc) <= 1350 then
+			local myTeam = GetTeam()
+			local ourAnc = GetAncient(myTeam)
+			local baseThreat = J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+				or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1)
+			local enemiesNear = J.GetEnemiesNearLoc(healLoc, 1200)
+			local botHp = J.GetHP(bot)
+			local justKilledGrace = (now - (State.tormentorLastKillTime or -999)) <= 3.5
+			if (not baseThreat) and (enemiesNear == nil or #enemiesNear == 0)
+			and (botHp < 0.90 or (justKilledGrace and botHp < 0.96)) then
+				return {
+					active = true,
+					lockLevel = "none",
+					phase = "post_kill_heal",
+					tormentorLoc = healLoc,
+					stagingLoc = healLoc,
+					waitingLoc = healLoc,
+					desire = 0.92,
+					canAttack = false,
+					needHeal = false,
+					criticalLow = false,
+					respawnedTP = false,
+					holdOutside = false,
+					exitAura = false,
+					alliesReady = 0,
+				}
+			end
+		end
+
 		return {
 			active = false,
 			lockLevel = "none",
@@ -3078,7 +3116,13 @@ function S.EvaluateTormentorDecision(bot)
 		end
 		if liveUnit == nil and allyCheckingPit then
 			if State.tormentorSeenAliveThisCycle then
-				S.RecordTormentorKilled(now)
+				local killedLoc = State.tormentorLastLiveLoc or pitLoc
+				S.RecordTormentorKilled(now, killedLoc)
+				local botHp = (bot ~= nil and not bot:IsNull()) and J.GetHP(bot) or 1.0
+				local enemiesNear = J.GetEnemiesNearLoc(killedLoc, 1200)
+				if botHp < 0.96 and (enemiesNear == nil or #enemiesNear == 0) then
+					return { active = true, lockLevel = "none", phase = "post_kill_heal", tormentorLoc = killedLoc, stagingLoc = killedLoc, waitingLoc = killedLoc, desire = 0.92, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = 0 }
+				end
 				return { active = false, lockLevel = "none", phase = "just_killed", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
 			elseif not State.tormentorTriedAltPit then
 				-- Always verify the opposite day/night corner once before assuming Tormentor was already killed!
