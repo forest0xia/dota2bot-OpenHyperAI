@@ -150,13 +150,21 @@ local function EstimateRespawnDuration(level, fullOverride)
 end
 
 local function GetInventoryCost(unit)
+	if unit == nil or unit:IsNull() then return 0 end
+	if unit:GetTeam() ~= GetTeam() and not unit:CanBeSeen() then return 0 end
 	local total = 0
 	for slot = 0, 8 do
 		local item = unit:GetItemInSlot(slot)
 		if item ~= nil then
-			total = total + (GetItemCost(item:GetName()) or 0)
+			local name = item:GetName()
+			if name ~= nil then
+				total = total + (GetItemCost(name) or 0)
+			end
 		end
 	end
+	if unit:HasModifier('modifier_item_ultimate_scepter_consumed') then total = total + 4200 end
+	if unit:HasModifier('modifier_item_aghanims_shard') then total = total + 1400 end
+	if unit:HasModifier('modifier_item_moon_shard_consumed') then total = total + 4000 end
 	return total
 end
 
@@ -294,6 +302,7 @@ function S.UpdateTracker()
 			local alive = member:IsAlive()
 			local level = member:GetLevel() or 1
 			local nw = (member.GetNetWorth and member:GetNetWorth()) or 0
+			if nw < 0 then nw = 0 end
 			local invCost = GetInventoryCost(member)
 			if invCost > nw then nw = invCost end
 			local fullRespawn = (not alive and member.GetRespawnTime) and member:GetRespawnTime() or nil
@@ -371,9 +380,10 @@ function S.UpdateTracker()
 		local vis = visibleEnemies[pid]
 		local hp = alive and (prev and prev.hp or 1.0) or 0
 		if vis ~= nil then
-			local directNW = (vis.GetNetWorth and vis:GetNetWorth()) or 0
-			local invCost = GetInventoryCost(vis)
-			local measured = math.max(directNW, invCost)
+			-- NEVER call vis:GetNetWorth() on enemies (server.dll @ 0x1824dd730 prints a warning and returns -1).
+			-- Use J.GetEstimatedNetWorth(vis) which reads visible slots 0..8, consumed Scepter/Shard/Moon Shard,
+			-- and public scoreboard KDA/level with zero C++ warnings.
+			local measured = J.GetEstimatedNetWorth(vis)
 			if measured > 0 then
 				lastSeenNW = measured
 				nw = measured
@@ -381,9 +391,11 @@ function S.UpdateTracker()
 			end
 			hp = J.GetHP(vis)
 		else
-			-- Non-compounding fog growth estimate from lastSeenNW (capped at 90s drift)
+			-- Non-compounding fog growth estimate from lastSeenNW (anchored by scoreboard KDA + level, capped at 90s drift)
 			local dtFog = math.max(0, now - lastNWTime)
-			local baseline = 900 + level * 700
+			local kills = (GetHeroKills and GetHeroKills(pid)) or 0
+			local assists = (GetHeroAssists and GetHeroAssists(pid)) or 0
+			local baseline = 600 + level * 520 + kills * 240 + assists * 100
 			if lastSeenNW < baseline then lastSeenNW = baseline end
 			local fogBonus = 0
 			if alive and dtFog > 5 then

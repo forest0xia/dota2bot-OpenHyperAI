@@ -4742,8 +4742,65 @@ local function GetUnitDisablePowerFactor(unit)
 	return mul
 end
 
+-- Warning-free net worth lookup / fair enemy net worth estimation.
+-- In Dota 2 server.dll (CDOTA_Bot_Script::GetNetWorth @ 0x1824dd730), calling GetNetWorth()
+-- on a non-teammate prints a console warning ("... that is not a teammate!") and returns -1.
+-- For teammates we use exact GetNetWorth(); for enemies we ONLY inspect visible slots 0..8,
+-- visible consumed Scepter/Shard/Moon Shard upgrades, and public scoreboard KDA/level (never
+-- peeking enemy stash 9..14 and never triggering C++ team/vision warnings).
+function J.GetEstimatedNetWorth(unit)
+	if unit == nil or unit:IsNull() then return 0 end
+
+	if unit:GetTeam() == GetTeam() then
+		local nw = (unit.GetNetWorth and unit:GetNetWorth()) or 0
+		if nw >= 0 then
+			return nw
+		end
+	end
+
+	local invCost = 0
+	if unit:CanBeSeen() then
+		for slot = 0, 8 do
+			local item = unit:GetItemInSlot(slot)
+			if item ~= nil then
+				local name = item:GetName()
+				if name ~= nil then
+					invCost = invCost + (GetItemCost(name) or 0)
+				end
+			end
+		end
+		if unit:HasModifier('modifier_item_ultimate_scepter_consumed') then
+			invCost = invCost + 4200
+		end
+		if unit:HasModifier('modifier_item_aghanims_shard') then
+			invCost = invCost + 1400
+		end
+		if unit:HasModifier('modifier_item_moon_shard_consumed') then
+			invCost = invCost + 4000
+		end
+	end
+
+	local level = (unit.GetLevel and unit:GetLevel()) or 1
+	local dt = DotaTime()
+	if dt <= 0 then
+		return math.max(600, invCost)
+	end
+
+	local pid = unit.GetPlayerID and unit:GetPlayerID() or nil
+	local kills = (pid ~= nil and GetHeroKills) and (GetHeroKills(pid) or 0) or 0
+	local assists = (pid ~= nil and GetHeroAssists) and (GetHeroAssists(pid) or 0) or 0
+
+	if invCost > 0 then
+		local unspentEst = math.min(1400, 300 + level * 40)
+		local lowFloor = 400 + level * 150 + kills * 200 + assists * 80
+		return math.max(invCost + unspentEst, lowFloor)
+	end
+
+	return math.max(600, 600 + level * 450 + kills * 260 + assists * 110)
+end
+
 function J.WeAreStronger(bot, nRadius)
-	local cacheKey = 'WeAreStronger'..tostring(bot:GetPlayerID())..'-'..tostring(nRadius)
+	local cacheKey = 'WeAreStronger'..tostring(bot)..'-'..tostring(nRadius)
 	local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35)
 	if cachedVar ~= nil then return cachedVar end
 
@@ -4786,7 +4843,7 @@ function J.WeAreStronger(bot, nRadius)
 					then
 						table.insert(tAllyHeroes, unit)
 					end
-					local nwA = (unit.GetNetWorth and unit:GetNetWorth()) or 0
+					local nwA = J.GetEstimatedNetWorth(unit)
 					local lvMulA = 0.70 + 0.04 * (unit:GetLevel() or 1)
 					local econFactorA = math.sqrt((nwA + 1500) / 3000) * lvMulA
 					ourPower = ourPower + (math.log(1 + unit:GetOffensivePower())) * (math.sqrt(unit:GetAttackDamage() * unit:GetAttackSpeed() * 5)) * fMul * econFactorA
@@ -4807,7 +4864,7 @@ function J.WeAreStronger(bot, nRadius)
 					then
 						table.insert(tEnemyHeroes, unit)
 					end
-					local nwE = (unit.GetNetWorth and unit:GetNetWorth()) or 0
+					local nwE = J.GetEstimatedNetWorth(unit)
 					local lvMulE = 0.70 + 0.04 * (unit:GetLevel() or 1)
 					local econFactorE = math.sqrt((nwE + 1500) / 3000) * lvMulE
 					enemyPower = enemyPower + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul * econFactorE
@@ -5970,9 +6027,12 @@ function J.GetInventoryNetworth()
 				for j = 0, 8 do
 					local item = ally:GetItemInSlot(j)
 					if item then
-						itemsCost = itemsCost + GetItemCost(item:GetName())
+						itemsCost = itemsCost + (GetItemCost(item:GetName()) or 0)
 					end
 				end
+				if ally:HasModifier('modifier_item_ultimate_scepter_consumed') then itemsCost = itemsCost + 4200 end
+				if ally:HasModifier('modifier_item_aghanims_shard') then itemsCost = itemsCost + 1400 end
+				if ally:HasModifier('modifier_item_moon_shard_consumed') then itemsCost = itemsCost + 4000 end
 				local id = ally:GetPlayerID()
 				if hAllyTeamList[id] == nil then hAllyTeamList[id] = 0 end
 				if hAllyTeamList[id] < itemsCost then
@@ -5982,6 +6042,7 @@ function J.GetInventoryNetworth()
 		end
 		for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES)) do
 			if J.IsValidHero(enemy)
+			and enemy:CanBeSeen()
 			and not J.IsSuspiciousIllusion(enemy)
 			and not enemy:HasModifier('modifier_arc_warden_tempest_double')
 			and not string.find(enemy:GetUnitName(), 'lone_druid_bear')
@@ -5992,9 +6053,12 @@ function J.GetInventoryNetworth()
 				for i = 0, 8 do
 					local item = enemy:GetItemInSlot(i)
 					if item then
-						itemsCost = itemsCost + GetItemCost(item:GetName())
+						itemsCost = itemsCost + (GetItemCost(item:GetName()) or 0)
 					end
 				end
+				if enemy:HasModifier('modifier_item_ultimate_scepter_consumed') then itemsCost = itemsCost + 4200 end
+				if enemy:HasModifier('modifier_item_aghanims_shard') then itemsCost = itemsCost + 1400 end
+				if enemy:HasModifier('modifier_item_moon_shard_consumed') then itemsCost = itemsCost + 4000 end
 				if hEnemyTeamList[id] == nil then hEnemyTeamList[id] = 0 end
 				if hEnemyTeamList[id] < itemsCost then
 					hEnemyTeamList[id] = itemsCost
