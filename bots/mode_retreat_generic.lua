@@ -254,6 +254,15 @@ function GetDesireHelper()
         end
     end
 
+    -- Clean post-push disband retreat: when enemy high-value cores are about to respawn
+    -- and our battered pushing squad disbanded, disengage cleanly to heal/reset!
+    if Strategy.ShouldDisbandLowHPPush(bot)
+        and botHP < 0.65
+        and bot:DistanceFromFountain() > 3500
+    then
+        return BOT_MODE_DESIRE_VERYHIGH
+    end
+
     if ((botMP < 0.4) and bot:DistanceFromFountain() <= 4000 and not bTeamFight) then
         return RemapValClamped(botHP, 0.9, 0.2, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
     end

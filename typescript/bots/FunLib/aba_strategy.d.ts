@@ -149,6 +149,7 @@ export function GetPushTimelineState(): PushTimelineState;
 export function EvaluateHighGroundPush(): HighGroundPushEval;
 export function GetActivePushCampaign(): PushCampaignEval | null;
 export function ShouldJoinPushCampaign(bot: Unit): boolean;
+export function ShouldDisbandLowHPPush(bot?: Unit | null): boolean;
 export function EvaluatePushCampaign(bot: Unit, preferredLane: Lane | null): PushCampaignEval;
 export function GetHighGroundStagingStatus(lane: Lane, laneFrontLoc: Vector): HighGroundStagingStatus;
 export function EvaluateTowerDefense(bot: Unit, lane: Lane, building: Unit | null, tier: number): TowerDefenseEval;

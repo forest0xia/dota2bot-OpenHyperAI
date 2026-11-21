@@ -145,6 +145,7 @@ local Localization = {
         say_roshan_go = "Roshan window open — refill HP/MP if <50%, then gather at our nearest tower before marching to Roshan!",
         say_tormentor_prestage = "Tormentor spawns in 60s — refill HP/MP if <50%, then gather at our nearest tower!",
         say_tormentor_go = "Tormentor is up — group up (or TP) and take it once 3+ are here!",
+        say_push_disband_respawn = "Enemy cores respawning soon and we're low HP — back off and reset!",
     },
     zh = {
         welcome_msgs = {
@@ -292,6 +293,7 @@ local Localization = {
         say_roshan_go = "时机成熟，血蓝低于50%先回家补满，全员先在最近防御塔下集合再打肉山！",
         say_tormentor_prestage = "痛苦魔方还有60秒刷新，血蓝低于50%先回家补满，全员先在最近防御塔下集合！",
         say_tormentor_go = "痛苦魔方已刷新，全员集合/TP打魔方，至少3人聚齐再开打！",
+        say_push_disband_respawn = "对方核心快复活了，全员残血别恋战，先撤退补给！",
     },
     ru = {
         welcome_msgs = {
@@ -458,6 +460,7 @@ local Localization = {
         say_roshan_go = "Окно на Рошана — восстановите HP/MP (<50%) и собираемся у ближайшей башни перед Рошаном!",
         say_tormentor_prestage = "Терзатель через 60 сек — восстановите HP/MP (<50%) и собираемся у ближайшей башни!",
         say_tormentor_go = "Терзатель появился — собираемся (или ТП) и бьем, как только соберемся втроем+",
+        say_push_disband_respawn = "Вражеские коры скоро возродятся, а мы на лоу ХП — отходим на ресет!",
     },
     ja = {
         welcome_msgs = {
@@ -598,6 +601,7 @@ local Localization = {
         say_roshan_go = "ロシャンの好機！HP/MPが50%未満なら泉で回復し、最寄りタワーに全員集合してから行こう！",
         say_tormentor_prestage = "トーメンター出現まで60秒！HP/MPが50%未満なら泉で回復し、最寄りタワーに全員集合しよう！",
         say_tormentor_go = "トーメンター出現！集合・TPして3人以上集まったら一気に攻撃しよう！",
+        say_push_disband_respawn = "敵コアが間もなく復活する！低HPのまま無理せず一旦引いて回復しよう！",
     },
 }
 

@@ -298,6 +298,12 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
+    // Disband low-HP push cleanly when enemy high-value cores are about to respawn
+    if (Strategy.ShouldDisbandLowHPPush(bot)) {
+        setPushReason(bot, lane, "ret_disband_enemy_respawn");
+        return BotModeDesire.None;
+    }
+
     // Strict razed-lane rule: if a lane has neither T3 nor Barracks left, its push desire is
     // strictly 0 — EXCEPT when all 3 lanes are razed, in which case ONLY Mid is pushed to end.
     if (Strategy.IsLaneRazed(lane)) {
@@ -1025,6 +1031,47 @@ export function WhichLaneToPush(_bot: Unit, _lane: Lane): Lane {
  * ---------------------------------------------------------------------------*/
 const nextMovementTimeByBot: Record<string, number> = {};
 
+/**
+ * Step `dist` units back toward our Ancient STRICTLY along the lane road spline
+ * (`GetAmountAlongLane` + `GetLocationAlongLane`). Prevents L-shaped Top/Bot lanes
+ * from cutting diagonally off-road into jungle trees (19m Top T2) or behind HG walls (27:47 Top Rax).
+ */
+function stepBackAlongLane(
+    lane: Lane,
+    anchorLoc: Vector,
+    dist: number,
+    ourAncLoc: Vector,
+    minDistFromUnit?: Unit | null
+): Vector {
+    const info = GetAmountAlongLane(lane, anchorLoc);
+    if (info && info.amount != null) {
+        const laneTotalLen = lane === Lane.Mid ? 14000 : 18500;
+        let amt = Math.max(0.08, info.amount - dist / laneTotalLen);
+        const stepAmt = dist <= 450 ? 0.008 : 0.018;
+        let bestPassable: Vector | null = null;
+        for (let i = 0; i < 8; i++) {
+            const cand = GetLocationAlongLane(lane, amt);
+            if (IsLocationPassable(cand)) {
+                bestPassable = cand;
+                const dAnchor = jmz.GetDistance(cand, anchorLoc);
+                const dUnitOk =
+                    !minDistFromUnit ||
+                    GetUnitToLocationDistance(minDistFromUnit, cand) >= dist - 80;
+                if (dAnchor >= dist - 80 && dUnitOk) {
+                    return cand;
+                }
+            }
+            amt = Math.max(0.08, amt - stepAmt);
+            if (amt <= 0.08) break;
+        }
+        if (bestPassable !== null) {
+            return bestPassable;
+        }
+    }
+    const fallback = jmz.VectorTowards(anchorLoc, ourAncLoc, dist);
+    return IsLocationPassable(fallback) ? fallback : anchorLoc;
+}
+
 export function PushThink(bot: Unit, lane: Lane): void {
     const now = DotaTime();
     const unitKey = getBotUnitKey(bot);
@@ -1089,25 +1136,18 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const objDistToOurAnc = jmz.GetDistance(objLoc, ourAncLoc);
     const activeFrontier = enemyFrontDistToOurAnc < objDistToOurAnc - 150 ? enemyLaneFront : objLoc;
 
-    // Safe hold point cleanly outside tower range along the lane spline (handles L-shaped Top/Bot lanes!)
+    // Safe hold point cleanly outside tower range STRICTLY along the lane spline
+    // (handles L-shaped Top/Bot lanes & HG ramps without ever cutting into jungle or base walls!)
+    const currentObjIsTower = currentObj !== null && currentObj.GetUnitName().includes("tower");
     const localOutnumbered = enemiesHere.length > alliesHere.length && !hasTeamAdvantage;
     const safeHoldDist = (laneTier >= 3 ? 1100 : 950) + (localOutnumbered ? 300 : 0);
-    const enemyFrontHold = GetLaneFrontLocation(gameState.enemyTeam, lane, safeHoldDist);
-    const fallbackHold = jmz.VectorTowards(activeFrontier, ourAncLoc, safeHoldDist);
-    let safeHoldLoc = fallbackHold;
-    if (IsLocationPassable(enemyFrontHold)) {
-        if (currentObj !== null && hEnemyAncient !== null) {
-            const enemyAncLoc = hEnemyAncient.GetLocation();
-            const objDistToEnemyAncCheck = GetUnitToUnitDistance(currentObj, hEnemyAncient);
-            const holdDistToEnemyAnc = jmz.GetDistance(enemyFrontHold, enemyAncLoc);
-            const holdDistToObj = GetUnitToLocationDistance(currentObj, enemyFrontHold);
-            if (holdDistToObj >= safeHoldDist - 150 && holdDistToEnemyAnc > objDistToEnemyAncCheck + 200) {
-                safeHoldLoc = enemyFrontHold;
-            }
-        } else {
-            safeHoldLoc = enemyFrontHold;
-        }
-    }
+    const safeHoldLoc = stepBackAlongLane(
+        lane,
+        activeFrontier,
+        safeHoldDist,
+        ourAncLoc,
+        currentObjIsTower ? currentObj : null
+    );
 
     // Helper to clear any stale enemy-hero focus target when switching back to pushing
     const clearPushFocusHero = () => {
@@ -1198,16 +1238,13 @@ export function PushThink(bot: Unit, lane: Lane): void {
     }
     const hasValidCreepWave = frontAllyCreepCount >= MIN_VALID_WAVE_CREEPS;
 
-    // Anchor push formation directly behind the frontmost ranged creep when we have a wave at the frontier;
-    // when the front wave died and the next wave is far back, hold cleanly at `safeHoldLoc` outside tower range!
+    // Anchor push formation directly behind the frontmost ranged creep ALONG THE LANE ROAD
+    // when we have a wave at the frontier; when the front wave died, hold cleanly on-road at `safeHoldLoc`!
     let formationLoc = safeHoldLoc;
     if (hasValidCreepWave && frontRangedCreep !== null) {
-        const cand = jmz.VectorTowards(frontRangedCreep.GetLocation(), ourAncLoc, offsetBehindRanged);
-        formationLoc = IsLocationPassable(cand) ? cand : frontRangedCreep.GetLocation();
+        formationLoc = stepBackAlongLane(lane, frontRangedCreep.GetLocation(), offsetBehindRanged, ourAncLoc);
     } else if (hasValidCreepWave && frontMeleeCreep !== null) {
-        const virtualRangedLoc = jmz.VectorTowards(frontMeleeCreep.GetLocation(), ourAncLoc, 240);
-        const cand = jmz.VectorTowards(virtualRangedLoc, ourAncLoc, offsetBehindRanged);
-        formationLoc = IsLocationPassable(cand) ? cand : frontMeleeCreep.GetLocation();
+        formationLoc = stepBackAlongLane(lane, frontMeleeCreep.GetLocation(), offsetBehindRanged + 240, ourAncLoc);
     }
     targetLoc = formationLoc;
 
@@ -1286,20 +1323,31 @@ export function PushThink(bot: Unit, lane: Lane): void {
         safeBuildingHit &&
         hgTarget.GetMaxHealth() > 0 &&
         hgTarget.GetHealth() / hgTarget.GetMaxHealth() < 0.16;
+    // Undefended non-tower building (e.g. exposed Barracks after T3 fell, backdoor off, no enemy tower nearby):
+    // Barracks cannot shoot back — NEVER stop and stall for a 3-creep wave!
+    const canHitUndefendedBuilding =
+        hgTarget !== null && !targetIsTower && !HasBackdoorProtect(hgTarget) && nEnemyTowers.length === 0;
+    // Also continue hitting a tower we are ALREADY safely sieging while an allied melee creep (>50 HP) is actively tanking it!
+    const canContinueBuildingAttack =
+        hasValidCreepWave ||
+        canTankCurrentTower ||
+        finishingLowBuilding ||
+        canHitUndefendedBuilding ||
+        (safeBuildingHit && hgTarget !== null && jmz.IsInRange(bot, hgTarget, botAttackRange + 450));
 
     if (hEnemyAncient !== null && (laneTier >= 3 || nEnemyTowers.length > 0)) {
         const nearEnemyTowerOrHG = nEnemyTowers.length > 0 || botState.distanceToAncient < 4600;
         const insideTowerDangerZone =
-            (currentObj !== null && GetUnitToUnitDistance(bot, currentObj) < safeHoldDist - 120) ||
+            (currentObjIsTower && currentObj !== null && GetUnitToUnitDistance(bot, currentObj) < safeHoldDist - 120) ||
             nEnemyTowers.some(tw => jmz.IsValidBuilding(tw) && GetUnitToUnitDistance(bot, tw) < 860);
 
-        // <=2 creeps is NOT a valid wave: if inside tower range, step cleanly back to `safeHoldLoc` (~950-1100u
-        // outside tower, NEVER back to base!), while still allowing Step 9 to clear enemy creeps outside tower range.
-        if (!canTankCurrentTower && !finishingLowBuilding && !hasValidCreepWave && nearEnemyTowerOrHG && insideTowerDangerZone) {
+        // <=2 creeps is NOT a valid wave to walk into a live tower: if inside tower danger zone without a
+        // tanking melee creep / hard-tank / undefended barracks, step cleanly back onto the lane at `safeHoldLoc`.
+        if (!canContinueBuildingAttack && nearEnemyTowerOrHG && insideTowerDangerZone) {
             bot.Action_MoveToLocation(safeHoldLoc);
             return;
         }
-        if (!safeBuildingHit && nearEnemyTowerOrHG && insideTowerDangerZone && botState.distanceToAncient < frontCreepDistToEnemyAnc + 60) {
+        if (!safeBuildingHit && !canHitUndefendedBuilding && nearEnemyTowerOrHG && insideTowerDangerZone && botState.distanceToAncient < frontCreepDistToEnemyAnc + 60) {
             bot.Action_MoveToLocation(hasValidCreepWave ? formationLoc : safeHoldLoc);
             return;
         }
@@ -1354,14 +1402,14 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 8) Building focus first whenever safe to hit (melee creep tanking OR >=20m Heart/high-armor tanking)!
+    // 8) Building focus first whenever safe to hit (melee creep tanking, undefended barracks, OR >=20m Heart/high-armor tanking)!
     //    Do NOT flinch when enemies are hovering >600u away while we have advantage / good local fight!
     if (
         hgTarget &&
-        safeBuildingHit &&
-        (hasValidCreepWave || canTankCurrentTower || finishingLowBuilding) &&
+        (safeBuildingHit || canHitUndefendedBuilding) &&
+        canContinueBuildingAttack &&
         jmz.IsInRange(bot, hgTarget, botAttackRange + 420) &&
-        (hasTeamAdvantage || canTankCurrentTower || localFight.ratio >= 0.88 || alliesHere.length >= enemiesHere.length)
+        (hasTeamAdvantage || canTankCurrentTower || canHitUndefendedBuilding || localFight.ratio >= 0.88 || alliesHere.length >= enemiesHere.length)
     ) {
         bot.Action_AttackUnit(hgTarget, false);
         return;
@@ -1405,13 +1453,13 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 10) Building objective attack/approach (strictly scoped to current lane & tier; require valid wave OR >=20m tank!)
+    // 10) Building objective attack/approach (strictly scoped to current lane & tier; require valid wave, tank, OR undefended barracks!)
     if (hgTarget) {
-        if ((!targetIsTower || safeBuildingHit) && (hasValidCreepWave || canTankCurrentTower || finishingLowBuilding)) {
+        if ((!targetIsTower || safeBuildingHit) && canContinueBuildingAttack) {
             bot.Action_AttackUnit(hgTarget, false);
             return;
         }
-        // Waiting for allied melee creep (>50 HP) & full wave: hold right at `safeHoldLoc` outside tower attack range
+        // Waiting for allied melee creep (>50 HP) & full wave: hold right on-road at `safeHoldLoc` outside tower attack range
         if (GetUnitToLocationDistance(bot, safeHoldLoc) > 220) {
             bot.Action_MoveToLocation(safeHoldLoc);
         }

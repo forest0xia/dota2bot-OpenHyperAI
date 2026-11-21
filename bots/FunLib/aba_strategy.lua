@@ -78,6 +78,7 @@ local State = {
 	-- Sticky committed push campaign (prevents threshold flapping during grouping!)
 	pushCampaign = nil, -- { active, lane, targetTier, startedAt, hgWaitStartAt, isCounterPush }
 	pushCooldownUntil = -100,
+	lowHPDisbandUntil = -100,
 	lastCampaignEval = -100,
 
 	-- Committed Roshan campaign (strict exit lock)
@@ -162,7 +163,11 @@ local function GetInventoryCost(unit)
 			end
 		end
 	end
-	if unit:HasModifier('modifier_item_ultimate_scepter_consumed') then total = total + 4200 end
+	if unit:HasModifier('modifier_item_ultimate_scepter_consumed') then
+		total = total + 5800
+	elseif unit:HasModifier('modifier_item_ultimate_scepter_consumed_alchemist') then
+		total = total + 4200
+	end
 	if unit:HasModifier('modifier_item_aghanims_shard') then total = total + 1400 end
 	if unit:HasModifier('modifier_item_moon_shard_consumed') then total = total + 4000 end
 	return total
@@ -955,23 +960,149 @@ function S.EvaluateHighGroundPush()
 	return State.hgCache
 end
 
-local function GetLaneObjectiveLocation(lane, tier)
+local function GetLaneObjectiveBuilding(lane, tier)
 	local enemyTeam = GetOpposingTeam()
 	if tier <= 3 then
 		local tSlots = LANE_TOWER_SLOTS[lane] or LANE_TOWER_SLOTS[LANE_MID]
 		local tw = GetTower(enemyTeam, tSlots[tier])
-		if tw ~= nil then return tw:GetLocation() end
+		if tw ~= nil then return tw end
 		if tier == 3 then
 			local rSlots = LANE_RAX_SLOTS[lane] or LANE_RAX_SLOTS[LANE_MID]
 			local rm = GetBarracks(enemyTeam, rSlots[1])
-			if rm ~= nil then return rm:GetLocation() end
+			if rm ~= nil then return rm end
 			local rr = GetBarracks(enemyTeam, rSlots[2])
-			if rr ~= nil then return rr:GetLocation() end
+			if rr ~= nil then return rr end
 		end
 	end
-	local anc = GetAncient(enemyTeam)
-	if anc ~= nil then return anc:GetLocation() end
+	return GetAncient(enemyTeam)
+end
+
+local function GetLaneObjectiveLocation(lane, tier)
+	local b = GetLaneObjectiveBuilding(lane, tier)
+	if b ~= nil then return b:GetLocation() end
 	return GetLaneFrontLocation(GetTeam(), lane, 0)
+end
+
+-- Check if our pushing squad is battered/low-HP after a fight AND enemy high-value cores
+-- are about to respawn (or already back at full HP). Even with a net worth lead, fighting
+-- full-HP respawned cores on low HP is a bad trade — disband & reset cleanly!
+local function EvaluateEnemyRespawnDisband(lane, tier, now)
+	local allRazed = S.AreAllLanesRazed()
+	local enemyTeam = GetOpposingTeam()
+	local enemyAncient = GetAncient(enemyTeam)
+	if allRazed and enemyAncient ~= nil and enemyAncient:GetMaxHealth() > 0 then
+		if enemyAncient:GetHealth() / enemyAncient:GetMaxHealth() < 0.25 then
+			return false
+		end
+	end
+
+	-- 1. Identify enemy high-value targets (top 2 NW + any 3rd enemy >= 72% of top NW)
+	local sortedEnemies = {}
+	local aliveEnemies = 0
+	for _, enemy in pairs(State.enemies) do
+		sortedEnemies[#sortedEnemies + 1] = enemy
+		if enemy.alive then
+			aliveEnemies = aliveEnemies + 1
+		end
+	end
+	table.sort(sortedEnemies, function(a, b)
+		local nwa = a.nw or 0
+		local nwb = b.nw or 0
+		if nwa ~= nwb then return nwa > nwb end
+		return (a.level or 1) > (b.level or 1)
+	end)
+	if #sortedEnemies == 0 then return false end
+
+	local turbo = IsTurbo()
+	local warnWindow = (tier >= 3) and (turbo and 9.0 or 12.0)
+		or ((tier == 2) and (turbo and 8.0 or 10.0) or (turbo and 6.0 or 8.0))
+
+	local topNW = sortedEnemies[1].nw or 0
+	local aliveHV = 0
+	local imminentHV = 0
+	local minHVRevive = math.huge
+	for i = 1, #sortedEnemies do
+		local e = sortedEnemies[i]
+		local isHV = (i <= 2) or (i == 3 and topNW > 0 and (e.nw or 0) >= topNW * 0.72)
+		if isHV then
+			if e.alive then
+				aliveHV = aliveHV + 1
+			else
+				local rev = e.reviveTime or 999
+				if rev < minHVRevive then minHVRevive = rev end
+				if rev <= warnWindow then
+					imminentHV = imminentHV + 1
+				end
+			end
+		end
+	end
+
+	local imminentTotal = 0
+	for _, e in pairs(sortedEnemies) do
+		if (not e.alive) and (e.reviveTime or 999) <= warnWindow then
+			imminentTotal = imminentTotal + 1
+		end
+	end
+
+	-- While enemy high-value targets are dead with plenty of time left, pushing is pressure-free -> KEEP PUSHING!
+	local enemyThreatImminent = (imminentHV >= 1 and (aliveEnemies + imminentTotal) >= 2)
+	local enemyThreatAlive = (aliveHV >= 1 and aliveEnemies >= 2)
+	if not enemyThreatImminent and not enemyThreatAlive then
+		return false
+	end
+
+	-- 2. Measure our pushing squad's health near the objective (fallback to all alive allies)
+	local objLoc = GetLaneObjectiveLocation(lane, tier)
+	local nearCount, nearHP, nearLow, nearHealthy = 0, 0, 0, 0
+	local allCount, allHP, allLow, allHealthy = 0, 0, 0, 0
+	for _, ally in pairs(State.allies) do
+		if ally.alive then
+			local hp = ally.hp or 1.0
+			allCount = allCount + 1
+			allHP = allHP + hp
+			if hp < 0.48 then allLow = allLow + 1 end
+			if hp >= 0.65 then allHealthy = allHealthy + 1 end
+			if objLoc ~= nil and ally.loc ~= nil and J.GetDistance(ally.loc, objLoc) <= 2800 then
+				nearCount = nearCount + 1
+				nearHP = nearHP + hp
+				if hp < 0.48 then nearLow = nearLow + 1 end
+				if hp >= 0.65 then nearHealthy = nearHealthy + 1 end
+			end
+		end
+	end
+
+	local squadCount = (nearCount >= 2) and nearCount or allCount
+	local squadAvgHP = (nearCount >= 2) and (nearHP / nearCount) or (allCount > 0 and (allHP / allCount) or 1.0)
+	local squadLow = (nearCount >= 2) and nearLow or allLow
+	local squadHealthy = (nearCount >= 2) and nearHealthy or allHealthy
+	if squadCount == 0 then return false end
+
+	local batteredSquad = (squadHealthy <= 1)
+		and ((squadAvgHP < 0.52) or (squadAvgHP < 0.58 and squadLow >= math.max(2, math.ceil(squadCount * 0.6))))
+	if not batteredSquad then
+		return false
+	end
+
+	-- Allow 3-4s to finish a nearly-dead building (<16% HP) if no HV enemy is alive yet and respawn > 4s away
+	local objBuilding = GetLaneObjectiveBuilding(lane, tier)
+	if objBuilding ~= nil and objBuilding:GetMaxHealth() > 0 then
+		if (objBuilding:GetHealth() / objBuilding:GetMaxHealth()) < 0.16 and aliveHV == 0 and minHVRevive > 4.0 then
+			return false
+		end
+	end
+
+	if enemyThreatImminent then
+		return true
+	end
+	-- Enemy high-value core already up with teammates while our pushing squad is critically battered (<45% avg HP)
+	if enemyThreatAlive and squadAvgHP < 0.45 then
+		return true
+	end
+	return false
+end
+
+function S.ShouldDisbandLowHPPush(bot)
+	return DotaTime() < (State.lowHPDisbandUntil or -100)
 end
 
 local function AnnouncePushCampaign(bot, lane, tier, allRazed, isCounterPush)
@@ -1499,6 +1630,25 @@ function S.EvaluatePushCampaign(bot, preferredLane)
 				end
 			end
 
+			local lowHPRespawnDisband = EvaluateEnemyRespawnDisband(camp.lane, camp.targetTier, now)
+			if lowHPRespawnDisband then
+				State.pushCampaign = nil
+				State.stickyFocusLane = nil
+				State.stickyFocusUntil = -100
+				State.pushCooldownUntil = now + 22.0
+				State.lowHPDisbandUntil = now + 12.0
+				SendTeamChatOnce(bot, "push_disband_respawn", Localization.Get('say_push_disband_respawn'), 30)
+				return {
+					active = false,
+					lane = nil,
+					targetTier = 0,
+					reason = "disband_low_hp_respawn",
+					hgAllowed = hgEval.allowed,
+					lead = hgEval.lead,
+					teamPowerRatio = teamPower.ratio,
+				}
+			end
+
 			if wiped or timedOut or ecoCollapsed then
 				local wasCounter = camp.isCounterPush
 				State.pushCampaign = nil
@@ -1514,10 +1664,21 @@ function S.EvaluatePushCampaign(bot, preferredLane)
 	-- Never start team push campaigns during early laning phase (fixes 8:00 mid push callout!)
 	local minCampaignTime = timeline.isTurbo and (8 * 60) or (12 * 60)
 	local earlyWipeTime = timeline.isTurbo and (7 * 60) or (11 * 60)
-	if camp == nil and now >= State.pushCooldownUntil and now >= earlyWipeTime then
+	if camp == nil and now >= State.pushCooldownUntil and now >= (State.lowHPDisbandUntil or -100) and now >= earlyWipeTime then
 		local lane = allRazed and LANE_MID or preferredLane
 		if lane ~= nil and (allRazed or not S.IsLaneRazed(lane)) then
 			local tier = allRazed and 4 or S.GetLaneTier(lane)
+			if EvaluateEnemyRespawnDisband(lane, tier, now) then
+				return {
+					active = false,
+					lane = nil,
+					targetTier = 0,
+					reason = "disband_low_hp_respawn",
+					hgAllowed = hgEval.allowed,
+					lead = hgEval.lead,
+					teamPowerRatio = teamPower.ratio,
+				}
+			end
 			-- If team Roshan is ready right now (stalemate or river wipe) and we are NOT already pressing this enemy tower,
 			-- yield to Roshan rather than starting a brand-new push campaign ahead of Slot 18!
 			local candidateObjLoc = GetLaneObjectiveLocation(lane, tier)

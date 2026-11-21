@@ -5164,10 +5164,13 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		end
 	end
 
-	-- Go complete items
+	-- Go complete items (fix De Morgan bug: must use `and`, never `or`, so pushing/attacking bots never TP home mid-siege!)
 	if X.IsInvFull(bot) and X.GetNumStashItem(bot) >= 1
 	and (X.IsThereRecipeInStash(bot) or (bot:GetStashValue() >= 1000 and bot:GetGold() > 1100))
-	and (bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_TOP or bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_MID or bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_BOT or bot:GetActiveMode() ~= BOT_MODE_ATTACK)
+	and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_TOP
+	and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_MID
+	and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_BOT
+	and bot:GetActiveMode() ~= BOT_MODE_ATTACK
 	and not J.IsInTeamFight(bot, 1000)
 	and nEnemyCount == 0
 	then
@@ -5315,6 +5318,16 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 			or botAmount.amount < laneFront / 5
 		then
 			tpLoc = X.GetPushTPLocation( nPushLane )
+		end
+
+		if tpLoc ~= nil
+			and GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 600
+		then
+			local tpAmt = GetAmountAlongLane( nPushLane, tpLoc )
+			-- Never TP backwards toward our own base when our front wave just died!
+			if tpAmt ~= nil and botAmount ~= nil and tpAmt.amount <= botAmount.amount + 0.08 then
+				tpLoc = nil
+			end
 		end
 
 		if tpLoc ~= nil

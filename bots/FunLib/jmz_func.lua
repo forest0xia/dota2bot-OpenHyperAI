@@ -4770,6 +4770,8 @@ function J.GetEstimatedNetWorth(unit)
 			end
 		end
 		if unit:HasModifier('modifier_item_ultimate_scepter_consumed') then
+			invCost = invCost + 5800
+		elseif unit:HasModifier('modifier_item_ultimate_scepter_consumed_alchemist') then
 			invCost = invCost + 4200
 		end
 		if unit:HasModifier('modifier_item_aghanims_shard') then
@@ -6030,7 +6032,11 @@ function J.GetInventoryNetworth()
 						itemsCost = itemsCost + (GetItemCost(item:GetName()) or 0)
 					end
 				end
-				if ally:HasModifier('modifier_item_ultimate_scepter_consumed') then itemsCost = itemsCost + 4200 end
+				if ally:HasModifier('modifier_item_ultimate_scepter_consumed') then
+					itemsCost = itemsCost + 5800
+				elseif ally:HasModifier('modifier_item_ultimate_scepter_consumed_alchemist') then
+					itemsCost = itemsCost + 4200
+				end
 				if ally:HasModifier('modifier_item_aghanims_shard') then itemsCost = itemsCost + 1400 end
 				if ally:HasModifier('modifier_item_moon_shard_consumed') then itemsCost = itemsCost + 4000 end
 				local id = ally:GetPlayerID()
@@ -6056,7 +6062,11 @@ function J.GetInventoryNetworth()
 						itemsCost = itemsCost + (GetItemCost(item:GetName()) or 0)
 					end
 				end
-				if enemy:HasModifier('modifier_item_ultimate_scepter_consumed') then itemsCost = itemsCost + 4200 end
+				if enemy:HasModifier('modifier_item_ultimate_scepter_consumed') then
+					itemsCost = itemsCost + 5800
+				elseif enemy:HasModifier('modifier_item_ultimate_scepter_consumed_alchemist') then
+					itemsCost = itemsCost + 4200
+				end
 				if enemy:HasModifier('modifier_item_aghanims_shard') then itemsCost = itemsCost + 1400 end
 				if enemy:HasModifier('modifier_item_moon_shard_consumed') then itemsCost = itemsCost + 4000 end
 				if hEnemyTeamList[id] == nil then hEnemyTeamList[id] = 0 end
