@@ -2,19 +2,15 @@ local bot = GetBot()
 local botName = bot:GetUnitName()
 if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
 
-local Utils = require( GetScriptDirectory()..'/FunLib/utils')
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
 local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 
-local local_mode_attack_generic
 if bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then
 	return
 end
 
-if Utils.BuggyHeroesDueToValveTooLazy[botName] then
-	local_mode_attack_generic = dofile( GetScriptDirectory().."/FunLib/override_generic/mode_attack_generic" )
-end
-
+-- All heroes (including Valve-missing-"Bot"-KV heroes like Marci, Primal Beast, Muerta,
+-- Dark Willow, Hoodwink, Kez) run directly through the unified Lua Generic attack logic!
 local Generic = {}
 
 local fLastAttackDesire = 0
@@ -256,14 +252,7 @@ function Generic.Think()
 	end
 end
 
-if local_mode_attack_generic ~= nil then
-	function GetDesire() return local_mode_attack_generic.GetDesire() end
-	function Think() return local_mode_attack_generic.Think() end
-	function OnStart() return local_mode_attack_generic.OnStart() end
-	function OnEnd() return local_mode_attack_generic.OnEnd() end
-else
-	function GetDesire() return Generic.GetDesire() end
-	function Think() return Generic.Think() end
-	function OnStart() return Generic.OnStart() end
-	function OnEnd() return Generic.OnEnd() end
-end
+function GetDesire() return Generic.GetDesire() end
+function Think() return Generic.Think() end
+function OnStart() return Generic.OnStart() end
+function OnEnd() return Generic.OnEnd() end

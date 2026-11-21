@@ -34,11 +34,10 @@ function GetDesireHelper()
         return BOT_MODE_DESIRE_NONE
     end
 
-	-- Yield immediately to Tormentor, Roshan, or committed team push campaign
+	-- Yield immediately to Tormentor, Roshan, or base defense; during an active push campaign,
+	-- allow Pos 4/5 carrying an Observer Ward to quickly drop a nearby (<=1400u) offensive ward!
 	if Strategy.GetTormentorLockLevel() ~= "none"
-	or Strategy.IsRoshanCommitted()
-	or Strategy.ShouldJoinPushCampaign(bot)
-	or J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
+	or Strategy.IsRoshanCommitted() then
 		return BOT_MODE_DESIRE_NONE
 	end
 	local enemiesAtAncient = J.Utils.CountEnemyHeroesNear(GetAncient(GetTeam()):GetLocation(), 3200)
@@ -47,7 +46,11 @@ function GetDesireHelper()
         return BOT_MODE_DESIRE_NONE
     end
 
-	local nMaxWardDist = (DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4500 or 3200
+	local inTeamPush = Strategy.ShouldJoinPushCampaign(bot) or J.Utils.IsTeamPushingSecondTierOrHighGround(bot)
+	local nMaxWardDist = inTeamPush and 1400 or ((DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4800 or 3200)
+	if inTeamPush and #bot:GetNearbyHeroes(1000, true, BOT_MODE_NONE) > 0 then
+		return BOT_MODE_DESIRE_NONE
+	end
 
     for i = 0, 5 do
         local hItem = bot:GetItemInSlot(i)
@@ -60,10 +63,45 @@ function GetDesireHelper()
         end
     end
 
-    -- Observer
+    -- Observer: posture-aware scoring (offensive -> enemy jungle/push vision; defensive -> own jungle + enemy jungle gank entries)
     if J.CanCastAbility(ObserverWard) then
         local hAvailabeObserverWardSpots = W.GetAvailabeObserverWardSpots(bot)
-        hTargetSpot = W.GetClosestObserverWardSpot(bot, hAvailabeObserverWardSpots)
+        local teamObj = Strategy.GetTeamObjective()
+        local myAnc = GetAncient(GetTeam())
+        local enAnc = GetAncient(GetOpposingTeam())
+        local bestSpot = nil
+        local bestScore = 999999
+        for _, spot in pairs(hAvailabeObserverWardSpots or {}) do
+            if spot ~= nil and spot.location ~= nil then
+                local dBot = GetUnitToLocationDistance(bot, spot.location)
+                if dBot <= nMaxWardDist then
+                    local score = dBot
+                    if myAnc ~= nil and enAnc ~= nil then
+                        local dOur = J.GetDistance(spot.location, myAnc:GetLocation())
+                        local dEn = J.GetDistance(spot.location, enAnc:GetLocation())
+                        local inEnemyHalf = dEn < dOur
+                        if teamObj ~= nil and teamObj.posture == "offensive" then
+                            if inEnemyHalf then score = score - 1600 end
+                            if teamObj.loc ~= nil and J.GetDistance(spot.location, teamObj.loc) <= 3200 then
+                                score = score - 900
+                            end
+                        elseif teamObj ~= nil and teamObj.posture == "defensive" then
+                            -- Defensive posture: value own-jungle protection AND enemy-jungle gank entrances!
+                            if not inEnemyHalf and dOur >= 2600 and dOur <= 6800 then
+                                score = score - 1300
+                            elseif inEnemyHalf and dEn >= 3800 then
+                                score = score - 1000
+                            end
+                        end
+                    end
+                    if score < bestScore then
+                        bestScore = score
+                        bestSpot = spot
+                    end
+                end
+            end
+        end
+        hTargetSpot = bestSpot or W.GetClosestObserverWardSpot(bot, hAvailabeObserverWardSpots)
 		if hTargetSpot and (not X.IsEnemyCloserToWardLocation(hTargetSpot.location) or J.IsRealInvisible(bot)) then
 			if DotaTime() < 0 and DotaTime() > (J.IsModeTurbo() and -45 or -60) then
 				return BOT_MODE_DESIRE_ABSOLUTE
@@ -71,11 +109,15 @@ function GetDesireHelper()
 
 			if DotaTime() > fLastWardPlantTime + 1.0 then
 				if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nMaxWardDist then
-					return BOT_MODE_DESIRE_VERYHIGH
+					return inTeamPush and 0.90 or BOT_MODE_DESIRE_VERYHIGH
 				end
 			end
 		end
     end
+
+	if inTeamPush then
+		return BOT_MODE_DESIRE_NONE
+	end
 
 	for i = 0, 5 do
         local hItem = bot:GetItemInSlot(i)

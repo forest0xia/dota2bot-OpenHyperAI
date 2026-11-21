@@ -61,6 +61,7 @@ export interface HighGroundStagingStatus {
 
 export interface TeamObjectiveInfo {
     active: boolean;
+    posture?: "offensive" | "defensive" | "neutral";
     type: "none" | "defend" | "tormentor" | "roshan" | "push" | "gank";
     lane?: Lane | null;
     targetTier?: number;
@@ -113,6 +114,7 @@ export interface TormentorDecision {
     criticalLow: boolean;
     respawnedTP: boolean;
     holdOutside?: boolean;
+    exitAura?: boolean;
     desire: number;
 }
 
@@ -130,6 +132,7 @@ export interface RoshanDecision {
 export function UpdateTracker(): any;
 export function GetTeamEconomySummary(): TeamEconomySummary;
 export function ComputeHeroPower(nw: number, level: number, hpPct: number): number;
+export function GetUnitDisablePowerMultiplier(unit: Unit | null): number;
 export function EvaluateAreaFight(loc: Vector, radius?: number, extraAllyBot?: Unit | null): FightEval;
 export function EvaluateLocalFight(bot: Unit, radius?: number): FightEval;
 export function EvaluateTeamCombatPower(): TeamCombatPowerEval;

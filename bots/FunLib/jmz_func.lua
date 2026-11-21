@@ -4686,9 +4686,65 @@ local function GetHealthMultiplier(hUnit)
 	return mul
 end
 
+local function GetUnitDisablePowerFactor(unit)
+	if unit == nil or unit:IsNull() or not unit:IsAlive() then return 0 end
+	local remDisable = 0
+	local remSilence = 0
+	local remDisarm = 0
+	local nMods = (unit.NumModifiers and unit:NumModifiers()) or 0
+	for i = 0, nMods - 1 do
+		local mName = unit:GetModifierName(i) or ""
+		local rem = unit:GetModifierRemainingDuration(i) or 0
+		if rem > 0 then
+			if string.find(mName, "stun") or string.find(mName, "hex") or string.find(mName, "sheep")
+			or string.find(mName, "voodoo") or string.find(mName, "shackle") or string.find(mName, "bash")
+			or string.find(mName, "black_hole") or string.find(mName, "chronosphere") or string.find(mName, "fiends_grip")
+			or string.find(mName, "ravage") or string.find(mName, "dismember") or string.find(mName, "nightmare")
+			or string.find(mName, "sleep") or string.find(mName, "cyclone") or string.find(mName, "eul")
+			or string.find(mName, "reverse_polarity") or string.find(mName, "primal_roar") or string.find(mName, "winters_curse") then
+				if rem > remDisable then remDisable = rem end
+			elseif string.find(mName, "silence") or string.find(mName, "orchid") or string.find(mName, "bloodthorn")
+			or string.find(mName, "doom") or string.find(mName, "static_storm") or string.find(mName, "smoke_screen")
+			or string.find(mName, "gust") or string.find(mName, "last_word") then
+				if rem > remSilence then remSilence = rem end
+			elseif string.find(mName, "disarm") or string.find(mName, "halberd") or string.find(mName, "deafening_blast") then
+				if rem > remDisarm then remDisarm = rem end
+			end
+		end
+	end
+	if remDisable <= 0 and (unit:IsStunned() or unit:IsHexed() or unit:IsNightmared()) then
+		remDisable = 1.2
+	end
+	if remSilence <= 0 and unit:IsSilenced() then
+		remSilence = 1.2
+	end
+	if remDisarm <= 0 and unit:IsDisarmed() then
+		remDisarm = 1.2
+	end
+
+	-- Stunned / hexed >= 1s -> 0 effective combat power; < 1s -> linear recovery!
+	if remDisable >= 1.0 then return 0.0 end
+	local mul = (remDisable > 0) and (1.0 - remDisable) or 1.0
+
+	-- Silenced: spell output drops to 0 (deadly for INT/caster/support heroes -> 0.20x; physical carries -> 0.62x)
+	local dmg = (unit.GetAttackDamage and unit:GetAttackDamage()) or 70
+	local lvl = (unit.GetLevel and unit:GetLevel()) or 1
+	local isCaster = (unit.GetPrimaryAttribute and unit:GetPrimaryAttribute() == ATTRIBUTE_INTELLECT) or (dmg < 85 + lvl * 4.5)
+	if remSilence > 0 then
+		local silF = math.min(1.0, remSilence)
+		local silFloor = isCaster and 0.20 or 0.62
+		mul = mul * (1.0 - silF * (1.0 - silFloor))
+	end
+	if remDisarm > 0 and not isCaster then
+		local disF = math.min(1.0, remDisarm)
+		mul = mul * (1.0 - disF * 0.65)
+	end
+	return mul
+end
+
 function J.WeAreStronger(bot, nRadius)
 	local cacheKey = 'WeAreStronger'..tostring(bot:GetPlayerID())..'-'..tostring(nRadius)
-	local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.5)
+	local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35)
 	if cachedVar ~= nil then return cachedVar end
 
 	local tAllyHeroes = {}
@@ -4711,7 +4767,7 @@ function J.WeAreStronger(bot, nRadius)
 		and unit:GetTeam() ~= TEAM_NONE
 		then
 			local sUnitName = unit:GetUnitName()
-			local fMul = GetHealthMultiplier(unit)
+			local fMul = GetHealthMultiplier(unit) * GetUnitDisablePowerFactor(unit)
 			local fMul_Illusion = RemapValClamped(J.GetHP(unit), 0.25, 1, 0, 1)
 
 			if GetTeam() == unit:GetTeam() then
