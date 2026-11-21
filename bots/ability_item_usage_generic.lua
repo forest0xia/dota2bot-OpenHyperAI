@@ -5224,7 +5224,7 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 	end
 
 	-- Tormentor (TP to nearest allied tower/outpost when far or right after respawning; skip while healing <50% HP!)
-	if bot:GetActiveMode() == BOT_MODE_SIDE_SHOP
+	if J.IsDoingTormentor(bot)
 	and nEnemyCount == 0
 	then
 		local torDec = Strategy.EvaluateTormentorDecision(bot)

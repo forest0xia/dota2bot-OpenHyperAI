@@ -5606,7 +5606,9 @@ function J.IsTormentor(nTarget)
 end
 
 function J.IsDoingTormentor(bot)
-	return bot:GetActiveMode() == BOT_MODE_SIDE_SHOP
+	local mode = bot:GetActiveMode()
+	return mode == BOT_MODE_SIDE_SHOP
+		or (mode == BOT_MODE_OUTPOST and bot.tormentor_state == true)
 end
 
 function J.IsLocationInChrono(loc)

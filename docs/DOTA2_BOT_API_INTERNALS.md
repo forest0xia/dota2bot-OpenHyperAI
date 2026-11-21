@@ -35,8 +35,8 @@ During `CDOTA_Bot::Init`, the engine iterates `mode = 0..31` over `EDOTABotMode`
 | 3 | `ROAM` | `mode_roam_generic.lua` | `BOT_MODE_ROAM` | Active override in OHA |
 | 4 | `RETREAT` | `mode_retreat_generic.lua` | `BOT_MODE_RETREAT` | Active override in OHA |
 | 5 | `SECRET_SHOP` | `mode_secret_shop_generic.lua` | `BOT_MODE_SECRET_SHOP` | Active override in OHA |
-| 6 | `SIDE_SHOP` | `mode_side_shop_generic.lua` | `BOT_MODE_SIDE_SHOP` | Repurposed by OHA for Tormentor |
-| 7 | `RUNE` | `mode_rune_generic.lua` | `BOT_MODE_RUNE` | Undocumented constant in old docs, exists in VM |
+| 6 | `SIDE_SHOP` | `mode_side_shop_generic.lua` | `BOT_MODE_SIDE_SHOP` | NOT invoked by Dota 2 7.42 (0 ticks across 4 matches since Side Shops were removed); Tormentor moved to Slot 26 (`mode_outpost_generic.lua`) |
+| 7 | `RUNE` | `mode_rune_generic.lua` | `BOT_MODE_RUNE` | Active override in OHA; hosts Runes, Wisdom Shrines, and Lotus Pools (`FunLib/aba_lotus.lua`) |
 | 8 | `PUSH_TOWER_TOP` | `mode_push_tower_top_generic.lua` | `BOT_MODE_PUSH_TOWER_TOP` | Active override in OHA |
 | 9 | `PUSH_TOWER_MID` | `mode_push_tower_mid_generic.lua` | `BOT_MODE_PUSH_TOWER_MID` | Active override in OHA |
 | 10 | `PUSH_TOWER_BOT` | `mode_push_tower_bot_generic.lua` | `BOT_MODE_PUSH_TOWER_BOT` | Active override in OHA |
@@ -55,7 +55,7 @@ During `CDOTA_Bot::Init`, the engine iterates `mode = 0..31` over `EDOTABotMode`
 | 23 | `COMPANION` | `mode_companion_generic.lua` | — | No Lua `BOT_MODE_*` constant exported |
 | 24 | `TUTORIAL_BOSS` | `mode_tutorial_boss_generic.lua` | — | Used in scripted tutorials |
 | 25 | `MINION` | `mode_minion_generic.lua` | — | Default minion handling |
-| 26 | `OUTPOST` | `mode_outpost_generic.lua` | `BOT_MODE_OUTPOST` | Active in OHA (`BOT_MODE_OUTPOST = 26`) |
+| 26 | `OUTPOST` | `mode_outpost_generic.lua` | `BOT_MODE_OUTPOST` | Active in OHA (`BOT_MODE_OUTPOST = 26`); hosts Tormentor (`FunLib/aba_tormentor.lua`) alongside Outpost capture |
 | 27 | `BOT_CHALLENGE_MODE_ENDGAME` | `mode_bot_challenge_mode_endgame_generic.lua` | — | Engine slot present |
 | 28 | `WATCHER` | `mode_watcher_generic.lua` | — | C++ `Think` exists; no `GetDesire` export / Lua constant |
 | 29 | `WISDOM_SHRINE` | `mode_wisdom_shrine_generic.lua` | — | Engine mode (`CDOTA_BotMode_WisdomShrine`); NOT script-loaded by Dota 2 (handled via `mode_rune_generic.lua`) |
@@ -64,7 +64,7 @@ During `CDOTA_Bot::Init`, the engine iterates `mode = 0..31` over `EDOTABotMode`
 
 ### Mode Slot Gotchas
 - **Missing Lua constants for modes 28–31**: Calling `bot:GetActiveMode()` returns numeric `29`, `30`, or `31` even though no `BOT_MODE_WISDOM_SHRINE` / `BOT_MODE_LOTUS_POOL` / `BOT_MODE_DEWARD` globals exist. Guard numeric values (`>= 28`) or provide Lua fallback definitions when writing mode checks.
-- **Map objective overrides in OHA**: Because Dota 2 does not script-load slots 29 (`WISDOM_SHRINE`) or 30 (`LOTUS_POOL`), `mode_rune_generic.lua` handles both Wisdom Shrines and Lotus Pools (via `FunLib/aba_lotus.lua`), while `mode_side_shop_generic.lua` handles Tormentor alongside `mode_outpost_generic.lua`.
+- **Map objective overrides in OHA**: Because Dota 2 7.42 does not invoke slots 6 (`SIDE_SHOP`), 29 (`WISDOM_SHRINE`), or 30 (`LOTUS_POOL`), `mode_rune_generic.lua` handles Wisdom Shrines and Lotus Pools (via `FunLib/aba_lotus.lua`), while `mode_outpost_generic.lua` (`BOT_MODE_OUTPOST = 26`) handles Tormentor (via `FunLib/aba_tormentor.lua`) alongside Outpost capture.
 
 ---
 

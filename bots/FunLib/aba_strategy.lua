@@ -81,6 +81,7 @@ local State = {
 	roshanCampaign = nil, -- { active, startedAt, reason, roshKilledAt }
 
 	-- Tormentor state machine (1st Tormentor hard lock; subsequent soft lock when no econ lead)
+	tormentorDriverLastTick = -999, -- heartbeat updated by mode_outpost_generic -> aba_tormentor (prevents lock if driver inactive!)
 	tormentorKilledCount = 0,
 	tormentorLastKillTime = 0,
 	tormentorPostKillUntil = 0,
@@ -641,6 +642,37 @@ function S.IsLaneLocationSafeToFarm(lane, loc)
 	local locDist = J.GetDistance(loc, ourAncLoc)
 	local distToAnchor = J.GetDistance(loc, anchorLoc)
 	return (locDist <= anchorDist + safeBeyond) and (distToAnchor <= safeBeyond + 1100)
+end
+
+-- Exact Dota 2 tower-tanking rule: returns true if there is at least 1 alive allied melee
+-- creep (HP > 50) under `tower` (<= 750u) that is closer to `tower` than `bot` AND within
+-- natural attack-tanking envelope (so melee heroes at ~150u+ range & ranged heroes avoid tower aggro).
+function S.HasAlliedMeleeCreepTankingTower(bot, tower)
+	if bot == nil or bot:IsNull() or tower == nil or tower:IsNull() or not tower:IsAlive() then
+		return false
+	end
+	local botDistToTower = GetUnitToUnitDistance(bot, tower)
+	local botAttackRange = (bot:GetAttackRange() or 150) + (bot:GetBoundingRadius() or 24)
+	-- Tower collision radius is ~144u: a melee creep attacking the tower sits at ~255u center-to-center,
+	-- while a melee hero sits at ~310u+. Requiring cDist < min(botDistToTower, botAttackRange + 144)
+	-- guarantees the melee creep is already under the tower and closer than our hero when we hit!
+	local maxCreepDist = math.min(750, botDistToTower, botAttackRange + 144)
+
+	local creeps = GetUnitList(UNIT_LIST_ALLIED_CREEPS) or {}
+	for _, c in pairs(creeps) do
+		if c ~= nil and not c:IsNull() and c:IsAlive() and c:GetHealth() > 50 then
+			local name = c:GetUnitName() or ""
+			local isMeleeCreep = string.find(name, "melee") ~= nil
+				or (not string.find(name, "ranged") and not string.find(name, "siege") and (c:GetAttackRange() or 100) <= 220)
+			if isMeleeCreep then
+				local cDist = GetUnitToUnitDistance(c, tower)
+				if cDist < maxCreepDist then
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 function S.GetPushTimelineState()
@@ -1898,9 +1930,14 @@ end
 -- Returns:
 --   "hard" : First Tormentor window (60s before 1st spawn until 1st Tormentor dies) -> blocks ALL other modes!
 --   "soft" : Subsequent Tormentors when team has NO economic advantage (<4000 lead) -> blocks push/farm/ward/rune/roam, ALLOWS tower defense!
---   "none" : No Tormentor lock active.
+--   "none" : No Tormentor lock active (or driver heartbeat inactive / safety timeout reached).
 function S.GetTormentorLockLevel()
 	local now = DotaTime()
+	-- Failsafe #1: NEVER lock other modes if the Tormentor driver mode is not actively ticking!
+	if (now - (State.tormentorDriverLastTick or -999)) > 5.0 then
+		return "none"
+	end
+
 	local turbo = IsTurbo()
 	local firstSpawn = turbo and (7.5 * 60) or (15 * 60)
 	local respawnInterval = turbo and (5 * 60) or (10 * 60)
@@ -1909,6 +1946,13 @@ function S.GetTormentorLockLevel()
 	if now < nextSpawn - 60.0 then
 		return "none"
 	end
+
+	-- Failsafe #2: If >3 minutes past spawn with no live Tormentor actively being engaged, release lock cleanly
+	if now > nextSpawn + 180.0 and not (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive()) then
+		S.RecordTormentorKilled(now)
+		return "none"
+	end
+
 	if State.tormentorKilledCount == 0 then
 		return "hard"
 	end
@@ -1923,6 +1967,8 @@ end
 function S.EvaluateTormentorDecision(bot)
 	S.UpdateTracker()
 	local now = DotaTime()
+	-- Refresh driver heartbeat BEFORE checking lock level so active mode_outpost_generic always passes!
+	State.tormentorDriverLastTick = now
 	local turbo = IsTurbo()
 	local firstSpawn = turbo and (7.5 * 60) or (15 * 60)
 	local respawnInterval = turbo and (5 * 60) or (10 * 60)

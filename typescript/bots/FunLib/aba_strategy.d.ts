@@ -120,6 +120,7 @@ export function GetLaneTier(lane: Lane): number;
 export function IsLaneRazed(lane: Lane): boolean;
 export function AreAllLanesRazed(): boolean;
 export function IsLaneLocationSafeToFarm(lane: Lane, loc: Vector): boolean;
+export function HasAlliedMeleeCreepTankingTower(bot: Unit, tower: Unit | null): boolean;
 export function GetPushTimelineState(): PushTimelineState;
 export function EvaluateHighGroundPush(): HighGroundPushEval;
 export function GetActivePushCampaign(): PushCampaignEval | null;

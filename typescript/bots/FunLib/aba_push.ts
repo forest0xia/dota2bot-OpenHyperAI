@@ -1138,9 +1138,20 @@ export function PushThink(bot: Unit, lane: Lane): void {
         }
     }
 
-    // 5b) Strict "creeps in front, heroes behind" discipline: NEVER walk up HG or into tower without creeps tanking
+    // 5b) Strict "creeps in front, heroes behind" discipline:
+    // Use exact Dota 2 tower aggro rule: allow hitting an enemy tower whenever >=1 alive allied
+    // melee creep (>50 HP) is closer to the tower than our hero (and naturally inside tank range)!
     const hgTarget = SelectOrStickHGTarget(bot, lane, targetLoc);
     const anyTowerTargetingBot = nEnemyTowers.some(tw => jmz.IsValidBuilding(tw) && tw.GetAttackTarget() === bot);
+    const targetIsTower = hgTarget !== null && hgTarget.GetUnitName().includes("tower");
+    const hasMeleeTankForTarget =
+        hgTarget !== null &&
+        !HasBackdoorProtect(hgTarget) &&
+        (targetIsTower
+            ? Strategy.HasAlliedMeleeCreepTankingTower(bot, hgTarget)
+            : nAllyCreeps.length >= 1 || nEnemyTowers.length === 0);
+    const safeBuildingHit = hasMeleeTankForTarget && !anyTowerTargetingBot;
+
     if (hEnemyAncient !== null && (laneTier >= 3 || nEnemyTowers.length > 0)) {
         const unitState = updateUnitStateCache();
         let frontCreepDistToEnemyAnc = Number.POSITIVE_INFINITY;
@@ -1158,7 +1169,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
             }
         }
         const nearEnemyTowerOrHG = nEnemyTowers.length > 0 || botState.distanceToAncient < 4600;
-        if (frontAllyCreepCount === 0 && nearEnemyTowerOrHG) {
+        if (!safeBuildingHit && frontAllyCreepCount === 0 && nearEnemyTowerOrHG) {
             // Current creep wave died (or was pulled behind T3 to T4) -> pull back and wait for next wave!
             const waitWaveLoc = currentObj
                 ? jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, 1050)
@@ -1166,12 +1177,6 @@ export function PushThink(bot: Unit, lane: Lane): void {
             bot.Action_MoveToLocation(waitWaveLoc);
             return;
         }
-        const safeBuildingHit =
-            hgTarget !== null &&
-            !HasBackdoorProtect(hgTarget) &&
-            jmz.IsInRange(bot, hgTarget, botAttackRange + 150) &&
-            nAllyCreeps.length >= 2 &&
-            !anyTowerTargetingBot;
         if (!safeBuildingHit && nearEnemyTowerOrHG && botState.distanceToAncient < frontCreepDistToEnemyAnc + 140) {
             const behindCreepsLoc = jmz.VectorTowards(laneFrontPos, ourAncLoc, 340);
             bot.Action_MoveToLocation(behindCreepsLoc);
@@ -1190,10 +1195,10 @@ export function PushThink(bot: Unit, lane: Lane): void {
             (UnitIsT4(tw) || UnitIsT3(tw));
         const isTowerAggro =
             tw.GetAttackTarget() === bot ||
-            (tw.GetAttackTarget() !== bot && bot.WasRecentlyDamagedByTower(nAllyCreeps.length <= 2 ? 4.0 : 2.0));
+            (!safeBuildingHit && bot.WasRecentlyDamagedByTower(nAllyCreeps.length <= 1 ? 2.5 : 1.5));
         if (isDivingOtherTower || isTowerAggro) {
             const nDamage = tw.GetAttackDamage() * tw.GetAttackSpeed() * 5.0 - bot.GetHealthRegen() * 5.0;
-            if (isDivingOtherTower || bot.GetActualIncomingDamage(nDamage, DamageType.Physical) / bot.GetHealth() > 0.15 || nAllyCreeps.length > 2) {
+            if (isDivingOtherTower || tw.GetAttackTarget() === bot || bot.GetActualIncomingDamage(nDamage, DamageType.Physical) / bot.GetHealth() > 0.15) {
                 const retreatLoc = jmz.VectorTowards(botLocation, ourAncLoc, 650);
                 bot.Action_MoveToLocation(retreatLoc);
                 return;
@@ -1221,12 +1226,11 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 8) Building focus first when our creeps are tanking an attackable building (Melee Rax > Ranged Rax > T3!)
+    // 8) Building focus first whenever >=1 allied melee creep (>50 HP) is closer to tower (or barracks safe)!
     if (
         hgTarget &&
-        !HasBackdoorProtect(hgTarget) &&
-        jmz.IsInRange(bot, hgTarget, botAttackRange + 250) &&
-        nAllyCreeps.length >= 2 &&
+        safeBuildingHit &&
+        jmz.IsInRange(bot, hgTarget, botAttackRange + 400) &&
         alliesHere.length >= enemiesHere.length
     ) {
         bot.Action_AttackUnit(hgTarget, true);
@@ -1267,12 +1271,16 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 10) Building objective attack/approach (strictly scoped to current lane & tier!)
+    // 10) Building objective attack/approach (strictly scoped to current lane & tier; require melee creep tanking towers!)
     if (hgTarget) {
-        if (jmz.IsInRange(bot, hgTarget, botAttackRange + 150)) {
+        if (!targetIsTower || safeBuildingHit) {
             bot.Action_AttackUnit(hgTarget, true);
-        } else {
-            bot.Action_MoveToLocation(hgTarget.GetLocation());
+            return;
+        }
+        // Waiting for allied melee creep (>50 HP) to walk under tower: hold cleanly outside tower range
+        const waitOutsideTower = jmz.VectorTowards(hgTarget.GetLocation(), ourAncLoc, Math.max(820, botAttackRange + 220));
+        if (GetUnitToLocationDistance(bot, waitOutsideTower) > 250) {
+            bot.Action_MoveToLocation(waitOutsideTower);
         }
         return;
     }

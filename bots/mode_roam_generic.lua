@@ -1071,9 +1071,8 @@ function ThinkStrategyGankSquad()
 			return
 		end
 		local enemyTowers = bot:GetNearbyTowers(1100, true)
-		local allyCreeps = bot:GetNearbyLaneCreeps(1000, false)
 		if enemyTowers ~= nil and #enemyTowers > 0 and J.IsValidBuilding(enemyTowers[1]) and J.CanBeAttacked(enemyTowers[1]) then
-			if #allyCreeps >= 2 and enemyTowers[1]:GetAttackTarget() ~= bot then
+			if enemyTowers[1]:GetAttackTarget() ~= bot and Strategy.HasAlliedMeleeCreepTankingTower(bot, enemyTowers[1]) then
 				bot:Action_AttackUnit(enemyTowers[1], true)
 				return
 			else

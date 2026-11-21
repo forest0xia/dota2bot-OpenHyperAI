@@ -1,10 +1,12 @@
 local bot = GetBot()
 local botName = bot:GetUnitName()
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then return end
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Tormentor = require( GetScriptDirectory()..'/FunLib/aba_tormentor')
 local Customize = require( GetScriptDirectory()..'/Customize/general' )
 
+local activeSubMode = "none" -- "tormentor" | "outpost"
 local Outposts = {}
 local DidWeGetOutpost = false
 local ClosestOutpost = nil
@@ -21,11 +23,15 @@ local function GetCaptureAbility()
 end
 
 function GetDesire()
-	-- local cacheKey = 'GetOutpostDesire'..tostring(bot:GetPlayerID())
-	-- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.5 * (1 + Customize.ThinkLess))
-	-- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
+	-- Tormentor takes priority in Slot 26 (BOT_MODE_OUTPOST) because Dota 2 7.42 no longer invokes Slot 6 (mode_side_shop_generic)
+	local torDesire = Tormentor.GetDesire(bot)
+	if torDesire > 0 then
+		activeSubMode = "tormentor"
+		return torDesire
+	end
+
 	local res = GetDesireHelper()
-	-- J.Utils.SetCachedVars(cacheKey, res)
+	activeSubMode = (res > 0) and "outpost" or "none"
 	return res
 end
 function GetDesireHelper()
@@ -111,16 +117,28 @@ function GetDesireHelper()
 end
 
 function OnStart()
-
+	if activeSubMode == "tormentor" then
+		Tormentor.OnStart(bot)
+	end
 end
 
 function OnEnd()
+	if activeSubMode == "tormentor" or Tormentor.HasActiveTarget(bot) then
+		Tormentor.OnEnd(bot)
+	end
+	activeSubMode = "none"
 	ClosestOutpost = nil
 	ClosestOutpostDist = 10000
 	ShouldWaitInBaseToHeal = false
 end
 
 function Think()
+	if activeSubMode == "tormentor" or Tormentor.HasActiveTarget(bot) then
+		if Tormentor.Think(bot) then
+			return
+		end
+	end
+
 	if J.CanNotUseActionExceptQueue(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "outpost") then return end
 

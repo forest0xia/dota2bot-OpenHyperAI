@@ -1,5 +1,6 @@
 local Utils = require( GetScriptDirectory()..'/FunLib/utils')
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
 
 local Version      = require(GetScriptDirectory()..'/FunLib/version')
 local Localization = require(GetScriptDirectory()..'/FunLib/localization')
@@ -103,8 +104,11 @@ function GetDesire()
 		end
 	end
 
-	-- 如果在打高地 就别撤退去干别的
-	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
+	-- Yield cleanly when Tormentor, Roshan, or a committed team push campaign is active
+	if Strategy.GetTormentorLockLevel() == "hard"
+	or Strategy.IsRoshanCommitted()
+	or Strategy.ShouldJoinPushCampaign(bot)
+	or J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
 		return BOT_MODE_DESIRE_NONE
 	end
 	-- if J.ShouldGoFarmDuringLaning(bot) then
@@ -328,6 +332,23 @@ if local_mode_laning_generic or (IsCoreRole() and IsHumanSupportOnTeam()) or IsS
 					bot:Action_AttackUnit(nNeutrals[1], true)
 					return
 				end
+			end
+		end
+
+		-- Safely chip enemy tower whenever at least 1 allied melee creep (>50 HP) is closer to the tower than us!
+		local nEnemyTowers = bot:GetNearbyTowers(1100, true)
+		if #nEnemyTowers > 0
+		and J.IsValidBuilding(nEnemyTowers[1])
+		and J.CanBeAttacked(nEnemyTowers[1])
+		and nEnemyTowers[1]:GetAttackTarget() ~= bot
+		and J.GetHP(bot) > 0.45
+		and Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
+		then
+			local alliesHere = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+			if #nInRangeEnemy == 0 or #alliesHere >= #nInRangeEnemy then
+				bot:SetTarget(nEnemyTowers[1])
+				bot:Action_AttackUnit(nEnemyTowers[1], true)
+				return
 			end
 		end
 

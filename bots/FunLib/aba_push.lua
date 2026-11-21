@@ -1199,6 +1199,22 @@ function ____exports.PushThink(bot, lane)
         nEnemyTowers,
         function(____, tw) return jmz.IsValidBuilding(tw) and tw:GetAttackTarget() == bot end
     )
+    local targetIsTower = hgTarget ~= nil and __TS__StringIncludes(
+        hgTarget:GetUnitName(),
+        "tower"
+    )
+    local ____temp_13 = hgTarget ~= nil and not ____exports.HasBackdoorProtect(hgTarget)
+    if ____temp_13 then
+        local ____targetIsTower_12
+        if targetIsTower then
+            ____targetIsTower_12 = Strategy.HasAlliedMeleeCreepTankingTower(bot, hgTarget)
+        else
+            ____targetIsTower_12 = #nAllyCreeps >= 1 or #nEnemyTowers == 0
+        end
+        ____temp_13 = ____targetIsTower_12
+    end
+    local hasMeleeTankForTarget = ____temp_13
+    local safeBuildingHit = hasMeleeTankForTarget and not anyTowerTargetingBot
     if hEnemyAncient ~= nil and (laneTier >= 3 or #nEnemyTowers > 0) then
         local unitState = updateUnitStateCache()
         local frontCreepDistToEnemyAnc = math.huge
@@ -1227,7 +1243,7 @@ function ____exports.PushThink(bot, lane)
             end
         end
         local nearEnemyTowerOrHG = #nEnemyTowers > 0 or botState.distanceToAncient < 4600
-        if frontAllyCreepCount == 0 and nearEnemyTowerOrHG then
+        if not safeBuildingHit and frontAllyCreepCount == 0 and nearEnemyTowerOrHG then
             local waitWaveLoc = currentObj and jmz.VectorTowards(
                 currentObj:GetLocation(),
                 ourAncLoc,
@@ -1236,7 +1252,6 @@ function ____exports.PushThink(bot, lane)
             bot:Action_MoveToLocation(waitWaveLoc)
             return
         end
-        local safeBuildingHit = hgTarget ~= nil and not ____exports.HasBackdoorProtect(hgTarget) and jmz.IsInRange(bot, hgTarget, botAttackRange + 150) and #nAllyCreeps >= 2 and not anyTowerTargetingBot
         if not safeBuildingHit and nearEnemyTowerOrHG and botState.distanceToAncient < frontCreepDistToEnemyAnc + 140 then
             local behindCreepsLoc = jmz.VectorTowards(laneFrontPos, ourAncLoc, 340)
             bot:Action_MoveToLocation(behindCreepsLoc)
@@ -1252,10 +1267,10 @@ function ____exports.PushThink(bot, lane)
                     break
                 end
                 local isDivingOtherTower = not allowBaseDive and currentObj ~= nil and tw ~= currentObj and GetUnitToUnitDistance(bot, tw) <= 860 and (UnitIsT4(tw) or UnitIsT3(tw))
-                local isTowerAggro = tw:GetAttackTarget() == bot or tw:GetAttackTarget() ~= bot and bot:WasRecentlyDamagedByTower(#nAllyCreeps <= 2 and 4 or 2)
+                local isTowerAggro = tw:GetAttackTarget() == bot or not safeBuildingHit and bot:WasRecentlyDamagedByTower(#nAllyCreeps <= 1 and 2.5 or 1.5)
                 if isDivingOtherTower or isTowerAggro then
                     local nDamage = tw:GetAttackDamage() * tw:GetAttackSpeed() * 5 - bot:GetHealthRegen() * 5
-                    if isDivingOtherTower or bot:GetActualIncomingDamage(nDamage, DamageType.Physical) / bot:GetHealth() > 0.15 or #nAllyCreeps > 2 then
+                    if isDivingOtherTower or tw:GetAttackTarget() == bot or bot:GetActualIncomingDamage(nDamage, DamageType.Physical) / bot:GetHealth() > 0.15 then
                         local retreatLoc = jmz.VectorTowards(botLocation, ourAncLoc, 650)
                         bot:Action_MoveToLocation(retreatLoc)
                         return
@@ -1277,7 +1292,7 @@ function ____exports.PushThink(bot, lane)
         bot:Action_AttackUnit(hEnemyAncient, true)
         return
     end
-    if hgTarget and not ____exports.HasBackdoorProtect(hgTarget) and jmz.IsInRange(bot, hgTarget, botAttackRange + 250) and #nAllyCreeps >= 2 and #alliesHere >= #enemiesHere then
+    if hgTarget and safeBuildingHit and jmz.IsInRange(bot, hgTarget, botAttackRange + 400) and #alliesHere >= #enemiesHere then
         bot:Action_AttackUnit(hgTarget, true)
         return
     end
@@ -1333,10 +1348,17 @@ function ____exports.PushThink(bot, lane)
         end
     end
     if hgTarget then
-        if jmz.IsInRange(bot, hgTarget, botAttackRange + 150) then
+        if not targetIsTower or safeBuildingHit then
             bot:Action_AttackUnit(hgTarget, true)
-        else
-            bot:Action_MoveToLocation(hgTarget:GetLocation())
+            return
+        end
+        local waitOutsideTower = jmz.VectorTowards(
+            hgTarget:GetLocation(),
+            ourAncLoc,
+            math.max(820, botAttackRange + 220)
+        )
+        if GetUnitToLocationDistance(bot, waitOutsideTower) > 250 then
+            bot:Action_MoveToLocation(waitOutsideTower)
         end
         return
     end
