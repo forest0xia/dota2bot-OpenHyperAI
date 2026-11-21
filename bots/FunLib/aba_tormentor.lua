@@ -214,10 +214,10 @@ function T.Think(bot)
 	if dec.exitAura or not dec.canAttack then
 		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
 		-- If live DPS/HP check says current pit squad CANNOT kill Tormentor without dying to Reflect+Radiance,
-		-- IMMEDIATELY exit The Shining's 1200u Radiance aura (step to 1360u — outside 1200u aura, inside 1800u regroup count!)
+		-- IMMEDIATELY exit The Shining's 1000u Radiance aura (step to 1160u — outside 1000u aura, inside 1800u regroup count!)
 		if dec.exitAura then
-			local safeOutsideAura = J.VectorTowards(pitLoc, stagingLoc, 1360)
-			if GetUnitToLocationDistance(bot, pitLoc) <= 1280 then
+			local safeOutsideAura = J.VectorTowards(pitLoc, stagingLoc, 1160)
+			if GetUnitToLocationDistance(bot, pitLoc) <= 1080 then
 				bot:Action_MoveToLocation(safeOutsideAura)
 			elseif GetUnitToLocationDistance(bot, safeOutsideAura) > 260 then
 				bot:Action_MoveToLocation(safeOutsideAura)

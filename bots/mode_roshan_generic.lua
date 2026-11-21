@@ -317,17 +317,84 @@ function Think()
 	end
 	ClearEnemyHeroTarget()
 
-	-- 4. Move to the active Roshan pit (also snaps back immediately if pushed past 1600u leash!)
-	if distToPit > 900 then
+	-- 4. Exact 7.42 Roshan pit interior geometry (from maps/dota.vpk trigger_roshan_obstruction / roshan_location):
+	--    Dota 2 blocks ALL attacks against Roshan from outside the pit trigger volume!
+	--    * Top-Left Day Pit:  spawn=(-3143, 2398), interior=(-3175, 2560), river watch=(-2460, 1820)
+	--    * Bot-Right Night Pit: spawn=(2860, -2765), interior=(2920, -2940), river watch=(2240, -2200)
+	local isTopPit = roshLoc.x < 0
+	local pitInterior = isTopPit and Vector(-3175, 2560, 102) or Vector(2920, -2940, 64)
+	local pitWatchLoc = isTopPit and Vector(-2460, 1820, 102) or Vector(2240, -2200, 64)
+
+	local function IsInsideRoshanPit(loc, refRoshLoc)
+		if loc == nil then return false end
+		if isTopPit then
+			return loc.x <= -2880 and loc.x >= -3540 and loc.y >= 2090 and loc.y <= 2720
+				and J.GetDistance(loc, refRoshLoc) <= 350
+		else
+			return loc.x >= 2560 and loc.x <= 3240 and loc.y <= -2540 and loc.y >= -3160
+				and J.GetDistance(loc, refRoshLoc) <= 350
+		end
+	end
+
+	-- Role-aware pit participation:
+	--   * Cores (Pos 1-3), solo Roshan (Ursa), or high physical-DPS supports (>=95 raw phys DPS or armor-shred) MUST walk INSIDE the pit to attack!
+	--   * Low-DPS caster supports (Pos 4-5 with <95 phys DPS, e.g. Oracle/Jakiro/CM/Lich) stand OUTSIDE at river watch perch to provide anti-ambush
+	--     vision & cast ally buffs/heals safely whenever >=1 ally core/tanker is already inside the pit (never whiffing outside-pit auto-attacks!).
+	local function GetHeroPhysicalRoshDPS(u)
+		if u == nil or u:IsNull() then return 0 end
+		local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 60
+		local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.5
+		if spa == nil or spa <= 0.12 then spa = 1.5 end
+		return dmg / spa
+	end
+
+	local function CountAlliesInsidePit(refRoshLoc)
+		local cnt = 0
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m:IsAlive() and not m:IsIllusion() and IsInsideRoshanPit(m:GetLocation(), refRoshLoc) then
+				cnt = cnt + 1
+			end
+		end
+		return cnt
+	end
+
+	-- Move toward active Roshan pit when far away (also snaps back immediately if pushed past 1600u leash!)
+	if distToPit > 950 then
 		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
 		bot:Action_MoveToLocation(roshLoc)
 		return
 	end
 
-	-- 5. Attack Roshan continuously + Ursa low-level Double-Overpower pre-charge + real-hero aggro-sharing micro
+	-- 5. Attack Roshan from INSIDE pit + Ursa low-level Double-Overpower pre-charge + inside-pit aggro-sharing micro
 	local rosh = FindLiveRoshan(roshLoc)
 	if rosh ~= nil then
 		local now = DotaTime()
+		local rLoc = rosh:GetLocation()
+		local myPos = J.GetPosition(bot)
+		local myPhysDps = GetHeroPhysicalRoshDPS(bot)
+		local alliesInPit = CountAlliesInsidePit(rLoc)
+		local isCasterSupport = (not dec.isSolo) and (myPos >= 4) and (not J.IsCore(bot)) and (myPhysDps < 95.0)
+			and (not J.HasItem(bot, 'item_desolator')) and (not J.HasItem(bot, 'item_assault'))
+		local roshLowFinish = J.GetHP(rosh) < 0.18
+		local shouldEnterPit = (not isCasterSupport) or (alliesInPit == 0) or roshLowFinish
+
+		-- Low-DPS caster support when core/tanker is already inside pit: hold river watch perch for vision & support spells!
+		if not shouldEnterPit then
+			bot._ursaPrechargingRosh = false
+			-- Keep target cleared from outside-pit auto-attack so engine never locks us into futile outside-pit attacks
+			if bot:GetAttackTarget() == rosh then
+				bot:SetTarget(nil)
+			end
+			if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+			if GetUnitToLocationDistance(bot, pitWatchLoc) > 220 then
+				bot:Action_MoveToLocation(pitWatchLoc)
+			elseif now >= fNextStageJitter then
+				bot:Action_MoveToLocation(pitWatchLoc + RandomVector(150))
+				fNextStageJitter = now + RandomFloat(1.0, 1.8)
+			end
+			return
+		end
 
 		-- Ursa low-level Roshan micro:
 		-- 1) Pre-cast Overpower (20s buff) before hitting Roshan,
@@ -342,7 +409,7 @@ function Think()
 			local enrage = bot:GetAbilityByName('ursa_enrage')
 			if overpower ~= nil and overpower:GetLevel() >= 3 then
 				local hasOP = bot:HasModifier('modifier_ursa_overpower')
-				local stagePt = J.VectorTowards(rosh:GetLocation(), Vector(0, 0, 0), 260)
+				local stagePt = J.VectorTowards(rLoc, pitInterior, 160)
 				if not hasOP and overpower:IsFullyCastable() then
 					bot._ursaPrechargingRosh = true
 					bot:Action_UseAbility(overpower)
@@ -369,18 +436,28 @@ function Think()
 
 		if not dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.04 then
 			if now >= fRoshStepBackUntil and IsBeingAttackedByRoshan(rosh, now) and HasOtherRoshanTanker(rosh) then
-				fRoshStepBackUntil = now + RandomFloat(1.2, 1.9)
+				fRoshStepBackUntil = now + RandomFloat(1.1, 1.7)
 				fRoshAggroSince = 0
 			end
 
 			if now < fRoshStepBackUntil then
 				-- Keep bot:SetTarget(rosh) so illusions/dominated units keep attacking Roshan while real hero steps back!
 				bot:SetTarget(rosh)
-				-- Both Top-Left & Bot-Right Roshan pits open directly toward river center (0, 0)
-				local stepBackLoc = J.VectorTowards(rosh:GetLocation(), Vector(0, 0, 0), 500)
+				-- Step back only ~285u toward inner pit rim (far enough to hand off melee aggro, without leaving the pit!)
+				local stepBackLoc = J.VectorTowards(rLoc, pitWatchLoc, 285)
 				bot:Action_MoveToLocation(stepBackLoc)
 				return
 			end
+		end
+
+		-- CRITICAL PIT-INTERIOR GATE: Even long-range melee (Mars 250u, Tiny Tree Grab 350u) and ranged cores (400-800u)
+		-- MUST walk INSIDE the pit trigger volume BEFORE issuing Action_AttackUnit(rosh), otherwise every attack fails!
+		-- Also breaks the outside-pit attack deadlock if currently stuck in BOT_ACTION_TYPE_ATTACK from outside!
+		local inPitNow = IsInsideRoshanPit(bot:GetLocation(), rLoc)
+		if not inPitNow then
+			local insideEntryPt = J.VectorTowards(rLoc, pitInterior, 110)
+			bot:Action_MoveToLocation(insideEntryPt)
+			return
 		end
 
 		if bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == rosh then
@@ -388,12 +465,10 @@ function Think()
 			return
 		end
 		local alliesNearPit = J.GetAlliesNearLoc(roshLoc, 1000)
-		local myPos = J.GetPosition(bot)
 		local roshDamaged = J.GetHP(rosh) < 0.98
 		if not dec.isSolo and #alliesNearPit < 2 and myPos >= 4 and not roshDamaged then
-			local waitPt = J.VectorTowards(roshLoc, Vector(0, 0, 0), 560)
-			if GetUnitToLocationDistance(bot, waitPt) > 220 then
-				bot:Action_MoveToLocation(waitPt)
+			if GetUnitToLocationDistance(bot, pitWatchLoc) > 220 then
+				bot:Action_MoveToLocation(pitWatchLoc)
 			end
 			return
 		end
@@ -404,10 +479,10 @@ function Think()
 	end
 	bot._ursaPrechargingRosh = false
 
-	-- Roshan not visible yet (fog inside pit) -> step inside pit to gain vision
+	-- Roshan not visible yet (fog inside pit) -> step deep inside pit to gain vision
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
-	if distToPit > 220 then
-		bot:Action_MoveToLocation(roshLoc)
+	if distToPit > 200 then
+		bot:Action_MoveToLocation(pitInterior)
 	else
 		bot:Action_AttackMove(roshLoc)
 	end

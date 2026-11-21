@@ -160,13 +160,27 @@ function GetDesireHelper()
         end
 
         if nEnemiesNearBase >= 4 and J.IsLateGame() then
+            -- Never override critical low-HP retreat (4-28% HP bots must heal in fountain, not suicide 1v5!)
+            if J.GetHP(bot) < 0.30 and bot:WasRecentlyDamagedByAnyHero(2.0) then
+                return BOT_MODE_DESIRE_NONE
+            end
             bot._teamRoamBaseEmergency = true
             if hAllyAncient then
                 bot.ohaInvasionUntil = GameTime() + 6
                 bot.ohaInvasionLoc = hAllyAncient:GetLocation()
             end
-            return 1.0
+            local ancLoc = hAllyAncient and hAllyAncient:GetLocation() or bot:GetLocation()
+            local baseFight = Strategy.EvaluateAreaFight(ancLoc, 2400, bot)
+            local enemiesAtAnc = hAllyAncient ~= nil and J.Utils.CountEnemyHeroesNear(ancLoc, 1600) or 0
+            -- If severely outnumbered/outpowered and Ancient itself isn't under direct siege, let aba_defend stage safely
+            if baseFight.suicide and enemiesAtAnc == 0 and (hAllyAncient == nil or J.GetHP(hAllyAncient) > 0.50) then
+                return 0.70
+            end
+            return 0.93
         elseif nEnemiesNearBase >= 2 then
+            if J.GetHP(bot) < 0.28 and bot:WasRecentlyDamagedByAnyHero(2.0) then
+                return BOT_MODE_DESIRE_NONE
+            end
             if hAllyAncient then
                 bot.ohaInvasionUntil = GameTime() + 6
                 bot.ohaInvasionLoc = vInvasionCenter or hAllyAncient:GetLocation()

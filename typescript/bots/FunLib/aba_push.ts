@@ -451,10 +451,14 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     // Early laning rules & neutral objectives that override pushing
+    // Guard Tormentor proximity with IsDoingTormentor(bot) — in 7.42 the Tormentor waiting spot
+    // is within 1650-2060u of Dire Top T1 (night) / Radiant Bot T1 (day), so an unguarded 2500u
+    // radius creates an invisible anti-push forcefield whenever >=3 allies push those outer T1s!
     if (
         (!bMyLane && jmz.IsCore(bot) && gameState.isLaningPhase) ||
         (jmz.IsDoingRoshan(bot) && jmz.GetAlliesNearLoc(locationState.roshanLocation, 2800).length >= 3) ||
         (isMidOrEarlyGame &&
+            jmz.IsDoingTormentor(bot) &&
             (jmz.GetAlliesNearLoc(locationState.tormentorLocation, 1600).length >= 3 || jmz.GetAlliesNearLoc(locationState.tormentorWaitingLocation, 2500).length >= 3))
     ) {
         return BOT_MODE_DESIRE_EXTRA_LOW as BotModeDesire;

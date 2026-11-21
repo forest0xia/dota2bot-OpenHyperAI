@@ -98,6 +98,11 @@ local State = {
 	tormentorLastLiveLoc = nil,
 	tormentorUnit = nil,
 	tormentorLastScan = -100,
+	tormentorLockActive = false,      -- tracks whether lock was active last tick (enables hysteresis + cooldown on drop!)
+	tormentorLastClockCorner = nil,   -- tracks 5-min day/night corner flips so living Tormentor relocations reset override
+	tormentorEstShield = nil,         -- live estimated remaining shield (npc_dota_miniboss StatusHealth=1, GetHP stays 1.0!)
+	tormentorLastShieldTick = nil,
+	tormentorDpsEma = nil,            -- smoothed team DPS to prevent temporary buff flicker (Tree Grab / Decay / Warpath)
 	tormentorStage = "gather",        -- two-phase sticky state: "gather" (at nearest tower) -> "attack"
 	tormentorGatherStartedAt = nil,
 	tormentorFullBotsAt = nil,
@@ -2724,6 +2729,16 @@ local function CheckBotNeedsFountainRefill(bot, flagTable, objLoc, isGatherPhase
 end
 
 local function ResolveTormentorLocations(nextSpawn, now)
+	local clockCorner = GetTormentorCornerForTime(math.max(now, nextSpawn) + 1.0)
+	if State.tormentorLastClockCorner ~= nil and State.tormentorLastClockCorner ~= clockCorner then
+		-- Living Tormentor teleports between Top-Left (Night) and Bot-Right (Day) every 5-min boundary!
+		State.tormentorPitOverride = nil
+		State.tormentorTriedAltPit = false
+		State.tormentorUnit = nil
+		State.tormentorLastLiveLoc = nil
+	end
+	State.tormentorLastClockCorner = clockCorner
+
 	local live = ScanLiveTormentor()
 	if live ~= nil then
 		local loc = live:GetLocation()
@@ -2731,19 +2746,16 @@ local function ResolveTormentorLocations(nextSpawn, now)
 		return loc, GetNearestAlliedTowerStagingLoc(loc), GetTeamWaitingLoc(corner), live
 	end
 
-	local corner = State.tormentorPitOverride
-	if corner == nil then
-		-- Predict pit based on time-of-day AT spawn (e.g. 15:00 = night -> top-left pit)
-		corner = GetTormentorCornerForTime(nextSpawn + 1.0)
-	end
+	local corner = State.tormentorPitOverride or clockCorner
 	local pitLoc = (corner == "day") and TORMENTOR_DAY_LOC or TORMENTOR_NIGHT_LOC
 	return pitLoc, GetNearestAlliedTowerStagingLoc(pitLoc), GetTeamWaitingLoc(corner), nil
 end
 
--- Exact 7.38-7.42 Tormentor combat model (game-time scaling):
---   * Unyielding Shield: 3000 + 50/min HP; regen 20 + 5/min HP/s
---   * Reflect:           30% + 2%/min of ALL incoming damage split as magical across heroes within 1200u
---   * The Shining Aura:  20 + 2/min magical DPS to EACH hero within 1200u (active while taking damage)
+-- Exact 7.42 VPK Tormentor combat model (scripts/npc/npc_units.txt + npc_abilities.txt):
+--   * npc_dota_miniboss:  StatusHealth = 1 (GetHP stays 1.0 until shield breaks!), ArmorPhysical = 20, MagicalResistance = 55%
+--   * Unyielding Shield:  4000 + 50/min HP; regen 20 + 5/min HP/s
+--   * Reflect:            15% + 1.5%/min (+5%/kill, cap +30%) of ALL incoming damage split as magical across heroes in 1200u
+--   * The Shining Aura:   20 + 2/min magical DPS to EACH hero within 1000u (active while taking damage)
 local function GetHeroTormentorAutoDPS(unit)
 	if unit == nil or unit:IsNull() then return 0 end
 	local dmg = (unit.GetAttackDamage and unit:GetAttackDamage()) or 75
@@ -2752,48 +2764,63 @@ local function GetHeroTormentorAutoDPS(unit)
 	return dmg / spa
 end
 
+local function GetHeroTormentorEffectiveDPS(unit)
+	if unit == nil or unit:IsNull() then return 0 end
+	-- Tormentor has 20 Armor (~0.455 raw phys mult); factor 0.58 includes typical armor reduction/procs/crits,
+	-- plus level-scaled spell/summon contribution (after 55% magic res) so casters & mixed lineups are modeled fairly.
+	local autoDps = GetHeroTormentorAutoDPS(unit)
+	local lvl = (unit.GetLevel and unit:GetLevel()) or 8
+	local spellDps = 16.0 + lvl * 2.4
+	return autoDps * 0.58 + spellDps
+end
+
 local function GetTormentorStatsAtTime(now, turbo)
 	local m = math.max(15.0, (turbo and (now * 2.0) or now) / 60.0)
+	local kills = State.tormentorKilledCount or 0
 	return {
-		shieldMax = 3000.0 + 50.0 * m,
+		shieldMax = 4000.0 + 50.0 * math.max(0.0, m - 15.0),
 		shieldRegen = 20.0 + 5.0 * m,
-		reflectPct = 0.30 + 0.02 * m,
+		reflectPct = 0.15 + 0.015 * m + math.min(0.30, 0.05 * kills),
 		auraDps = 20.0 + 2.0 * m,
 	}
 end
 
 -- Single UNIFIED 7.42 Tormentor killability formula used by BOTH:
---   1. Entry gate (EvaluateTeamTormentorReadiness) — if the whole team can't pass, NEVER even enter gather!
---   2. Live pit-squad gate (EvaluatePitSquadCanKillTormentor) — evaluates all healthy ready allies within 1800u
---      (which INCLUDES allies staging outside the 1200u Radiance aura at 1360u — zero 1250u/1450u deadlock!).
-local function EvaluateTormentorSquadCanKill(units, remShield, useMaxHp, now, turbo)
+--   1. Entry gate (EvaluateTeamTormentorReadiness) — with hysteresis (`relaxed`) & EMA smoothing so temporary buffs never flap!
+--   2. Live pit-squad gate (EvaluatePitSquadCanKillTormentor) — evaluates all healthy ready allies within 1800u against
+--      tracked remaining shield (`State.tormentorEstShield`), NOT liveUnit:GetHP() (which stays 1/1 = 100% until death!).
+local function EvaluateTormentorSquadCanKill(units, remShield, useMaxHp, now, turbo, relaxed, overrideEffDps)
 	local stats = GetTormentorStatsAtTime(now, turbo)
 	local count = #units
 	if count < 3 then
 		return false, stats, 0
 	end
-	local autoDps = 0
+	local effDps = 0
 	local safeHpSum = 0
 	local heroHps = {}
 	local heroMaxHps = {}
 	for i = 1, count do
 		local u = units[i]
-		autoDps = autoDps + GetHeroTormentorAutoDPS(u)
+		effDps = effDps + GetHeroTormentorEffectiveDPS(u)
 		local maxH = (u.GetMaxHealth and u:GetMaxHealth()) or 1200
 		local curH = useMaxHp and (maxH * 0.90) or ((u.GetHealth and u:GetHealth()) or maxH)
 		safeHpSum = safeHpSum + math.max(0, curH - maxH * 0.14)
 		heroHps[i] = curH
 		heroMaxHps[i] = maxH
 	end
+	if overrideEffDps ~= nil and overrideEffDps > 0 then
+		effDps = overrideEffDps
+	end
 
-	local effDps = autoDps * 1.20
+	local minNetDps = relaxed and 130.0 or 175.0
+	local maxKillSec = relaxed and 21.0 or 16.5
 	local netDps = effDps - stats.shieldRegen
-	if netDps < 200.0 then
+	if netDps < minNetDps then
 		return false, stats, netDps
 	end
 	local shieldTarget = remShield or stats.shieldMax
 	local tKill = shieldTarget / netDps
-	if tKill > 15.0 then
+	if tKill > maxKillSec then
 		return false, stats, netDps
 	end
 
@@ -2806,53 +2833,93 @@ local function EvaluateTormentorSquadCanKill(units, remShield, useMaxHp, now, tu
 		end
 	end
 
-	local countOk = (count >= 4) or (count >= 3 and tKill <= 10.5 and wouldDie == 0)
-	local surviveOk = (safeHpSum > dmgPerHero * count * 1.08) and (wouldDie <= math.floor(count / 3))
+	local countOk = (count >= 4) or (count >= 3 and tKill <= (relaxed and 13.5 or 11.0) and wouldDie == 0)
+	local surviveMargin = relaxed and 0.95 or 1.06
+	local maxDeathsAllowed = relaxed and math.max(1, math.floor(count / 2)) or math.floor(count / 3)
+	local surviveOk = (safeHpSum > dmgPerHero * count * surviveMargin) and (wouldDie <= maxDeathsAllowed)
 	return (countOk and surviveOk), stats, netDps
 end
 
 -- Entry gate: can our full team (alive or reviving <= 25s, after fountain refill) kill Tormentor?
-local function EvaluateTeamTormentorReadiness(now, turbo)
+-- Uses an EMA on team effective DPS + entry/exit hysteresis (`relaxed`) so temporary buffs (Tree Grab / Decay / Warpath)
+-- NEVER cause rapid gather -> abort -> gather flapping!
+local function EvaluateTeamTormentorReadiness(now, turbo, relaxed)
 	local units = {}
+	local rawEffDps = 0
 	for _, ally in pairs(State.allies) do
 		if ally.unit ~= nil and not ally.unit:IsNull() and (ally.alive or ally.reviveTime <= 25.0) then
 			units[#units + 1] = ally.unit
+			rawEffDps = rawEffDps + GetHeroTormentorEffectiveDPS(ally.unit)
 		end
 	end
 	if #units < 4 then
 		return false
 	end
-	local canKill = EvaluateTormentorSquadCanKill(units, nil, true, now, turbo)
+
+	-- Smooth team DPS across ~8s when full 4-5 squad is eligible so short temporary buffs cannot spike/drop the gate
+	local ema = State.tormentorDpsEma
+	if ema == nil or math.abs(rawEffDps - ema) > 220 then
+		ema = rawEffDps
+	else
+		ema = ema * 0.90 + rawEffDps * 0.10
+	end
+	State.tormentorDpsEma = ema
+
+	local canKill = EvaluateTormentorSquadCanKill(units, nil, true, now, turbo, relaxed == true, ema)
 	return canKill
 end
 
 -- Live pit-squad gate: evaluate ALL healthy ready allies within 1800u of pitLoc
--- (includes heroes standing outside The Shining's 1200u Radiance aura at ~1360u!).
--- If FALSE -> stop attacking & exit the 1200u Radiance aura to wait for remaining teammates!
-local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo)
+-- (includes heroes standing outside The Shining's 1000u Radiance aura at ~1160u!).
+-- Tracks estimated remaining shield in State.tormentorEstShield because npc_dota_miniboss has StatusHealth = 1!
+local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, alreadyAttacking)
 	local stats = GetTormentorStatsAtTime(now, turbo)
 	local units = {}
+	local activeAttackers = 0
+	local activeEffDps = 0
 	for pid, ally in pairs(State.allies) do
 		if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull()
 		and not State.tormentorHealFlags[pid] and ally.hp >= 0.25 then
-			if J.GetDistance(ally.loc, pitLoc) <= 1800 then
+			local dPit = J.GetDistance(ally.loc, pitLoc)
+			if dPit <= 1800 then
 				units[#units + 1] = ally.unit
+				if alreadyAttacking and dPit <= 900 then
+					activeAttackers = activeAttackers + 1
+					activeEffDps = activeEffDps + GetHeroTormentorEffectiveDPS(ally.unit)
+				end
 			end
 		end
 	end
 
-	local remShield = stats.shieldMax
-	if liveUnit ~= nil and J.IsValid(liveUnit) and liveUnit:IsAlive() then
-		local mh = liveUnit:GetMaxHealth() or 1
-		if mh > 100 then
-			remShield = liveUnit:GetHealth() or stats.shieldMax
-		else
-			remShield = stats.shieldMax * ClampNum(J.GetHP(liveUnit), 0.20, 1.0)
+	-- Track estimated remaining shield over time while live Tormentor exists
+	if State.tormentorEstShield == nil or liveUnit == nil or not (J.IsValid(liveUnit) and liveUnit:IsAlive()) then
+		State.tormentorEstShield = stats.shieldMax
+		State.tormentorLastShieldTick = now
+	else
+		local dt = math.max(0, math.min(1.0, now - (State.tormentorLastShieldTick or now)))
+		State.tormentorLastShieldTick = now
+		if dt > 0 then
+			if activeAttackers >= 2 then
+				local net = math.max(0, activeEffDps - stats.shieldRegen)
+				State.tormentorEstShield = math.max(450.0, State.tormentorEstShield - net * dt)
+			else
+				State.tormentorEstShield = math.min(stats.shieldMax, State.tormentorEstShield + stats.shieldRegen * dt)
+			end
 		end
 	end
 
-	local canKill, _, netDps = EvaluateTormentorSquadCanKill(units, remShield, false, now, turbo)
-	return canKill, #units, netDps
+	local remShield = State.tormentorEstShield or stats.shieldMax
+	if liveUnit ~= nil and J.IsValid(liveUnit) and liveUnit:IsAlive() then
+		local mh = liveUnit:GetMaxHealth() or 1
+		if mh > 100 then
+			remShield = liveUnit:GetHealth() or remShield
+		end
+	end
+
+	-- Once already committed to attacking inside the pit, apply relaxed hysteresis so taking normal 15-30% reflect
+	-- mid-kill does NOT prematurely abort and reset Tormentor's shield!
+	local canKill, _, netDps = EvaluateTormentorSquadCanKill(units, remShield, false, now, turbo, alreadyAttacking == true, nil)
+	return canKill, #units, netDps, remShield, stats.shieldMax
 end
 
 function S.RecordTormentorKilled(killTime)
@@ -2868,6 +2935,9 @@ function S.RecordTormentorKilled(killTime)
 	State.tormentorPitOverride = nil
 	State.tormentorLastLiveLoc = nil
 	State.tormentorUnit = nil
+	State.tormentorLockActive = false
+	State.tormentorEstShield = nil
+	State.tormentorLastShieldTick = nil
 	State.tormentorStage = "gather"
 	State.tormentorGatherStartedAt = nil
 	State.tormentorFullBotsAt = nil
@@ -2884,6 +2954,13 @@ function S.GetTormentorLockLevel()
 	local now = DotaTime()
 	-- Failsafe #1: NEVER lock other modes if the Tormentor driver mode is not actively ticking!
 	if (now - (State.tormentorDriverLastTick or -999)) > 5.0 then
+		State.tormentorLockActive = false
+		return "none"
+	end
+
+	-- Never hijack an already-committed Roshan fight!
+	if S.IsRoshanCommitted() then
+		State.tormentorLockActive = false
 		return "none"
 	end
 
@@ -2893,18 +2970,28 @@ function S.GetTormentorLockLevel()
 	local nextSpawn = (State.tormentorKilledCount == 0) and firstSpawn or (State.tormentorLastKillTime + respawnInterval)
 
 	if now < nextSpawn - 60.0 or now < (State.tormentorUnkillableUntil or -100) then
+		State.tormentorLockActive = false
 		return "none"
 	end
 
-	-- Unified team killability gate: if our full team CANNOT kill Tormentor, NEVER enter (or release immediately!)
-	local teamReady = EvaluateTeamTormentorReadiness(math.max(now, nextSpawn), turbo)
+	-- Unified team killability gate with entry/exit hysteresis + mandatory 60s cooldown on drop!
+	local wasLocked = (State.tormentorLockActive == true)
+	local teamReady = EvaluateTeamTormentorReadiness(math.max(now, nextSpawn), turbo, wasLocked)
 	if not teamReady then
-		local torDamaged = (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive() and J.GetHP(State.tormentorUnit) < 0.85)
+		local stats = GetTormentorStatsAtTime(math.max(now, nextSpawn), turbo)
+		local torDamaged = (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive()
+			and State.tormentorEstShield ~= nil and State.tormentorEstShield < stats.shieldMax * 0.80)
 		if not torDamaged then
+			if wasLocked then
+				-- Dropped out of an active Tormentor attempt -> enforce 60s cooldown so we NEVER ping-pong!
+				State.tormentorUnkillableUntil = now + 60.0
+			end
+			State.tormentorLockActive = false
 			State.tormentorWindowOpenedAt = nil
 			State.tormentorStage = "gather"
 			State.tormentorGatherStartedAt = nil
 			State.tormentorFullBotsAt = nil
+			State.tormentorEstShield = nil
 			return "none"
 		end
 	elseif State.tormentorWindowOpenedAt == nil then
@@ -2919,13 +3006,16 @@ function S.GetTormentorLockLevel()
 	end
 
 	if State.tormentorKilledCount == 0 then
+		State.tormentorLockActive = true
 		return "hard"
 	end
 	-- Subsequent Tormentors: ONLY gather when team does NOT have an economic lead
 	local totalLead = State.totalAllyNW - State.totalEnemyNW
 	if totalLead < 4000 then
+		State.tormentorLockActive = true
 		return "soft"
 	end
+	State.tormentorLockActive = false
 	return "none"
 end
 
@@ -2990,13 +3080,17 @@ function S.EvaluateTormentorDecision(bot)
 			if State.tormentorSeenAliveThisCycle then
 				S.RecordTormentorKilled(now)
 				return { active = false, lockLevel = "none", phase = "just_killed", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
-			elseif not State.tormentorTriedAltPit and now < nextSpawn + 12.0 then
+			elseif not State.tormentorTriedAltPit then
+				-- Always verify the opposite day/night corner once before assuming Tormentor was already killed!
 				State.tormentorTriedAltPit = true
-				local curCorner = GetTormentorCornerForTime(nextSpawn + 1.0)
+				local curCorner = State.tormentorPitOverride or GetTormentorCornerForTime(math.max(now, nextSpawn) + 1.0)
 				State.tormentorPitOverride = (curCorner == "day") and "night" or "day"
+				State.tormentorStage = "gather"
+				State.tormentorGatherStartedAt = now
+				State.tormentorFullBotsAt = nil
 				pitLoc, stagingLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
 			else
-				-- Pit checked empty past spawn+12s (enemy already killed it) -> release immediately!
+				-- Both pits checked empty -> enemy already killed it; release cleanly!
 				S.RecordTormentorKilled(now)
 				return { active = false, lockLevel = "none", phase = "already_taken", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
 			end
@@ -3094,7 +3188,8 @@ function S.EvaluateTormentorDecision(bot)
 		end
 	end
 
-	local alreadyDamaged = (liveUnit ~= nil and J.GetHP(liveUnit) < 0.95)
+	local curStats = GetTormentorStatsAtTime(math.max(now, nextSpawn), turbo)
+	local alreadyDamaged = (liveUnit ~= nil and State.tormentorEstShield ~= nil and State.tormentorEstShield < curStats.shieldMax * 0.90)
 
 	-- Two-phase sticky state machine: "gather" (at nearest allied tower) -> "attack" (march to pit)
 	if State.tormentorStage ~= "attack" then
@@ -3128,7 +3223,8 @@ function S.EvaluateTormentorDecision(bot)
 	end
 
 	local inAttackPhase = (State.tormentorStage == "attack")
-	local pitCanKill, pitHealthyCount = EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo)
+	local isEngagingPit = inAttackPhase and (now >= nextSpawn) and (liveUnit ~= nil) and (alliesAtPit >= 3)
+	local pitCanKill, pitHealthyCount = EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, isEngagingPit)
 	local canAttack = inAttackPhase and (now >= nextSpawn) and (pitCanKill or (alreadyDamaged and pitHealthyCount >= 4))
 	-- If ALL alive bots are already assembled within 1800u of pit and STILL cannot pass the killability check
 	-- for >18s (e.g. missing human DPS or team underpowered), release cleanly for 90s instead of stalling!
@@ -3137,11 +3233,13 @@ function S.EvaluateTormentorDecision(bot)
 			State.tormentorRegroupStallAt = now
 		elseif (now - State.tormentorRegroupStallAt) >= 18.0 then
 			State.tormentorUnkillableUntil = now + 90.0
+			State.tormentorLockActive = false
 			State.tormentorWindowOpenedAt = nil
 			State.tormentorStage = "gather"
 			State.tormentorGatherStartedAt = nil
 			State.tormentorFullBotsAt = nil
 			State.tormentorRegroupStallAt = nil
+			State.tormentorEstShield = nil
 			return { active = false, lockLevel = "none", phase = "abort_too_weak", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = pitHealthyCount }
 		end
 	else
@@ -3279,9 +3377,8 @@ function S.EvaluateRoshanDecision(bot)
 	local roshLoc = ResolveRoshanLocation(bot, now, roshAlive)
 	local stagingLoc = GetNearestAlliedTowerStagingLoc(roshLoc)
 
-	-- First Tormentor hard lock overrides Roshan completely
-	if S.GetTormentorLockLevel() == "hard" then
-		State.roshanCampaign = nil
+	-- First Tormentor hard lock prevents STARTING a new Roshan, but NEVER hijacks an already-committed Roshan fight!
+	if not S.IsRoshanCommitted() and S.GetTormentorLockLevel() == "hard" then
 		return { active = false, isSolo = false, phase = "yield_tormentor", reason = "tormentor_hard", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
 	end
 

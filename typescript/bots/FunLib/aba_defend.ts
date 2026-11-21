@@ -923,8 +923,12 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         (bot as any)._defendReason = defenseEval.decision;
     }
     if (panic.active) {
-        nDefendDesire = math.max(nDefendDesire, panic.floor);
-        (bot as any)._defendReason = "panic_hg_ancient";
+        // Never trap critically low-HP bots (<25% taking hero damage) in 0.96 T3/HG panic when Ancient itself isn't threatened:
+        // let them disengage to fountain (6s away) instead of dying at 4% HP one-by-one!
+        const criticalLowHG = jmz.GetHP(bot) < 0.25 && bot.WasRecentlyDamagedByAnyHero(2.5) && enemiesAtAncient === 0;
+        const effectivePanicFloor = criticalLowHG ? 0.65 : panic.floor;
+        nDefendDesire = math.max(nDefendDesire, effectivePanicFloor);
+        (bot as any)._defendReason = criticalLowHG ? "panic_hg_low_hp_yield" : "panic_hg_ancient";
     }
     if (pingFloor > 0) nDefendDesire = math.max(nDefendDesire, pingFloor);
 
@@ -1029,11 +1033,44 @@ export function DefendThink(bot: Unit, lane: Lane) {
     if (IsValidBuildingTarget(bld)) hub = bld.GetLocation();
     if (!hub) hub = GetLaneFrontLocation(nTeam, lane, 0);
 
-    // If we are defending tier ≥3 lane (T3 / Barracks): fight right at the T3/Barracks high-ground choke!
+    // If we are defending tier ≥3 lane (T3 / Barracks): fight smartly at T3/Barracks high-ground choke,
+    // and NEVER feed 1-by-1 ("葫芦娃救爷爷") into an overwhelming enemy force while teammates are dead!
     if (buildingTier >= 3) {
         const edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane);
         const enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1800);
+        const ancient = GetAncient(nTeam);
+        const enemiesAtAncientNow = ancient !== null ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), BASE_THREAT_RADIUS) : 0;
+
         if (jmz.IsValidHero(enemiesNearHG[0])) {
+            const hgFight = Strategy.EvaluateAreaFight(hub, 1800, bot);
+            const severelyOutmatched = hgFight.suicide && enemiesAtAncientNow === 0 && buildingTier < 4;
+
+            if (severelyOutmatched) {
+                // Outmatched on T3/Barracks (e.g. only 1-2 defenders alive vs fed enemy / 5-man push):
+                // Hold safely behind T3/Barracks toward fountain, kite if enemy dives close, and clear lane creeps from safe range
+                // while waiting for respawning teammates to regroup!
+                const closestEnemyDist = GetUnitToUnitDistance(bot, enemiesNearHG[0]);
+                const safeHoldLoc = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 480);
+                if (closestEnemyDist < math.max(580, attackRange - 40) && (bot.WasRecentlyDamagedByAnyHero(2.5) || jmz.GetHP(bot) < 0.65)) {
+                    const kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(bot.GetLocation(), 550);
+                    bot.Action_MoveToLocation(add(kiteLoc, jmz.RandomForwardVector(80)));
+                    return;
+                }
+                const safeCreeps = bot.GetNearbyLaneCreeps(math.min(attackRange + 120, 900), true);
+                if (safeCreeps && safeCreeps.length > 0 && closestEnemyDist >= math.max(550, attackRange - 60)) {
+                    for (const c of safeCreeps) {
+                        if (jmz.IsValid(c) && jmz.CanBeAttacked(c) && GetUnitToUnitDistance(c, enemiesNearHG[0]) >= 320) {
+                            bot.Action_AttackUnit(c, true);
+                            return;
+                        }
+                    }
+                }
+                if (GetUnitToLocationDistance(bot, safeHoldLoc) > 220) {
+                    bot.Action_MoveToLocation(add(safeHoldLoc, jmz.RandomForwardVector(110)));
+                }
+                return;
+            }
+
             if (jmz.IsInRange(bot, enemiesNearHG[0], math.max(nSearchRange, 1200))) {
                 bot.Action_AttackUnit(enemiesNearHG[0], true);
             } else {

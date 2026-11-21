@@ -211,6 +211,15 @@ function GetDesireHelper()
     if botHP < 0.3 and #nEnemyHeroes >= 2 and bot:WasRecentlyDamagedByAnyHero(1) then
         return RemapValClamped(botHP, 0.5, 0, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_ABSOLUTE)
     end
+    -- Even vs a SINGLE fed enemy hero (e.g. raid-boss Undying on High Ground), a critically low bot (<26% HP)
+    -- taking hero damage must be able to beat 0.96 defend/roam locks and disengage to fountain (unless Ancient is dying!)
+    if botHP < 0.26 and #nEnemyHeroes >= 1 and bot:WasRecentlyDamagedByAnyHero(1.8) then
+        local ancientDying = hTeamAncient ~= nil and J.GetHP(hTeamAncient) < 0.45 and J.Utils.CountEnemyHeroesNear(hTeamAncient:GetLocation(), 1550) >= 1
+        local enemyAboutToDie = J.IsValidHero(nEnemyHeroes[1]) and J.GetHP(nEnemyHeroes[1]) < 0.14 and GetUnitToUnitDistance(bot, nEnemyHeroes[1]) <= bot:GetAttackRange() + 180
+        if not ancientDying and not enemyAboutToDie then
+            return RemapValClamped(botHP, 0.26, 0.08, 0.94, BOT_MODE_DESIRE_ABSOLUTE)
+        end
+    end
     if X.LowChanceToRun() then
         return BOT_MODE_DESIRE_MODERATE
     end
@@ -397,11 +406,13 @@ function GetDesireHelper()
         end
 
         if not bWeAreStronger and nEnemyNearbyCount >= nAllyNearbyCount then nDesire = nDesire + 0.25 end
-        -- Real NW + level + numbers combat-power awareness: back off proactively when severely outgunned
-        -- (never prevents mandatory T3/Ancient base defense)
+        -- Real NW + level + numbers combat-power awareness: back off proactively when severely outgunned!
+        -- Only exempt direct Ancient/T4 last-stand (<=1350u with enemies hitting Ancient) — NEVER blind T3 High Ground!
         local localFight = Strategy.EvaluateLocalFight(bot, 1500)
-        local defendingBase = hTeamAncient ~= nil and GetUnitToUnitDistance(bot, hTeamAncient) <= 2800
-        if localFight.suicide and not defendingBase then
+        local defendingAncient = hTeamAncient ~= nil
+            and GetUnitToUnitDistance(bot, hTeamAncient) <= 1350
+            and J.Utils.CountEnemyHeroesNear(hTeamAncient:GetLocation(), 1550) >= 1
+        if localFight.suicide and not defendingAncient then
             local powerFear = RemapValClamped(localFight.ratio, 0.25, 0.68, 0.65, 0.35)
             nDesire = nDesire + powerFear
         end

@@ -1168,8 +1168,10 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         bot._defendReason = defenseEval.decision
     end
     if panic.active then
-        nDefendDesire = math.max(nDefendDesire, panic.floor)
-        bot._defendReason = "panic_hg_ancient"
+        local criticalLowHG = jmz.GetHP(bot) < 0.25 and bot:WasRecentlyDamagedByAnyHero(2.5) and enemiesAtAncient == 0
+        local effectivePanicFloor = criticalLowHG and 0.65 or panic.floor
+        nDefendDesire = math.max(nDefendDesire, effectivePanicFloor)
+        bot._defendReason = criticalLowHG and "panic_hg_low_hp_yield" or "panic_hg_ancient"
     end
     if pingFloor > 0 then
         nDefendDesire = math.max(nDefendDesire, pingFloor)
@@ -1337,7 +1339,48 @@ function ____exports.DefendThink(bot, lane)
     if buildingTier >= 3 then
         local edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane)
         local enemiesNearHG = jmz.GetEnemiesNearLoc(hub, 1800)
+        local ancient = GetAncient(nTeam)
+        local enemiesAtAncientNow = ancient ~= nil and jmz.Utils.CountEnemyHeroesNear(
+            ancient:GetLocation(),
+            BASE_THREAT_RADIUS
+        ) or 0
         if jmz.IsValidHero(enemiesNearHG[1]) then
+            local hgFight = Strategy.EvaluateAreaFight(hub, 1800, bot)
+            local severelyOutmatched = hgFight.suicide and enemiesAtAncientNow == 0 and buildingTier < 4
+            if severelyOutmatched then
+                local closestEnemyDist = GetUnitToUnitDistance(bot, enemiesNearHG[1])
+                local safeHoldLoc = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 480)
+                if closestEnemyDist < math.max(580, attackRange - 40) and (bot:WasRecentlyDamagedByAnyHero(2.5) or jmz.GetHP(bot) < 0.65) then
+                    local kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
+                        bot:GetLocation(),
+                        550
+                    )
+                    bot:Action_MoveToLocation(add(
+                        kiteLoc,
+                        jmz.RandomForwardVector(80)
+                    ))
+                    return
+                end
+                local safeCreeps = bot:GetNearbyLaneCreeps(
+                    math.min(attackRange + 120, 900),
+                    true
+                )
+                if safeCreeps and #safeCreeps > 0 and closestEnemyDist >= math.max(550, attackRange - 60) then
+                    for ____, c in ipairs(safeCreeps) do
+                        if jmz.IsValid(c) and jmz.CanBeAttacked(c) and GetUnitToUnitDistance(c, enemiesNearHG[1]) >= 320 then
+                            bot:Action_AttackUnit(c, true)
+                            return
+                        end
+                    end
+                end
+                if GetUnitToLocationDistance(bot, safeHoldLoc) > 220 then
+                    bot:Action_MoveToLocation(add(
+                        safeHoldLoc,
+                        jmz.RandomForwardVector(110)
+                    ))
+                end
+                return
+            end
             if jmz.IsInRange(
                 bot,
                 enemiesNearHG[1],
