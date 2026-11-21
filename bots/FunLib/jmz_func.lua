@@ -6037,12 +6037,14 @@ function J.IsHumanInLoc(vLoc, nRadius)
 end
 
 function J.GetCurrentRoshanLocation()
-	-- 7.41: Roshan's pit preference switched (day/night swap)
+	-- Patch 7.38-7.42 river Roshan pits (verified in-game):
+	--   Day   -> Top-Left  pit: J.Utils.RadiantRoshanLoc = Vector(-3194,  2395, 102)
+	--   Night -> Bot-Right pit: J.Utils.DireRoshanLoc    = Vector( 2860, -2765,  64)
 	if J.CheckTimeOfDay() == 'day'
 	then
-		return J.Utils.DireRoshanLoc
-	else
 		return J.Utils.RadiantRoshanLoc
+	else
+		return J.Utils.DireRoshanLoc
 	end
 end
 

@@ -82,6 +82,9 @@ local State = {
 
 	-- Committed Roshan campaign (strict exit lock)
 	roshanCampaign = nil, -- { active, startedAt, reason, roshKilledAt }
+	roshanPitOverride = nil, -- { loc, untilTime } self-healing fallback if predicted pit checked empty
+	roshanLastScan = -100,
+	roshanLiveUnit = nil,
 
 	-- Tormentor state machine (1st Tormentor hard lock; subsequent soft lock when no econ lead)
 	tormentorDriverLastTick = -999, -- heartbeat updated by mode_outpost_generic -> aba_tormentor (prevents lock if driver inactive!)
@@ -2208,12 +2211,61 @@ function S.IsRoshanCommitted()
 	return State.roshanCampaign ~= nil and State.roshanCampaign.active == true
 end
 
+local function ResolveRoshanLocation(bot, now, roshAlive)
+	-- 1. If a live Roshan is visible anywhere (even walking between pits at dusk/dawn), track it directly!
+	if State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive() then
+		State.roshanPitOverride = nil
+		return State.roshanLiveUnit:GetLocation()
+	end
+	State.roshanLiveUnit = nil
+	if now - (State.roshanLastScan or -100) >= 0.6 then
+		State.roshanLastScan = now
+		for _, u in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
+			if u ~= nil and not u:IsNull() and u:IsAlive() and string.find(u:GetUnitName(), 'roshan') then
+				State.roshanLiveUnit = u
+				State.roshanPitOverride = nil
+				return u:GetLocation()
+			end
+		end
+	end
+
+	-- 2. Use opposite-pit override if predicted pit was recently verified empty while Roshan is alive
+	local loc = J.GetCurrentRoshanLocation()
+	if State.roshanPitOverride ~= nil and now < State.roshanPitOverride.untilTime then
+		loc = State.roshanPitOverride.loc
+	else
+		State.roshanPitOverride = nil
+	end
+
+	-- 3. Self-healing empty-pit check: if Roshan is alive and bot is inside the pit with vision but no Roshan,
+	--    flip immediately to the other river pit (handles Night Stalker / Phoenix day-night shifts!)
+	if roshAlive and bot ~= nil and not bot:IsNull() and bot:IsAlive() and GetUnitToLocationDistance(bot, loc) <= 340 then
+		local found = false
+		for _, c in pairs(bot:GetNearbyNeutralCreeps(850) or {}) do
+			if J.IsValid(c) and c:IsAlive() and string.find(c:GetUnitName(), 'roshan') then
+				State.roshanLiveUnit = c
+				found = true
+				break
+			end
+		end
+		if not found and IsLocationVisible(loc) then
+			local altLoc = (J.GetDistance(loc, J.Utils.RadiantRoshanLoc) < 500)
+				and J.Utils.DireRoshanLoc
+				or J.Utils.RadiantRoshanLoc
+			State.roshanPitOverride = { loc = altLoc, untilTime = now + 25.0 }
+			loc = altLoc
+		end
+	end
+
+	return loc
+end
+
 function S.EvaluateRoshanDecision(bot)
 	S.UpdateTracker()
 	local now = DotaTime()
 	local turbo = IsTurbo()
-	local roshLoc = J.GetCurrentRoshanLocation()
 	local roshAlive = J.IsRoshanAlive()
+	local roshLoc = ResolveRoshanLocation(bot, now, roshAlive)
 
 	-- First Tormentor hard lock overrides Roshan completely
 	if S.GetTormentorLockLevel() == "hard" then
