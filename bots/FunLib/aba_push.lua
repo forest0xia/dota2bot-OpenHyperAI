@@ -22,6 +22,16 @@ local function __TS__StringIncludes(self, searchString, position)
     return index ~= nil
 end
 
+local function __TS__ArrayPush(self, ...)
+    local items = {...}
+    local len = #self
+    for i = 1, #items do
+        len = len + 1
+        self[len] = items[i]
+    end
+    return len
+end
+
 local function __TS__ArraySome(self, callbackfn, thisArg)
     for i = 1, #self do
         if callbackfn(thisArg, self[i], i - 1, self) then
@@ -1078,15 +1088,26 @@ local function SelectOrStickHGTarget(bot, lane, targetLoc)
     return nil
 end
 local nextMovementTimeByBot = {}
+local function getSafeHeightLevel(loc)
+    if type(GetHeightLevel) == "function" then
+        local h = GetHeightLevel(loc)
+        if type(h) == "number" then
+            return h
+        end
+    end
+    return nil
+end
 --- Step `dist` units back toward our Ancient STRICTLY along the lane road spline
--- (`GetAmountAlongLane` + `GetLocationAlongLane`). Prevents L-shaped Top/Bot lanes
--- from cutting diagonally off-road into jungle trees (19m Top T2) or behind HG walls (27:47 Top Rax).
-local function stepBackAlongLane(lane, anchorLoc, dist, ourAncLoc, minDistFromUnit)
+-- (`GetAmountAlongLane` + `GetLocationAlongLane`), climbing out of low-ground river/stream
+-- dips (e.g. Dire Top T2 river hollow around (-1750, 5600)) onto adjacent level/high road!
+local function stepBackAlongLane(lane, anchorLoc, dist, ourAncLoc, minDistFromUnit, allowForwardClimb, avoidLowGround)
     local info = GetAmountAlongLane(lane, anchorLoc)
     if info and info.amount ~= nil then
         local laneTotalLen = lane == Lane.Mid and 14000 or 18500
         local amt = math.max(0.08, info.amount - dist / laneTotalLen)
         local stepAmt = dist <= 450 and 0.008 or 0.018
+        local baseCand = nil
+        local baseAmt = amt
         local bestPassable = nil
         do
             local i = 0
@@ -1097,7 +1118,9 @@ local function stepBackAlongLane(lane, anchorLoc, dist, ourAncLoc, minDistFromUn
                     local dAnchor = jmz.GetDistance(cand, anchorLoc)
                     local dUnitOk = not minDistFromUnit or GetUnitToLocationDistance(minDistFromUnit, cand) >= dist - 80
                     if dAnchor >= dist - 80 and dUnitOk then
-                        return cand
+                        baseCand = cand
+                        baseAmt = amt
+                        break
                     end
                 end
                 amt = math.max(0.08, amt - stepAmt)
@@ -1107,8 +1130,70 @@ local function stepBackAlongLane(lane, anchorLoc, dist, ourAncLoc, minDistFromUn
                 i = i + 1
             end
         end
-        if bestPassable ~= nil then
-            return bestPassable
+        local chosen = baseCand ~= nil and baseCand or bestPassable
+        if chosen ~= nil then
+            if avoidLowGround then
+                local baseH = getSafeHeightLevel(chosen)
+                if baseH ~= nil then
+                    local safeUnitDist = minDistFromUnit and math.max(920, dist - 140) or 0
+                    local function isSafeHigher(alt)
+                        if not IsLocationPassable(alt) then
+                            return false
+                        end
+                        local altH = getSafeHeightLevel(alt)
+                        if altH == nil or altH <= baseH then
+                            return false
+                        end
+                        if minDistFromUnit and GetUnitToLocationDistance(minDistFromUnit, alt) < safeUnitDist then
+                            return false
+                        end
+                        return true
+                    end
+                    local orderedOffsets = {}
+                    if allowForwardClimb then
+                        __TS__ArrayPush(orderedOffsets, 0.018, 0.032, 0.046)
+                    end
+                    __TS__ArrayPush(
+                        orderedOffsets,
+                        -0.02,
+                        -0.035,
+                        -0.052,
+                        -0.07
+                    )
+                    for ____, delta in ipairs(orderedOffsets) do
+                        local probeAmt = Clamp(baseAmt + delta, 0.08, 0.94)
+                        local alt = GetLocationAlongLane(lane, probeAmt)
+                        if isSafeHigher(alt) then
+                            return alt
+                        end
+                    end
+                    if baseH <= 2 then
+                        local lateralProbes = {}
+                        if lane == Lane.Top then
+                            if allowForwardClimb then
+                                lateralProbes[#lateralProbes + 1] = Vector(chosen.x + 560, chosen.y + 320, chosen.z)
+                            end
+                            __TS__ArrayPush(
+                                lateralProbes,
+                                Vector(chosen.x - 540, chosen.y + 280, chosen.z),
+                                Vector(chosen.x, chosen.y + 320, chosen.z)
+                            )
+                        elseif lane == Lane.Bot then
+                            if allowForwardClimb then
+                                lateralProbes[#lateralProbes + 1] = Vector(chosen.x + 320, chosen.y + 540, chosen.z)
+                            end
+                            lateralProbes[#lateralProbes + 1] = Vector(chosen.x - 300, chosen.y - 520, chosen.z)
+                        end
+                        for ____, alt in ipairs(lateralProbes) do
+                            local altLane = GetAmountAlongLane(lane, alt)
+                            if altLane and altLane.distance <= 320 and isSafeHigher(alt) then
+                                return alt
+                            end
+                        end
+                    end
+                end
+            end
+            return chosen
         end
     end
     local fallback = jmz.VectorTowards(anchorLoc, ourAncLoc, dist)
@@ -1166,12 +1251,15 @@ function ____exports.PushThink(bot, lane)
     )
     local localOutnumbered = #enemiesHere > #alliesHere and not hasTeamAdvantage
     local safeHoldDist = (laneTier >= 3 and 1100 or 950) + (localOutnumbered and 300 or 0)
+    local holdAnchor = currentObjIsTower and objLoc or activeFrontier
     local safeHoldLoc = stepBackAlongLane(
         lane,
-        activeFrontier,
+        holdAnchor,
         safeHoldDist,
         ourAncLoc,
-        currentObjIsTower and currentObj or nil
+        currentObjIsTower and currentObj or nil,
+        laneTier <= 2 and not localOutnumbered,
+        true
     )
     local function clearPushFocusHero()
         local curT = bot:GetTarget()
@@ -1230,16 +1318,16 @@ function ____exports.PushThink(bot, lane)
         local objDistToEnemyAnc = currentObj ~= nil and GetUnitToUnitDistance(currentObj, hEnemyAncient) or 0
         for ____, c in ipairs(unitState.alliedCreeps) do
             do
-                local __continue196
+                local __continue217
                 repeat
                     if not jmz.IsValid(c) or not c:IsAlive() then
-                        __continue196 = true
+                        __continue217 = true
                         break
                     end
                     if GetUnitToLocationDistance(c, activeFrontier) <= 2000 then
                         local d = GetUnitToUnitDistance(c, hEnemyAncient)
                         if laneTier <= 3 and currentObj ~= nil and d < objDistToEnemyAnc - 220 then
-                            __continue196 = true
+                            __continue217 = true
                             break
                         end
                         if d < frontCreepDistToEnemyAnc then
@@ -1258,9 +1346,9 @@ function ____exports.PushThink(bot, lane)
                             frontMeleeCreep = c
                         end
                     end
-                    __continue196 = true
+                    __continue217 = true
                 until true
-                if not __continue196 then
+                if not __continue217 then
                     break
                 end
             end
@@ -1293,18 +1381,18 @@ function ____exports.PushThink(bot, lane)
         local bestScore = -1
         for ____, e in ipairs(enemiesWithin600) do
             do
-                local __continue208
+                local __continue229
                 repeat
                     if not jmz.IsValidHero(e) or jmz.IsSuspiciousIllusion(e) or not jmz.CanBeAttacked(e) then
-                        __continue208 = true
+                        __continue229 = true
                         break
                     end
                     if e:HasModifier("modifier_abaddon_borrowed_time") or e:HasModifier("modifier_item_aeon_disk_buff") or e:HasModifier("modifier_skeleton_king_reincarnation_scepter_active") then
-                        __continue208 = true
+                        __continue229 = true
                         break
                     end
                     if not allowBaseDive and laneTier <= 3 and (enemyT4A ~= nil and GetUnitToUnitDistance(e, enemyT4A) <= 860 or enemyT4B ~= nil and GetUnitToUnitDistance(e, enemyT4B) <= 860) then
-                        __continue208 = true
+                        __continue229 = true
                         break
                     end
                     local sc = (1.35 - jmz.GetHP(e)) * (jmz.IsCore(e) and 1.3 or 1) + (600 - GetUnitToUnitDistance(bot, e)) / 1200
@@ -1312,9 +1400,9 @@ function ____exports.PushThink(bot, lane)
                         bestScore = sc
                         focusEnemy = e
                     end
-                    __continue208 = true
+                    __continue229 = true
                 until true
-                if not __continue208 then
+                if not __continue229 then
                     break
                 end
             end
@@ -1374,7 +1462,8 @@ function ____exports.PushThink(bot, lane)
     local safeBuildingHit = hasMeleeTankForTarget and not anyTowerTargetingBot or canTankCurrentTower
     local finishingLowBuilding = hgTarget ~= nil and safeBuildingHit and hgTarget:GetMaxHealth() > 0 and hgTarget:GetHealth() / hgTarget:GetMaxHealth() < 0.16
     local canHitUndefendedBuilding = hgTarget ~= nil and not targetIsTower and not ____exports.HasBackdoorProtect(hgTarget) and #nEnemyTowers == 0
-    local canContinueBuildingAttack = hasValidCreepWave or canTankCurrentTower or finishingLowBuilding or canHitUndefendedBuilding or safeBuildingHit and hgTarget ~= nil and jmz.IsInRange(bot, hgTarget, botAttackRange + 450)
+    local engageTankingRange = laneTier <= 2 and 1500 or botAttackRange + 550
+    local canContinueBuildingAttack = hasValidCreepWave or canTankCurrentTower or finishingLowBuilding or canHitUndefendedBuilding or safeBuildingHit and hgTarget ~= nil and jmz.IsInRange(bot, hgTarget, engageTankingRange)
     if hEnemyAncient ~= nil and (laneTier >= 3 or #nEnemyTowers > 0) then
         local nearEnemyTowerOrHG = #nEnemyTowers > 0 or botState.distanceToAncient < 4600
         local insideTowerDangerZone = currentObjIsTower and currentObj ~= nil and GetUnitToUnitDistance(bot, currentObj) < safeHoldDist - 120 or __TS__ArraySome(
@@ -1392,15 +1481,15 @@ function ____exports.PushThink(bot, lane)
     end
     for ____, tw in ipairs(nEnemyTowers) do
         do
-            local __continue227
+            local __continue248
             repeat
                 if not jmz.IsValidBuilding(tw) then
-                    __continue227 = true
+                    __continue248 = true
                     break
                 end
                 local isDivingOtherTower = not allowBaseDive and currentObj ~= nil and tw ~= currentObj and GetUnitToUnitDistance(bot, tw) <= 860 and (UnitIsT4(tw) or UnitIsT3(tw))
                 if not isDivingOtherTower and Strategy.CanTankTowerDamage(bot, tw) then
-                    __continue227 = true
+                    __continue248 = true
                     break
                 end
                 local isTowerAggro = tw:GetAttackTarget() == bot or not safeBuildingHit and bot:WasRecentlyDamagedByTower(#nAllyCreeps <= 1 and 2.5 or 1.5)
@@ -1413,9 +1502,9 @@ function ____exports.PushThink(bot, lane)
                         return
                     end
                 end
-                __continue227 = true
+                __continue248 = true
             until true
-            if not __continue227 then
+            if not __continue248 then
                 break
             end
         end
@@ -1429,7 +1518,8 @@ function ____exports.PushThink(bot, lane)
         bot:Action_AttackUnit(hEnemyAncient, false)
         return
     end
-    if hgTarget and (safeBuildingHit or canHitUndefendedBuilding) and canContinueBuildingAttack and jmz.IsInRange(bot, hgTarget, botAttackRange + 420) and (hasTeamAdvantage or canTankCurrentTower or canHitUndefendedBuilding or localFight.ratio >= 0.88 or #alliesHere >= #enemiesHere) then
+    local buildingFocusRange = math.max(botAttackRange + 420, laneTier <= 2 and 980 or 760)
+    if hgTarget and (safeBuildingHit or canHitUndefendedBuilding) and canContinueBuildingAttack and jmz.IsInRange(bot, hgTarget, buildingFocusRange) and (hasTeamAdvantage or canTankCurrentTower or canHitUndefendedBuilding or localFight.ratio >= 0.88 or #alliesHere >= #enemiesHere) then
         bot:Action_AttackUnit(hgTarget, false)
         return
     end
@@ -1452,38 +1542,38 @@ function ____exports.PushThink(bot, lane)
     local t4B = GetTower(gameState.enemyTeam, Tower.Base2)
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue237
+            local __continue258
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue237 = true
+                    __continue258 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue237 = true
+                    __continue258 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue237 = true
+                    __continue258 = true
                     break
                 end
                 if not hasValidCreepWave and not canTankCurrentTower and bTowerNearby and GetUnitToUnitDistance(creep, nEnemyTowers[1]) < 820 then
-                    __continue237 = true
+                    __continue258 = true
                     break
                 end
                 if not allowBaseDive and laneTier <= 3 and hEnemyAncient ~= nil then
                     if currentObj ~= nil and GetUnitToUnitDistance(creep, hEnemyAncient) < objDistToAncForCreep - 150 then
-                        __continue237 = true
+                        __continue258 = true
                         break
                     end
                     if t4A ~= nil and GetUnitToUnitDistance(creep, t4A) <= 920 or t4B ~= nil and GetUnitToUnitDistance(creep, t4B) <= 920 then
-                        __continue237 = true
+                        __continue258 = true
                         break
                     end
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue237 then
+            if not __continue258 then
                 break
             end
         end

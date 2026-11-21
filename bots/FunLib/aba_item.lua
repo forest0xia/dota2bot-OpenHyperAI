@@ -1257,7 +1257,13 @@ function Item.IsItemInTargetHero( sItemName, bot )
 
 	if string.find( sItemName, 'PvN_' ) ~= nil then return Item.IsItemInHero( 'item_moon_shard' ) end
 
-	if sItemName == 'item_ultimate_scepter' and bot:HasScepter() then return true end
+	if sItemName == 'item_ultimate_scepter' and bot:HasScepter() then
+		-- Allow Alchemist to keep buying gift Aghanim's Scepters for teammates even after he already has Aghs!
+		if bot:GetUnitName() == 'npc_dota_hero_alchemist' and bot._alchBuyingGiftScepter == true then
+			return bot:FindItemSlot('item_ultimate_scepter') >= 0
+		end
+		return true
+	end
 	
 	if sItemName == 'item_moon_shard' and bot:HasModifier( "modifier_item_moon_shard_consumed" ) then return true end
 

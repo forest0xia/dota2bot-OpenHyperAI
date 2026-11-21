@@ -4200,6 +4200,32 @@ X.ConsiderItemDesire["item_ultimate_scepter_roshan"] = function( hItem )
 
 end
 
+--炼金术士养A杖 (7.42: 对已有A杖队友施放会退还4200/5800金且不占格子，也可养给自己)
+X.ConsiderItemDesire["item_ultimate_scepter"] = function( hItem )
+	if botName ~= 'npc_dota_hero_alchemist' then
+		return BOT_ACTION_DESIRE_NONE
+	end
+	if hItem == nil or not hItem:IsFullyCastable() then
+		return BOT_ACTION_DESIRE_NONE
+	end
+	if J.IsRetreating(bot) then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	local CounterItems = require( GetScriptDirectory()..'/FunLib/aba_counter_items' )
+	-- Prefer nearby allies (<= 1300u; Action_UseAbilityOnEntity walks into 600u cast range cleanly)
+	-- when safe, or cast on self if no other eligible ally is within walking reach.
+	local enemiesClose = J.GetEnemiesNearLoc(bot:GetLocation(), 750)
+	local searchRange = (enemiesClose ~= nil and #enemiesClose > 0) and 600 or 1300
+	local targetAlly = CounterItems.PickAlchemistScepterRecipient(bot, searchRange)
+	if targetAlly ~= nil then
+		bot._alchBuyingGiftScepter = nil
+		return BOT_ACTION_DESIRE_HIGH, targetAlly, 'unit', '炼金养A杖'
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+end
+
 --肉山魔晶
 X.ConsiderItemDesire["item_aghanims_shard_roshan"] = function( hItem )
 

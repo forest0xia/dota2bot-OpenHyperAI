@@ -64,6 +64,7 @@ declare global {
     function GetLaneFrontLocation(team: Team, lane: Lane, deltaFromFront: number): Vector;
     function GetAmountAlongLane(lane: Lane, location: Vector): { amount: number; distance: number };
     function GetLocationAlongLane(lane: Lane, amount: number): Vector;
+    function GetHeightLevel(location: Vector): number;
     function RandomVector(length: number): Vector;
     function Clamp(value: number, min: number, max: number): number;
     function RemapValClamped(value: number, fromMin: number, fromMax: number, toMin: number, toMax: number): number;

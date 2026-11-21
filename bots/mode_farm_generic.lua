@@ -425,6 +425,22 @@ function GetDesireHelper()
 		nFarmCap = math.min(nFarmCap, 0.38)
 	end
 
+	-- Alchemist Radiance-is-a-farming-item discipline:
+	-- When holding naked Radiance without a real post-Radiance fighting item (Assault/BKB/Pipe/Shiva/SnY/Abyssal/etc.),
+	-- prioritize farming that 1st fighting item quickly unless defending HG or locked onto Roshan/Tormentor!
+	if botName == 'npc_dota_hero_alchemist'
+	and J.HasItem(bot, 'item_radiance')
+	and not (activeCamp ~= nil and activeCamp.active)
+	and not hgEval.allowed
+	and Strategy.GetTormentorLockLevel() == "none"
+	and not Strategy.IsRoshanCommitted() then
+		local okAlch, alchLib = pcall(require, GetScriptDirectory()..'/BotLib/hero_alchemist')
+		if okAlch and alchLib ~= nil and type(alchLib.HasPostRadianceFightingItem) == "function"
+		and not alchLib.HasPostRadianceFightingItem(bot) then
+			nFarmCap = math.max(nFarmCap, 0.56)
+		end
+	end
+
 	-- Pause farming to defend threatened Tier 3+/Base towers (even vs solo hero) or defendable Tier 2 towers
 	local team = GetTeam()
 	local t3PlusSlots = { TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }
@@ -789,6 +805,19 @@ function Think()
 			for _, ally in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
 				if J.IsValidHero(ally) and not ally:IsBot()
 				and GetUnitToUnitDistance(ally, nearestNeutral) <= 700 then
+					return
+				end
+			end
+		end
+
+		-- Alchemist Radiance Double-Camp Farming & Opportunistic :53 Double-Stacking:
+		-- Pull adjacent neutral camp into Acid Spray midpoint so both camps burn simultaneously!
+		if botName == 'npc_dota_hero_alchemist' and J.HasItem(bot, 'item_radiance') then
+			local okAlch, alchLib = pcall(require, GetScriptDirectory()..'/BotLib/hero_alchemist')
+			if okAlch and alchLib ~= nil and type(alchLib.GetRadianceDoubleCampMove) == "function" then
+				local doubleLoc = alchLib.GetRadianceDoubleCampMove(bot)
+				if doubleLoc ~= nil then
+					bot:Action_MoveToLocation(doubleLoc)
 					return
 				end
 			end

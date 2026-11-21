@@ -1035,23 +1035,35 @@ export function WhichLaneToPush(_bot: Unit, _lane: Lane): Lane {
  * ---------------------------------------------------------------------------*/
 const nextMovementTimeByBot: Record<string, number> = {};
 
+function getSafeHeightLevel(loc: Vector): number | null {
+    if (typeof GetHeightLevel === "function") {
+        const h = GetHeightLevel(loc);
+        if (typeof h === "number") return h;
+    }
+    return null;
+}
+
 /**
  * Step `dist` units back toward our Ancient STRICTLY along the lane road spline
- * (`GetAmountAlongLane` + `GetLocationAlongLane`). Prevents L-shaped Top/Bot lanes
- * from cutting diagonally off-road into jungle trees (19m Top T2) or behind HG walls (27:47 Top Rax).
+ * (`GetAmountAlongLane` + `GetLocationAlongLane`), climbing out of low-ground river/stream
+ * dips (e.g. Dire Top T2 river hollow around (-1750, 5600)) onto adjacent level/high road!
  */
 function stepBackAlongLane(
     lane: Lane,
     anchorLoc: Vector,
     dist: number,
     ourAncLoc: Vector,
-    minDistFromUnit?: Unit | null
+    minDistFromUnit?: Unit | null,
+    allowForwardClimb?: boolean,
+    avoidLowGround?: boolean
 ): Vector {
     const info = GetAmountAlongLane(lane, anchorLoc);
     if (info && info.amount != null) {
         const laneTotalLen = lane === Lane.Mid ? 14000 : 18500;
         let amt = Math.max(0.08, info.amount - dist / laneTotalLen);
         const stepAmt = dist <= 450 ? 0.008 : 0.018;
+        let baseCand: Vector | null = null;
+        let baseAmt = amt;
         let bestPassable: Vector | null = null;
         for (let i = 0; i < 8; i++) {
             const cand = GetLocationAlongLane(lane, amt);
@@ -1062,14 +1074,72 @@ function stepBackAlongLane(
                     !minDistFromUnit ||
                     GetUnitToLocationDistance(minDistFromUnit, cand) >= dist - 80;
                 if (dAnchor >= dist - 80 && dUnitOk) {
-                    return cand;
+                    baseCand = cand;
+                    baseAmt = amt;
+                    break;
                 }
             }
             amt = Math.max(0.08, amt - stepAmt);
             if (amt <= 0.08) break;
         }
-        if (bestPassable !== null) {
-            return bestPassable;
+        const chosen = baseCand !== null ? baseCand : bestPassable;
+        if (chosen !== null) {
+            if (avoidLowGround) {
+                const baseH = getSafeHeightLevel(chosen);
+                if (baseH !== null) {
+                    const safeUnitDist = minDistFromUnit ? Math.max(920, dist - 140) : 0;
+                    const isSafeHigher = (alt: Vector): boolean => {
+                        if (!IsLocationPassable(alt)) return false;
+                        const altH = getSafeHeightLevel(alt);
+                        if (altH === null || altH <= baseH) return false;
+                        if (minDistFromUnit && GetUnitToLocationDistance(minDistFromUnit, alt) < safeUnitDist) {
+                            return false;
+                        }
+                        return true;
+                    };
+
+                    const orderedOffsets: number[] = [];
+                    if (allowForwardClimb) {
+                        orderedOffsets.push(0.018, 0.032, 0.046);
+                    }
+                    orderedOffsets.push(-0.02, -0.035, -0.052, -0.07);
+
+                    for (const delta of orderedOffsets) {
+                        const probeAmt = Clamp(baseAmt + delta, 0.08, 0.94);
+                        const alt = GetLocationAlongLane(lane, probeAmt);
+                        if (isSafeHigher(alt)) {
+                            return alt;
+                        }
+                    }
+
+                    // If still in a low-ground river/stream hollow (height <= 2, e.g. Dire Top T2 dip (-1750, 5600)),
+                    // probe nearby upper-road shoulders while staying strictly within 320u of the lane centerline!
+                    if (baseH <= 2) {
+                        const lateralProbes: Vector[] = [];
+                        if (lane === Lane.Top) {
+                            if (allowForwardClimb) {
+                                lateralProbes.push(Vector(chosen.x + 560, chosen.y + 320, chosen.z));
+                            }
+                            lateralProbes.push(
+                                Vector(chosen.x - 540, chosen.y + 280, chosen.z),
+                                Vector(chosen.x, chosen.y + 320, chosen.z)
+                            );
+                        } else if (lane === Lane.Bot) {
+                            if (allowForwardClimb) {
+                                lateralProbes.push(Vector(chosen.x + 320, chosen.y + 540, chosen.z));
+                            }
+                            lateralProbes.push(Vector(chosen.x - 300, chosen.y - 520, chosen.z));
+                        }
+                        for (const alt of lateralProbes) {
+                            const altLane = GetAmountAlongLane(lane, alt);
+                            if (altLane && altLane.distance <= 320 && isSafeHigher(alt)) {
+                                return alt;
+                            }
+                        }
+                    }
+                }
+            }
+            return chosen;
         }
     }
     const fallback = jmz.VectorTowards(anchorLoc, ourAncLoc, dist);
@@ -1140,17 +1210,21 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const objDistToOurAnc = jmz.GetDistance(objLoc, ourAncLoc);
     const activeFrontier = enemyFrontDistToOurAnc < objDistToOurAnc - 150 ? enemyLaneFront : objLoc;
 
-    // Safe hold point cleanly outside tower range STRICTLY along the lane spline
-    // (handles L-shaped Top/Bot lanes & HG ramps without ever cutting into jungle or base walls!)
+    // Safe hold point cleanly outside tower range STRICTLY along the lane spline,
+    // anchored directly to the tower itself when pushing a live tower (never 1750u back behind a stray enemy wave!),
+    // and elevation-adjusted so bots never squat in low-ground river/stream dips (e.g. Dire Top T2).
     const currentObjIsTower = currentObj !== null && currentObj.GetUnitName().includes("tower");
     const localOutnumbered = enemiesHere.length > alliesHere.length && !hasTeamAdvantage;
     const safeHoldDist = (laneTier >= 3 ? 1100 : 950) + (localOutnumbered ? 300 : 0);
+    const holdAnchor = currentObjIsTower ? objLoc : activeFrontier;
     const safeHoldLoc = stepBackAlongLane(
         lane,
-        activeFrontier,
+        holdAnchor,
         safeHoldDist,
         ourAncLoc,
-        currentObjIsTower ? currentObj : null
+        currentObjIsTower ? currentObj : null,
+        laneTier <= 2 && !localOutnumbered,
+        true
     );
 
     // Helper to clear any stale enemy-hero focus target when switching back to pushing
@@ -1344,13 +1418,16 @@ export function PushThink(bot: Unit, lane: Lane): void {
     // Barracks cannot shoot back — NEVER stop and stall for a 3-creep wave!
     const canHitUndefendedBuilding =
         hgTarget !== null && !targetIsTower && !HasBackdoorProtect(hgTarget) && nEnemyTowers.length === 0;
-    // Also continue hitting a tower we are ALREADY safely sieging while an allied melee creep (>50 HP) is actively tanking it!
+    // Continue/engage hitting a tower whenever an allied creep or ally hero is ALREADY safely tanking it!
+    // For outer T1/T2 towers, allow walking in from `safeHoldLoc` (~950-1400u) the instant the tower is safely tanked
+    // even if fewer than 3 creeps survived (fixes bots pacing outside undefended T1/T2 towers without attacking!).
+    const engageTankingRange = laneTier <= 2 ? 1500 : botAttackRange + 550;
     const canContinueBuildingAttack =
         hasValidCreepWave ||
         canTankCurrentTower ||
         finishingLowBuilding ||
         canHitUndefendedBuilding ||
-        (safeBuildingHit && hgTarget !== null && jmz.IsInRange(bot, hgTarget, botAttackRange + 450));
+        (safeBuildingHit && hgTarget !== null && jmz.IsInRange(bot, hgTarget, engageTankingRange));
 
     if (hEnemyAncient !== null && (laneTier >= 3 || nEnemyTowers.length > 0)) {
         const nearEnemyTowerOrHG = nEnemyTowers.length > 0 || botState.distanceToAncient < 4600;
@@ -1419,13 +1496,14 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 8) Building focus first whenever safe to hit (melee creep tanking, undefended barracks, OR >=20m Heart/high-armor tanking)!
+    // 8) Building focus first whenever safe to hit (creep/ally tanking, undefended barracks, OR >=20m Heart/high-armor tanking)!
     //    Do NOT flinch when enemies are hovering >600u away while we have advantage / good local fight!
+    const buildingFocusRange = Math.max(botAttackRange + 420, laneTier <= 2 ? 980 : 760);
     if (
         hgTarget &&
         (safeBuildingHit || canHitUndefendedBuilding) &&
         canContinueBuildingAttack &&
-        jmz.IsInRange(bot, hgTarget, botAttackRange + 420) &&
+        jmz.IsInRange(bot, hgTarget, buildingFocusRange) &&
         (hasTeamAdvantage || canTankCurrentTower || canHitUndefendedBuilding || localFight.ratio >= 0.88 || alliesHere.length >= enemiesHere.length)
     ) {
         bot.Action_AttackUnit(hgTarget, false);

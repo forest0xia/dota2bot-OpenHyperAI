@@ -172,11 +172,15 @@ local function IsBaseSafeAndFreeForSupport(bot)
 
 	local mode = bot:GetActiveMode()
 	local modeDesire = bot:GetActiveModeDesire()
+	-- NOTE: Never check J.IsGoingOnSomeone(bot) here because it returns true for BOT_MODE_ROAM,
+	-- which is the exact mode aba_stack_pull executes inside (would self-cancel on tick 2!).
 	if (J.IsRetreating(bot) and modeDesire > 0.65)
 	or J.IsDefending(bot)
 	or J.IsDoingRoshan(bot)
 	or J.IsDoingTormentor(bot)
-	or J.IsGoingOnSomeone(bot)
+	or mode == BOT_MODE_ATTACK
+	or mode == BOT_MODE_GANK
+	or mode == BOT_MODE_TEAM_ROAM
 	or mode == BOT_MODE_DEFEND_ALLY then
 		return false
 	end
@@ -264,7 +268,7 @@ local function EvaluateSafelanePull(bot, bs)
 			ResetState(bs)
 			return 0
 		end
-		return 0.76
+		return 0.85
 	end
 
 	-- If already in approach/aggro and we missed this pull window, abort cleanly instead of idling 28s
@@ -284,7 +288,7 @@ local function EvaluateSafelanePull(bot, bs)
 	end
 
 	-- Only pull when our safelane wave has pushed up to the enemy T1 tower
-	if not Strategy.IsLanePushedToEnemyTower(safelane, 1850) then
+	if not Strategy.IsLanePushedToEnemyTower(safelane, 2100) then
 		return 0
 	end
 
@@ -352,11 +356,11 @@ local function EvaluateSafelanePull(bot, bs)
 		bs.pullDy = pullInfo.dy
 	end
 
-	return 0.74
+	return (bs.phase == "aggro") and 0.85 or 0.79
 end
 
 -- ============================================================================
--- Upgrade 2: Pos 4/5 Passing-By Allied Jungle Stacking (sec >= 50)
+-- Upgrade 2: Pos 4/5 Passing-By Allied Jungle Stacking (sec >= 46)
 -- ============================================================================
 local function EvaluatePassingStack(bot, bs)
 	local now = DotaTime()
@@ -378,11 +382,11 @@ local function EvaluatePassingStack(bot, bs)
 			ResetState(bs)
 			return 0
 		end
-		return 0.78
+		return 0.86
 	end
 
-	-- Must be at :50 or later (before camp's stackEnd)
-	if sec < 50 then
+	-- Wake up at :46+ (7-10s before stack trigger) so supports arrive smoothly at staging before :53-:56
+	if sec < 46 then
 		return 0
 	end
 
@@ -416,28 +420,28 @@ local function EvaluatePassingStack(bot, bs)
 			return 0
 		end
 		local dist = GetUnitToLocationDistance(bot, camp.loc)
-		if dist <= 1300 then
+		if dist <= 1350 then
 			if dist <= 900 and IsLocationVisible(camp.loc) and #GetCampNeutrals(bot, camp.loc, 700) == 0 then
 				SharedCampEmptyMin[camp.name] = curMin
 				ResetState(bs)
 				return 0
 			end
-			return 0.78
+			return (bs.phase == "aggro") and 0.86 or 0.80
 		end
 		ResetState(bs)
 	end
 
-	-- Scan allied-side camps we are passing close by (<= 950u)
+	-- Scan allied-side camps we are passing close by (<= 1150u)
 	local bestCamp = nil
-	local bestDist = 951
+	local bestDist = 1151
 	for i = 1, #CAMPS_742 do
 		local camp = CAMPS_742[i]
 		if camp.team == team and SharedCampEmptyMin[camp.name] ~= curMin then
 			local dist = GetUnitToLocationDistance(bot, camp.loc)
-			if dist <= 950 and dist < bestDist then
-				-- Ensure we can reach aggro range before camp.stackEnd - 0.2
+			if dist <= 1150 and dist < bestDist then
+				-- Ensure we can reach aggro range before camp.stackEnd - 0.3
 				local travelSec = math.max(0, dist - atkRange) / ms
-				if sec + travelSec <= camp.stackEnd - 0.2 then
+				if sec + travelSec <= camp.stackEnd - 0.3 then
 					if not IsAnyAllyActivelyFarmingCamp(bot, camp.loc) then
 						local emptyVisible = (dist <= 900 and IsLocationVisible(camp.loc) and #GetCampNeutrals(bot, camp.loc, 700) == 0)
 						if emptyVisible then
@@ -464,7 +468,7 @@ local function EvaluatePassingStack(bot, bs)
 	bs.pullDy = bestCamp.sdy
 	bs.aggroIssuedAt = -100
 	bs.pullOutAt = -100
-	return 0.78
+	return 0.80
 end
 
 -- ============================================================================
@@ -577,17 +581,24 @@ function SP.Think(bot)
 	local stagingLoc = PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy)
 
 	-- Approach & hold at exit-side staging point until exact trigger second
+	local aggroReach = math.max(580, (bot:GetAttackRange() or 150) + 150)
 	if bs.phase == "approach" then
 		local readyTime = (sec >= triggerSec)
 		-- Handle :59 -> :00 edge safely (stack triggers are always 52..56; pull triggers 19/21/49/51)
 		if bs.task == "pull" and bs.pullStartSec < 30 and sec > 40 then
 			readyTime = false
 		end
-		if readyTime and distToCamp <= math.max(580, (bot:GetAttackRange() or 150) + 120) then
+		if readyTime and (distToCamp <= aggroReach or (#neutrals > 0 and GetUnitToUnitDistance(bot, neutrals[1]) <= aggroReach)) then
 			bs.phase = "aggro"
 		else
-			if GetUnitToLocationDistance(bot, stagingLoc) > 65 then
-				bot:Action_MoveToLocation(stagingLoc)
+			-- If trigger time is imminent (<1.2s away) and we are approaching from the non-exit side,
+			-- move directly toward camp creeps rather than detouring around trees to the far staging point!
+			local moveGoal = stagingLoc
+			if (sec >= triggerSec - 1.2) and distToCamp > aggroReach and GetUnitToLocationDistance(bot, stagingLoc) > distToCamp + 120 then
+				moveGoal = (#neutrals > 0) and neutrals[1]:GetLocation() or camp.loc
+			end
+			if GetUnitToLocationDistance(bot, moveGoal) > 65 then
+				bot:Action_MoveToLocation(moveGoal)
 			else
 				bot:Action_ClearActions(false)
 			end
@@ -600,15 +611,18 @@ function SP.Think(bot)
 		local aggroed = bot:WasRecentlyDamagedByCreep(1.0)
 		if not aggroed then
 			for _, nc in ipairs(neutrals) do
-				if nc:GetAttackTarget() == bot then
+				if nc:GetAttackTarget() == bot
+				or (bs.aggroIssuedAt > 0 and (now - bs.aggroIssuedAt) >= 0.35 and GetUnitToLocationDistance(nc, camp.loc) > 190) then
 					aggroed = true
 					break
 				end
 			end
 		end
-		local timedOut = (bs.aggroIssuedAt > 0 and (now - bs.aggroIssuedAt) >= 0.65)
-		local pastTrigger = (sec >= triggerSec + 1.1)
-		if aggroed or timedOut or pastTrigger then
+		-- Never sprint away without ever issuing an attack (fixes pastTrigger empty-handed bailout!).
+		-- Allow full ranged attack windup + projectile flight (~1.15s) before timing out into pull_out.
+		local maxAttackWait = isRanged and 1.15 or 0.75
+		local attackCompleted = (bs.aggroIssuedAt > 0 and (now - bs.aggroIssuedAt) >= maxAttackWait)
+		if aggroed or attackCompleted then
 			bs.phase = "pull_out"
 			bs.pullOutAt = now
 			local dest = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 1180, 680)
@@ -616,9 +630,25 @@ function SP.Think(bot)
 			return true
 		end
 
+		-- If we genuinely missed the entire window before firing a single attack, abort cleanly
+		local windowEnd = (bs.task == "stack") and (camp.stackEnd + 0.8) or (bs.pullEndSec + 1.2)
+		if bs.aggroIssuedAt < 0 and sec > windowEnd and not (bs.task == "pull" and bs.pullStartSec < 30 and sec > 40) then
+			ResetState(bs)
+			return true
+		end
+
 		if #neutrals > 0 then
+			-- Pick closest alive neutral creep in the camp
 			local target = neutrals[1]
-			if not bot:IsDisarmed() and GetUnitToUnitDistance(bot, target) <= math.max(200, (bot:GetAttackRange() or 150) + 80) then
+			local bestD = GetUnitToUnitDistance(bot, target)
+			for i = 2, #neutrals do
+				local d = GetUnitToUnitDistance(bot, neutrals[i])
+				if d < bestD then
+					bestD = d
+					target = neutrals[i]
+				end
+			end
+			if not bot:IsDisarmed() and bestD <= math.max(220, (bot:GetAttackRange() or 150) + 90) then
 				if bs.aggroIssuedAt < 0 then
 					bs.aggroIssuedAt = now
 				end

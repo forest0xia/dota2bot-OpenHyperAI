@@ -773,33 +773,62 @@ function S.IsLaneLocationSafeToFarm(lane, loc)
 	return (locDist <= anchorDist + safeBeyond) and (distToAnchor <= safeBeyond + 1100)
 end
 
--- Exact Dota 2 tower-tanking rule: returns true if there is at least 1 alive allied melee
--- creep (HP > 50) under `tower` (<= 750u) that is closer to `tower` than `bot` AND within
--- natural attack-tanking envelope (so melee heroes at ~150u+ range & ranged heroes avoid tower aggro).
+-- Exact Dota 2 tower-tanking rule: returns true if it is safe for `bot` to attack `tower`
+-- without drawing tower aggro:
+--   1. The tower's CURRENT live attack target is another alive allied unit (any creep/summon >50 HP,
+--      or another allied hero >25% HP — e.g. a tanky core/human player already tanking the tower!).
+--   2. OR at least 1 alive allied melee/flagbearer/melee-summon creep (>50 HP) is under the tower
+--      (<= 740u) either right at the tower melee ring (<= 420u) or closer/alongside `bot` (<= botDist + 90u).
+--   3. OR allied lane creeps (>50 HP) are inside tower range closer than `bot` (>=1 for ranged bots, >=2 for melee).
 function S.HasAlliedMeleeCreepTankingTower(bot, tower)
 	if bot == nil or bot:IsNull() or tower == nil or tower:IsNull() or not tower:IsAlive() then
 		return false
 	end
+	local ourTeam = bot:GetTeam()
+
+	-- 1) Live tower aggro lock: Dota 2 towers will NOT switch aggro while their current target lives
+	--    (unless `bot` right-clicks an enemy hero).
+	local twTarget = tower:GetAttackTarget()
+	if twTarget ~= nil and not twTarget:IsNull() and twTarget:IsAlive() and twTarget ~= bot and twTarget:GetTeam() == ourTeam then
+		if twTarget:IsHero() then
+			if J.GetHP(twTarget) > 0.25 then
+				return true
+			end
+		elseif twTarget:GetHealth() > 50 then
+			return true
+		end
+	end
+
+	-- 2) Creep/summon tanking envelope under tower (<= 740u)
 	local botDistToTower = GetUnitToUnitDistance(bot, tower)
 	local botAttackRange = (bot:GetAttackRange() or 150) + (bot:GetBoundingRadius() or 24)
-	-- Tower collision radius is ~144u: a melee creep attacking the tower sits at ~255u center-to-center,
-	-- while a melee hero sits at ~310u+. Requiring cDist < min(botDistToTower, botAttackRange + 144)
-	-- guarantees the melee creep is already under the tower and closer than our hero when we hit!
-	local maxCreepDist = math.min(750, botDistToTower, botAttackRange + 144)
+	local isRangedBot = botAttackRange > 320
+	local closerLaneCreeps = 0
 
 	local creeps = GetUnitList(UNIT_LIST_ALLIED_CREEPS) or {}
 	for _, c in pairs(creeps) do
 		if c ~= nil and not c:IsNull() and c:IsAlive() and c:GetHealth() > 50 then
-			local name = c:GetUnitName() or ""
-			local isMeleeCreep = string.find(name, "melee") ~= nil
-				or (not string.find(name, "ranged") and not string.find(name, "siege") and (c:GetAttackRange() or 100) <= 220)
-			if isMeleeCreep then
-				local cDist = GetUnitToUnitDistance(c, tower)
-				if cDist < maxCreepDist then
-					return true
+			local cDist = GetUnitToUnitDistance(c, tower)
+			if cDist <= 740 then
+				local name = c:GetUnitName() or ""
+				local isMeleeCreep = string.find(name, "melee") ~= nil
+					or (not string.find(name, "ranged") and not string.find(name, "siege") and (c:GetAttackRange() or 100) <= 220)
+				if isMeleeCreep then
+					-- Tower collision radius is 144u -> melee creep hitting tower sits at ~260-380u.
+					-- Allow <= 420u (actively at tower ring) OR closer/alongside bot (<= botDist + 90u)!
+					if cDist <= 420 or cDist <= botDistToTower + 90 then
+						return true
+					end
+				end
+				if cDist < botDistToTower + 40 then
+					closerLaneCreeps = closerLaneCreeps + 1
 				end
 			end
 		end
+	end
+
+	if (isRangedBot and closerLaneCreeps >= 1) or closerLaneCreeps >= 2 then
+		return true
 	end
 	return false
 end
