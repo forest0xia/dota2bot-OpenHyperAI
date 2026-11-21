@@ -2589,65 +2589,83 @@ local function GetTormentorStatsAtTime(now, turbo)
 	}
 end
 
--- Check whether our 5-man team's overall auto-attack DPS & HP pool can realistically kill Tormentor
--- without wiping to Reflect + The Shining Radiance aura!
-local function EvaluateTeamTormentorReadiness(now, turbo)
+-- Single UNIFIED 7.42 Tormentor killability formula used by BOTH:
+--   1. Entry gate (EvaluateTeamTormentorReadiness) — if the whole team can't pass, NEVER even enter gather!
+--   2. Live pit-squad gate (EvaluatePitSquadCanKillTormentor) — evaluates all healthy ready allies within 1800u
+--      (which INCLUDES allies staging outside the 1200u Radiance aura at 1360u — zero 1250u/1450u deadlock!).
+local function EvaluateTormentorSquadCanKill(units, remShield, useMaxHp, now, turbo)
 	local stats = GetTormentorStatsAtTime(now, turbo)
-	local teamAutoDps = 0
-	local teamMaxHp = 0
-	local heroCount = 0
-	for _, ally in pairs(State.allies) do
-		if ally.unit ~= nil and not ally.unit:IsNull() and (ally.alive or ally.reviveTime <= 25.0) then
-			teamAutoDps = teamAutoDps + GetHeroTormentorAutoDPS(ally.unit)
-			teamMaxHp = teamMaxHp + (ally.unit:GetMaxHealth() or 1200)
-			heroCount = heroCount + 1
-		end
+	local count = #units
+	if count < 3 then
+		return false, stats, 0
 	end
-	if heroCount < 4 then
-		return false, stats, teamAutoDps
-	end
-	local effDps = teamAutoDps * 1.15
-	local netDps = effDps - stats.shieldRegen
-	if netDps < 230.0 then
-		return false, stats, teamAutoDps
-	end
-	local tKill = stats.shieldMax / netDps
-	if tKill > 15.0 then
-		return false, stats, teamAutoDps
-	end
-	local totalDealt = stats.shieldMax + stats.shieldRegen * tKill
-	local totalMagicalAfterMR = (stats.reflectPct * totalDealt + stats.auraDps * tKill * heroCount) * 0.75
-	local canSurvive = (teamMaxHp * 0.62) > totalMagicalAfterMR
-	return canSurvive, stats, teamAutoDps
-end
-
--- Live real-time check at the pit: can the CURRENT healthy heroes inside 1250u of the pit burst
--- Tormentor down right now without wiping to Shield Regen + Reflect + The Shining Radiance aura?
--- If FALSE -> immediately stop attacking & exit the 1200u Radiance aura to wait for teammates!
-local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo)
-	local stats = GetTormentorStatsAtTime(now, turbo)
-	local pitDps = 0
-	local pitCount = 0
-	local pitSafeHp = 0
+	local autoDps = 0
+	local safeHpSum = 0
 	local heroHps = {}
 	local heroMaxHps = {}
-	for pid, ally in pairs(State.allies) do
-		if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull()
-		and not State.tormentorHealFlags[pid] and ally.hp >= 0.22 then
-			if J.GetDistance(ally.loc, pitLoc) <= 1250 then
-				pitCount = pitCount + 1
-				pitDps = pitDps + GetHeroTormentorAutoDPS(ally.unit)
-				local curH = ally.unit:GetHealth() or 0
-				local maxH = ally.unit:GetMaxHealth() or 1200
-				pitSafeHp = pitSafeHp + math.max(0, curH - maxH * 0.14)
-				heroHps[pitCount] = curH
-				heroMaxHps[pitCount] = maxH
-			end
+	for i = 1, count do
+		local u = units[i]
+		autoDps = autoDps + GetHeroTormentorAutoDPS(u)
+		local maxH = (u.GetMaxHealth and u:GetMaxHealth()) or 1200
+		local curH = useMaxHp and (maxH * 0.90) or ((u.GetHealth and u:GetHealth()) or maxH)
+		safeHpSum = safeHpSum + math.max(0, curH - maxH * 0.14)
+		heroHps[i] = curH
+		heroMaxHps[i] = maxH
+	end
+
+	local effDps = autoDps * 1.20
+	local netDps = effDps - stats.shieldRegen
+	if netDps < 200.0 then
+		return false, stats, netDps
+	end
+	local shieldTarget = remShield or stats.shieldMax
+	local tKill = shieldTarget / netDps
+	if tKill > 15.0 then
+		return false, stats, netDps
+	end
+
+	local totalDealt = shieldTarget + stats.shieldRegen * tKill
+	local dmgPerHero = ((stats.reflectPct * totalDealt) / count + stats.auraDps * tKill) * 0.75
+	local wouldDie = 0
+	for i = 1, count do
+		if (heroHps[i] - dmgPerHero) < heroMaxHps[i] * 0.10 then
+			wouldDie = wouldDie + 1
 		end
 	end
 
-	if pitCount < 3 then
-		return false, pitCount, 0
+	local countOk = (count >= 4) or (count >= 3 and tKill <= 10.5 and wouldDie == 0)
+	local surviveOk = (safeHpSum > dmgPerHero * count * 1.08) and (wouldDie <= math.floor(count / 3))
+	return (countOk and surviveOk), stats, netDps
+end
+
+-- Entry gate: can our full team (alive or reviving <= 25s, after fountain refill) kill Tormentor?
+local function EvaluateTeamTormentorReadiness(now, turbo)
+	local units = {}
+	for _, ally in pairs(State.allies) do
+		if ally.unit ~= nil and not ally.unit:IsNull() and (ally.alive or ally.reviveTime <= 25.0) then
+			units[#units + 1] = ally.unit
+		end
+	end
+	if #units < 4 then
+		return false
+	end
+	local canKill = EvaluateTormentorSquadCanKill(units, nil, true, now, turbo)
+	return canKill
+end
+
+-- Live pit-squad gate: evaluate ALL healthy ready allies within 1800u of pitLoc
+-- (includes heroes standing outside The Shining's 1200u Radiance aura at ~1360u!).
+-- If FALSE -> stop attacking & exit the 1200u Radiance aura to wait for remaining teammates!
+local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo)
+	local stats = GetTormentorStatsAtTime(now, turbo)
+	local units = {}
+	for pid, ally in pairs(State.allies) do
+		if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull()
+		and not State.tormentorHealFlags[pid] and ally.hp >= 0.25 then
+			if J.GetDistance(ally.loc, pitLoc) <= 1800 then
+				units[#units + 1] = ally.unit
+			end
+		end
 	end
 
 	local remShield = stats.shieldMax
@@ -2660,29 +2678,8 @@ local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo)
 		end
 	end
 
-	local effDps = pitDps * 1.15
-	local netDps = effDps - stats.shieldRegen
-	if netDps < 170.0 then
-		return false, pitCount, netDps
-	end
-	local tKill = remShield / netDps
-	if tKill > 13.0 then
-		return false, pitCount, netDps
-	end
-
-	local totalDealt = remShield + stats.shieldRegen * tKill
-	local dmgPerHero = ((stats.reflectPct * totalDealt) / pitCount + stats.auraDps * tKill) * 0.75
-	local wouldDie = 0
-	for i = 1, pitCount do
-		if (heroHps[i] - dmgPerHero) < heroMaxHps[i] * 0.12 then
-			wouldDie = wouldDie + 1
-		end
-	end
-
-	-- Require team HP pool margin AND no wipe risk (and >=4 heroes unless 3 high-DPS heroes finish in <=9.5s!)
-	local countOk = (pitCount >= 4) or (pitCount >= 3 and tKill <= 9.5 and wouldDie == 0)
-	local surviveOk = (pitSafeHp > dmgPerHero * pitCount * 1.12) and (wouldDie <= math.floor(pitCount / 3))
-	return (countOk and surviveOk), pitCount, netDps
+	local canKill, _, netDps = EvaluateTormentorSquadCanKill(units, remShield, false, now, turbo)
+	return canKill, #units, netDps
 end
 
 function S.RecordTormentorKilled(killTime)
@@ -2707,9 +2704,9 @@ function S.RecordTormentorKilled(killTime)
 end
 
 -- Returns:
---   "hard" : First Tormentor window (once team DPS/HP meets 7.42 kill threshold, until 1st Tormentor dies) -> blocks ALL other modes!
+--   "hard" : First Tormentor window (once team DPS/HP meets unified 7.42 kill threshold, until 1st Tormentor dies) -> blocks ALL other modes!
 --   "soft" : Subsequent Tormentors when team has NO economic advantage (<4000 lead) AND meets DPS/HP threshold -> allows tower defense!
---   "none" : No Tormentor lock active (or team DPS/HP not yet sufficient, or heartbeat/timeout failsafe triggered).
+--   "none" : No Tormentor lock active (or team cannot beat Tormentor -> NEVER enter gather logic!).
 function S.GetTormentorLockLevel()
 	local now = DotaTime()
 	-- Failsafe #1: NEVER lock other modes if the Tormentor driver mode is not actively ticking!
@@ -2722,17 +2719,22 @@ function S.GetTormentorLockLevel()
 	local respawnInterval = turbo and (5 * 60) or (10 * 60)
 	local nextSpawn = (State.tormentorKilledCount == 0) and firstSpawn or (State.tormentorLastKillTime + respawnInterval)
 
-	if now < nextSpawn - 60.0 then
+	if now < nextSpawn - 60.0 or now < (State.tormentorUnkillableUntil or -100) then
 		return "none"
 	end
 
-	-- Gate Tormentor startup by real 7.42 team DPS & HP readiness so weak teams don't wipe on 15:00 Tormentor!
-	local alreadyActive = (State.tormentorWindowOpenedAt ~= nil)
-	if not alreadyActive then
-		local teamReady = EvaluateTeamTormentorReadiness(math.max(now, nextSpawn), turbo)
-		if not teamReady then
+	-- Unified team killability gate: if our full team CANNOT kill Tormentor, NEVER enter (or release immediately!)
+	local teamReady = EvaluateTeamTormentorReadiness(math.max(now, nextSpawn), turbo)
+	if not teamReady then
+		local torDamaged = (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive() and J.GetHP(State.tormentorUnit) < 0.85)
+		if not torDamaged then
+			State.tormentorWindowOpenedAt = nil
+			State.tormentorStage = "gather"
+			State.tormentorGatherStartedAt = nil
+			State.tormentorFullBotsAt = nil
 			return "none"
 		end
+	elseif State.tormentorWindowOpenedAt == nil then
 		State.tormentorWindowOpenedAt = now
 	end
 
@@ -2955,6 +2957,23 @@ function S.EvaluateTormentorDecision(bot)
 	local inAttackPhase = (State.tormentorStage == "attack")
 	local pitCanKill, pitHealthyCount = EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo)
 	local canAttack = inAttackPhase and (now >= nextSpawn) and (pitCanKill or (alreadyDamaged and pitHealthyCount >= 4))
+	-- If ALL alive bots are already assembled within 1800u of pit and STILL cannot pass the killability check
+	-- for >18s (e.g. missing human DPS or team underpowered), release cleanly for 90s instead of stalling!
+	if inAttackPhase and (now >= nextSpawn) and (not canAttack) and pitHealthyCount >= math.max(3, aliveBots) then
+		if State.tormentorRegroupStallAt == nil then
+			State.tormentorRegroupStallAt = now
+		elseif (now - State.tormentorRegroupStallAt) >= 18.0 then
+			State.tormentorUnkillableUntil = now + 90.0
+			State.tormentorWindowOpenedAt = nil
+			State.tormentorStage = "gather"
+			State.tormentorGatherStartedAt = nil
+			State.tormentorFullBotsAt = nil
+			State.tormentorRegroupStallAt = nil
+			return { active = false, lockLevel = "none", phase = "abort_too_weak", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = pitHealthyCount }
+		end
+	else
+		State.tormentorRegroupStallAt = nil
+	end
 	-- If we are in attack phase past spawn and bots are at the pit, but LIVE DPS/HP cannot burst Tormentor
 	-- without wiping to Reflect + Radiance -> STOP attacking & exit the 1200u Radiance aura to wait for full squad!
 	local exitAura = inAttackPhase and (now >= nextSpawn) and (not canAttack) and (alliesAtPit >= 1)
