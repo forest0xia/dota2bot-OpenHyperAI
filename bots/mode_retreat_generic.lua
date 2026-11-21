@@ -315,18 +315,27 @@ function GetDesireHelper()
     local nAllyNearbyCount  = #nAllyHeroes
 
     local unseenCount = 0
+    local unseenScanRadius = J.IsPushing(bot) and 2200 or 2600
     for _, id in pairs(GetTeamPlayers(GetOpposingTeam())) do
         if IsHeroAlive(id) then
             local info = GetHeroLastSeenInfo(id)
             if info ~= nil then
                 local dInfo = info[1]
-                if dInfo ~= nil and GetUnitToLocationDistance(bot, dInfo.location) <= 3200 and dInfo.time_since_seen <= 5.0 then
+                if dInfo ~= nil and GetUnitToLocationDistance(bot, dInfo.location) <= unseenScanRadius and dInfo.time_since_seen <= 4.0 then
                     unseenCount = unseenCount + 1
                 end
             end
         end
     end
-    if unseenCount > #nEnemyHeroes then nEnemyNearbyCount = unseenCount end
+    if unseenCount > #nEnemyHeroes then
+        nEnemyNearbyCount = unseenCount
+        -- Keep ally comparison radius symmetric with unseen-enemy scan so pushing squads never panic-flee
+        -- from fogged enemies 2000u away behind towers when their teammates are grouped right behind them!
+        local symAllies = #J.GetAlliesNearLoc(botLocation, unseenScanRadius)
+        if symAllies > nAllyNearbyCount then
+            nAllyNearbyCount = symAllies
+        end
+    end
 
     -- apply single-pass extras (golem/tombstone/sun/tower danger; ally sun)
     nEnemyNearbyCount = nEnemyNearbyCount + C.enemyNearbyExtra
@@ -589,7 +598,7 @@ function X.ShouldRun()
 			return 2;
 		end
 	end
-    if nEnemyTowers[1] ~= nil and botLevel < 16
+    if nEnemyTowers[1] ~= nil and botLevel < 16 and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
 	then
 		if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1
 		then

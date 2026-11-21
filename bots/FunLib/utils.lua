@@ -2229,10 +2229,6 @@ function ____exports.MoveBotSafely(bot, targetPos)
     bot:Action_MoveToLocation(safeDestination)
 end
 local meaningfulActivities = {
-    ACTIVITY_RUN,
-    ACTIVITY_ATTACK,
-    ACTIVITY_ATTACK2,
-    ACTIVITY_ATTACK_EVENT,
     ACTIVITY_CAST_ABILITY_1,
     ACTIVITY_CAST_ABILITY_2,
     ACTIVITY_CAST_ABILITY_3,
@@ -2265,7 +2261,7 @@ function ____exports.IsBotThinkingMeaningfulAction(bot, thinkLess, ____type)
     elseif thinkLess > 10 then
         thinkLess = 10
     end
-    local cacheKey = (("IsBotThinkingMeaningfulAction" .. tostring(bot:GetPlayerID())) .. "_") .. ____type
+    local cacheKey = (("IsBotThinkingMeaningfulAction_" .. tostring(bot)) .. "_") .. ____type
     local cachedRes = ____exports.GetCachedVars(cacheKey, 0.11 * thinkLess)
     if cachedRes ~= nil then
         return cachedRes
@@ -2286,7 +2282,7 @@ function ____exports.IsBotThinkingMeaningfulAction(bot, thinkLess, ____type)
     end
     local numQueuedActions = bot:NumQueuedActions()
     if numQueuedActions > 0 then
-        for index = 1, numQueuedActions do
+        for index = 0, numQueuedActions - 1 do
             local actionType = bot:GetQueuedActionType(index)
             if actionType ~= BotActionType.None then
                 ____exports.SetCachedVars(cacheKey, true)

@@ -715,18 +715,33 @@ gameStateCache = nil
 locationStateCache = nil
 unitStateCache = nil
 local botStateCache = {}
+--- Per-unit cache key so Arc Warden Tempest Double and Meepo clones never collide with main hero
+local function getBotUnitKey(bot)
+    local pid = bot:GetPlayerID()
+    if bot:HasModifier("modifier_arc_warden_tempest_double") then
+        return tostring(pid) .. "_td"
+    end
+    if jmz.IsMeepoClone(bot) then
+        return (tostring(pid) .. "_") .. tostring(bot)
+    end
+    return tostring(pid)
+end
 --- Update bot state cache if needed
 local function updateBotStateCache(bot, targetLoc)
     local now = DotaTime()
     local botId = bot:GetPlayerID()
-    local cached = botStateCache[botId]
+    local unitKey = getBotUnitKey(bot)
+    local cached = botStateCache[unitKey]
     if cached and now - cached.lastUpdate < BOT_CACHE_TTL then
+        if targetLoc then
+            cached.distanceToTargetLoc = GetUnitToLocationDistance(bot, targetLoc)
+        end
         return cached
     end
     local location = bot:GetLocation()
     local attackRange = bot:GetAttackRange()
     local gameState = updateGameStateCache()
-    botStateCache[botId] = {
+    botStateCache[unitKey] = {
         lastUpdate = now,
         botId = botId,
         attackRange = attackRange,
@@ -740,7 +755,7 @@ local function updateBotStateCache(bot, targetLoc)
         distanceToAncient = gameState.enemyAncient and GetUnitToUnitDistance(bot, gameState.enemyAncient) or math.huge,
         distanceToTargetLoc = targetLoc and GetUnitToLocationDistance(bot, targetLoc) or 0
     }
-    return botStateCache[botId]
+    return botStateCache[unitKey]
 end
 --- === Objective selection stability (anti-thrash) ===
 -- (kept from Lua; comments preserved)
@@ -997,10 +1012,10 @@ local function ObjectiveScore(bot, u, targetLoc)
 end
 --- Decide whether to keep current target or switch to a better one (strictly scoped to `lane` & `laneTier`!)
 local function SelectOrStickHGTarget(bot, lane, targetLoc)
-    local pid = bot:GetPlayerID()
-    ObjectiveState[pid] = ObjectiveState[pid] or ({})
-    ObjectiveState[pid][lane] = ObjectiveState[pid][lane] or ({})
-    local state = ObjectiveState[pid][lane]
+    local unitKey = getBotUnitKey(bot)
+    ObjectiveState[unitKey] = ObjectiveState[unitKey] or ({})
+    ObjectiveState[unitKey][lane] = ObjectiveState[unitKey][lane] or ({})
+    local state = ObjectiveState[unitKey][lane]
     local now = GameTime()
     local laneTier = ____exports.GetLaneBuildingTier(lane)
     local gameState = getGlobalGameState()
@@ -1021,10 +1036,10 @@ local function SelectOrStickHGTarget(bot, lane, targetLoc)
     local bestScore = math.huge
     for ____, b in ipairs(unitState.enemyBuildings) do
         do
-            local __continue115
+            local __continue119
             repeat
                 if not BuildingBelongsToLaneObjective(b, lane, laneTier, allowBaseCore) then
-                    __continue115 = true
+                    __continue119 = true
                     break
                 end
                 local sc = ObjectiveScore(bot, b, targetLoc)
@@ -1032,9 +1047,9 @@ local function SelectOrStickHGTarget(bot, lane, targetLoc)
                     best = b
                     bestScore = sc
                 end
-                __continue115 = true
+                __continue119 = true
             until true
-            if not __continue115 then
+            if not __continue119 then
                 break
             end
         end
@@ -1058,9 +1073,10 @@ local function SelectOrStickHGTarget(bot, lane, targetLoc)
     state.lockUntil = nil
     return nil
 end
-local fNextMovementTime = 0
+local nextMovementTimeByBot = {}
 function ____exports.PushThink(bot, lane)
     local now = DotaTime()
+    local unitKey = getBotUnitKey(bot)
     if jmz.CanNotUseAction(bot) then
         return
     end
@@ -1090,14 +1106,38 @@ function ____exports.PushThink(bot, lane)
     local fDeltaFromFront = -(offsetBehindRanged + 240)
     local nEnemyTowers = botState.nearbyTowers
     local nAllyCreeps = botState.nearbyLaneCreeps
+    local ourLaneFront = GetLaneFrontLocation(gameState.team, lane, 0)
+    local enemyLaneFront = GetLaneFrontLocation(gameState.enemyTeam, lane, 0)
     local targetLoc = GetLaneFrontLocation(gameState.team, lane, fDeltaFromFront)
-    local laneFrontPos = GetLaneFrontLocation(gameState.team, lane, 0)
+    local laneFrontPos = ourLaneFront
     local laneTier = ____exports.GetLaneBuildingTier(lane)
     local allRazed = Strategy.AreAllLanesRazed()
     hEnemyAncient = gameState.enemyAncient
     local ourAncient = gameState.ourAncient
     local ourAncLoc = ourAncient and ourAncient:GetLocation() or locationState.teamFountain
     local currentObj = GetCurrentLaneObjectiveBuilding(lane, laneTier)
+    local objLoc = currentObj and currentObj:GetLocation() or (hEnemyAncient and hEnemyAncient:GetLocation() or enemyLaneFront)
+    local enemyFrontDistToOurAnc = jmz.GetDistance(enemyLaneFront, ourAncLoc)
+    local objDistToOurAnc = jmz.GetDistance(objLoc, ourAncLoc)
+    local activeFrontier = enemyFrontDistToOurAnc < objDistToOurAnc - 150 and enemyLaneFront or objLoc
+    local localOutnumbered = #enemiesHere > #alliesHere and not hasTeamAdvantage
+    local safeHoldDist = (laneTier >= 3 and 1100 or 950) + (localOutnumbered and 300 or 0)
+    local enemyFrontHold = GetLaneFrontLocation(gameState.enemyTeam, lane, safeHoldDist)
+    local fallbackHold = jmz.VectorTowards(activeFrontier, ourAncLoc, safeHoldDist)
+    local safeHoldLoc = fallbackHold
+    if IsLocationPassable(enemyFrontHold) then
+        if currentObj ~= nil and hEnemyAncient ~= nil then
+            local enemyAncLoc = hEnemyAncient:GetLocation()
+            local objDistToEnemyAncCheck = GetUnitToUnitDistance(currentObj, hEnemyAncient)
+            local holdDistToEnemyAnc = jmz.GetDistance(enemyFrontHold, enemyAncLoc)
+            local holdDistToObj = GetUnitToLocationDistance(currentObj, enemyFrontHold)
+            if holdDistToObj >= safeHoldDist - 150 and holdDistToEnemyAnc > objDistToEnemyAncCheck + 200 then
+                safeHoldLoc = enemyFrontHold
+            end
+        else
+            safeHoldLoc = enemyFrontHold
+        end
+    end
     local function clearPushFocusHero()
         local curT = bot:GetTarget()
         if curT ~= nil and not curT:IsNull() and curT:IsHero() and curT:GetTeam() ~= bot:GetTeam() then
@@ -1107,7 +1147,7 @@ function ____exports.PushThink(bot, lane)
     if laneTier <= 2 and hEnemyAncient ~= nil and botState.distanceToAncient < 3800 then
         clearPushFocusHero()
         local exitPt = jmz.VectorTowards(botLocation, ourAncLoc, 900)
-        bot:Action_MoveToLocation(GetUnitToLocationDistance(bot, targetLoc) < 3500 and targetLoc or exitPt)
+        bot:Action_MoveToLocation(GetUnitToLocationDistance(bot, safeHoldLoc) < 3500 and safeHoldLoc or exitPt)
         return
     end
     local allowBaseDive = allRazed or gameState.aliveEnemyCount == 0 and Strategy.IsLaneRazed(lane)
@@ -1155,16 +1195,16 @@ function ____exports.PushThink(bot, lane)
         local objDistToEnemyAnc = currentObj ~= nil and GetUnitToUnitDistance(currentObj, hEnemyAncient) or 0
         for ____, c in ipairs(unitState.alliedCreeps) do
             do
-                local __continue184
+                local __continue192
                 repeat
                     if not jmz.IsValid(c) or not c:IsAlive() then
-                        __continue184 = true
+                        __continue192 = true
                         break
                     end
-                    if GetUnitToLocationDistance(c, laneFrontPos) <= 1800 then
+                    if GetUnitToLocationDistance(c, activeFrontier) <= 2000 then
                         local d = GetUnitToUnitDistance(c, hEnemyAncient)
                         if laneTier <= 3 and currentObj ~= nil and d < objDistToEnemyAnc - 220 then
-                            __continue184 = true
+                            __continue192 = true
                             break
                         end
                         if d < frontCreepDistToEnemyAnc then
@@ -1183,35 +1223,35 @@ function ____exports.PushThink(bot, lane)
                             frontMeleeCreep = c
                         end
                     end
-                    __continue184 = true
+                    __continue192 = true
                 until true
-                if not __continue184 then
+                if not __continue192 then
                     break
                 end
             end
         end
     end
     local hasValidCreepWave = frontAllyCreepCount >= MIN_VALID_WAVE_CREEPS
-    local formationLoc = targetLoc
-    if frontRangedCreep ~= nil then
-        formationLoc = jmz.VectorTowards(
+    local formationLoc = safeHoldLoc
+    if hasValidCreepWave and frontRangedCreep ~= nil then
+        local cand = jmz.VectorTowards(
             frontRangedCreep:GetLocation(),
             ourAncLoc,
             offsetBehindRanged
         )
-        targetLoc = formationLoc
-    elseif frontMeleeCreep ~= nil then
+        formationLoc = IsLocationPassable(cand) and cand or frontRangedCreep:GetLocation()
+    elseif hasValidCreepWave and frontMeleeCreep ~= nil then
         local virtualRangedLoc = jmz.VectorTowards(
             frontMeleeCreep:GetLocation(),
             ourAncLoc,
             240
         )
-        formationLoc = jmz.VectorTowards(virtualRangedLoc, ourAncLoc, offsetBehindRanged)
-        targetLoc = formationLoc
+        local cand = jmz.VectorTowards(virtualRangedLoc, ourAncLoc, offsetBehindRanged)
+        formationLoc = IsLocationPassable(cand) and cand or frontMeleeCreep:GetLocation()
     end
-    if not botState.distanceToTargetLoc or math.abs(botState.distanceToTargetLoc - GetUnitToLocationDistance(bot, targetLoc)) > 50 then
-        updateBotStateCache(bot, targetLoc)
-    end
+    targetLoc = formationLoc
+    local distToTargetLoc = GetUnitToLocationDistance(bot, targetLoc)
+    botState.distanceToTargetLoc = distToTargetLoc
     if #enemiesWithin600 > 0 and (localFight.ratio >= 0.72 or hasTeamAdvantage or #alliesHere >= #enemiesWithin600) then
         local enemyT4A = GetTower(gameState.enemyTeam, Tower.Base1)
         local enemyT4B = GetTower(gameState.enemyTeam, Tower.Base2)
@@ -1219,18 +1259,18 @@ function ____exports.PushThink(bot, lane)
         local bestScore = -1
         for ____, e in ipairs(enemiesWithin600) do
             do
-                local __continue197
+                local __continue204
                 repeat
                     if not jmz.IsValidHero(e) or jmz.IsSuspiciousIllusion(e) or not jmz.CanBeAttacked(e) then
-                        __continue197 = true
+                        __continue204 = true
                         break
                     end
                     if e:HasModifier("modifier_abaddon_borrowed_time") or e:HasModifier("modifier_item_aeon_disk_buff") or e:HasModifier("modifier_skeleton_king_reincarnation_scepter_active") then
-                        __continue197 = true
+                        __continue204 = true
                         break
                     end
                     if not allowBaseDive and laneTier <= 3 and (enemyT4A ~= nil and GetUnitToUnitDistance(e, enemyT4A) <= 860 or enemyT4B ~= nil and GetUnitToUnitDistance(e, enemyT4B) <= 860) then
-                        __continue197 = true
+                        __continue204 = true
                         break
                     end
                     local sc = (1.35 - jmz.GetHP(e)) * (jmz.IsCore(e) and 1.3 or 1) + (600 - GetUnitToUnitDistance(bot, e)) / 1200
@@ -1238,9 +1278,9 @@ function ____exports.PushThink(bot, lane)
                         bestScore = sc
                         focusEnemy = e
                     end
-                    __continue197 = true
+                    __continue204 = true
                 until true
-                if not __continue197 then
+                if not __continue204 then
                     break
                 end
             end
@@ -1253,9 +1293,9 @@ function ____exports.PushThink(bot, lane)
     end
     clearPushFocusHero()
     if laneTier >= 3 then
-        local staging = Strategy.GetHighGroundStagingStatus(lane, laneFrontPos)
+        local staging = Strategy.GetHighGroundStagingStatus(lane, activeFrontier)
         if not staging.ready then
-            local stageLoc = hasValidCreepWave and formationLoc or GetLaneFrontLocation(gameState.team, lane, -650)
+            local stageLoc = hasValidCreepWave and formationLoc or safeHoldLoc
             if GetUnitToLocationDistance(bot, stageLoc) > 360 then
                 bot:Action_MoveToLocation(stageLoc)
             else
@@ -1286,48 +1326,48 @@ function ____exports.PushThink(bot, lane)
     end
     local hasMeleeTankForTarget = ____temp_13
     local safeBuildingHit = hasMeleeTankForTarget and not anyTowerTargetingBot or canTankCurrentTower
+    local finishingLowBuilding = hgTarget ~= nil and safeBuildingHit and hgTarget:GetMaxHealth() > 0 and hgTarget:GetHealth() / hgTarget:GetMaxHealth() < 0.16
     if hEnemyAncient ~= nil and (laneTier >= 3 or #nEnemyTowers > 0) then
         local nearEnemyTowerOrHG = #nEnemyTowers > 0 or botState.distanceToAncient < 4600
-        local finishingLowBuilding = hgTarget ~= nil and safeBuildingHit and hgTarget:GetMaxHealth() > 0 and hgTarget:GetHealth() / hgTarget:GetMaxHealth() < 0.16
-        if not canTankCurrentTower and not finishingLowBuilding and not hasValidCreepWave and nearEnemyTowerOrHG then
-            local waitWaveLoc = currentObj and jmz.VectorTowards(
-                currentObj:GetLocation(),
-                ourAncLoc,
-                780
-            ) or GetLaneFrontLocation(gameState.team, lane, -650)
-            bot:Action_MoveToLocation(waitWaveLoc)
+        local insideTowerDangerZone = currentObj ~= nil and GetUnitToUnitDistance(bot, currentObj) < safeHoldDist - 120 or __TS__ArraySome(
+            nEnemyTowers,
+            function(____, tw) return jmz.IsValidBuilding(tw) and GetUnitToUnitDistance(bot, tw) < 860 end
+        )
+        if not canTankCurrentTower and not finishingLowBuilding and not hasValidCreepWave and nearEnemyTowerOrHG and insideTowerDangerZone then
+            bot:Action_MoveToLocation(safeHoldLoc)
             return
         end
-        if not safeBuildingHit and nearEnemyTowerOrHG and botState.distanceToAncient < frontCreepDistToEnemyAnc + 60 then
-            bot:Action_MoveToLocation(formationLoc)
+        if not safeBuildingHit and nearEnemyTowerOrHG and insideTowerDangerZone and botState.distanceToAncient < frontCreepDistToEnemyAnc + 60 then
+            bot:Action_MoveToLocation(hasValidCreepWave and formationLoc or safeHoldLoc)
             return
         end
     end
     for ____, tw in ipairs(nEnemyTowers) do
         do
-            local __continue212
+            local __continue220
             repeat
                 if not jmz.IsValidBuilding(tw) then
-                    __continue212 = true
+                    __continue220 = true
                     break
                 end
                 local isDivingOtherTower = not allowBaseDive and currentObj ~= nil and tw ~= currentObj and GetUnitToUnitDistance(bot, tw) <= 860 and (UnitIsT4(tw) or UnitIsT3(tw))
                 if not isDivingOtherTower and Strategy.CanTankTowerDamage(bot, tw) then
-                    __continue212 = true
+                    __continue220 = true
                     break
                 end
                 local isTowerAggro = tw:GetAttackTarget() == bot or not safeBuildingHit and bot:WasRecentlyDamagedByTower(#nAllyCreeps <= 1 and 2.5 or 1.5)
                 if isDivingOtherTower or isTowerAggro then
                     local nDamage = tw:GetAttackDamage() * tw:GetAttackSpeed() * 5 - bot:GetHealthRegen() * 5
                     if isDivingOtherTower or tw:GetAttackTarget() == bot or bot:GetActualIncomingDamage(nDamage, DamageType.Physical) / bot:GetHealth() > 0.15 then
-                        local retreatLoc = jmz.VectorTowards(botLocation, ourAncLoc, 650)
+                        local useHold = GetUnitToLocationDistance(tw, safeHoldLoc) >= 880 and GetUnitToLocationDistance(bot, safeHoldLoc) <= 1400
+                        local retreatLoc = useHold and safeHoldLoc or jmz.VectorTowards(botLocation, ourAncLoc, 500)
                         bot:Action_MoveToLocation(retreatLoc)
                         return
                     end
                 end
-                __continue212 = true
+                __continue220 = true
             until true
-            if not __continue212 then
+            if not __continue220 then
                 break
             end
         end
@@ -1341,7 +1381,7 @@ function ____exports.PushThink(bot, lane)
         bot:Action_AttackUnit(hEnemyAncient, false)
         return
     end
-    if hgTarget and safeBuildingHit and jmz.IsInRange(bot, hgTarget, botAttackRange + 420) and (hasTeamAdvantage or canTankCurrentTower or localFight.ratio >= 0.88 or #alliesHere >= #enemiesHere) then
+    if hgTarget and safeBuildingHit and (hasValidCreepWave or canTankCurrentTower or finishingLowBuilding) and jmz.IsInRange(bot, hgTarget, botAttackRange + 420) and (hasTeamAdvantage or canTankCurrentTower or localFight.ratio >= 0.88 or #alliesHere >= #enemiesHere) then
         bot:Action_AttackUnit(hgTarget, false)
         return
     end
@@ -1350,7 +1390,7 @@ function ____exports.PushThink(bot, lane)
         nRange = 1600
     end
     local nCreeps = botState.nearbyCreeps
-    local creepCacheKey = (("specialCreeps_" .. tostring(bot:GetPlayerID())) .. "_") .. tostring(math.floor(now * 5))
+    local creepCacheKey = (("specialCreeps_" .. unitKey) .. "_") .. tostring(math.floor(now * 5))
     nCreeps = getCachedData(
         creepCacheKey,
         0.2,
@@ -1364,61 +1404,61 @@ function ____exports.PushThink(bot, lane)
     local t4B = GetTower(gameState.enemyTeam, Tower.Base2)
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue222
+            local __continue230
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue222 = true
+                    __continue230 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue222 = true
+                    __continue230 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue222 = true
+                    __continue230 = true
+                    break
+                end
+                if not hasValidCreepWave and not canTankCurrentTower and bTowerNearby and GetUnitToUnitDistance(creep, nEnemyTowers[1]) < 820 then
+                    __continue230 = true
                     break
                 end
                 if not allowBaseDive and laneTier <= 3 and hEnemyAncient ~= nil then
                     if currentObj ~= nil and GetUnitToUnitDistance(creep, hEnemyAncient) < objDistToAncForCreep - 150 then
-                        __continue222 = true
+                        __continue230 = true
                         break
                     end
                     if t4A ~= nil and GetUnitToUnitDistance(creep, t4A) <= 920 or t4B ~= nil and GetUnitToUnitDistance(creep, t4B) <= 920 then
-                        __continue222 = true
+                        __continue230 = true
                         break
                     end
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue222 then
+            if not __continue230 then
                 break
             end
         end
     end
     if hgTarget then
-        if not targetIsTower or safeBuildingHit then
+        if (not targetIsTower or safeBuildingHit) and (hasValidCreepWave or canTankCurrentTower or finishingLowBuilding) then
             bot:Action_AttackUnit(hgTarget, false)
             return
         end
-        local waitOutsideTower = jmz.VectorTowards(
-            hgTarget:GetLocation(),
-            ourAncLoc,
-            math.max(760, botAttackRange + 180)
-        )
-        if GetUnitToLocationDistance(bot, waitOutsideTower) > 220 then
-            bot:Action_MoveToLocation(waitOutsideTower)
+        if GetUnitToLocationDistance(bot, safeHoldLoc) > 220 then
+            bot:Action_MoveToLocation(safeHoldLoc)
         end
         return
     end
-    if botState.distanceToTargetLoc > 320 then
+    if distToTargetLoc > 320 then
         bot:Action_MoveToLocation(targetLoc)
         return
     else
-        if DotaTime() >= fNextMovementTime then
+        local nextMoveAt = nextMovementTimeByBot[unitKey] or 0
+        if now >= nextMoveAt then
             local attackMoveLoc = jmz.GetRandomLocationWithinDist(targetLoc, 0, 220)
             bot:Action_AttackMove(attackMoveLoc)
-            fNextMovementTime = DotaTime() + RandomFloat(0.15, 0.4)
+            nextMovementTimeByBot[unitKey] = now + RandomFloat(0.15, 0.4)
             return
         end
     end
