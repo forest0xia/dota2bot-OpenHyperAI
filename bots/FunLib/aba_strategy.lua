@@ -111,6 +111,16 @@ local State = {
 	gankPlan = nil,
 	lastGankPlanEval = -100,
 	lastJungleInvadeAt = -999,
+
+	-- Per-bot 1-second HP sample history for >=20m (<2%/s HP loss, >50% HP) tower-tanking check
+	hpSamples = {}, -- [pid] = { { t, hp }, ... }
+
+	-- Mid-game unified Team Objective & max-1-deviator budget (with human intent inference!)
+	humanTrack = {}, -- [pid] = { prevLoc, prevTime, mode, lane, movingToObj }
+	designatedDeviatorPid = nil,
+	designatedDeviatorUntil = -100,
+	lastTeamObjEval = -100,
+	teamObjectiveCache = nil,
 }
 
 local function IsTurbo()
@@ -229,6 +239,23 @@ local function TrackRespawn(pid, alive, level, unitFullRespawn)
 	return math.max(0, full - elapsed)
 end
 
+local function RecordBotHpSample(pid, curHp, now)
+	if pid == nil or curHp == nil then return end
+	local hist = State.hpSamples[pid]
+	if hist == nil then
+		hist = {}
+		State.hpSamples[pid] = hist
+	end
+	local n = #hist
+	if n == 0 or (now - hist[n].t) >= 0.25 then
+		hist[n + 1] = { t = now, hp = curHp }
+		-- Trim samples older than 2.6s (keep O(1) small array)
+		while #hist > 12 or (#hist > 2 and (now - hist[1].t) > 2.6) do
+			table.remove(hist, 1)
+		end
+	end
+end
+
 -- ============================================================================
 -- 1. Live Economy & Respawn Tracker (cached every 0.5s)
 -- ============================================================================
@@ -267,6 +294,12 @@ function S.UpdateTracker()
 			if invCost > nw then nw = invCost end
 			local fullRespawn = (not alive and member.GetRespawnTime) and member:GetRespawnTime() or nil
 			local reviveTime = TrackRespawn(pid, alive, level, fullRespawn)
+			local curHp = J.GetHP(member)
+			if alive then
+				RecordBotHpSample(pid, curHp, now)
+			else
+				State.hpSamples[pid] = nil
+			end
 
 			State.allies[pid] = {
 				pid = pid,
@@ -280,7 +313,7 @@ function S.UpdateTracker()
 				isHuman = not member:IsBot(),
 				pos = J.GetPosition(member),
 				loc = member:GetLocation(),
-				hp = J.GetHP(member),
+				hp = curHp,
 				mp = J.GetMP(member),
 			}
 		elseif pid ~= nil then
@@ -684,6 +717,82 @@ function S.HasAlliedMeleeCreepTankingTower(bot, tower)
 	return false
 end
 
+-- Count alive allied lane creeps near `loc` (used to enforce ">=3 creeps = valid creep wave"
+-- and ">=1 creep = backdoor protection disabled").
+function S.CountAlliedWaveCreepsNear(loc, radius)
+	if loc == nil then return 0 end
+	local r = radius or 1400
+	local count = 0
+	for _, c in pairs(GetUnitList(UNIT_LIST_ALLIED_CREEPS) or {}) do
+		if c ~= nil and not c:IsNull() and c:IsAlive() then
+			local name = c:GetUnitName() or ""
+			if (string.find(name, "creep") or string.find(name, "siege"))
+			and not string.find(name, "neutral")
+			and GetUnitToLocationDistance(c, loc) <= r then
+				count = count + 1
+			end
+		end
+	end
+	return count
+end
+
+-- Late-mid / late-game tower-tanking rule (User spec):
+-- After 20:00 (Turbo 14:00), if a hero being attacked by `tower` has HP > 50% AND is losing
+-- < 2% max HP per second compared to 1 second ago (e.g. Heart of Tarrasque / high armor),
+-- do NOT flinch away from attacking the tower — UNLESS zero allied lane creeps remain nearby
+-- (in which case Backdoor Protection activates so tanking becomes pointless).
+function S.CanTankTowerDamage(bot, tower)
+	if bot == nil or bot:IsNull() or not bot:IsAlive() then return false end
+	if tower == nil or tower:IsNull() or not tower:IsAlive() then return false end
+
+	local now = DotaTime()
+	local minTime = IsTurbo() and (14 * 60) or (20 * 60)
+	if now < minTime then return false end
+
+	local curHp = J.GetHP(bot)
+	if curHp <= 0.50 then return false end
+
+	-- If backdoor protection is active or zero allied lane creeps are near the tower -> allow retreat!
+	if tower:HasModifier('modifier_backdoor_protection_active') then return false end
+	if S.CountAlliedWaveCreepsNear(tower:GetLocation(), 1100) < 1 then
+		return false
+	end
+
+	-- Keep HP history up to date to this tick
+	local pid = bot:GetPlayerID()
+	RecordBotHpSample(pid, curHp, now)
+	local hist = pid ~= nil and State.hpSamples[pid] or nil
+
+	local prevSample = nil
+	if hist ~= nil then
+		local bestErr = 999
+		for i = 1, #hist do
+			local dt = now - hist[i].t
+			if dt >= 0.65 and dt <= 1.85 then
+				local err = math.abs(dt - 1.0)
+				if err < bestErr then
+					bestErr = err
+					prevSample = hist[i]
+				end
+			end
+		end
+	end
+
+	local lossPerSec = nil
+	if prevSample ~= nil then
+		local dt = math.max(0.5, now - prevSample.t)
+		lossPerSec = (prevSample.hp - curHp) / dt
+	else
+		-- First <0.65s under tower before 1s sample exists: estimate net tower DPS vs regen
+		local maxHp = math.max(1, bot:GetMaxHealth() or 1000)
+		local rawDps = (tower:GetAttackDamage() or 150) * (tower:GetAttackSpeed() or 1.0)
+		local actualDps = bot:GetActualIncomingDamage(rawDps, DAMAGE_TYPE_PHYSICAL)
+		lossPerSec = (actualDps - (bot:GetHealthRegen() or 0)) / maxHp
+	end
+
+	return lossPerSec < 0.02
+end
+
 function S.GetPushTimelineState()
 	local now = DotaTime()
 	local turbo = IsTurbo()
@@ -824,24 +933,300 @@ function S.GetActivePushCampaign()
 	return State.pushCampaign
 end
 
+-- Infer what an allied human player is currently doing (mode + lane + whether deviating from `obj`)
+-- using live position, 1.5~3s movement vector toward objective, and nearby objectives/towers.
+local function InferHumanIntent(obj, now)
+	local myTeam = GetTeam()
+	local fountain = J.GetTeamFountain()
+	local roshLoc = J.GetCurrentRoshanLocation()
+	local humanMode = "none"
+	local humanLane = nil
+	local humanDeviating = false
+
+	for pid, ally in pairs(State.allies) do
+		if ally.isHuman then
+			if not ally.alive or ally.loc == nil then
+				humanMode = "dead"
+				State.humanTrack[pid] = nil
+				break
+			end
+			local hLoc = ally.loc
+			local tr = State.humanTrack[pid]
+			if tr == nil then
+				tr = { prevLoc = hLoc, prevTime = now }
+				State.humanTrack[pid] = tr
+			end
+			local prevLoc = tr.prevLoc
+			if (now - tr.prevTime) >= 2.0 then
+				tr.prevLoc = hLoc
+				tr.prevTime = now
+			end
+
+			if fountain ~= nil and J.GetDistance(hLoc, fountain) <= 1500 then
+				humanMode = "fountain"
+				humanDeviating = false
+				break
+			end
+
+			-- Classify human's likely current activity
+			if roshLoc ~= nil and J.GetDistance(hLoc, roshLoc) <= 2400 then
+				humanMode = "roshan"
+			elseif J.GetDistance(hLoc, TORMENTOR_DAY_LOC) <= 2400 or J.GetDistance(hLoc, TORMENTOR_NIGHT_LOC) <= 2400 then
+				humanMode = "tormentor"
+			else
+				-- Check if human is defending a threatened allied tower
+				local defendLane = nil
+				for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+					local slots = LANE_TOWER_SLOTS[ln]
+					for _, sl in ipairs(slots) do
+						local tw = GetTower(myTeam, sl)
+						if tw ~= nil and tw:IsAlive() and J.GetDistance(hLoc, tw:GetLocation()) <= 2200
+						and J.Utils.CountEnemyHeroesNear(tw:GetLocation(), 1800) >= 1 then
+							defendLane = ln
+							break
+						end
+					end
+					if defendLane ~= nil then break end
+				end
+
+				if defendLane ~= nil then
+					humanMode = "defend"
+					humanLane = defendLane
+				else
+					-- Check if human is actively pushing / pressuring a specific lane front or enemy tower
+					local bestLane = nil
+					local bestDist = 2200
+					for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+						local lf = GetLaneFrontLocation(myTeam, ln, 0)
+						local lt = S.GetLaneTier(ln)
+						local objL = GetLaneObjectiveLocation(ln, lt)
+						local dLf = lf and J.GetDistance(hLoc, lf) or 99999
+						local dObj = objL and J.GetDistance(hLoc, objL) or 99999
+						local dMin = math.min(dLf, dObj)
+						if dMin < bestDist then
+							bestDist = dMin
+							bestLane = ln
+						end
+					end
+					if bestLane ~= nil then
+						humanMode = "push"
+						humanLane = bestLane
+					else
+						humanMode = "farm"
+					end
+				end
+			end
+
+			-- Evaluate whether human is aligned with or deviating from the current team objective
+			if obj ~= nil and obj.active and obj.loc ~= nil then
+				local distNow = J.GetDistance(hLoc, obj.loc)
+				local movingToObj = (prevLoc ~= nil) and ((J.GetDistance(prevLoc, obj.loc) - distNow) >= 220)
+				local aligned = (distNow <= 2800)
+					or movingToObj
+					or (obj.type == "push" and humanMode == "push" and humanLane == obj.lane)
+					or (obj.type == "roshan" and humanMode == "roshan")
+					or (obj.type == "tormentor" and humanMode == "tormentor")
+					or (obj.type == "defend" and humanMode == "defend")
+				humanDeviating = not aligned
+			end
+			break
+		end
+	end
+
+	return humanMode, humanLane, humanDeviating
+end
+
+-- Mid-game unified Team Objective (active from 12:00 / Turbo 8:00 onward):
+-- Gives all 5 team members ONE coherent objective so bots never split-push multiple lanes!
+function S.GetTeamObjective()
+	S.UpdateTracker()
+	local now = DotaTime()
+	if State.teamObjectiveCache ~= nil and (now - State.lastTeamObjEval) < 0.45 then
+		return State.teamObjectiveCache
+	end
+	State.lastTeamObjEval = now
+
+	local midGameStart = IsTurbo() and (8 * 60) or (12 * 60)
+	if now < midGameStart then
+		State.teamObjectiveCache = {
+			active = false,
+			type = "none",
+			lane = nil,
+			targetTier = 0,
+			loc = nil,
+			allowDeviator = true,
+			humanMode = "laning",
+			humanLane = nil,
+			humanDeviating = false,
+		}
+		return State.teamObjectiveCache
+	end
+
+	local myTeam = GetTeam()
+	local ourAnc = GetAncient(myTeam)
+	local obj = nil
+
+	-- 1. Base Defense
+	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+	or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2200) >= 1) then
+		obj = {
+			active = true,
+			type = "defend",
+			lane = LANE_MID,
+			targetTier = 4,
+			loc = ourAnc and ourAnc:GetLocation() or J.GetTeamFountain(),
+			allowDeviator = false,
+		}
+	-- 2. Tormentor commitment
+	elseif S.GetTormentorLockLevel() ~= "none" then
+		local tLoc = State.tormentorLastLiveLoc or (J.IsDayTime() and TORMENTOR_DAY_LOC or TORMENTOR_NIGHT_LOC)
+		obj = {
+			active = true,
+			type = "tormentor",
+			lane = nil,
+			targetTier = 0,
+			loc = tLoc,
+			allowDeviator = false,
+		}
+	-- 3. Roshan commitment
+	elseif S.IsRoshanCommitted() then
+		obj = {
+			active = true,
+			type = "roshan",
+			lane = nil,
+			targetTier = 0,
+			loc = J.GetCurrentRoshanLocation(),
+			allowDeviator = false,
+		}
+	-- 4. Committed Push Campaign (HG allows 0 deviators; T1/T2 outer push allows at most 1 total deviator)
+	elseif State.pushCampaign ~= nil and State.pushCampaign.active then
+		local camp = State.pushCampaign
+		obj = {
+			active = true,
+			type = "push",
+			lane = camp.lane,
+			targetTier = camp.targetTier,
+			loc = GetLaneObjectiveLocation(camp.lane, camp.targetTier),
+			allowDeviator = (camp.targetTier <= 2),
+		}
+	-- 5. Active Gank Squad
+	elseif State.gankPlan ~= nil and State.gankPlan.targetLoc ~= nil then
+		obj = {
+			active = true,
+			type = "gank",
+			lane = State.gankPlan.lane,
+			targetTier = 0,
+			loc = State.gankPlan.targetLoc,
+			allowDeviator = true,
+		}
+	-- 6. Default Mid-Game Unified Focus Lane (aligns with human's pushed lane if valid, else best unrazed lane!)
+	else
+		local hModePre, hLanePre = InferHumanIntent(nil, now)
+		local focusLane = nil
+		local focusTier = 0
+		if S.AreAllLanesRazed() then
+			focusLane = LANE_MID
+			focusTier = 4
+		elseif hModePre == "push" and hLanePre ~= nil and not S.IsLaneRazed(hLanePre) then
+			focusLane = hLanePre
+			focusTier = S.GetLaneTier(hLanePre)
+		else
+			local bestScore = -999999
+			for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+				if not S.IsLaneRazed(ln) then
+					local t = S.GetLaneTier(ln)
+					local lf = GetLaneFrontLocation(myTeam, ln, 0)
+					local alliesNear = lf and #J.GetAlliesNearLoc(lf, 2400) or 0
+					local frontAmt = GetLaneFrontAmount(myTeam, ln, false) or 0
+					-- Prefer lowest outer tier (T1 -> T2 -> T3), then where allies & wave already are
+					local score = (5 - t) * 100 + alliesNear * 35 + frontAmt * 40
+					if score > bestScore then
+						bestScore = score
+						focusLane = ln
+						focusTier = t
+					end
+				end
+			end
+		end
+		if focusLane ~= nil then
+			obj = {
+				active = true,
+				type = "push",
+				lane = focusLane,
+				targetTier = focusTier,
+				loc = GetLaneObjectiveLocation(focusLane, focusTier),
+				allowDeviator = (focusTier <= 2),
+			}
+		else
+			obj = { active = false, type = "none", lane = nil, targetTier = 0, loc = nil, allowDeviator = true }
+		end
+	end
+
+	local hMode, hLane, hDev = InferHumanIntent(obj, now)
+	obj.humanMode = hMode
+	obj.humanLane = hLane
+	obj.humanDeviating = hDev
+	State.teamObjectiveCache = obj
+	return obj
+end
+
+-- Enforces the mid-game "at most 1 player across the entire 5-man team may deviate from Team Objective" rule:
+--   * If Base Defense / Tormentor / Roshan / HG Push: 0 bots may deviate.
+--   * If an alive human player is inferred to be deviating (farming / split-pushing elsewhere):
+--     the human ALREADY occupies the 1 deviator slot -> 0 bots may deviate (all 4 bots stay together!).
+--   * Otherwise (human aligned or no human): at most 1 sticky designated carry bot (Pos 1 <18k NW far away)
+--     may deviate; all other 3-4 bots MUST commit to the unified team objective!
+function S.CanBotDeviateFromTeamObjective(bot)
+	if bot == nil or bot:IsNull() then return false end
+	local obj = S.GetTeamObjective()
+	if obj == nil or not obj.active then
+		return true
+	end
+	if not obj.allowDeviator then
+		return false
+	end
+	if obj.humanDeviating then
+		-- Human player already takes the team's single allowed deviator slot -> ALL 4 bots must stay united!
+		State.designatedDeviatorPid = nil
+		return false
+	end
+
+	local now = DotaTime()
+	local pid = bot:GetPlayerID()
+	-- Keep sticky single designated deviator for 12s while alive & still eligible
+	if State.designatedDeviatorPid ~= nil and now < State.designatedDeviatorUntil then
+		local cur = State.allies[State.designatedDeviatorPid]
+		if cur ~= nil and cur.alive and not cur.isHuman then
+			return pid == State.designatedDeviatorPid
+		end
+	end
+
+	-- Pick at most ONE bot (Pos 1 carry needing farm far from objective) to hold the single deviator slot
+	local chosenPid = nil
+	local behind = S.IsBehindMidGame()
+	for aPid, ally in pairs(State.allies) do
+		if ally.alive and not ally.isHuman and ally.pos == 1 then
+			local farFromObj = (obj.loc == nil or ally.loc == nil) or (J.GetDistance(ally.loc, obj.loc) > 3000)
+			if (ally.nw < 18000 or behind) and farFromObj then
+				chosenPid = aPid
+				break
+			end
+		end
+	end
+
+	State.designatedDeviatorPid = chosenPid
+	State.designatedDeviatorUntil = now + 12.0
+	return chosenPid ~= nil and pid == chosenPid
+end
+
 -- Returns true if `bot` should unite with the active team push campaign.
--- During a behind-team counter-push, supports 4+1 (Pos 1 far away with <18k NW may keep safe-farming).
--- During any ahead/HG push campaign, ALL 5 allies unite without splitting off!
+-- Enforces the mid-game max-1-deviator budget (including inferred human deviation!).
 function S.ShouldJoinPushCampaign(bot)
 	local camp = State.pushCampaign
 	if camp == nil or not camp.active or bot == nil or bot:IsNull() then
 		return false
 	end
-	if camp.isCounterPush then
-		local pos = J.GetPosition(bot)
-		if pos == 1 and (bot:GetNetWorth() or 0) < 18000 then
-			local objLoc = GetLaneObjectiveLocation(camp.lane, camp.targetTier)
-			if objLoc ~= nil and GetUnitToLocationDistance(bot, objLoc) > 4500 then
-				return false -- 4+1 split: Pos 1 keeps farming safely while Pos 2/3/4/5 push empty outer tower
-			end
-		end
-	end
-	return true
+	return not S.CanBotDeviateFromTeamObjective(bot)
 end
 
 local function CountAliveAlliesNearLoc(loc, radius)
@@ -1175,10 +1560,15 @@ function S.GetHighGroundStagingStatus(lane, laneFrontLoc)
 		end
 	end
 
-	-- Enemy essentially wiped -> push immediately without stalling
+	-- Count valid allied wave creeps near laneFrontLoc (<=2 creeps is NOT considered a wave!)
+	local waveCreeps = S.CountAlliedWaveCreepsNear(laneFrontLoc, 1600)
+	local alliesAlreadyInsideBase = (enemyAncLoc ~= nil) and (#J.GetAlliesNearLoc(enemyAncLoc, 3400) >= 2)
+
+	-- Enemy essentially wiped -> push immediately without stalling (as long as wave exists or allies already inside base)
 	if aliveEnemies <= 1 then
 		if State.pushCampaign ~= nil then State.pushCampaign.hgWaitStartAt = nil end
-		return { ready = true, aliveAllies = aliveAllies, stagedAllies = stagedAllies, aliveEnemies = aliveEnemies }
+		local wipeReady = (waveCreeps >= 3) or alliesAlreadyInsideBase or (waveCreeps >= 1 and aliveEnemies == 0)
+		return { ready = wipeReady, aliveAllies = aliveAllies, stagedAllies = stagedAllies, aliveEnemies = aliveEnemies, waveCreeps = waveCreeps }
 	end
 
 	local required = aliveAllies
@@ -1194,12 +1584,15 @@ function S.GetHighGroundStagingStatus(lane, laneFrontLoc)
 		State.pushCampaign.hgWaitStartAt = nil
 	end
 
-	local ready = stagedAllies >= math.max(2, required)
+	-- Require full squad AND a real creep wave (>=3 creeps; <=2 creeps is NOT a wave!) before climbing HG
+	local hasRealWave = (waveCreeps >= 3) or alliesAlreadyInsideBase
+	local ready = (stagedAllies >= math.max(2, required)) and hasRealWave
 	return {
 		ready = ready,
 		aliveAllies = aliveAllies,
 		stagedAllies = stagedAllies,
 		aliveEnemies = aliveEnemies,
+		waveCreeps = waveCreeps,
 	}
 end
 

@@ -371,7 +371,7 @@ ____exports.GetPosition = function(bot)
     end
     local playerId = bot:GetPlayerID()
     local unitName = bot:GetUnitName()
-    if (role == nil or GetGameState() == GameState.PreGame) and playerId ~= nil then
+    if (role == nil or GetGameState() == GameState.PreGame or DotaTime() < 30) and playerId ~= nil then
         local cRole = ____exports.HeroPositions[playerId]
         if cRole ~= nil then
             role = cRole

@@ -184,9 +184,10 @@ function Generic.Think()
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 	local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 
-	-- Check ALL nearby enemy towers for aggro (prevents T4 double-tower dive deaths!)
+	-- Check ALL nearby enemy towers for aggro (prevents T4 double-tower dive deaths;
+	-- after 20m / Turbo 14m, high-armor/Heart heroes losing <2%/s HP with >50% HP & creeps present can tank!)
 	for _, tw in ipairs(nEnemyTowers or {}) do
-		if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot then
+		if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, tw) then
 			bot:Action_MoveToLocation(J.VectorAway(botLocation, tw:GetLocation(), 950))
 			return
 		end

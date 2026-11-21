@@ -335,19 +335,20 @@ if local_mode_laning_generic or (IsCoreRole() and IsHumanSupportOnTeam()) or IsS
 			end
 		end
 
-		-- Safely chip enemy tower whenever at least 1 allied melee creep (>50 HP) is closer to the tower than us!
+		-- Safely chip enemy tower whenever at least 1 allied melee creep (>50 HP) is closer to the tower than us
+		-- (or >=20m / Turbo 14m high-armor/Heart hero can tank <2%/s HP with >50% HP & creeps present!)
 		local nEnemyTowers = bot:GetNearbyTowers(1100, true)
 		if #nEnemyTowers > 0
 		and J.IsValidBuilding(nEnemyTowers[1])
 		and J.CanBeAttacked(nEnemyTowers[1])
-		and nEnemyTowers[1]:GetAttackTarget() ~= bot
 		and J.GetHP(bot) > 0.45
-		and Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
+		and ((nEnemyTowers[1]:GetAttackTarget() ~= bot and Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1]))
+			or Strategy.CanTankTowerDamage(bot, nEnemyTowers[1]))
 		then
 			local alliesHere = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
 			if #nInRangeEnemy == 0 or #alliesHere >= #nInRangeEnemy then
 				bot:SetTarget(nEnemyTowers[1])
-				bot:Action_AttackUnit(nEnemyTowers[1], true)
+				bot:Action_AttackUnit(nEnemyTowers[1], false)
 				return
 			end
 		end

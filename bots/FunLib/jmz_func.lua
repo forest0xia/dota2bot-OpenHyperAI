@@ -1567,13 +1567,21 @@ function J.IsGoingOnSomeone( bot )
 	end
 
 	-- Enable full teamfight spells/ultimates/items when fighting contesting enemy heroes
-	-- strictly inside the 1600u Roshan/Tormentor zone (never chase past 1600u leash!)
+	-- strictly inside the 1600u Roshan/Tormentor zone (never chase past 1600u leash!),
+	-- OR when focus-firing an enemy hero who stepped within 600u during an active tower push!
 	if mode == BOT_MODE_ROSHAN or (mode == BOT_MODE_OUTPOST and bot.tormentor_state == true) then
 		local t = bot:GetTarget()
 		if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
 			local anchor = bot._objFightAnchor
 			if anchor == nil
 			or (GetUnitToLocationDistance(bot, anchor) <= 1650 and GetUnitToLocationDistance(t, anchor) <= 1650) then
+				return true
+			end
+		end
+	elseif mode == BOT_MODE_PUSH_TOWER_TOP or mode == BOT_MODE_PUSH_TOWER_MID or mode == BOT_MODE_PUSH_TOWER_BOT then
+		local t = bot:GetTarget()
+		if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
+			if GetUnitToUnitDistance(bot, t) <= 750 then
 				return true
 			end
 		end

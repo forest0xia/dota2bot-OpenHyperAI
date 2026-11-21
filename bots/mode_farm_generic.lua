@@ -408,13 +408,18 @@ function GetDesireHelper()
 	local nFarmRampStart = J.IsModeTurbo() and 8 * 60 or 10 * 60
 	local nFarmRampEnd   = J.IsModeTurbo() and 14 * 60 or 20 * 60
 	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.35, 0.5)
+	local teamObj = Strategy.GetTeamObjective()
 	if (activeCamp ~= nil and activeCamp.active)
 	or hgEval.allowed
-	or (teamPower.ratio >= 0.88 and (timeline.pushT1Now or timeline.pushT2Now)) then
-		nFarmCap = math.min(nFarmCap, 0.36)
-	elseif behindMid and myPos <= 2 then
-		-- Mid-game behind: empower Pos 1/2 carries to efficiently rotate safe lane <-> safe jungle
+	or (teamPower.ratio >= 0.88 and (timeline.pushT1Now or timeline.pushT2Now))
+	or (teamObj ~= nil and teamObj.active and not behindMid and not Strategy.CanBotDeviateFromTeamObjective(bot)) then
+		nFarmCap = math.min(nFarmCap, 0.34)
+	elseif behindMid and myPos <= 2 and Strategy.CanBotDeviateFromTeamObjective(bot) then
+		-- Mid-game behind: empower the designated carry deviator to efficiently rotate safe lane <-> safe jungle
 		nFarmCap = math.max(nFarmCap, 0.56)
+	elseif behindMid and myPos <= 2 then
+		-- Another player (e.g. human) already occupies the single deviator slot -> moderate farm cap
+		nFarmCap = math.min(nFarmCap, 0.44)
 	elseif behindMid and myPos == 3 then
 		-- Mid-game behind: Pos 3 prioritizes creating space with Pos 4/5 over passive jungling
 		nFarmCap = math.min(nFarmCap, 0.38)

@@ -93,7 +93,7 @@ local function buildContext()
                     then
                         C.enemyNearbyExtra = C.enemyNearbyExtra + 1
                     end
-                    if string.find(name, 'tower') then
+                    if string.find(name, 'tower') and not Strategy.CanTankTowerDamage(bot, u) then
                         local towerDamage = bot:GetActualIncomingDamage(u:GetAttackDamage() * u:GetAttackSpeed() * 5.0, DAMAGE_TYPE_PHYSICAL) - botHealthRegen * 5.0
                         if towerDamage / botHealth >= 0.5 then
                             C.enemyNearbyExtra = C.enemyNearbyExtra + 1
@@ -496,7 +496,7 @@ function X.RetreatWhenTowerTargetedDesire()
             end
         end
 
-        if nEnemyTowers[1]:GetAttackTarget() == bot then
+        if nEnemyTowers[1]:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1]) then
             return 0.9
         end
     end

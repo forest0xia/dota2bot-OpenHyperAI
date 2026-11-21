@@ -56,6 +56,19 @@ export interface HighGroundStagingStatus {
     aliveAllies: number;
     stagedAllies: number;
     aliveEnemies: number;
+    waveCreeps?: number;
+}
+
+export interface TeamObjectiveInfo {
+    active: boolean;
+    type: "none" | "defend" | "tormentor" | "roshan" | "push" | "gank";
+    lane?: Lane | null;
+    targetTier?: number;
+    loc?: Vector | null;
+    allowDeviator: boolean;
+    humanMode: string;
+    humanLane?: Lane | null;
+    humanDeviating: boolean;
 }
 
 export interface TowerDefenseEval {
@@ -125,6 +138,10 @@ export function IsLaneRazed(lane: Lane): boolean;
 export function AreAllLanesRazed(): boolean;
 export function IsLaneLocationSafeToFarm(lane: Lane, loc: Vector): boolean;
 export function HasAlliedMeleeCreepTankingTower(bot: Unit, tower: Unit | null): boolean;
+export function CountAlliedWaveCreepsNear(loc: Vector | null, radius?: number): number;
+export function CanTankTowerDamage(bot: Unit, tower: Unit | null): boolean;
+export function GetTeamObjective(): TeamObjectiveInfo;
+export function CanBotDeviateFromTeamObjective(bot: Unit): boolean;
 export function GetPushTimelineState(): PushTimelineState;
 export function EvaluateHighGroundPush(): HighGroundPushEval;
 export function GetActivePushCampaign(): PushCampaignEval | null;

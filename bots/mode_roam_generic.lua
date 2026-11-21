@@ -1072,8 +1072,9 @@ function ThinkStrategyGankSquad()
 		end
 		local enemyTowers = bot:GetNearbyTowers(1100, true)
 		if enemyTowers ~= nil and #enemyTowers > 0 and J.IsValidBuilding(enemyTowers[1]) and J.CanBeAttacked(enemyTowers[1]) then
-			if enemyTowers[1]:GetAttackTarget() ~= bot and Strategy.HasAlliedMeleeCreepTankingTower(bot, enemyTowers[1]) then
-				bot:Action_AttackUnit(enemyTowers[1], true)
+			if (enemyTowers[1]:GetAttackTarget() ~= bot and Strategy.HasAlliedMeleeCreepTankingTower(bot, enemyTowers[1]))
+			or Strategy.CanTankTowerDamage(bot, enemyTowers[1]) then
+				bot:Action_AttackUnit(enemyTowers[1], false)
 				return
 			else
 				local behind = J.VectorTowards(enemyTowers[1]:GetLocation(), J.GetTeamFountain(), 950)
