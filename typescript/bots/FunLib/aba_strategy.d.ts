@@ -98,6 +98,7 @@ export interface TormentorDecision {
     needHeal: boolean;
     criticalLow: boolean;
     respawnedTP: boolean;
+    holdOutside?: boolean;
     desire: number;
 }
 

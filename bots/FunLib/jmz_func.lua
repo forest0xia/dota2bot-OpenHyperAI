@@ -1695,7 +1695,8 @@ function J.IsFarming( bot )
 			or ( nTarget ~= nil
 					and nTarget:IsAlive()
 					and nTarget:GetTeam() == TEAM_NEUTRAL
-					and not J.IsRoshan( nTarget ) )
+					and not J.IsRoshan( nTarget )
+					and not J.IsTormentor( nTarget ) )
 end
 
 

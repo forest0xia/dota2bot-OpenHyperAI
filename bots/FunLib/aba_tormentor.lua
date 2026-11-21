@@ -109,13 +109,13 @@ function T.Think(bot)
 	if dec == nil or not dec.active or dec.tormentorLoc == nil then return false end
 
 	if J.CanNotUseActionExceptQueue(bot) then return true end
-	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
 
 	local pitLoc = dec.tormentorLoc
 	local waitLoc = dec.waitingLoc or pitLoc
 
 	-- 1. If <50% HP before reaching pit, heal up at fountain first (>=78% HP) before walking/TPing!
 	if dec.needHeal then
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
 		local fountain = J.GetTeamFountain()
 		if fountain ~= nil and GetUnitToLocationDistance(bot, fountain) > 450 then
 			bot:Action_MoveToLocation(fountain)
@@ -130,32 +130,59 @@ function T.Think(bot)
 		return true
 	end
 
-	-- 3. Contesting enemy heroes directly at the Tormentor pit -> fight if winnable!
+	-- 2b. Outnumbered at a contested pit (e.g. just lost the fight): regroup safely outside instead of feeding 1-by-1!
+	if dec.holdOutside then
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
+		local regroupPt = J.VectorTowards(waitLoc, J.GetTeamFountain(), 900)
+		if GetUnitToLocationDistance(bot, regroupPt) > 350 then
+			bot:Action_MoveToLocation(regroupPt)
+		end
+		return true
+	end
+
+	-- 3. Contesting enemy heroes directly at the Tormentor pit:
+	--    When already burning Tormentor (canAttack & near pit), ONLY peel off if an enemy is right
+	--    inside the pit (<= 620u) OR >=2 enemies are contesting within 950u (don't get baited by 1 poker!)
 	local nearEnemies = bot:GetNearbyHeroes(1000, true, BOT_MODE_NONE)
 	if nearEnemies ~= nil and #nearEnemies > 0 then
-		local fight = Strategy.EvaluateLocalFight(bot, 1300)
-		if fight.ratio >= 0.80 then
-			local targetEnemy = nil
-			local bestDist = 99999
-			for _, e in ipairs(nearEnemies) do
-				if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+		local pitContesters = {}
+		local closeContesters = 0
+		for _, e in ipairs(nearEnemies) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				local dPit = GetUnitToLocationDistance(e, pitLoc)
+				if dPit <= 950 then
+					pitContesters[#pitContesters + 1] = e
+					if dPit <= 620 then closeContesters = closeContesters + 1 end
+				end
+			end
+		end
+		local shouldFightContesters = (not dec.canAttack and #pitContesters >= 1)
+			or (closeContesters >= 1)
+			or (#pitContesters >= 2)
+		if shouldFightContesters then
+			local fight = Strategy.EvaluateLocalFight(bot, 1300)
+			if fight.ratio >= 0.80 then
+				local targetEnemy = nil
+				local bestDist = 99999
+				for _, e in ipairs(pitContesters) do
 					local d = GetUnitToUnitDistance(bot, e)
 					if d < bestDist then
 						bestDist = d
 						targetEnemy = e
 					end
 				end
-			end
-			if targetEnemy ~= nil then
-				bot:SetTarget(targetEnemy)
-				bot:Action_AttackUnit(targetEnemy, true)
-				return true
+				if targetEnemy ~= nil then
+					bot:SetTarget(targetEnemy)
+					bot:Action_AttackUnit(targetEnemy, false)
+					return true
+				end
 			end
 		end
 	end
 
 	-- 4. Pre-stage (before spawn) OR waiting for >=3 allies to gather at Tormentor
 	if not dec.canAttack then
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
 		-- If Tormentor should already be spawned and nobody has pit vision yet, closest bot peeks pit once
 		if dec.phase == "gather" and dec.tormentorUnit == nil and IsClosestAliveBotTo(bot, pitLoc) then
 			if GetUnitToLocationDistance(bot, pitLoc) > 360 then
@@ -174,24 +201,30 @@ function T.Think(bot)
 		return true
 	end
 
-	-- 5. >=3 allies gathered and Tormentor is up -> right-click attack Tormentor!
+	-- 5. >=3 allies gathered and Tormentor is up -> CONTINUOUS full-DPS right-click attack (bOnce = false)!
 	local tormentor = dec.tormentorUnit
 	if not (J.IsValid(tormentor) and tormentor:IsAlive()) then
 		tormentor = FindNearbyTormentor(bot)
 	end
 
 	if tormentor ~= nil then
+		-- Already continuously attacking Tormentor: NEVER interrupt swing or throttle via ThinkLess!
+		if bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == tormentor then
+			bot:SetTarget(tormentor)
+			return true
+		end
 		local distToUnit = GetUnitToUnitDistance(bot, tormentor)
 		if distToUnit > bot:GetAttackRange() + 60 then
 			bot:Action_MoveToLocation(tormentor:GetLocation())
 		else
 			bot:SetTarget(tormentor)
-			bot:Action_AttackUnit(tormentor, true)
+			bot:Action_AttackUnit(tormentor, false)
 		end
 		return true
 	end
 
-	-- Move into pit to obtain direct vision (triggers live target scan or kill/alt-pit confirmation)
+	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
+	-- Move into pit to obtain direct vision (triggers live target scan or kill confirmation)
 	if GetUnitToLocationDistance(bot, pitLoc) > 260 then
 		bot:Action_MoveToLocation(pitLoc)
 	else

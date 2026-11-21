@@ -50,11 +50,14 @@ local LANE_RAX_SLOTS = {
 	[LANE_BOT] = { BARRACKS_BOT_MELEE, BARRACKS_BOT_RANGED },
 }
 
--- Exact 7.42 VPK Tormentor corners (Day = Radiant/bot-right, Night = Dire/top-left)
-local TORMENTOR_DAY_LOC   = Vector( 7744, -6208,  64)
-local TORMENTOR_DAY_WAIT  = Vector( 6960, -6050, 128)
-local TORMENTOR_NIGHT_LOC = Vector(-7680,  6336, 128)
-local TORMENTOR_NIGHT_WAIT = Vector(-6920, 6160, 128)
+-- Exact 7.42 VPK single-Tormentor corners (Day = Bot-Right, Night = Top-Left)
+-- Team-specific approach staging points keep Radiant & Dire staging on their own side before spawn
+local TORMENTOR_DAY_LOC          = Vector( 7744, -6208,  64)
+local TORMENTOR_DAY_WAIT_RADIANT = Vector( 6200, -6200, 128)
+local TORMENTOR_DAY_WAIT_DIRE    = Vector( 7150, -5200, 128)
+local TORMENTOR_NIGHT_LOC        = Vector(-7680,  6336, 128)
+local TORMENTOR_NIGHT_WAIT_RADIANT = Vector(-7150,  5250, 128)
+local TORMENTOR_NIGHT_WAIT_DIRE    = Vector(-6150,  6250, 128)
 
 -- Shared per-team VM state
 local State = {
@@ -1193,12 +1196,15 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 		eval = cached.eval
 	else
 		local loc = building:GetLocation()
-		local attackers, attackerNW = GetEnemyAttackersNear(loc, 2200)
+		-- Use tight 1500u threat radius for outer T1/T2 towers so normal laning creep waves (1800u+)
+		-- are never misclassified as an enemy tower siege; keep 2000u for T3+/HG/Ancient.
+		local threatRadius = (tier <= 2) and 1500 or 2000
+		local attackers, attackerNW = GetEnemyAttackersNear(loc, threatRadius)
 		local attackerCount = #attackers
 
-		-- During early laning phase, let standard laning + retreat handle 1v1 lane skirmishes on T1
-		local earlyLaning = now < (turbo and (5 * 60) or (8 * 60))
-		if attackerCount == 0 or (earlyLaning and tier == 1 and attackerCount <= 1) then
+		-- During laning phase, let standard laning + retreat handle normal 1v1 / 2v2 lanes on T1
+		local inLaningWindow = now < (turbo and (7 * 60) or (11 * 60))
+		if attackerCount == 0 or (inLaningWindow and tier == 1 and attackerCount <= 2) then
 			eval = {
 				decision = "no_heroes",
 				attackerCount = 0,
@@ -1271,8 +1277,10 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 				responderBasePower = responderBasePower + S.ComputeHeroPower(r.ally.nw, r.ally.level, math.max(0.4, r.ally.hp))
 			end
 			local responderPower = ApplyNumbersMultiplier(responderBasePower, responderCount, attackerCount) + (tier == 1 and 2500 or (tier == 2 and 5500 or 0))
-			local nwUndefendable = (tier <= 2) and (totalRespondNW + towerAdvantage < attackerNW)
-			local powerUndefendable = (tier <= 2) and (responderPower < attackerPower * 0.72)
+			-- Only declare "give_up" (abandon tower + save Glyph) for real post-laning grouped pushes!
+			local isGroupedPush = (not inLaningWindow) and ((attackerCount >= 3) or (tier == 2 and attackerCount >= 2))
+			local nwUndefendable = isGroupedPush and (tier <= 2) and (totalRespondNW + towerAdvantage < attackerNW)
+			local powerUndefendable = isGroupedPush and (tier <= 2) and (responderPower < attackerPower * 0.72)
 
 			if nwUndefendable or powerUndefendable then
 				State.undefendable[lane] = { untilTime = now + 14.0, tower = building }
@@ -1281,8 +1289,12 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 
 				local laneName = GetLaneDisplayName(lane)
 				local fmt = Localization.Get('say_defend_give_up')
-				if fmt then
-					SendTeamChatOnce(bot, 'defend_give_up_' .. tostring(lane), string.format(fmt, laneName), 40)
+				local gtNow = GameTime()
+				local lastGlobal = State.chatCooldown['defend_give_up_global'] or -999
+				if fmt and (gtNow - lastGlobal) >= 35.0 then
+					if SendTeamChatOnce(bot, 'defend_give_up_' .. tostring(lane), string.format(fmt, laneName), 65) then
+						State.chatCooldown['defend_give_up_global'] = gtNow
+					end
 				end
 
 				eval = {
@@ -1891,23 +1903,31 @@ local function ScanLiveTormentor()
 	return live
 end
 
+local function GetTeamWaitingLoc(corner)
+	local myTeam = GetTeam()
+	if corner == "day" then
+		return (myTeam == TEAM_RADIANT) and TORMENTOR_DAY_WAIT_RADIANT or TORMENTOR_DAY_WAIT_DIRE
+	end
+	return (myTeam == TEAM_RADIANT) and TORMENTOR_NIGHT_WAIT_RADIANT or TORMENTOR_NIGHT_WAIT_DIRE
+end
+
 local function ResolveTormentorLocations(nextSpawn, now)
 	local live = ScanLiveTormentor()
 	if live ~= nil then
 		local loc = live:GetLocation()
-		local waitLoc = (loc.x >= 0) and TORMENTOR_DAY_WAIT or TORMENTOR_NIGHT_WAIT
-		return loc, waitLoc, live
+		local corner = (loc.x >= 0) and "day" or "night"
+		return loc, GetTeamWaitingLoc(corner), live
 	end
 
 	local corner = State.tormentorPitOverride
 	if corner == nil then
-		-- Predict pit based on time-of-day AT spawn (e.g. 15:00 = night -> top-left Dire pit)
+		-- Predict pit based on time-of-day AT spawn (e.g. 15:00 = night -> top-left pit)
 		corner = GetTormentorCornerForTime(nextSpawn + 1.0)
 	end
 	if corner == "day" then
-		return TORMENTOR_DAY_LOC, TORMENTOR_DAY_WAIT, nil
+		return TORMENTOR_DAY_LOC, GetTeamWaitingLoc("day"), nil
 	end
-	return TORMENTOR_NIGHT_LOC, TORMENTOR_NIGHT_WAIT, nil
+	return TORMENTOR_NIGHT_LOC, GetTeamWaitingLoc("night"), nil
 end
 
 function S.RecordTormentorKilled(killTime)
@@ -2020,16 +2040,16 @@ function S.EvaluateTormentorDecision(bot)
 		if liveUnit == nil and allyCheckingPit then
 			if State.tormentorSeenAliveThisCycle then
 				S.RecordTormentorKilled(now)
-				return { active = false, lockLevel = "none", phase = "just_killed", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, alliesReady = 0 }
-			elseif not State.tormentorTriedAltPit and now < nextSpawn + 45.0 then
+				return { active = false, lockLevel = "none", phase = "just_killed", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
+			elseif not State.tormentorTriedAltPit and now < nextSpawn + 12.0 then
 				State.tormentorTriedAltPit = true
 				local curCorner = GetTormentorCornerForTime(nextSpawn + 1.0)
 				State.tormentorPitOverride = (curCorner == "day") and "night" or "day"
 				pitLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
 			else
-				-- Pit checked empty (enemy already killed it or both pits checked empty)
+				-- Pit checked empty past spawn+12s (enemy already killed it) -> release immediately!
 				S.RecordTormentorKilled(now)
-				return { active = false, lockLevel = "none", phase = "already_taken", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, alliesReady = 0 }
+				return { active = false, lockLevel = "none", phase = "already_taken", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
 			end
 		end
 	end
@@ -2075,6 +2095,7 @@ function S.EvaluateTormentorDecision(bot)
 				needHeal = false,
 				criticalLow = false,
 				respawnedTP = false,
+				holdOutside = false,
 				alliesReady = 0,
 			}
 		end
@@ -2102,15 +2123,26 @@ function S.EvaluateTormentorDecision(bot)
 	local alliesReady = 0
 	for _, ally in pairs(State.allies) do
 		if ally.alive and ally.loc ~= nil then
-			if J.GetDistance(ally.loc, pitLoc) <= 1200 or J.GetDistance(ally.loc, waitLoc) <= 1050 then
+			if J.GetDistance(ally.loc, pitLoc) <= 1350 or J.GetDistance(ally.loc, waitLoc) <= 1100 then
 				alliesReady = alliesReady + 1
 			end
 		end
 	end
 
+	-- Count visible enemies controlling the pit so a wiped team regroups outside instead of feeding 1-by-1!
+	local enemiesAtPit = 0
+	for _, enemy in pairs(State.enemies) do
+		if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 6.0 then
+			if J.GetDistance(enemy.lastLoc, pitLoc) <= 1150 then
+				enemiesAtPit = enemiesAtPit + 1
+			end
+		end
+	end
+	local holdOutside = (enemiesAtPit >= 3 and alliesReady < enemiesAtPit - 1)
+
 	local alreadyDamaged = (liveUnit ~= nil and J.GetHP(liveUnit) < 0.95)
-	local canAttack = (now >= nextSpawn) and (alliesReady >= 3 or alreadyDamaged)
-	local phase = (now < nextSpawn) and "prestage" or (canAttack and "attack" or "gather")
+	local canAttack = (not holdOutside) and (now >= nextSpawn) and (alliesReady >= 3 or alreadyDamaged)
+	local phase = (now < nextSpawn) and "prestage" or (holdOutside and "regroup" or (canAttack and "attack" or "gather"))
 	-- Hard lock: 0.97 beats all modes; Soft lock: 0.76 yields cleanly to Defend (0.78/0.86/0.96) while blocking Push/Farm/Ward/Rune/Roam
 	local desire = (lockLevel == "hard") and 0.97 or 0.76
 
@@ -2126,6 +2158,7 @@ function S.EvaluateTormentorDecision(bot)
 		needHeal = needHeal,
 		criticalLow = criticalLow,
 		respawnedTP = respawnedTP,
+		holdOutside = holdOutside,
 		desire = desire,
 	}
 end

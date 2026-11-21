@@ -160,7 +160,7 @@ function Think()
 		end
 		if bestEnemy ~= nil then
 			bot:SetTarget(bestEnemy)
-			bot:Action_AttackUnit(bestEnemy, true)
+			bot:Action_AttackUnit(bestEnemy, false)
 			return
 		end
 	end
@@ -171,9 +171,13 @@ function Think()
 		return
 	end
 
-	-- 4. Attack Roshan! (Squishy supports wait briefly outside slam range if alone until a core/2nd ally arrives)
+	-- 4. Attack Roshan continuously (bOnce = false so DPS & J.IsAttacking() stay 100% continuous!)
 	local rosh = FindLiveRoshan(roshLoc)
 	if rosh ~= nil then
+		if bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == rosh then
+			bot:SetTarget(rosh)
+			return
+		end
 		local alliesNearPit = J.GetAlliesNearLoc(roshLoc, 1000)
 		local myPos = J.GetPosition(bot)
 		local roshDamaged = J.GetHP(rosh) < 0.98
@@ -186,7 +190,7 @@ function Think()
 		end
 
 		bot:SetTarget(rosh)
-		bot:Action_AttackUnit(rosh, true)
+		bot:Action_AttackUnit(rosh, false)
 		return
 	end
 
