@@ -526,7 +526,12 @@ function Think()
             if J.ShouldDarkWillowHoldShadowRealmAttack(bot, hInvTarget) then
                 bot:Action_MoveToLocation(hInvTarget:GetExtrapolatedLocation(0.25))
             else
-                bot:Action_AttackUnit(hInvTarget, true)
+                local orbLoc = J.GetOrbWalkChaseLocation(bot, hInvTarget)
+                if orbLoc ~= nil then
+                    bot:Action_MoveToLocation(orbLoc)
+                else
+                    bot:Action_AttackUnit(hInvTarget, true)
+                end
             end
             return
         end
@@ -542,7 +547,12 @@ function Think()
         if J.ShouldDarkWillowHoldShadowRealmAttack(bot, targetUnit) then
             bot:Action_MoveToLocation(targetUnit:GetExtrapolatedLocation(0.25))
         else
-            bot:Action_AttackUnit(targetUnit, false)
+            local orbLoc = J.GetOrbWalkChaseLocation(bot, targetUnit)
+            if orbLoc ~= nil then
+                bot:Action_MoveToLocation(orbLoc)
+            else
+                bot:Action_AttackUnit(targetUnit, false)
+            end
         end
         return
     end
@@ -551,7 +561,12 @@ function Think()
         if J.ShouldDarkWillowHoldShadowRealmAttack(bot, targetUnit) then
             bot:Action_MoveToLocation(targetUnit:GetExtrapolatedLocation(0.25))
         else
-            bot:Action_AttackUnit(targetUnit, false)
+            local orbLoc = J.GetOrbWalkChaseLocation(bot, targetUnit)
+            if orbLoc ~= nil then
+                bot:Action_MoveToLocation(orbLoc)
+            else
+                bot:Action_AttackUnit(targetUnit, false)
+            end
         end
         return
     end

@@ -127,6 +127,7 @@ local function _stillNeeds(itemName)
 			item_arcane_boots = true, item_tranquil_boots = true,
 			item_travel_boots = true, item_travel_boots_2 = true,
 			item_guardian_greaves = true, item_boots_of_bearing = true,
+			item_berserkers_sabatons = true,
 		}
 		if Item.HasBootsInMainSolt(bot) and not tBootsUpgrades[currentTarget] then
 			return false
@@ -667,17 +668,47 @@ function ItemPurchaseThink()
 			or Item.HasItem(bot, 'item_travel_boots')
 			or Item.HasItem(bot, 'item_travel_boots_2')
 			or Item.HasItem(bot, 'item_boots_of_bearing')
+			or Item.HasItem(bot, 'item_berserkers_sabatons')
 		local tSkipBoots = {
 			item_boots = true, item_phase_boots = true, item_power_treads = true,
 			item_tranquil_boots = true, item_arcane_boots = true,
 		}
+		-- Recursively mark all components of already-owned upgraded items (e.g. Sabatons -> Armlet/Phase,
+		-- S&Y/Manta -> Yasha, Abyssal -> Basher) so mid-game re-adaptation NEVER re-buys consumed sub-items!
+		local tSatisfiedByUpgrade = {}
+		local function _markComponentsSatisfied(compName, depth)
+			if compName == nil or depth > 4 or tSatisfiedByUpgrade[compName] then return end
+			local sub = Item[compName]
+			if type(sub) == "table" then
+				for _, child in pairs(sub) do
+					if type(child) == "string" then
+						tSatisfiedByUpgrade[child] = true
+						_markComponentsSatisfied(child, depth + 1)
+					end
+				end
+			end
+		end
+		for i = 1, #sPurchaseList do
+			local it = sPurchaseList[i]
+			if Item.IsItemInHero(it) then
+				_markComponentsSatisfied(it, 1)
+			end
+		end
+		-- Also check currently equipped items in inventory/backpack directly (e.g. upgraded items not in new list)
+		for slot = 0, 8 do
+			local eq = bot:GetItemInSlot(slot)
+			if eq ~= nil then
+				_markComponentsSatisfied(eq:GetName(), 1)
+			end
+		end
+
 		local curBuying = bPreserveCurrent and bot.currBuyingItemInPurchaseList or nil
 		local newRev = {}
 		local idx = 0
 		for i = #sPurchaseList, 1, -1 do
 			local itemName = sPurchaseList[i]
 			local bSkip = false
-			if Item.IsItemInHero(itemName) then
+			if Item.IsItemInHero(itemName) or tSatisfiedByUpgrade[itemName] then
 				bSkip = true
 			elseif bHasBoots and tSkipBoots[itemName] then
 				bSkip = true
@@ -712,6 +743,22 @@ function ItemPurchaseThink()
 		bot._alchPostRadianceAdapted = true
 		local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
 		_applyAdaptedPurchaseList(adapted, true)
+	elseif botName == 'npc_dota_hero_life_stealer'
+		and not bot._lsPostPhaseAdapted
+		and Item.HasItem(bot, 'item_phase_boots')
+	then
+		-- Re-evaluate Lifestealer post-Phase Boots direction (snowball Radiance vs fighting Basher+Yasha/Armlet!)
+		bot._lsPostPhaseAdapted = true
+		local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+		_applyAdaptedPurchaseList(adapted, true)
+	elseif not bot._midGameLiveCounterAdapted and currentTime >= 18 * 60 then
+		-- Mid-game live enemy-item counter check (e.g. enemy stacked Glimmer Capes -> inject Nullifier; Orchid -> Manta!)
+		bot._midGameLiveCounterAdapted = true
+		local liveProfile = CounterItems.AnalyzeEnemyLineup()
+		if liveProfile.liveGlimmerCount >= 2 or botName == 'npc_dota_hero_life_stealer' then
+			local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+			_applyAdaptedPurchaseList(adapted, true)
+		end
 	end
 
 	-- try to recover own dropped items (excluding tEarlyConsumableItem so bots don't re-loot intentionally discarded early items)
@@ -1289,7 +1336,8 @@ function ItemPurchaseThink()
 				or Item.HasItem(bot, 'item_guardian_greaves')
 				or Item.HasItem(bot, 'item_travel_boots')
 				or Item.HasItem(bot, 'item_travel_boots_2')
-				or Item.HasItem(bot, 'item_boots_of_bearing'))
+				or Item.HasItem(bot, 'item_boots_of_bearing')
+				or Item.HasItem(bot, 'item_berserkers_sabatons'))
 			then
 				print("[Purchase] Skipping "..nextItem.." — already have boots")
 				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil

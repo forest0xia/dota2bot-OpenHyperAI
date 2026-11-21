@@ -301,10 +301,19 @@ function Generic.Think()
 		end
 		local dist = GetUnitToUnitDistance(bot, __target)
 		if dist <= botAttackRange then
-			bot:Action_AttackUnit(__target, not (botName == 'npc_dota_hero_dark_willow' and bot:HasScepter()))
+			-- Orb-walk / chase-step between attacks when enemy is fleeing (never cancels windup!)
+			local orbLoc = J.GetOrbWalkChaseLocation(bot, __target)
+			if orbLoc ~= nil then
+				bot:Action_MoveToLocation(orbLoc)
+			else
+				bot:Action_AttackUnit(__target, not (botName == 'npc_dota_hero_dark_willow' and bot:HasScepter()))
+			end
 		else
 			-- Double-check we don't step into enemy tower range without creeps tanking (Dark Willow untargetable in Shadow Realm can dive!)
-			local tLoc = __target:GetLocation()
+			local tLoc = __target:GetExtrapolatedLocation(0.25)
+			if not IsLocationPassable(tLoc) then
+				tLoc = __target:GetLocation()
+			end
 			if not dwUntargetable then
 				for _, tw in ipairs(nEnemyTowers or {}) do
 					if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, tLoc) <= 860 then

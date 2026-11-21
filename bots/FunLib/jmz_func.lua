@@ -6998,5 +6998,79 @@ function J.GetUltLoc(bot, target, nManaCost, nCastRange, s)
 	return dest
 end
 
+-- Attack-interval chase-stepping (orb-walking / 走A):
+-- Between completed attacks, step ahead in a fleeing enemy hero's escape direction instead of
+-- standing frozen during backswing/attack cooldown. Uses GameTime() - bot:GetLastAttackTime()
+-- (updates on attack completion) so it NEVER cancels attack windup and NEVER delays the next swing!
+function J.GetOrbWalkChaseLocation(bot, target)
+	if bot == nil or bot:IsNull() or not bot:IsAlive()
+	or target == nil or target:IsNull() or not target:IsAlive() then
+		return nil
+	end
+	if not J.IsValidHero(target) or J.IsSuspiciousIllusion(target) then
+		return nil
+	end
+	if bot:IsRooted() or bot:IsStunned() or bot:IsHexed() or bot:IsChanneling() or bot:IsCastingAbility() then
+		return nil
+	end
+	-- No need to orb-walk if target is already stunned/hexed/rooted in place
+	if J.IsDisabled(target) or target:IsRooted() then
+		return nil
+	end
+
+	local spa = (bot.GetSecondsPerAttack and bot:GetSecondsPerAttack()) or 1.2
+	-- At very high attack speed (<0.42s per swing), continuous swinging beats micro-stepping
+	if spa < 0.42 then
+		return nil
+	end
+
+	local lastAtk = (bot.GetLastAttackTime and bot:GetLastAttackTime()) or -999
+	local elapsed = GameTime() - lastAtk
+	local atkPt = (bot.GetAttackPoint and bot:GetAttackPoint()) or 0.25
+	local windupBuffer = math.max(0.16, math.min(0.28, atkPt * 0.72))
+	if elapsed < 0.03 or elapsed > (spa - windupBuffer) then
+		return nil
+	end
+
+	-- Target must be moving away / fleeing (back turned or kiting near edge of attack range)
+	local botLoc = bot:GetLocation()
+	local tgtLoc = target:GetLocation()
+	local tgtMs = (target.GetCurrentMovementSpeed and target:GetCurrentMovementSpeed()) or 0
+	if tgtMs < 160 then
+		return nil
+	end
+	local dist = GetUnitToUnitDistance(bot, target)
+	local atkRange = (bot:GetAttackRange() or 150) + (bot:GetBoundingRadius() or 24)
+	local facingAway = not target:IsFacingLocation(botLoc, 95)
+	if not facingAway and dist <= atkRange - 45 then
+		return nil
+	end
+
+	-- Predict 2 steps ahead along the enemy's escape vector
+	local aheadLoc = (target.GetExtrapolatedLocation and target:GetExtrapolatedLocation(0.45)) or tgtLoc
+	if J.GetDistance(aheadLoc, tgtLoc) < 40 then
+		-- Fallback: step 180u past target along chase line
+		aheadLoc = J.VectorAway(tgtLoc, botLoc, 180)
+	end
+	if not IsLocationPassable(aheadLoc) then
+		aheadLoc = tgtLoc
+	end
+
+	-- Safety: never orb-walk straight into an untanked enemy tower unless target is near death
+	local nEnemyTowers = bot:GetNearbyTowers(1400, true) or {}
+	for _, tw in ipairs(nEnemyTowers) do
+		if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, aheadLoc) <= 860 then
+			if J.GetHP(target) >= 0.22 and tw:GetAttackTarget() == nil then
+				local allyCreepsNearTower = J.GetAlliesNearLoc(tw:GetLocation(), 800) or {}
+				if #allyCreepsNearTower < 2 then
+					return nil
+				end
+			end
+		end
+	end
+
+	return aheadLoc
+end
+
 
 return J

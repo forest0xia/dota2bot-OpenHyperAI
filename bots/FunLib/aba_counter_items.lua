@@ -240,6 +240,57 @@ local PASSIVE_BREAK_HEROES = {
 	npc_dota_hero_centaur            = true,
 }
 
+-- Enemies with dangerous silences (drives Manta Style over S&Y for Yasha carries like Lifestealer)
+local SILENCE_HEROES = {
+	npc_dota_hero_drow_ranger        = true,
+	npc_dota_hero_silencer           = true,
+	npc_dota_hero_death_prophet      = true,
+	npc_dota_hero_skywrath_mage      = true,
+	npc_dota_hero_puck               = true,
+	npc_dota_hero_night_stalker      = true,
+	npc_dota_hero_riki               = true,
+	npc_dota_hero_bloodseeker        = true,
+	npc_dota_hero_disruptor          = true,
+	npc_dota_hero_doom_bringer       = true,
+	npc_dota_hero_grimstroke         = true,
+	npc_dota_hero_queenofpain        = true, -- common Orchid carrier
+	npc_dota_hero_storm_spirit       = true, -- common Orchid carrier
+	npc_dota_hero_clinkz             = true, -- common Orchid carrier
+	npc_dota_hero_void_spirit        = true, -- common Orchid carrier
+}
+
+-- Extreme HP-regen / sustain monsters (triggers Skadi specifically for heroes like Lifestealer)
+local MEGA_REGEN_HEROES = {
+	npc_dota_hero_alchemist          = true,
+	npc_dota_hero_dragon_knight      = true,
+	npc_dota_hero_huskar             = true,
+	npc_dota_hero_necrolyte          = true,
+	npc_dota_hero_morphling          = true,
+	npc_dota_hero_bristleback        = true,
+	npc_dota_hero_shredder           = true,
+}
+
+-- Natural ethereal / dispellable-save heroes (drives Nullifier)
+local SAVE_BUFF_HEROES = {
+	npc_dota_hero_necrolyte          = true,
+	npc_dota_hero_pugna              = true,
+	npc_dota_hero_windrunner         = true,
+	npc_dota_hero_omniknight         = true,
+	npc_dota_hero_oracle             = true,
+	npc_dota_hero_abaddon            = true,
+}
+
+-- Live defensive save items scanned on visible enemy heroes (drives mid-game Nullifier!)
+local SAVE_ITEMS = {
+	"item_glimmer_cape",
+	"item_ghost",
+	"item_ethereal_blade",
+	"item_aeon_disk",
+	"item_cyclone",
+	"item_wind_waker",
+	"item_force_staff",
+}
+
 -- Heroes whose Aghanim's Scepter upgrade is high impact for Alchemist gifting
 local HIGH_VALUE_AGHS_HEROES = {
 	npc_dota_hero_dark_willow        = 3.0,
@@ -376,7 +427,11 @@ function CI.AnalyzeEnemyLineup()
 		physCarryCount = 0,
 		evasionCount = 0,
 		regenHealCount = 0,
+		megaRegenCount = 0,
 		passiveBreakCount = 0,
+		silenceCount = 0,
+		glimmerSaveCount = 0,
+		liveGlimmerCount = 0,
 		invisCount = 0,
 	}
 
@@ -411,8 +466,38 @@ function CI.AnalyzeEnemyLineup()
 			if REGEN_HEAL_HEROES[hName] or (roles.healer or 0) >= 1 then
 				profile.regenHealCount = profile.regenHealCount + 1
 			end
+			if MEGA_REGEN_HEROES[hName] then
+				profile.megaRegenCount = profile.megaRegenCount + 1
+			end
 			if PASSIVE_BREAK_HEROES[hName] then
 				profile.passiveBreakCount = profile.passiveBreakCount + 1
+			end
+			if SILENCE_HEROES[hName] then
+				profile.silenceCount = profile.silenceCount + 1
+			end
+			if SAVE_BUFF_HEROES[hName] then
+				profile.glimmerSaveCount = profile.glimmerSaveCount + 1
+			end
+		end
+	end
+
+	-- Live scan visible enemy heroes for Glimmer Cape / Ghost / Aeon / Eul / Orchid (mid-game counter adaptation!)
+	local liveEnemies = GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}
+	for _, e in pairs(liveEnemies) do
+		if e ~= nil and not e:IsNull() and e:IsHero() and not e:IsIllusion() then
+			if Item.HasItem(e, "item_glimmer_cape") then
+				profile.liveGlimmerCount = profile.liveGlimmerCount + 1
+				profile.glimmerSaveCount = profile.glimmerSaveCount + 1
+			else
+				for _, sItem in ipairs(SAVE_ITEMS) do
+					if sItem ~= "item_glimmer_cape" and Item.HasItem(e, sItem) then
+						profile.glimmerSaveCount = profile.glimmerSaveCount + 1
+						break
+					end
+				end
+			end
+			if Item.HasItem(e, "item_orchid") or Item.HasItem(e, "item_bloodthorn") then
+				profile.silenceCount = profile.silenceCount + 1
 			end
 		end
 	end
@@ -554,6 +639,15 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 		if ListContains(list, "item_silver_edge") == nil and ListContains(list, "item_invis_sword") == nil then
 			if InsertMajorItemIfAbsent(bot, list, "item_silver_edge", 4) then
 				TeamAuraClaims["item_silver_edge"] = pid
+			end
+		end
+	end
+
+	-- 7) Glimmer Cape / Ethereal / Save-Heavy Counter -> Nullifier for Pos 1-2 right-click cores (1 per team)
+	if (profile.liveGlimmerCount >= 2 or profile.glimmerSaveCount >= 3) and isPhysCore and not IsTeamAuraTaken(bot, "item_nullifier") then
+		if ListContains(list, "item_nullifier") == nil then
+			if InsertMajorItemIfAbsent(bot, list, "item_nullifier", 4) then
+				TeamAuraClaims["item_nullifier"] = pid
 			end
 		end
 	end

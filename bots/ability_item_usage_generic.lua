@@ -1348,34 +1348,45 @@ X.ConsiderItemDesire["item_armlet"] = function( hItem )
 end
 
 
--- 7.42: Sabatons of Mordiggian (Phase Boots + Armlet toggle)
+-- 7.42: Sabatons of Mordiggian (Phase Boots + Armlet toggle -> unlimited-duration +20% MS + 40% slow resist!)
 X.ConsiderItemDesire["item_berserkers_sabatons"] = function( hItem )
 
 	if bDeafaultItemHero then return BOT_ACTION_DESIRE_NONE end
 
-	local nCastRange = 1000
+	local nCastRange = 1350
 	local sCastType = 'none'
 	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 	local bActive = hItem:GetToggleState()
+	local botHP = J.GetHP(bot)
 
-	if ( J.IsValid( botTarget ) or J.IsValidBuilding( botTarget ) )
+	-- 1) Active chasing super-Phase Boots: toggle ON as soon as chasing an enemy hero within 1350u!
+	local bChasingHero = J.IsGoingOnSomeone(bot)
+		and J.IsValidHero(botTarget)
+		and not J.IsSuspiciousIllusion(botTarget)
+		and J.IsInRange(bot, botTarget, 1350)
+		and botHP > 0.25
+
+	-- 2) Active attacking target / building within reach
+	local bAttackingTarget = ( J.IsValid( botTarget ) or J.IsValidBuilding( botTarget ) )
 		and not botTarget:IsAttackImmune()
 		and not botTarget:IsInvulnerable()
 		and ( not botTarget:IsBuilding() or not J.IsKeyWordUnit( "OutpostName", botTarget ) )
 		and not J.HasForbiddenModifier( botTarget )
 		and J.IsInRange( bot, botTarget, bot:GetAttackRange() + 300 )
 		and not bot:IsDisarmed()
-	then
+		and botHP > 0.18
+
+	if bChasingHero or bAttackingTarget then
 		nLastActiveArmletTime = DotaTime()
-		if not bActive
-		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, sCastType, '激活护足攻击'
+		if not bActive then
+			return BOT_ACTION_DESIRE_HIGH, botTarget, sCastType, bChasingHero and '激活护足追击' or '激活护足攻击'
 		end
 	end
 
-	if ( bot:OriginalGetHealth() <= 700 or J.IsRetreating( bot ) )
+	-- 3) Emergency HP / Retreat speed + slow resist
+	if ( bot:OriginalGetHealth() <= 700 or (J.IsRetreating( bot ) and #nInRangeEnmyList > 0) )
 		and bot:OriginalGetHealth() > 220
-		and ( bot:WasRecentlyDamagedByAnyHero( 2.0 ) or J.IsAttackProjectileIncoming( bot, 1600 ) )
+		and ( bot:WasRecentlyDamagedByAnyHero( 2.0 ) or J.IsAttackProjectileIncoming( bot, 1600 ) or J.IsRetreating( bot ) )
 	then
 		nLastActiveArmletTime = DotaTime()
 		if not bActive
@@ -1384,10 +1395,13 @@ X.ConsiderItemDesire["item_berserkers_sabatons"] = function( hItem )
 		end
 	end
 
+	-- 4) Turn OFF when out of combat/chasing so drain doesn't hurt while idle
 	if bActive
+		and not bChasingHero
+		and not bAttackingTarget
 		and DotaTime() > nLastActiveArmletTime + 0.9
-		and ( #nInRangeEnmyList == 0 or bot:OriginalGetHealth() > 1100 )
-		and not J.IsRetreating( bot )
+		and ( #nInRangeEnmyList == 0 or bot:OriginalGetHealth() > 1100 or bot:OriginalGetHealth() < 200 )
+		and not (J.IsRetreating( bot ) and #nInRangeEnmyList > 0)
 	then
 		return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '关闭护足'
 	end
@@ -3827,7 +3841,7 @@ X.ConsiderItemDesire["item_necronomicon_3"] = function( hItem )
 
 end
 
---否决
+--否决 (Purge Glimmer Cape / Ghost / Windrun / Aeon Disk / defensive buffs + continuous dispel!)
 X.ConsiderItemDesire["item_nullifier"] = function( hItem )
 
 	local nCastRange = 800 + aetherRange
@@ -3836,6 +3850,25 @@ X.ConsiderItemDesire["item_nullifier"] = function( hItem )
 	local sCastMotive = nil
 	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
+	-- Priority 1: Immediately purge high-value defensive buffs (Glimmer / Ghost / Aeon / Windrun / Necro Shroud)
+	for _, npcEnemy in pairs( nInRangeEnmyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnTargetAdvanced( npcEnemy )
+			and not npcEnemy:HasModifier( "modifier_item_nullifier_mute" )
+			and ( npcEnemy:HasModifier( "modifier_item_glimmer_cape_fade" )
+				or npcEnemy:HasModifier( "modifier_ghost_state" )
+				or npcEnemy:HasModifier( "modifier_item_ethereal_blade_ethereal" )
+				or npcEnemy:HasModifier( "modifier_necrolyte_sadist_active" )
+				or npcEnemy:HasModifier( "modifier_windrunner_windrun" )
+				or npcEnemy:HasModifier( "modifier_item_aeon_disk_buff" )
+				or npcEnemy:HasModifier( "modifier_item_solar_crest_armor_addition" ) )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy, sCastType, '净化防御状态:'..J.Chat.GetNormName( npcEnemy )
+		end
+	end
 
 	if J.IsGoingOnSomeone( bot )
 	then
