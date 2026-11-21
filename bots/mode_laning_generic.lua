@@ -149,6 +149,10 @@ function GetDesire()
 	end
 
 	if currentTime <= 10 then return 0.268 end
+	-- Guarantee >=1 ally stays holding each lane during laning phase (higher anchor when sole laner)
+	if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, botAssignedLane) then
+		return 0.52
+	end
 	if currentTime <= 9 * 60 and botLV <= 7 then return 0.446 end
 	if currentTime <= 12 * 60 and botLV <= 11 then return 0.369 end
 	if botLV <= 14 and J.GetCoresAverageNetworth() < 7000 then return 0.2 end
@@ -271,6 +275,29 @@ function Think()
 		if J.IsValid(denyCreep) then
 			bot:SetTarget(denyCreep)
 			bot:Action_AttackUnit(denyCreep, true)
+			return
+		end
+	end
+
+	-- 4b. Pre-rotation wave shove: if preparing to rotate & help Mid contest a river rune,
+	--     aggressively push enemy creeps into enemy T1 tower first before leaving lane!
+	if DotaTime() < (bot._shoveLaneForRuneUntil or 0) and #(nEnemyCreeps or {}) > 0 then
+		local shoveCreep = nil
+		local bestHP = 999999
+		for _, c in ipairs(nEnemyCreeps) do
+			if J.IsValid(c) and J.CanBeAttacked(c) then
+				local hp = c:GetHealth()
+				local isRanged = string.find(c:GetUnitName() or "", "ranged") ~= nil
+				local score = isRanged and (hp * 0.6) or hp
+				if score < bestHP then
+					bestHP = score
+					shoveCreep = c
+				end
+			end
+		end
+		if J.IsValid(shoveCreep) then
+			bot:SetTarget(shoveCreep)
+			bot:Action_AttackUnit(shoveCreep, true)
 			return
 		end
 	end

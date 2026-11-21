@@ -271,6 +271,9 @@ local function EvaluatePoolCandidate(bot)
 	local inPrestage = (nextSpawnAt - now) <= PRESTAGE_LEAD
 
 	local maxRange = isLate and 1400 or (myPos >= 4 and 3200 or 2300)
+	if now >= 0 and J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
+		maxRange = math.min(maxRange, 1100)
+	end
 	local bestPool = nil
 	local bestDesire = 0
 	local bestCycle = curCycle

@@ -177,7 +177,7 @@ function GetDesireHelper()
         if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil then
             return 0.65
         end
-        if nEnemiesInOurHalf >= 2 and vInvasionCenter ~= nil then
+        if not J.IsInLaningPhase() and nEnemiesInOurHalf >= 2 and vInvasionCenter ~= nil then
             local invFight = Strategy.EvaluateAreaFight(vInvasionCenter, 1800, bot)
             local botDist = GetUnitToLocationDistance(bot, vInvasionCenter)
 
@@ -403,6 +403,9 @@ function ConsiderHelpAlly()
     if J.GetHP(bot) < 0.3 then return nil, false end
 
     local nRadius = 3500
+    if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
+        nRadius = 1400
+    end
     local nModeDesire = bot:GetActiveModeDesire()
     local nClosestAlly = J.GetClosestAlly(bot, nRadius)
 
@@ -1480,6 +1483,9 @@ end
 -- ==============================
 function X.ConsiderHelpWhenCoreIsTargeted()
     local nRadius = 3500
+    if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
+        nRadius = 1400
+    end
     local nModeDesire = bot:GetActiveModeDesire()
     local nClosestCore = J.GetClosestCore(bot, nRadius)
 

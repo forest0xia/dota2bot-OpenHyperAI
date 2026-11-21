@@ -198,6 +198,39 @@ function GetDesire()
 					return BOT_MODE_DESIRE_NONE
 				end
 			end
+			-- Laning-phase discipline (0..10m):
+			-- 1. River Power/Water Runes belong to Mid by default; sidelaners only help if Mid needs help
+			--    AND after shoving their own lane wave into the enemy T1 tower first (never leaving lane empty!).
+			-- 2. Never abandon a lane empty (IsOnlyAllyHoldingLane) for a distant (>1200u) Bounty/river rune!
+			if DotaTime() >= 0 and J.IsInLaningPhase() then
+				local isPower = (rune.location == RUNE_POWERUP_1 or rune.location == RUNE_POWERUP_2)
+				local isMidLaner = (botAssignedLane == LANE_MID or botPos == 2)
+				local soleLaner = Strategy.IsOnlyAllyHoldingLane(bot, botAssignedLane)
+				if isPower then
+					if not isMidLaner then
+						local rightOnSpawned = (rune.status == RUNE_STATUS_AVAILABLE and rune.distance <= 450)
+						if not rightOnSpawned then
+							if soleLaner or botPos <= 2 or not Strategy.DoesMidNeedRuneHelp() then
+								activeSubMode = "none"
+								return BOT_MODE_DESIRE_NONE
+							end
+							-- Sidelane helper assisting Mid MUST push their lane wave into enemy T1 first!
+							if not Strategy.IsLanePushedToEnemyTower(botAssignedLane, 1400) then
+								bot._shoveLaneForRuneUntil = DotaTime() + 8.0
+								activeSubMode = "none"
+								return BOT_MODE_DESIRE_NONE
+							end
+						end
+					end
+				else
+					-- Bounty rune during laning: never leave lane completely empty for a distant bounty
+					if soleLaner and rune.distance > 1200 then
+						activeSubMode = "none"
+						return BOT_MODE_DESIRE_NONE
+					end
+				end
+			end
+
 			activeSubMode = "rune"
 
 			local vRuneLocation = GetRuneSpawnLocation(rune.location)
@@ -542,13 +575,27 @@ function X.GetBestRune()
 	for _, rune in pairs(nRuneList) do
 		local vRuneLocation = GetRuneSpawnLocation(rune)
 
-		if X.IsTheClosestAlly(bot, vRuneLocation)
+		if X.IsTheClosestAlly(bot, vRuneLocation, rune)
 		and not X.IsPingedByHumanPlayer(vRuneLocation, math.huge)
 		and not IsHumanClaimingRune(rune)
 		and not X.IsMissing(rune)
 		then
-			if (rune == RUNE_BOUNTY_1 or rune == RUNE_BOUNTY_2)
-			or (J.IsCore(bot) or not J.IsThereCoreNearby(1200))
+			local isPower = (rune == RUNE_POWERUP_1 or rune == RUNE_POWERUP_2)
+			local allowedForRole = (not isPower) or (J.IsCore(bot) or not J.IsThereCoreNearby(1200))
+			-- During laning, Power Runes belong to Mid unless Mid needs help (and sidelane helper pushed lane)
+			if isPower and DotaTime() >= 0 and J.IsInLaningPhase() then
+				local isMidLaner = (botAssignedLane == LANE_MID or botPos == 2)
+				if not isMidLaner then
+					local distCheck = GetUnitToLocationDistance(bot, vRuneLocation)
+					local rightOnSpawned = (GetRuneStatus(rune) == RUNE_STATUS_AVAILABLE and distCheck <= 450)
+					if not rightOnSpawned then
+						if botPos <= 2 or Strategy.IsOnlyAllyHoldingLane(bot, botAssignedLane) or not Strategy.DoesMidNeedRuneHelp() then
+							allowedForRole = false
+						end
+					end
+				end
+			end
+			if allowedForRole
 			then
 				local dist = GetUnitToLocationDistance(bot, vRuneLocation)
 				if dist < targetRuneDistance then
@@ -565,12 +612,27 @@ end
 --------------------------------------------------------------------
 -- IsTheClosestAlly  (reference version — pure distance)
 --------------------------------------------------------------------
-function X.IsTheClosestAlly(hUnit, vLocation)
+function X.IsTheClosestAlly(hUnit, vLocation, nRune)
+	local isLaningPower = (nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2) and DotaTime() >= 0 and J.IsInLaningPhase()
+	local midNeedsHelp = isLaningPower and Strategy.DoesMidNeedRuneHelp() or false
 	local targetAlly = hUnit
 	local targetAllyDistance = GetUnitToLocationDistance(hUnit, vLocation)
+	-- During laning, Mid has ownership priority for river Power/Water Runes unless Mid is struggling/dead
+	if isLaningPower and not midNeedsHelp then
+		local hIsMid = (hUnit:GetAssignedLane() == LANE_MID or J.GetPosition(hUnit) == 2)
+		if hIsMid and targetAllyDistance <= 2600 then
+			return true
+		end
+	end
 	for i = 1, 5 do
 		local member = GetTeamMember(i)
 		if J.IsValidHero(member) then
+			if isLaningPower and not midNeedsHelp then
+				local mIsMid = (member:GetAssignedLane() == LANE_MID or J.GetPosition(member) == 2)
+				if mIsMid and GetUnitToLocationDistance(member, vLocation) <= 2600 then
+					return member == hUnit
+				end
+			end
 			local memberDistance = GetUnitToLocationDistance(member, vLocation)
 			if memberDistance < targetAllyDistance then
 				targetAlly = member

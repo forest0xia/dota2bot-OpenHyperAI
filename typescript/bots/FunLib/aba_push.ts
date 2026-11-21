@@ -1296,6 +1296,19 @@ export function PushThink(bot: Unit, lane: Lane): void {
     if (laneTier >= 3) {
         const staging = Strategy.GetHighGroundStagingStatus(lane, activeFrontier);
         if (!staging.ready) {
+            // While waiting for squad & wave with no enemies nearby, fast-clear an adjacent camp if clearSec <= 6.5s
+            if (!hasValidCreepWave && enemiesHere.length === 0 && GetUnitToLocationDistance(bot, safeHoldLoc) <= 1050) {
+                const fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 950, 6.5);
+                if (fastNeutral !== null) {
+                    bot.Action_AttackUnit(fastNeutral, true);
+                    return;
+                }
+                const peekLoc = Strategy.FindQuickPushGapCampToPeek(bot, safeHoldLoc, 850);
+                if (peekLoc !== null) {
+                    bot.Action_MoveToLocation(peekLoc);
+                    return;
+                }
+            }
             const stageLoc = hasValidCreepWave ? formationLoc : safeHoldLoc;
             if (GetUnitToLocationDistance(bot, stageLoc) > 360) {
                 bot.Action_MoveToLocation(stageLoc);
@@ -1459,6 +1472,20 @@ export function PushThink(bot: Unit, lane: Lane): void {
             bot.Action_AttackUnit(hgTarget, false);
             return;
         }
+        // Push wave-wait gap: while waiting for next creep wave outside tower range with no enemies around,
+        // grab a nearby neutral camp ONLY if estimated clear time <= 6.5s (never delays the push wave!)
+        if (!hasValidCreepWave && enemiesHere.length === 0 && GetUnitToLocationDistance(bot, safeHoldLoc) <= 1050) {
+            const fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 950, 6.5);
+            if (fastNeutral !== null) {
+                bot.Action_AttackUnit(fastNeutral, true);
+                return;
+            }
+            const peekLoc = Strategy.FindQuickPushGapCampToPeek(bot, safeHoldLoc, 850);
+            if (peekLoc !== null) {
+                bot.Action_MoveToLocation(peekLoc);
+                return;
+            }
+        }
         // Waiting for allied melee creep (>50 HP) & full wave: hold right on-road at `safeHoldLoc` outside tower attack range
         if (GetUnitToLocationDistance(bot, safeHoldLoc) > 220) {
             bot.Action_MoveToLocation(safeHoldLoc);
@@ -1466,7 +1493,15 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 11) Movement fallback: hold dynamic formation behind frontmost ranged creep (or `safeHoldLoc` outside tower)
+    // 11) Movement fallback: en-route quick neutral camp clear (ONLY right along path <=540u & clearSec <= 4.5s!)
+    if (distToTargetLoc > 1800 && enemiesHere.length === 0 && !allRazed && jmz.GetHP(bot) >= 0.6) {
+        const routeNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 540, 4.5);
+        if (routeNeutral !== null) {
+            bot.Action_AttackUnit(routeNeutral, true);
+            return;
+        }
+    }
+    // Hold dynamic formation behind frontmost ranged creep (or `safeHoldLoc` outside tower)
     if (distToTargetLoc > 320) {
         bot.Action_MoveToLocation(targetLoc);
         return;

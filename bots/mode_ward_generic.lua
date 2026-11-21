@@ -48,6 +48,9 @@ function GetDesireHelper()
 
 	local inTeamPush = Strategy.ShouldJoinPushCampaign(bot) or J.Utils.IsTeamPushingSecondTierOrHighGround(bot)
 	local nMaxWardDist = inTeamPush and 1400 or ((DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4800 or 3200)
+	if DotaTime() >= 0 and J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
+		nMaxWardDist = math.min(nMaxWardDist, 1400)
+	end
 	if inTeamPush and #bot:GetNearbyHeroes(1000, true, BOT_MODE_NONE) > 0 then
 		return BOT_MODE_DESIRE_NONE
 	end

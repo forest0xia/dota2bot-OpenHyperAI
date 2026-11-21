@@ -165,4 +165,20 @@ export function GetTormentorLockLevel(): "none" | "soft" | "hard";
 export function EvaluateTormentorDecision(bot: Unit): TormentorDecision;
 export function CanUrsaSoloRoshan(bot: Unit): boolean;
 export function IsRoshanCommitted(): boolean;
+export interface CampClearEstimate {
+    clearSec: number;
+    creepCount: number;
+    totalEHP: number;
+    target: Unit | null;
+    hasAncient: boolean;
+    injured: boolean;
+}
+
+export function EstimateHeroCampDPS(bot: Unit, creepCount?: number): number;
+export function EstimateCampClearTime(bot: Unit, creeps: Unit[]): CampClearEstimate;
+export function FindFastOpportunisticNeutralTarget(bot: Unit, maxRange?: number, maxClearSec?: number): Unit | null;
+export function FindQuickPushGapCampToPeek(bot: Unit, anchorLoc: Vector, maxDistFromAnchor?: number): Vector | null;
+export function IsOnlyAllyHoldingLane(bot: Unit, lane?: Lane): boolean;
+export function DoesMidNeedRuneHelp(): boolean;
+export function IsLanePushedToEnemyTower(lane: Lane, maxDistFromEnemyT1?: number): boolean;
 export function EvaluateRoshanDecision(bot: Unit): RoshanDecision;

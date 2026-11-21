@@ -1,5 +1,6 @@
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
 local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
+local StackPull = require( GetScriptDirectory()..'/FunLib/aba_stack_pull')
 local Customize = require( GetScriptDirectory()..'/Customize/general' )
 
 local bot = GetBot()
@@ -43,6 +44,7 @@ local nInRangeEnemy, nInRangeAlly, allyTowers, enemyTowers, trySeduce, shouldTem
 
 local tangoDesire, tangoTarget, tangoSlot
 local activeGankOrder = nil
+local activeStackPull = false
 
 local laneAndT1s = {
 	{LANE_TOP, TOWER_TOP_1},
@@ -65,6 +67,7 @@ function GetDesireHelper()
 	trySeduce = false
 	shouldTempRetreat = false
 	activeGankOrder = nil
+	activeStackPull = false
 	TPScroll = J.Utils.GetItemFromFullInventory(bot, 'item_tpscroll')
 	botTarget = J.GetProperTarget(bot)
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
@@ -138,6 +141,14 @@ function GetDesireHelper()
 		end
 	end
 
+	-- Support passing-by allied jungle stacking (:50+) & safelane Small Camp pulling
+	local spDesire, spReason = StackPull.GetDesire(bot)
+	if spDesire > 0 then
+		activeStackPull = true
+		bot._roamReason = spReason
+		return spDesire
+	end
+
 	-- Coordinated 2-3 hero gank & opposite-lane space-push / enemy-jungle invasion squad
 	if not J.IsInLaningPhase()
 	and not J.IsDefending(bot)
@@ -170,6 +181,10 @@ function Think()
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roam") then return end
 
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
+
+	if activeStackPull and StackPull.HasActiveTask(bot) and StackPull.Think(bot) then
+		return
+	end
 
 	ThinkIndividualRoaming() -- unit special abilities
 	ThinkGeneralRoaming() -- general items or conditions.
@@ -1101,6 +1116,15 @@ function ThinkStrategyGankSquad()
 		return
 	end
 
+	-- Fast en-route neutral camp clear for cores rotating across map (<=480u & clearSec <= 3.8s)
+	if dist > 2200 and not order.shouldWaitForSquad and J.IsCore(bot) and #(nInRangeEnemy or {}) == 0 and J.GetHP(bot) >= 0.65 then
+		local fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 480, 3.8)
+		if fastNeutral ~= nil then
+			bot:Action_AttackUnit(fastNeutral, true)
+			return
+		end
+	end
+
 	if dist > 450 then
 		bot:Action_AttackMove(order.targetLoc)
 	else
@@ -1115,6 +1139,8 @@ function OnEnd()
 	laneToGank = nil
 	targetGate = nil
 	activeGankOrder = nil
+	activeStackPull = false
+	StackPull.OnEnd(bot)
 	if shouldGoBackToFountain and IsInHealthyState() then
 		shouldGoBackToFountain = false
 	end
@@ -1144,10 +1170,14 @@ function CheckLaneToGank(botPosition)
 		return BOT_ACTION_DESIRE_VERYHIGH
 	end
 
-	-- Cores should NOT gank during laning — they lose too much farm/XP
+	-- Cores should NOT gank during laning — they lose too much farm/XP;
+	-- and NEVER leave a lane empty (guarantee >=1 hero holding every lane during laning!)
 	local nPos = J.GetPosition(bot)
 	if J.IsInLaningPhase() then
 		if nPos == 1 or nPos == 2 then
+			return BOT_MODE_DESIRE_NONE
+		end
+		if Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
 			return BOT_MODE_DESIRE_NONE
 		end
 	end

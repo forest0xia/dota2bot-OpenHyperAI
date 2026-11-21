@@ -1329,6 +1329,18 @@ function ____exports.PushThink(bot, lane)
     if laneTier >= 3 then
         local staging = Strategy.GetHighGroundStagingStatus(lane, activeFrontier)
         if not staging.ready then
+            if not hasValidCreepWave and #enemiesHere == 0 and GetUnitToLocationDistance(bot, safeHoldLoc) <= 1050 then
+                local fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 950, 6.5)
+                if fastNeutral ~= nil then
+                    bot:Action_AttackUnit(fastNeutral, true)
+                    return
+                end
+                local peekLoc = Strategy.FindQuickPushGapCampToPeek(bot, safeHoldLoc, 850)
+                if peekLoc ~= nil then
+                    bot:Action_MoveToLocation(peekLoc)
+                    return
+                end
+            end
             local stageLoc = hasValidCreepWave and formationLoc or safeHoldLoc
             if GetUnitToLocationDistance(bot, stageLoc) > 360 then
                 bot:Action_MoveToLocation(stageLoc)
@@ -1380,15 +1392,15 @@ function ____exports.PushThink(bot, lane)
     end
     for ____, tw in ipairs(nEnemyTowers) do
         do
-            local __continue224
+            local __continue227
             repeat
                 if not jmz.IsValidBuilding(tw) then
-                    __continue224 = true
+                    __continue227 = true
                     break
                 end
                 local isDivingOtherTower = not allowBaseDive and currentObj ~= nil and tw ~= currentObj and GetUnitToUnitDistance(bot, tw) <= 860 and (UnitIsT4(tw) or UnitIsT3(tw))
                 if not isDivingOtherTower and Strategy.CanTankTowerDamage(bot, tw) then
-                    __continue224 = true
+                    __continue227 = true
                     break
                 end
                 local isTowerAggro = tw:GetAttackTarget() == bot or not safeBuildingHit and bot:WasRecentlyDamagedByTower(#nAllyCreeps <= 1 and 2.5 or 1.5)
@@ -1401,9 +1413,9 @@ function ____exports.PushThink(bot, lane)
                         return
                     end
                 end
-                __continue224 = true
+                __continue227 = true
             until true
-            if not __continue224 then
+            if not __continue227 then
                 break
             end
         end
@@ -1440,38 +1452,38 @@ function ____exports.PushThink(bot, lane)
     local t4B = GetTower(gameState.enemyTeam, Tower.Base2)
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue234
+            local __continue237
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue234 = true
+                    __continue237 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue234 = true
+                    __continue237 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue234 = true
+                    __continue237 = true
                     break
                 end
                 if not hasValidCreepWave and not canTankCurrentTower and bTowerNearby and GetUnitToUnitDistance(creep, nEnemyTowers[1]) < 820 then
-                    __continue234 = true
+                    __continue237 = true
                     break
                 end
                 if not allowBaseDive and laneTier <= 3 and hEnemyAncient ~= nil then
                     if currentObj ~= nil and GetUnitToUnitDistance(creep, hEnemyAncient) < objDistToAncForCreep - 150 then
-                        __continue234 = true
+                        __continue237 = true
                         break
                     end
                     if t4A ~= nil and GetUnitToUnitDistance(creep, t4A) <= 920 or t4B ~= nil and GetUnitToUnitDistance(creep, t4B) <= 920 then
-                        __continue234 = true
+                        __continue237 = true
                         break
                     end
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue234 then
+            if not __continue237 then
                 break
             end
         end
@@ -1481,10 +1493,29 @@ function ____exports.PushThink(bot, lane)
             bot:Action_AttackUnit(hgTarget, false)
             return
         end
+        if not hasValidCreepWave and #enemiesHere == 0 and GetUnitToLocationDistance(bot, safeHoldLoc) <= 1050 then
+            local fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 950, 6.5)
+            if fastNeutral ~= nil then
+                bot:Action_AttackUnit(fastNeutral, true)
+                return
+            end
+            local peekLoc = Strategy.FindQuickPushGapCampToPeek(bot, safeHoldLoc, 850)
+            if peekLoc ~= nil then
+                bot:Action_MoveToLocation(peekLoc)
+                return
+            end
+        end
         if GetUnitToLocationDistance(bot, safeHoldLoc) > 220 then
             bot:Action_MoveToLocation(safeHoldLoc)
         end
         return
+    end
+    if distToTargetLoc > 1800 and #enemiesHere == 0 and not allRazed and jmz.GetHP(bot) >= 0.6 then
+        local routeNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 540, 4.5)
+        if routeNeutral ~= nil then
+            bot:Action_AttackUnit(routeNeutral, true)
+            return
+        end
     end
     if distToTargetLoc > 320 then
         bot:Action_MoveToLocation(targetLoc)
