@@ -107,6 +107,9 @@ local State = {
 	tormentorStage = "gather",        -- two-phase sticky state: "gather" (at nearest tower) -> "attack"
 	tormentorGatherStartedAt = nil,
 	tormentorFullBotsAt = nil,
+	tormentorEmptyPitSightSince = nil,-- continuous direct vision timestamp when active corner pit is empty
+	tormentorEnemySeenAtPitAt = -999, -- last time >=2 enemies were spotted inside active Tormentor pit
+	tormentorLifecycleLastTick = -100,-- throttle for passive lifecycle monitor inside UpdateTracker
 	tormentorHealFlags = {},          -- [pid] = true while refilling HP/MP at fountain
 	tormentorPendingRespawnTP = {},   -- [pid] = true if ally died during active Tormentor window
 
@@ -229,6 +232,31 @@ local function GetLaneDisplayName(lane)
 	if lane == LANE_MID then return Localization.Get('lane_mid') or 'mid' end
 	if lane == LANE_BOT then return Localization.Get('lane_bot') or 'bot' end
 	return Localization.Get('lane_mid') or 'mid'
+end
+
+local TOWER_SLOT_META = {
+	[TOWER_TOP_1] = { lane = LANE_TOP, tier = 1 },
+	[TOWER_TOP_2] = { lane = LANE_TOP, tier = 2 },
+	[TOWER_TOP_3] = { lane = LANE_TOP, tier = 3 },
+	[TOWER_MID_1] = { lane = LANE_MID, tier = 1 },
+	[TOWER_MID_2] = { lane = LANE_MID, tier = 2 },
+	[TOWER_MID_3] = { lane = LANE_MID, tier = 3 },
+	[TOWER_BOT_1] = { lane = LANE_BOT, tier = 1 },
+	[TOWER_BOT_2] = { lane = LANE_BOT, tier = 2 },
+	[TOWER_BOT_3] = { lane = LANE_BOT, tier = 3 },
+}
+
+-- Format an exact standing tower name (e.g. "上路2塔" / "mid lane Tier 1 tower") without censored chars.
+local function GetTowerDisplayName(slot)
+	local meta = slot and TOWER_SLOT_META[slot] or nil
+	if meta ~= nil then
+		local fmt = Localization.Get('say_tower_lane_tier') or "%s%d塔"
+		return string.format(fmt, GetLaneDisplayName(meta.lane), meta.tier)
+	end
+	if slot == TOWER_BASE_1 or slot == TOWER_BASE_2 then
+		return Localization.Get('tower_base') or "基地门牙塔"
+	end
+	return Localization.Get('tower_ancient') or "己方基地"
 end
 
 local function SendTeamChatOnce(bot, cooldownKey, msg, cooldownSec)
@@ -488,6 +516,12 @@ function S.UpdateTracker()
 	else
 		State.tormentorPendingRespawnTP = {}
 		State.tormentorHealFlags = {}
+	end
+
+	-- Passively monitor Tormentor death / empty-pit vision even when our team is NOT locked onto Tormentor
+	-- (fixes seeing the enemy kill Tormentor under vision/wards while still believing it is alive!).
+	if S.MonitorTormentorLifecycle ~= nil then
+		S.MonitorTormentorLifecycle(now, false)
 	end
 
 	return State
@@ -2715,9 +2749,11 @@ local ALL_TOWER_SLOTS = {
 }
 
 -- Find the closest standing allied tower to `targetLoc` as the team staging rally point.
+-- Returns (stagingLoc, towerSlot) so callers can name the exact tower (e.g. 上路2塔) in team chat.
 local function GetNearestAlliedTowerStagingLoc(targetLoc)
 	local myTeam = GetTeam()
 	local bestTower = nil
+	local bestSlot = nil
 	local bestDist = 999999
 	for _, slot in ipairs(ALL_TOWER_SLOTS) do
 		local tw = GetTower(myTeam, slot)
@@ -2726,17 +2762,18 @@ local function GetNearestAlliedTowerStagingLoc(targetLoc)
 			if d < bestDist then
 				bestDist = d
 				bestTower = tw
+				bestSlot = slot
 			end
 		end
 	end
 	if bestTower ~= nil then
-		return J.VectorTowards(bestTower:GetLocation(), targetLoc, 220)
+		return J.VectorTowards(bestTower:GetLocation(), targetLoc, 220), bestSlot
 	end
 	local anc = GetAncient(myTeam)
 	if anc ~= nil then
-		return anc:GetLocation()
+		return anc:GetLocation(), nil
 	end
-	return targetLoc
+	return targetLoc, nil
 end
 
 -- Shared fountain-refill check for BOTH Tormentor & Roshan:
@@ -2766,6 +2803,7 @@ local function ResolveTormentorLocations(nextSpawn, now)
 		State.tormentorTriedAltPit = false
 		State.tormentorUnit = nil
 		State.tormentorLastLiveLoc = nil
+		State.tormentorEmptyPitSightSince = nil
 	end
 	State.tormentorLastClockCorner = clockCorner
 
@@ -2773,12 +2811,14 @@ local function ResolveTormentorLocations(nextSpawn, now)
 	if live ~= nil then
 		local loc = live:GetLocation()
 		local corner = (loc.x >= 0) and "day" or "night"
-		return loc, GetNearestAlliedTowerStagingLoc(loc), GetTeamWaitingLoc(corner), live
+		local stLoc, stSlot = GetNearestAlliedTowerStagingLoc(loc)
+		return loc, stLoc, GetTeamWaitingLoc(corner), live, stSlot
 	end
 
 	local corner = State.tormentorPitOverride or clockCorner
 	local pitLoc = (corner == "day") and TORMENTOR_DAY_LOC or TORMENTOR_NIGHT_LOC
-	return pitLoc, GetNearestAlliedTowerStagingLoc(pitLoc), GetTeamWaitingLoc(corner), nil
+	local stLoc, stSlot = GetNearestAlliedTowerStagingLoc(pitLoc)
+	return pitLoc, stLoc, GetTeamWaitingLoc(corner), nil, stSlot
 end
 
 -- Exact 7.42 VPK Tormentor combat model (scripts/npc/npc_units.txt + npc_abilities.txt):
@@ -2974,8 +3014,169 @@ function S.RecordTormentorKilled(killTime, killedHereLoc)
 	State.tormentorGatherStartedAt = nil
 	State.tormentorFullBotsAt = nil
 	State.tormentorWindowOpenedAt = nil
+	State.tormentorEmptyPitSightSince = nil
+	State.tormentorEnemySeenAtPitAt = -999
 	State.tormentorHealFlags = {}
 	State.tormentorPendingRespawnTP = {}
+end
+
+local function IsLikelyOurTormentorKill(loc)
+	if loc == nil then return false end
+	local alliesNear = 0
+	for _, ally in pairs(State.allies) do
+		if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, loc) <= 1300 then
+			alliesNear = alliesNear + 1
+		end
+	end
+	if alliesNear == 0 then return false end
+	for _, enemy in pairs(State.enemies) do
+		if enemy.alive and enemy.lastLoc ~= nil and enemy.lastSeenAgo <= 5.0
+		and J.GetDistance(enemy.lastLoc, loc) <= 1250 then
+			return false
+		end
+	end
+	return true
+end
+
+local function HasAlleviationAuraNear(loc)
+	if loc == nil then return false end
+	for _, ally in pairs(State.allies) do
+		if ally.alive and ally.unit ~= nil and not ally.unit:IsNull()
+		and ally.loc ~= nil and J.GetDistance(ally.loc, loc) <= 1200 then
+			if ally.unit:HasModifier('modifier_miniboss_alleviation')
+			or ally.unit:HasModifier('modifier_miniboss_alleviation_aura') then
+				return true
+			end
+		end
+	end
+	for _, enemy in pairs(State.enemies) do
+		if enemy.alive and enemy.unit ~= nil and not enemy.unit:IsNull()
+		and enemy.lastLoc ~= nil and J.GetDistance(enemy.lastLoc, loc) <= 1200 then
+			if enemy.unit:HasModifier('modifier_miniboss_alleviation')
+			or enemy.unit:HasModifier('modifier_miniboss_alleviation_aura') then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Passive + active Tormentor lifecycle monitor (runs inside UpdateTracker EVERY tick regardless of lockLevel!).
+-- Fixes:
+--   1. Seeing the enemy kill Tormentor under wards/Watcher/hero vision (>500u) or while lockLevel == "none"
+--      now IMMEDIATELY records the kill instead of thinking Tormentor is still alive!
+--   2. Seeing an empty active-corner pit under direct vision (`IsLocationVisible(pitLoc)`) outside the +-20s
+--      5-min day/night transition window marks Tormentor dead immediately without sending all 5 bots to the
+--      wrong inactive opposite corner.
+--   3. Observing a live Tormentor earlier than estimated self-corrects `tormentorLastKillTime`.
+function S.MonitorTormentorLifecycle(now, bForce)
+	now = now or DotaTime()
+	if not bForce and (now - (State.tormentorLifecycleLastTick or -100)) < 0.4 then
+		return State.tormentorUnit, false
+	end
+	State.tormentorLifecycleLastTick = now
+
+	local turbo = IsTurbo()
+	local firstSpawn = turbo and (7.5 * 60) or (15 * 60)
+	local respawnInterval = turbo and (5 * 60) or (10 * 60)
+	if now < firstSpawn - 5.0 then
+		return nil, false
+	end
+
+	local nextSpawn = (State.tormentorKilledCount == 0) and firstSpawn or (State.tormentorLastKillTime + respawnInterval)
+	local clockCorner = GetTormentorCornerForTime(math.max(now, nextSpawn) + 1.0)
+	if State.tormentorLastClockCorner ~= nil and State.tormentorLastClockCorner ~= clockCorner then
+		State.tormentorPitOverride = nil
+		State.tormentorTriedAltPit = false
+		State.tormentorUnit = nil
+		State.tormentorLastLiveLoc = nil
+		State.tormentorEmptyPitSightSince = nil
+	end
+	State.tormentorLastClockCorner = clockCorner
+
+	local corner = State.tormentorPitOverride or clockCorner
+	local pitLoc = (corner == "day") and TORMENTOR_DAY_LOC or TORMENTOR_NIGHT_LOC
+	local cycleRem = math.max(0, now) % 300
+	local nearBoundary = (cycleRem <= 20.0 or cycleRem >= 280.0)
+
+	-- 1. Direct death observation of previously seen Tormentor handle
+	if State.tormentorUnit ~= nil then
+		if State.tormentorUnit:IsNull() or not State.tormentorUnit:IsAlive() then
+			local lastLoc = State.tormentorLastLiveLoc or pitLoc
+			State.tormentorUnit = nil
+			if not nearBoundary and (lastLoc == nil or IsLocationVisible(lastLoc)) then
+				local killedHere = IsLikelyOurTormentorKill(lastLoc) and lastLoc or nil
+				S.RecordTormentorKilled(now, killedHere)
+				return nil, true
+			end
+		end
+	end
+
+	-- 2. Scan live neutral creeps / units for a living Tormentor
+	local live = ScanLiveTormentor()
+	if live ~= nil then
+		State.tormentorEmptyPitSightSince = nil
+		-- Self-correct if enemy killed previous Tormentor earlier than we discovered and the next one already spawned!
+		if State.tormentorKilledCount > 0 and now < nextSpawn - 60.0 then
+			State.tormentorLastKillTime = math.max(0, now - respawnInterval)
+		end
+		return live, false
+	end
+
+	-- 3. Past spawn time: detect enemy/ally kill via Alleviation aura or direct vision of an empty pit
+	if now >= nextSpawn then
+		local enemiesNearPit = 0
+		for _, enemy in pairs(State.enemies) do
+			if enemy.alive and enemy.lastLoc ~= nil and enemy.lastSeenAgo <= 5.0
+			and J.GetDistance(enemy.lastLoc, pitLoc) <= 1200 then
+				enemiesNearPit = enemiesNearPit + 1
+			end
+		end
+		if enemiesNearPit >= 2 then
+			State.tormentorEnemySeenAtPitAt = now
+		end
+
+		if HasAlleviationAuraNear(pitLoc) then
+			local killedHere = IsLikelyOurTormentorKill(pitLoc) and pitLoc or nil
+			S.RecordTormentorKilled(now, killedHere)
+			return nil, true
+		end
+
+		if now >= nextSpawn + 4.0 and IsLocationVisible(pitLoc) then
+			if State.tormentorEmptyPitSightSince == nil then
+				State.tormentorEmptyPitSightSince = now
+			end
+			local requiredSight = State.tormentorSeenAliveThisCycle and 0.4 or 1.5
+			if (now - State.tormentorEmptyPitSightSince) >= requiredSight then
+				local enemyRecentlyAtPit = (now - (State.tormentorEnemySeenAtPitAt or -999)) <= 35.0
+				if State.tormentorSeenAliveThisCycle then
+					local killedLoc = State.tormentorLastLiveLoc or pitLoc
+					local killedHere = IsLikelyOurTormentorKill(killedLoc) and killedLoc or nil
+					S.RecordTormentorKilled(now, killedHere)
+					return nil, true
+				elseif nearBoundary and not enemyRecentlyAtPit and not State.tormentorTriedAltPit then
+					-- Only probe the opposite corner right across a 5-min day/night boundary when not killed by enemies!
+					State.tormentorTriedAltPit = true
+					State.tormentorPitOverride = (corner == "day") and "night" or "day"
+					State.tormentorEmptyPitSightSince = nil
+					State.tormentorStage = "gather"
+					State.tormentorGatherStartedAt = now
+					State.tormentorFullBotsAt = nil
+					return nil, false
+				else
+					-- Outside the +-20s day/night transition (or enemy just fought here, or alt pit already empty):
+					-- Tormentor is definitely dead!
+					local killedHere = IsLikelyOurTormentorKill(pitLoc) and pitLoc or nil
+					S.RecordTormentorKilled(now, killedHere)
+					return nil, true
+				end
+			end
+		else
+			State.tormentorEmptyPitSightSince = nil
+		end
+	end
+
+	return nil, false
 end
 
 -- Returns:
@@ -3115,57 +3316,37 @@ function S.EvaluateTormentorDecision(bot)
 		}
 	end
 
-	local pitLoc, stagingLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
+	local pitLoc, stagingLoc, waitLoc, liveUnit, stagingTowerSlot = ResolveTormentorLocations(nextSpawn, now)
 
-	-- Verify live status once past spawn time if any ally has direct vision of the pit
+	-- Verify live status once past spawn time via direct bot check + unified lifecycle monitor (wards/heroes/enemies)
 	if now >= nextSpawn + 4.0 and liveUnit == nil then
-		local allyCheckingPit = false
-		if bot ~= nil and not bot:IsNull() and bot:IsAlive() and GetUnitToLocationDistance(bot, pitLoc) <= 550 then
-			local creeps = bot:GetNearbyNeutralCreeps(900)
+		if bot ~= nil and not bot:IsNull() and bot:IsAlive() and GetUnitToLocationDistance(bot, pitLoc) <= 950 then
+			local creeps = bot:GetNearbyNeutralCreeps(1100)
 			for _, c in pairs(creeps or {}) do
-				if J.IsValid(c) and string.find(c:GetUnitName(), 'miniboss') then
+				if J.IsValid(c) and c:IsAlive() and string.find(c:GetUnitName(), 'miniboss') then
 					liveUnit = c
 					State.tormentorUnit = c
 					State.tormentorLastLiveLoc = c:GetLocation()
 					State.tormentorSeenAliveThisCycle = true
-					break
-				end
-			end
-			if liveUnit == nil then
-				allyCheckingPit = true
-			end
-		end
-		if liveUnit == nil and not allyCheckingPit then
-			for _, ally in pairs(State.allies) do
-				if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, pitLoc) <= 500 and IsLocationVisible(pitLoc) then
-					allyCheckingPit = true
+					State.tormentorEmptyPitSightSince = nil
 					break
 				end
 			end
 		end
-		if liveUnit == nil and allyCheckingPit then
-			if State.tormentorSeenAliveThisCycle then
-				local killedLoc = State.tormentorLastLiveLoc or pitLoc
-				S.RecordTormentorKilled(now, killedLoc)
+		if liveUnit == nil then
+			local monLive, justKilled = S.MonitorTormentorLifecycle(now, true)
+			if monLive ~= nil then
+				liveUnit = monLive
+			elseif justKilled then
+				local healLoc = State.tormentorPostKillLoc
 				local botHp = (bot ~= nil and not bot:IsNull()) and J.GetHP(bot) or 1.0
-				local enemiesNear = J.GetEnemiesNearLoc(killedLoc, 1200)
-				if botHp < 0.96 and (enemiesNear == nil or #enemiesNear == 0) then
-					return { active = true, lockLevel = "none", phase = "post_kill_heal", tormentorLoc = killedLoc, stagingLoc = killedLoc, waitingLoc = killedLoc, desire = 0.92, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = 0 }
+				local enemiesNear = healLoc and J.GetEnemiesNearLoc(healLoc, 1200) or nil
+				if healLoc ~= nil and botHp < 0.96 and (enemiesNear == nil or #enemiesNear == 0) then
+					return { active = true, lockLevel = "none", phase = "post_kill_heal", tormentorLoc = healLoc, stagingLoc = healLoc, waitingLoc = healLoc, desire = 0.92, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = 0 }
 				end
-				return { active = false, lockLevel = "none", phase = "just_killed", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
-			elseif not State.tormentorTriedAltPit then
-				-- Always verify the opposite day/night corner once before assuming Tormentor was already killed!
-				State.tormentorTriedAltPit = true
-				local curCorner = State.tormentorPitOverride or GetTormentorCornerForTime(math.max(now, nextSpawn) + 1.0)
-				State.tormentorPitOverride = (curCorner == "day") and "night" or "day"
-				State.tormentorStage = "gather"
-				State.tormentorGatherStartedAt = now
-				State.tormentorFullBotsAt = nil
-				pitLoc, stagingLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
+				return { active = false, lockLevel = "none", phase = "already_taken", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = 0 }
 			else
-				-- Both pits checked empty -> enemy already killed it; release cleanly!
-				S.RecordTormentorKilled(now)
-				return { active = false, lockLevel = "none", phase = "already_taken", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
+				pitLoc, stagingLoc, waitLoc, liveUnit, stagingTowerSlot = ResolveTormentorLocations(nextSpawn, now)
 			end
 		end
 	end
@@ -3177,13 +3358,18 @@ function S.EvaluateTormentorDecision(bot)
 		State.roshanCampaign = nil
 	end
 
-	-- Announce + ping staging tower 60s before spawn, and pit when attacking!
+	-- Announce + ping exact staging tower 60s before spawn, and pit when attacking!
 	if bot ~= nil and not bot:IsNull() and bot:IsAlive() then
 		local cycleTag = tostring(State.tormentorKilledCount)
 		if now < nextSpawn then
-			local msg = Localization.Get('say_tormentor_prestage')
-			if msg and SendTeamChatOnce(bot, 'tormentor_pre_' .. cycleTag, msg, 70) then
-				pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
+			local fmt = Localization.Get('say_tormentor_prestage')
+			if fmt then
+				local towerName = GetTowerDisplayName(stagingTowerSlot)
+				local okFmt, msg = pcall(string.format, fmt, towerName)
+				msg = okFmt and msg or fmt
+				if SendTeamChatOnce(bot, 'tormentor_pre_' .. cycleTag, msg, 70) then
+					pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
+				end
 			end
 		else
 			local msg = Localization.Get('say_tormentor_go')
@@ -3448,7 +3634,7 @@ function S.EvaluateRoshanDecision(bot)
 	local turbo = IsTurbo()
 	local roshAlive = J.IsRoshanAlive()
 	local roshLoc = ResolveRoshanLocation(bot, now, roshAlive)
-	local stagingLoc = GetNearestAlliedTowerStagingLoc(roshLoc)
+	local stagingLoc, stagingTowerSlot = GetNearestAlliedTowerStagingLoc(roshLoc)
 
 	-- First Tormentor hard lock prevents STARTING a new Roshan, but NEVER hijacks an already-committed Roshan fight!
 	if not S.IsRoshanCommitted() and S.GetTormentorLockLevel() == "hard" then
@@ -3607,27 +3793,80 @@ function S.EvaluateRoshanDecision(bot)
 		if teamTriggerReason ~= nil then
 			State.pushCampaign = nil
 			State.gankPlan = nil
+			local initHealFlags = {}
+			local healthyLocs = {}
+			for pid, ally in pairs(State.allies) do
+				if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() and ally.loc ~= nil then
+					local needsRefill = CheckBotNeedsFountainRefill(ally.unit, initHealFlags, roshLoc, true)
+					if not needsRefill then
+						healthyLocs[#healthyLocs + 1] = ally.loc
+					end
+				end
+			end
+
+			-- Skip backward tower-gather when our healthy squad is ALREADY grouped together (especially right after
+			-- breaking High Ground `rosh_post_hg`!) — walking straight to Roshan is faster and saves TP + gather delay!
+			local skipGather = false
+			if #healthyLocs >= 3 then
+				local cx, cy = 0, 0
+				for i = 1, #healthyLocs do
+					cx = cx + healthyLocs[i].x
+					cy = cy + healthyLocs[i].y
+				end
+				cx = cx / #healthyLocs
+				cy = cy / #healthyLocs
+				local centroid = Vector(cx, cy, 0)
+				local groupedHealthy = 0
+				local sumDistRosh, sumDistStage = 0, 0
+				for i = 1, #healthyLocs do
+					if J.GetDistance(healthyLocs[i], centroid) <= 2800 then
+						groupedHealthy = groupedHealthy + 1
+						sumDistRosh = sumDistRosh + J.GetDistance(healthyLocs[i], roshLoc)
+						sumDistStage = sumDistStage + J.GetDistance(healthyLocs[i], stagingLoc)
+					end
+				end
+				local stageToRosh = J.GetDistance(stagingLoc, roshLoc)
+				if teamTriggerReason == "rosh_post_hg" and groupedHealthy >= 3 then
+					skipGather = true
+				elseif groupedHealthy >= 4 and (sumDistRosh / groupedHealthy) <= ((sumDistStage / groupedHealthy) + stageToRosh + 800) then
+					skipGather = true
+				end
+			end
+
+			local initStage = skipGather and "attack" or "gather"
 			State.roshanCampaign = {
 				active = true,
 				startedAt = now,
 				reason = teamTriggerReason,
 				roshKilledAt = nil,
-				stage = "gather",
+				stage = initStage,
 				gatherStartedAt = now,
 				fullBotsAt = nil,
-				healFlags = {},
+				healFlags = initHealFlags,
 			}
 			if bot ~= nil and not bot:IsNull() then
-				local msg = Localization.Get('say_roshan_go')
-				if msg and SendTeamChatOnce(bot, 'roshan_go_call', msg, 30) then
-					pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
+				if skipGather then
+					local msg = Localization.Get('say_roshan_go_direct')
+					if msg and SendTeamChatOnce(bot, 'roshan_go_call', msg, 30) then
+						pcall(bot.ActionImmediate_Ping, bot, roshLoc.x, roshLoc.y, true)
+					end
+				else
+					local fmt = Localization.Get('say_roshan_go')
+					if fmt then
+						local towerName = GetTowerDisplayName(stagingTowerSlot)
+						local okFmt, msg = pcall(string.format, fmt, towerName)
+						msg = okFmt and msg or fmt
+						if SendTeamChatOnce(bot, 'roshan_go_call', msg, 30) then
+							pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
+						end
+					end
 				end
 			end
-			local needHeal = CheckBotNeedsFountainRefill(bot, State.roshanCampaign.healFlags, roshLoc, true)
+			local needHeal = CheckBotNeedsFountainRefill(bot, State.roshanCampaign.healFlags, roshLoc, not skipGather)
 			return {
 				active = true,
 				isSolo = false,
-				phase = "gather",
+				phase = initStage,
 				reason = teamTriggerReason,
 				roshanLoc = roshLoc,
 				stagingLoc = stagingLoc,
@@ -3717,6 +3956,7 @@ local ACTIVE_AOE_FARM_ABILITIES = {
 	"meepo_poof",
 	"slardar_slithereen_crush",
 	"dragon_knight_breathe_fire",
+	"jakiro_dual_breath",
 }
 
 local function HeroHasTrainedAny(bot, abilityNames)

@@ -56,13 +56,42 @@ local wisdomRuneSpots = { [TEAM_RADIANT] = radiantWRLocation, [TEAM_DIRE] = dire
 local nShrineOfWisdomTime = 0
 local nShrineOfWisdomTeam = TEAM_RADIANT
 
+-- Opening 0:00 spawns 4 Bounty Runes at ALL 4 rune spots (RUNE_BOUNTY_1/2 + RUNE_POWERUP_1/2).
+-- Never lock those 4 opening Bounty Runes behind Mid-only Power/Water Rune ownership!
+local function IsOpeningBountyWindow(nRune)
+	local dt = DotaTime()
+	if dt < 0 then return true end
+	if dt < 90 then
+		local rType = GetRuneType(nRune)
+		if rType == RUNE_BOUNTY or rType == RUNE_INVALID or dt < 50 then
+			return true
+		end
+	end
+	return false
+end
+
+-- After 14:00 (Turbo 10:00), river runes are no longer reserved for Mid — any passing hero grabs them.
+local function IsPostMidRuneCutoff()
+	local cutoff = J.IsModeTurbo() and (10 * 60) or (14 * 60)
+	return DotaTime() >= cutoff
+end
+
+local function IsMidRuneOwnershipActive(nRune)
+	local isPowerSpot = (nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2)
+	if not isPowerSpot then return false end
+	if IsOpeningBountyWindow(nRune) or IsPostMidRuneCutoff() then return false end
+	return DotaTime() >= 90 and J.IsInLaningPhase()
+end
+
 --------------------------------------------------------------------
 -- GetDesire  (reference structure, with local additions)
 --------------------------------------------------------------------
 function GetDesire()
 	X.InitRune()
 
-	if (DotaTime() > 2 * 60 and DotaTime() < 6 * 60 and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(RUNE_POWERUP_2)) < 80) then
+	if (DotaTime() > 2 * 60 and DotaTime() < 6 * 60
+		and GetRuneStatus(RUNE_POWERUP_2) ~= RUNE_STATUS_AVAILABLE
+		and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(RUNE_POWERUP_2)) < 80) then
 		return BOT_MODE_DESIRE_NONE
 	end
 
@@ -157,11 +186,6 @@ function GetDesire()
 		Lotus.OnEnd(bot)
 	end
 
-	if (DotaTime() > -10 and bot:GetCurrentActionType() == BOT_ACTION_TYPE_IDLE) then
-		activeSubMode = "none"
-		return BOT_MODE_DESIRE_NONE
-	end
-
 	-- Don't leave high ground push or ancient defense for runes (local addition)
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
 		activeSubMode = "none"
@@ -180,15 +204,17 @@ function GetDesire()
 
 		rune.location, rune.distance = X.GetBestRune()
 
-		-- Pre-game: move toward rune with moderate desire
+		-- Pre-game: move toward opening 0:00 bounty runes with high enough desire to hold position until horn
 		if DotaTime() < 0 and not bot:WasRecentlyDamagedByAnyHero(10.0) then
 			activeSubMode = "rune"
-			return BOT_MODE_DESIRE_MODERATE
+			return BOT_MODE_DESIRE_HIGH
 		end
 
 		if rune.location ~= -1 then
 			rune.type = GetRuneType(rune.location)
 			rune.status = GetRuneStatus(rune.location)
+			local isOpeningBounty = IsOpeningBountyWindow(rune.location)
+			local postMidEra = IsPostMidRuneCutoff()
 
 			-- During an active team push campaign, ONLY grab an already-spawned Power Rune right along the path (<=900u)!
 			if joiningPush then
@@ -198,15 +224,16 @@ function GetDesire()
 					return BOT_MODE_DESIRE_NONE
 				end
 			end
-			-- Laning-phase discipline (0..10m):
-			-- 1. River Power/Water Runes belong to Mid by default; sidelaners only help if Mid needs help
-			--    AND after shoving their own lane wave into the enemy T1 tower first (never leaving lane empty!).
-			-- 2. Never abandon a lane empty (IsOnlyAllyHoldingLane) for a distant (>1200u) Bounty/river rune!
-			if DotaTime() >= 0 and J.IsInLaningPhase() then
-				local isPower = (rune.location == RUNE_POWERUP_1 or rune.location == RUNE_POWERUP_2)
+			-- Laning-phase discipline (after 0:00 opening bounties, up to 14:00 / Turbo 10:00):
+			-- 1. Opening 0:00 4 Bounty Runes are ALWAYS free to collect (never blocked by Mid-only or sole-laner gates!).
+			-- 2. 2:00..14:00 River Water/Power Runes belong to Mid by default; sidelaners only help if Mid needs help
+			--    AND after shoving their own lane wave into enemy T1 first.
+			-- 3. Never abandon a lane empty (IsOnlyAllyHoldingLane) for a distant (>1200u) Bounty rune once creeps meet (>=0:35).
+			-- 4. After 14:00 (Turbo 10:00), NO Mid reservation: anyone passing by grabs any spawned rune!
+			if DotaTime() >= 0 and not postMidEra and J.IsInLaningPhase() then
 				local isMidLaner = (botAssignedLane == LANE_MID or botPos == 2)
 				local soleLaner = Strategy.IsOnlyAllyHoldingLane(bot, botAssignedLane)
-				if isPower then
+				if IsMidRuneOwnershipActive(rune.location) then
 					if not isMidLaner then
 						local rightOnSpawned = (rune.status == RUNE_STATUS_AVAILABLE and rune.distance <= 450)
 						if not rightOnSpawned then
@@ -222,8 +249,8 @@ function GetDesire()
 							end
 						end
 					end
-				else
-					-- Bounty rune during laning: never leave lane completely empty for a distant bounty
+				elseif not isOpeningBounty or DotaTime() >= 35 then
+					-- Bounty rune during active laning: never leave lane completely empty for a distant bounty
 					if soleLaner and rune.distance > 1200 then
 						activeSubMode = "none"
 						return BOT_MODE_DESIRE_NONE
@@ -244,13 +271,23 @@ function GetDesire()
 				end
 			end
 
+			-- Opening 0:00 4 Bounty Runes (both RUNE_BOUNTY_1/2 and RUNE_POWERUP_1/2): grab promptly!
+			if isOpeningBounty and rune.status == RUNE_STATUS_AVAILABLE then
+				if X.IsEnemyPickRune(rune.location) then return BOT_MODE_DESIRE_NONE end
+				if rune.distance <= 2800 then
+					return X.GetScaledDesire(BOT_MODE_DESIRE_VERYHIGH, rune.distance, 3400)
+				end
+			end
+
 			if rune.location == RUNE_BOUNTY_1 or rune.location == RUNE_BOUNTY_2 then
 				if rune.status == RUNE_STATUS_AVAILABLE
-				and (X.IsTeamMustSaveRune(rune.location) or not J.IsInLaningPhase() or GetUnitToLocationDistance(bot, vRuneLocation) <= 500)
+				and (isOpeningBounty or postMidEra or X.IsTeamMustSaveRune(rune.location) or not J.IsInLaningPhase() or GetUnitToLocationDistance(bot, vRuneLocation) <= 900)
 				then
 					if X.IsEnemyPickRune(rune.location) then return BOT_MODE_DESIRE_NONE end
 
-					if bBottle or (botPos >= 4 and not X.IsThereAllyWithBottle(vRuneLocation, 1600)) then
+					if postMidEra and rune.distance <= 1400 then
+						return X.GetScaledDesire(BOT_MODE_DESIRE_HIGH, rune.distance, 2600)
+					elseif bBottle or (botPos >= 4 and not X.IsThereAllyWithBottle(vRuneLocation, 1600)) then
 						return X.GetScaledDesire(BOT_MODE_DESIRE_HIGH, rune.distance, 3500)
 					else
 						return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, 3500)
@@ -281,7 +318,10 @@ function GetDesire()
 						return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius)
 					end
 
-					if bBottle or (not J.IsEarlyGame() and botPos <= 3) then
+					-- Post-14:00 (Turbo 10:00): no longer reserved for Mid — any hero passing by grabs it!
+					if postMidEra and rune.distance <= 1500 then
+						return X.GetScaledDesire(BOT_MODE_DESIRE_HIGH, rune.distance, 2600)
+					elseif bBottle or (not J.IsEarlyGame() and botPos <= 3) then
 						return X.GetScaledDesire(BOT_MODE_DESIRE_HIGH, rune.distance, nProximityRadius * 2.5)
 					else
 						return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius * 2.5)
@@ -421,9 +461,13 @@ function Think()
 			return
 		end
 
+		-- Cover our jungle bounty AND both river 0:00 bounty spots (Top & Bot river) before the horn!
 		if GetTeam() == TEAM_RADIANT then
 			if botAssignedLane == LANE_BOT then
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_2) + RandomVector(50))
+				return
+			elseif botAssignedLane == LANE_MID then
+				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_2) + RandomVector(50))
 				return
 			else
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_1) + RandomVector(50))
@@ -432,6 +476,9 @@ function Think()
 		else
 			if botAssignedLane == LANE_TOP then
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_1) + RandomVector(50))
+				return
+			elseif botAssignedLane == LANE_MID then
+				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_1) + RandomVector(50))
 				return
 			else
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_2) + RandomVector(50))
@@ -581,9 +628,12 @@ function X.GetBestRune()
 		and not X.IsMissing(rune)
 		then
 			local isPower = (rune == RUNE_POWERUP_1 or rune == RUNE_POWERUP_2)
-			local allowedForRole = (not isPower) or (J.IsCore(bot) or not J.IsThereCoreNearby(1200))
-			-- During laning, Power Runes belong to Mid unless Mid needs help (and sidelane helper pushed lane)
-			if isPower and DotaTime() >= 0 and J.IsInLaningPhase() then
+			local isOpeningBounty = IsOpeningBountyWindow(rune)
+			local postMidEra = IsPostMidRuneCutoff()
+			-- Opening 0:00 4 Bounty Runes and all runes after 14:00 (Turbo 10:00) are free for any passing hero!
+			local allowedForRole = (not isPower) or isOpeningBounty or postMidEra or (J.IsCore(bot) or not J.IsThereCoreNearby(1200))
+			-- During laning (2:00..14:00), Power/Water Runes belong to Mid unless Mid needs help (and sidelane helper pushed lane)
+			if IsMidRuneOwnershipActive(rune) then
 				local isMidLaner = (botAssignedLane == LANE_MID or botPos == 2)
 				if not isMidLaner then
 					local distCheck = GetUnitToLocationDistance(bot, vRuneLocation)
@@ -613,11 +663,12 @@ end
 -- IsTheClosestAlly  (reference version — pure distance)
 --------------------------------------------------------------------
 function X.IsTheClosestAlly(hUnit, vLocation, nRune)
-	local isLaningPower = (nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2) and DotaTime() >= 0 and J.IsInLaningPhase()
+	local isLaningPower = IsMidRuneOwnershipActive(nRune)
 	local midNeedsHelp = isLaningPower and Strategy.DoesMidNeedRuneHelp() or false
 	local targetAlly = hUnit
 	local targetAllyDistance = GetUnitToLocationDistance(hUnit, vLocation)
-	-- During laning, Mid has ownership priority for river Power/Water Runes unless Mid is struggling/dead
+	-- During laning (2:00..14:00), Mid has ownership priority for river Power/Water Runes unless Mid is struggling/dead.
+	-- Opening 0:00 Bounty Runes and post-14:00 runes use pure closest-ally distance so anyone passing by eats them!
 	if isLaningPower and not midNeedsHelp then
 		local hIsMid = (hUnit:GetAssignedLane() == LANE_MID or J.GetPosition(hUnit) == 2)
 		if hIsMid and targetAllyDistance <= 2600 then

@@ -16,15 +16,31 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
-local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {10, 0},
-						['t15'] = {10, 0},
-						['t10'] = {0, 10},
+local isCoreCarry = ( sRole == 'pos_1' or sRole == 'pos_2' )
+
+-- 7.42 VPK Talent Map (npc_dota_hero_jakiro.txt):
+--   Lv10: [1] -30 Liquid Fire AS slow          | [2] +100 Ice Path damage
+--   Lv15: [3] +175 Attack Range                | [4] -3.5s Dual Breath cooldown
+--   Lv20: [5] +0.4s Ice Path stun & duration   | [6] +25 Macropyre damage
+--   Lv25: [7] +100% Dual Breath dmg & range    | [8] +3.5% Max HP/s Liquid Fire & Liquid Ice
+local tTalentTreeList = isCoreCarry and {
+	['t25'] = {10, 0}, -- [8] +3.5% Max HP/s Liquid Fire & Ice
+	['t20'] = {0, 10}, -- [5] +0.4s Ice Path stun
+	['t15'] = {0, 10}, -- [3] +175 Attack Range (core Double-Trouble right-click scaling!)
+	['t10'] = {0, 10}, -- [1] -30 Liquid Fire AS slow
+} or {
+	['t25'] = {10, 0}, -- [8] +3.5% Max HP/s Liquid Fire & Ice
+	['t20'] = {0, 10}, -- [5] +0.4s Ice Path stun
+	['t15'] = {10, 0}, -- [4] -3.5s Dual Breath CD
+	['t10'] = {0, 10}, -- [1] -30 Liquid Fire AS slow
 }
 
-local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
+local tAllAbilityBuildList = isCoreCarry and {
+	-- Pos 1/2 Core: max Q (waveclear/slow) + max E (Liquid Fire/Ice harass, tower melt, 15m Shard dual-orb), 1pt W at Lv4
+	{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},
+} or {
+	-- Pos 3/4/5 Support/Utility: max Q -> max W (hard stun) -> E
+	{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -37,10 +53,10 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_mage_outfit",
 	"item_ancient_janggo",
 	"item_glimmer_cape",
+	"item_aghanims_shard", -- Early 15m Shard: 0-mana independent Liquid Fire + Liquid Ice!
 	"item_boots_of_bearing",
 	"item_rod_of_atos",
-	"item_mjollnir",--
-	"item_aghanims_shard",
+	"item_mjollnir",
 	"item_veil_of_discord",
 	"item_cyclone",
 	"item_shivas_guard",
@@ -55,24 +71,22 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_priest_outfit",
 	"item_mekansm",
 	"item_glimmer_cape",
-	"item_aghanims_shard",
+	"item_aghanims_shard", -- Early 15m Shard: dual-orb slow + burn + 0 mana!
 	"item_guardian_greaves",
 	"item_spirit_vessel",
---	"item_wraith_pact",
 	"item_ultimate_scepter",
 	"item_shivas_guard",
+	"item_sheepstick",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
-	"item_sheepstick",
-
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	"item_blood_grenade",
-
 	'item_mage_outfit',
 	'item_ancient_janggo',
 	'item_glimmer_cape',
+	'item_aghanims_shard', -- Early 15m Shard: dual-orb Liquid Fire + Liquid Ice!
 	'item_boots_of_bearing',
 	'item_pipe',
 	"item_shivas_guard",
@@ -83,31 +97,111 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_ultimate_scepter_2",
 }
 
+-- Pos 1/2 Physical On-Hit Carry Jakiro (Patch 7.42 Double Trouble innate):
+--   * Double Trouble fires a second attack 0.2s later (-20% dmg at Lv30 = 1.6x DPS + DOUBLE on-hit proc frequency!)
+--   * 1st core: Maelstrom -> early 15m Shard -> Mjollnir (double lightning procs, flash farm, magic dmg vs high armor)
+--   * 2nd core: Dragon Lance -> Specialist's Array -> Hydra's Breath (split multi-target attacks + attack range)
+--   * 3rd core: Skull Basher (ultra-fast double-head attack frequency procs ranged 10% bash reliably) + BKB/Bloodthorn!
 sRoleItemsBuyList['pos_2'] = {
-	"item_crystal_maiden_outfit",
-	-- "item_falcon_blade",
-    "item_witch_blade",
-    "item_orchid",
-    "item_force_staff",
-    "item_ultimate_scepter",
-    "item_hurricane_pike",--
-    "item_yasha_and_kaya",--
-    -- "item_black_king_bar",--
-	"item_bloodthorn",--
-	-- "item_mjollnir",--
-    "item_sphere",--
-    "item_aghanims_shard",
-    "item_skadi",--
-    "item_moon_shard",
-    "item_ultimate_scepter_2",
-    "item_travel_boots_2",--
+	"item_tango",
+	"item_double_branches",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_power_treads_int",
+	"item_maelstrom",
+	"item_aghanims_shard",
+	"item_mjollnir",
+	"item_dragon_lance",
+	"item_specialists_array",
+	"item_hydras_breath",
+	"item_basher",
+	"item_black_king_bar",
+	"item_bloodthorn",
+	"item_abyssal_blade",
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
 
+-- Dynamic enemy-lineup adaptation for Core Pos 1/2 Physical On-Hit Jakiro
+function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
+	local pos = J.GetPosition(hBot) or 5
+	if pos >= 3 then
+		return baseList
+	end
+
+	local p = enemyProfile or {
+		hardDisableScore = 2.0,
+		magicBurstCount = 1,
+		physCarryCount = 1,
+		evasionCount = 0,
+		megaRegenCount = 0,
+		glimmerSaveCount = 0,
+		liveGlimmerCount = 0,
+	}
+
+	local build = {
+		"item_tango",
+		"item_double_branches",
+		"item_null_talisman",
+		"item_magic_wand",
+		"item_power_treads_int",
+		"item_maelstrom",
+		"item_aghanims_shard",
+		"item_mjollnir",
+		"item_dragon_lance",
+		"item_specialists_array",
+		"item_hydras_breath",
+	}
+	local added = {}
+	for _, it in ipairs(build) do added[it] = true end
+	local function AddUnique(it)
+		if it ~= nil and not added[it] then
+			added[it] = true
+			build[#build + 1] = it
+		end
+	end
+
+	-- Squishy Int core vulnerable to initiation: prioritize BKB right after Hydra's Breath vs heavy disables/burst
+	if p.hardDisableScore >= 3.0 or p.magicBurstCount >= 2 then
+		AddUnique("item_black_king_bar")
+		AddUnique("item_basher")
+	else
+		AddUnique("item_basher")
+		if p.hardDisableScore >= 2.0 then
+			AddUnique("item_black_king_bar")
+		end
+	end
+
+	-- On-hit / counter scaling (Double Trouble doubles proc frequency for MKB / Bloodthorn / Basher!)
+	if p.evasionCount >= 1 then
+		AddUnique("item_monkey_king_bar")
+	end
+	if p.megaRegenCount >= 1 then
+		AddUnique("item_skadi")
+	end
+	if p.liveGlimmerCount >= 2 or p.glimmerSaveCount >= 3 then
+		AddUnique("item_nullifier")
+	end
+
+	AddUnique("item_bloodthorn")
+	AddUnique("item_abyssal_blade")
+	AddUnique("item_moon_shard")
+	AddUnique("item_ultimate_scepter_2")
+	AddUnique("item_travel_boots_2")
+	return build
+end
+
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_hydras_breath",
+	"item_null_talisman",
+
+	"item_basher",
+	"item_magic_wand",
 
 	"item_black_king_bar",
 	"item_quelling_blade",
@@ -121,8 +215,8 @@ X['sSellList'] = {
 	"item_shivas_guard",
 	'item_magic_wand',
 
-	"item_skadi",--
-    "item_witch_blade",
+	"item_travel_boots_2",
+	"item_power_treads_int",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -145,32 +239,14 @@ end
 
 --[[
 
-npc_dota_hero_jakiro
+npc_dota_hero_jakiro (Patch 7.42)
 
 "Ability1"		"jakiro_dual_breath"
 "Ability2"		"jakiro_ice_path"
 "Ability3"		"jakiro_liquid_fire"
-"Ability4"		"generic_hidden"
-"Ability5"		"generic_hidden"
+"Ability4"		"jakiro_liquid_ice"
+"Ability5"		"jakiro_double_trouble"
 "Ability6"		"jakiro_macropyre"
-"Ability10"		"special_bonus_attack_range_300"
-"Ability11"		"special_bonus_spell_amplify_8"
-"Ability12"		"special_bonus_exp_boost_40"
-"Ability13"		"special_bonus_unique_jakiro_2"
-"Ability14"		"special_bonus_unique_jakiro_4"
-"Ability15"		"special_bonus_gold_income_25"
-"Ability16"		"special_bonus_unique_jakiro_3"
-"Ability17"		"special_bonus_unique_jakiro"
-
-modifier_jakiro_dual_breath
-modifier_jakiro_dual_breath_slow
-modifier_jakiro_dual_breath_burn
-modifier_jakiro_ice_path_stun
-modifier_jakiro_ice_path
-modifier_jakiro_liquidfire
-modifier_jakiro_liquid_fire_burn
-modifier_jakiro_macropyre
-modifier_jakiro_macropyre_burn
 
 --]]
 
@@ -189,23 +265,28 @@ local castRDesire, castRLocation
 function X.SkillsComplement()
 	if J.CanNotUseAbility( bot ) then return end
 
+	abilityQ  = bot:GetAbilityByName('jakiro_dual_breath')
+	abilityW  = bot:GetAbilityByName('jakiro_ice_path')
+	abilityE  = bot:GetAbilityByName('jakiro_liquid_fire')
+	abilityAS = bot:GetAbilityByName('jakiro_liquid_ice')
+	abilityR  = bot:GetAbilityByName('jakiro_macropyre')
+
+	-- Teamfight rhythm ("roll keyboard then right-click"):
+	--   1) W Ice Path (hard stun) -> 2) R Macropyre (burn zone) -> 3) Q Dual Breath (heavy slow+burn)
+	--   -> 4) E Liquid Fire (AS slow+burn) -> 5) AS Liquid Ice (MS slow+bonus dmg; independent 0-mana CD with Shard!)
+	--   Once spells are on CD, auto-attack continuously with Double Trouble + Mjollnir/Hydra/Basher!
 	castWDesire, castWLocation = X.ConsiderW()
 	if ( castWDesire > 0 )
 	then
-
 		J.SetQueuePtToINT( bot, true )
-
 		bot:ActionQueue_UseAbilityOnLocation( abilityW, castWLocation )
 		return
 	end
 
-
 	castRDesire, castRLocation = X.ConsiderR()
 	if ( castRDesire > 0 )
 	then
-
 		J.SetQueuePtToINT( bot, true )
-
 		bot:ActionQueue_UseAbilityOnLocation( abilityR, castRLocation )
 		return
 	end
@@ -213,9 +294,7 @@ function X.SkillsComplement()
 	castQDesire, castQTarget = X.ConsiderQ()
 	if ( castQDesire > 0 )
 	then
-
 		J.SetQueuePtToINT( bot, true )
-
 		bot:ActionQueue_UseAbilityOnLocation( abilityQ, castQTarget )
 		return
 	end
@@ -223,25 +302,18 @@ function X.SkillsComplement()
 	castEDesire, castETarget = X.ConsiderE()
 	if ( castEDesire > 0 )
 	then
-
 		J.SetQueuePtToINT( bot, true )
-
 		bot:ActionQueue_UseAbilityOnEntity( abilityE, castETarget )
 		return
 	end
-	
-	
+
 	castASDesire, castASTarget = X.ConsiderAS()
 	if ( castASDesire > 0 )
 	then
-
 		J.SetQueuePtToINT( bot, true )
-
 		bot:ActionQueue_UseAbilityOnEntity( abilityAS, castASTarget )
 		return
 	end
-
-
 end
 
 function X.ConsiderQ()
@@ -285,7 +357,7 @@ function X.ConsiderQ()
 		end
 	end
 
-	if J.IsGoingOnSomeone( bot ) and #nEnemyHeroes == 1
+	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
 		and J.CanCastOnNonMagicImmune( botTarget )
@@ -578,7 +650,7 @@ function X.ConsiderE()
 	then
 		if  J.IsRoshan(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
@@ -588,13 +660,20 @@ function X.ConsiderE()
     if J.IsDoingTormentor(bot)
 	then
 		if  J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
+	-- Fast wave / camp clear when farming (free with Shard, very cheap without)
+	if J.IsFarming(bot) and (bot:HasModifier('modifier_item_aghanims_shard') or J.GetMP(bot) >= 0.45) then
+		local creeps = bot:GetNearbyCreeps(nCastRange, true)
+		if creeps ~= nil and #creeps >= 2 and J.IsValid(creeps[1]) and J.CanBeAttacked(creeps[1]) then
+			return BOT_ACTION_DESIRE_HIGH, creeps[1]
+		end
+	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -603,52 +682,36 @@ end
 function X.ConsiderAS()
 	if not J.CanCastAbility(abilityAS) then return 0 end
 
+	-- Patch 7.42 VPK: jakiro_liquid_ice targets HERO | BASIC (NOT buildings!).
+	-- With Aghanim's Shard, shares_cooldown = 0 and mana cost = 0 -> independent 4s CD orb alongside Liquid Fire!
 	local nCastRange = bot:GetAttackRange() + 200
 	if nCastRange > 1300 then nCastRange = 1300 end
 
+	local hasShard = bot:HasModifier('modifier_item_aghanims_shard')
 	local botTarget = J.GetProperTarget( bot )
-	local aTarget = bot:GetAttackTarget()
 	local nEnemyHeroes = bot:GetNearbyHeroes( nCastRange, true, BOT_MODE_NONE )
 
-
-	if J.IsValidBuilding(aTarget)
-		and J.IsInRange( aTarget, bot, nCastRange )
-	then
-		return BOT_ACTION_DESIRE_HIGH, aTarget
-	end
-
-
-	if aTarget == nil and #nEnemyHeroes == 0
-	then
-		local hEnemyTowerList = bot:GetNearbyTowers( nCastRange + 36, true )
-		local hEnemyBarrackList = bot:GetNearbyBarracks( nCastRange + 36, true )
-		local hTarget = hEnemyTowerList[1]
-		if hTarget == nil then hTarget = hEnemyBarrackList[1] end
-		if hTarget ~= nil
-			and not hTarget:IsAttackImmune()
-			and not hTarget:IsInvulnerable()
-			and not hTarget:HasModifier( "modifier_fountain_glyph" )
-			and not hTarget:HasModifier( "modifier_backdoor_protection_active" )
-		then
-			return BOT_ACTION_DESIRE_HIGH, hTarget
+	-- Teamfight: apply heavy MS slow + bonus damage per spell/attack instance to priority enemy hero!
+	if J.IsInTeamFight( bot, 1200 ) then
+		local bestTarget = nil
+		local bestScore = -1
+		for _, enemy in pairs( nEnemyHeroes or {} ) do
+			if J.IsValidHero( enemy )
+			and not J.IsSuspiciousIllusion( enemy )
+			and J.CanCastOnNonMagicImmune( enemy )
+			then
+				local sc = (J.IsCore(enemy) and 1.3 or 1.0) * (1.2 - J.GetHP(enemy))
+				if enemy == botTarget then sc = sc + 0.5 end
+				if sc > bestScore then
+					bestScore = sc
+					bestTarget = enemy
+				end
+			end
+		end
+		if bestTarget ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, bestTarget
 		end
 	end
-
-
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) )
-	then
-		local towers = bot:GetNearbyTowers( nCastRange, true )
-		if J.IsValidBuilding(towers[1]) and J.CanBeAttacked(towers[1])
-		then
-			return BOT_ACTION_DESIRE_HIGH, towers[1]
-		end
-		local barracks = bot:GetNearbyBarracks( nCastRange, true )
-		if J.IsValidBuilding(barracks[1]) and J.CanBeAttacked(barracks[1])
-		then
-			return BOT_ACTION_DESIRE_HIGH, barracks[1]
-		end
-	end
-
 
 	if J.IsGoingOnSomeone( bot )
 	then
@@ -660,6 +723,49 @@ function X.ConsiderAS()
 		end
 	end
 
+	if J.IsRetreating( bot ) and not J.IsRealInvisible( bot ) then
+		if J.IsValidHero( nEnemyHeroes[1] )
+		and J.CanCastOnNonMagicImmune( nEnemyHeroes[1] )
+		and J.IsInRange( bot, nEnemyHeroes[1], nCastRange )
+		then
+			return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]
+		end
+	end
+
+	if J.IsDoingRoshan( bot ) then
+		if J.IsRoshan( botTarget )
+		and J.CanCastOnNonMagicImmune( botTarget )
+		and J.IsInRange( bot, botTarget, nCastRange )
+		and J.IsAttacking( bot )
+		then
+			return BOT_ACTION_DESIRE_HIGH, botTarget
+		end
+	end
+
+	if J.IsDoingTormentor( bot ) then
+		if J.IsTormentor( botTarget )
+		and J.IsInRange( bot, botTarget, nCastRange )
+		and J.IsAttacking( bot )
+		then
+			return BOT_ACTION_DESIRE_HIGH, botTarget
+		end
+	end
+
+	-- With Shard (0 mana, independent 4s CD): also use Liquid Ice to burst high-HP creeps when farming/pushing
+	if hasShard and (J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot )) then
+		local creeps = bot:GetNearbyCreeps( nCastRange, true )
+		local bestCreep = nil
+		local bestHp = 0
+		for _, c in pairs( creeps or {} ) do
+			if J.IsValid( c ) and J.CanBeAttacked( c ) and not c:IsAncientCreep() and c:GetHealth() > bestHp then
+				bestHp = c:GetHealth()
+				bestCreep = c
+			end
+		end
+		if bestCreep ~= nil and bestHp >= 250 then
+			return BOT_ACTION_DESIRE_HIGH, bestCreep
+		end
+	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -742,13 +848,16 @@ function X.ConsiderR()
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
-			and botTarget:GetHealth() > 600
-			and J.CanCastOnNonMagicImmune( botTarget )
-			and J.IsInRange( botTarget, bot, nCastRange -200 )
+			and botTarget:GetHealth() > 550
+			and (J.CanCastOnNonMagicImmune( botTarget ) or bot:HasScepter())
+			and J.IsInRange( botTarget, bot, nCastRange - 200 )
 			and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
 			local targetAllies = botTarget:GetNearbyHeroes( 2 * nRadius, false, BOT_MODE_NONE )
-			if #targetAllies >= 2 or J.IsInRange( botTarget, bot, 600 )
+			local targetDisabledOrSlowed = J.IsDisabled( botTarget )
+				or botTarget:HasModifier('modifier_jakiro_dual_breath_slow')
+				or botTarget:HasModifier('modifier_jakiro_liquid_ice')
+			if #targetAllies >= 2 or targetDisabledOrSlowed or J.IsInRange( botTarget, bot, math.max(700, bot:GetAttackRange() + 100) )
 			then
 				return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, nCastPoint)
 			end

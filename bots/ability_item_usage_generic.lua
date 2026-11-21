@@ -5251,25 +5251,37 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 	end
 
-	-- Roshan (skip TP while refilling HP/MP <50% at fountain; TP directly to staging tower during gather!)
+	-- Roshan: only TP when TP genuinely beats walking straight to Roshan by >=6.0s (7.5s post-HG)!
+	-- After breaking a lane of High Ground, walking directly from enemy base to Roshan is often faster
+	-- than TPing back to our own tower + marching, AND saves 80s TP cooldown + gather delay.
 	if J.IsDoingRoshan(bot)
 	and nEnemyCount == 0
 	and not J.IsRoshanCloseToChangingSides()
 	then
 		local roshDec = Strategy.EvaluateRoshanDecision(bot)
 		if roshDec ~= nil and roshDec.active and not roshDec.needHeal then
-			local destLoc = (roshDec.phase == "gather" and roshDec.stagingLoc) or roshDec.roshanLoc or J.GetCurrentRoshanLocation()
+			local roshLoc = roshDec.roshanLoc or J.GetCurrentRoshanLocation()
+			local destLoc = (roshDec.phase == "gather" and roshDec.stagingLoc) or roshLoc
 			local targetLoc = J.GetNearbyLocationToTp(destLoc)
 
 			local tpLocDist = GetUnitToLocationDistance(bot, targetLoc)
 			local destDist = GetUnitToLocationDistance(bot, destLoc)
 			local tpToDestDist = J.GetLocationToLocationDistance(targetLoc, destLoc)
-			local roshCommitted = Strategy.IsRoshanCommitted()
-			local minDist = roshCommitted and 3600 or 8000
+			local distToRosh = GetUnitToLocationDistance(bot, roshLoc)
+			local tpToRoshDist = J.GetLocationToLocationDistance(targetLoc, roshLoc)
 
-			if tpLocDist > (roshCommitted and 2000 or 8000)
+			local ms = math.max(300, bot:GetCurrentMovementSpeed() or 360)
+			local directWalkSec = distToRosh / ms
+			local tpTotalSec = 3.5 + (tpToRoshDist / ms) -- 3.0s channel + cast/multi-TP margin
+			local minTimeSavedSec = (roshDec.reason == "rosh_post_hg") and 7.5 or 6.0
+
+			local roshCommitted = Strategy.IsRoshanCommitted()
+			local minDist = roshCommitted and 4500 or 8000
+
+			if tpLocDist > (roshCommitted and 2200 or 8000)
 			and destDist > minDist
-			and tpToDestDist + 1200 < destDist
+			and tpToDestDist + 1800 < destDist
+			and (directWalkSec - tpTotalSec) >= minTimeSavedSec
 			then
 				if botName == 'npc_dota_hero_furion'
 				then
