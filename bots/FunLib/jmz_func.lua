@@ -1557,12 +1557,29 @@ function J.IsGoingOnSomeone( bot )
 
 	local mode = bot:GetActiveMode()
 
-	return mode == BOT_MODE_ROAM
+	if mode == BOT_MODE_ROAM
 		or mode == BOT_MODE_TEAM_ROAM
 		or mode == BOT_MODE_GANK
 		or mode == BOT_MODE_ATTACK
 		or mode == BOT_MODE_DEFEND_ALLY
+	then
+		return true
+	end
 
+	-- Enable full teamfight spells/ultimates/items when fighting contesting enemy heroes
+	-- strictly inside the 1600u Roshan/Tormentor zone (never chase past 1600u leash!)
+	if mode == BOT_MODE_ROSHAN or (mode == BOT_MODE_OUTPOST and bot.tormentor_state == true) then
+		local t = bot:GetTarget()
+		if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
+			local anchor = bot._objFightAnchor
+			if anchor == nil
+			or (GetUnitToLocationDistance(bot, anchor) <= 1650 and GetUnitToLocationDistance(t, anchor) <= 1650) then
+				return true
+			end
+		end
+	end
+
+	return false
 end
 
 local function IsEnemyTerrorbladeNear(unit, nRadius)

@@ -97,8 +97,11 @@ local State = {
 	tormentorLastLiveLoc = nil,
 	tormentorUnit = nil,
 	tormentorLastScan = -100,
-	tormentorHealFlags = {},      -- [pid] = true while healing to >=78% HP at fountain
-	tormentorPendingRespawnTP = {}, -- [pid] = true if ally died during active Tormentor window
+	tormentorStage = "gather",        -- two-phase sticky state: "gather" (at nearest tower) -> "attack"
+	tormentorGatherStartedAt = nil,
+	tormentorFullBotsAt = nil,
+	tormentorHealFlags = {},          -- [pid] = true while refilling HP/MP at fountain
+	tormentorPendingRespawnTP = {},   -- [pid] = true if ally died during active Tormentor window
 
 	lastDefendEval = {}, -- [lane] = { t, building, eval }
 	chatCooldown = {},   -- [key] = lastGameTime
@@ -841,6 +844,51 @@ function S.ShouldJoinPushCampaign(bot)
 	return true
 end
 
+local function CountAliveAlliesNearLoc(loc, radius)
+	if loc == nil then return 0 end
+	local count = 0
+	for _, ally in pairs(State.allies) do
+		if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, loc) <= radius then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+-- Helper used by PushCampaign to hand off cleanly to Roshan right after a tower/barracks falls
+-- (or when no push is active and Roshan stalemate/window is ready).
+local function IsTeamRoshanReadyNow(now)
+	if not J.IsRoshanAlive() then return false end
+	if S.GetTormentorLockLevel() == "hard" then return false end
+	local turbo = IsTurbo()
+	local minRoshTime = turbo and (10 * 60) or (14 * 60)
+	if now < minRoshTime then return false end
+
+	local aliveAllies = 0
+	local longDeadEnemies = 0
+	local longDeadThreshold = turbo and 15.0 or 30.0
+	for _, ally in pairs(State.allies) do
+		if ally.alive then aliveAllies = aliveAllies + 1 end
+	end
+	if aliveAllies < 5 then return false end
+
+	for _, enemy in pairs(State.enemies) do
+		if not enemy.alive and enemy.reviveTime > longDeadThreshold then
+			longDeadEnemies = longDeadEnemies + 1
+		end
+	end
+	local stalemateNeeded = turbo and (3.5 * 60) or (5 * 60)
+	local isStalemate = State.stalemateSince ~= nil and (now - State.stalemateSince) >= stalemateNeeded
+	local isWindow = longDeadEnemies >= 2
+	if not (isStalemate or isWindow) then return false end
+
+	local myTeam = GetTeam()
+	local ourAncient = GetAncient(myTeam)
+	local baseSafe = J.Utils.CountEnemyHeroesOnHighGround(myTeam) == 0
+		and (ourAncient == nil or J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2400) == 0)
+	return baseSafe
+end
+
 function S.EvaluatePushCampaign(bot, preferredLane)
 	S.UpdateTracker()
 	local now = DotaTime()
@@ -895,19 +943,34 @@ function S.EvaluatePushCampaign(bot, preferredLane)
 		end
 
 		if objectiveDone then
-			-- Objective taken! Disperse cleanly with NO cooldown so next frame picks next target/tier
+			-- Objective taken! Clear campaign; if team Roshan is ready (and not all 3 lanes razed to end Ancient),
+			-- pause push startup briefly so Slot 18 (mode_roshan_generic) receives a clean handoff right after tower/rax fall!
 			State.pushCampaign = nil
 			camp = nil
+			if not allRazed and IsTeamRoshanReadyNow(now) then
+				State.pushCooldownUntil = math.max(State.pushCooldownUntil, now + 4.0)
+				return {
+					active = false,
+					lane = nil,
+					targetTier = 0,
+					reason = "objective_done_roshan_handoff",
+					hgAllowed = hgEval.allowed,
+					lead = hgEval.lead,
+					teamPowerRatio = teamPower.ratio,
+				}
+			end
 		else
 			-- Check failure / abort (much more forgiving than entry so team doesn't flap!)
 			local wiped = (hgEval.aliveAllies <= 2 and hgEval.aliveEnemies >= hgEval.aliveAllies + 1)
 				or (hgEval.aliveAllies <= hgEval.aliveEnemies - 2)
-			local timedOut = (now - camp.startedAt) > (camp.isCounterPush and 75.0 or 95.0)
+			local enemyDead = 5 - hgEval.aliveEnemies
+			local objLoc = GetLaneObjectiveLocation(camp.lane, camp.targetTier)
+			local activelySieging = (enemyDead >= 2) or (CountAliveAlliesNearLoc(objLoc, 2600) >= 1)
+			local timedOut = (not activelySieging) and ((now - camp.startedAt) > (camp.isCounterPush and 75.0 or 95.0))
 			local ecoCollapsed = false
 
 			if camp.isCounterPush then
 				-- Behind-team empty-lane counter-push: abort cleanly without feeding if >=2 enemies rotate & outgun us!
-				local objLoc = GetLaneObjectiveLocation(camp.lane, camp.targetTier)
 				if objLoc ~= nil then
 					local localFight = S.EvaluateAreaFight(objLoc, 2200)
 					if localFight.enemyCount >= 2 and localFight.ratio < 0.78 then
@@ -947,6 +1010,20 @@ function S.EvaluatePushCampaign(bot, preferredLane)
 		local lane = allRazed and LANE_MID or preferredLane
 		if lane ~= nil and (allRazed or not S.IsLaneRazed(lane)) then
 			local tier = allRazed and 4 or S.GetLaneTier(lane)
+			-- If team Roshan is ready right now (stalemate or river wipe) and we are NOT already pressing this enemy tower,
+			-- yield to Roshan rather than starting a brand-new push campaign ahead of Slot 18!
+			local candidateObjLoc = GetLaneObjectiveLocation(lane, tier)
+			if not allRazed and IsTeamRoshanReadyNow(now) and CountAliveAlliesNearLoc(candidateObjLoc, 2600) < 2 then
+				return {
+					active = false,
+					lane = nil,
+					targetTier = 0,
+					reason = "yield_roshan_ready",
+					hgAllowed = hgEval.allowed,
+					lead = hgEval.lead,
+					teamPowerRatio = teamPower.ratio,
+				}
+			end
 			local enemyDead = 5 - hgEval.aliveEnemies
 			local timelineUrgent = (tier == 1 and timeline.pushT1Now) or (tier == 2 and timeline.pushT2Now)
 			local pickoffWindow = (now >= minCampaignTime and enemyDead >= 1 and hgEval.aliveAllies > hgEval.aliveEnemies)
@@ -1914,12 +1991,63 @@ local function GetTeamWaitingLoc(corner)
 	return (myTeam == TEAM_RADIANT) and TORMENTOR_NIGHT_WAIT_RADIANT or TORMENTOR_NIGHT_WAIT_DIRE
 end
 
+local ALL_TOWER_SLOTS = {
+	TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3,
+	TOWER_MID_1, TOWER_MID_2, TOWER_MID_3,
+	TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3,
+	TOWER_BASE_1, TOWER_BASE_2,
+}
+
+-- Find the closest standing allied tower to `targetLoc` as the team staging rally point.
+local function GetNearestAlliedTowerStagingLoc(targetLoc)
+	local myTeam = GetTeam()
+	local bestTower = nil
+	local bestDist = 999999
+	for _, slot in ipairs(ALL_TOWER_SLOTS) do
+		local tw = GetTower(myTeam, slot)
+		if tw ~= nil and not tw:IsNull() and tw:IsAlive() then
+			local d = J.GetDistance(tw:GetLocation(), targetLoc)
+			if d < bestDist then
+				bestDist = d
+				bestTower = tw
+			end
+		end
+	end
+	if bestTower ~= nil then
+		return J.VectorTowards(bestTower:GetLocation(), targetLoc, 220)
+	end
+	local anc = GetAncient(myTeam)
+	if anc ~= nil then
+		return anc:GetLocation()
+	end
+	return targetLoc
+end
+
+-- Shared fountain-refill check for BOTH Tormentor & Roshan:
+-- If HP < 50% OR MP < 50% (ignoring manaless heroes/Huskar) during gather phase or while not already
+-- inside the objective pit, return to fountain and refill to >= 88% HP & >= 85% MP before moving/TPing!
+local function CheckBotNeedsFountainRefill(bot, flagTable, objLoc, isGatherPhase)
+	if bot == nil or bot:IsNull() then return false end
+	local pid = bot:GetPlayerID()
+	local hp = J.GetHP(bot)
+	local hasMana = (bot:GetMaxMana() or 0) > 10 and bot:GetUnitName() ~= 'npc_dota_hero_huskar'
+	local mp = hasMana and J.GetMP(bot) or 1.0
+	local distToObj = GetUnitToLocationDistance(bot, objLoc)
+
+	if (isGatherPhase or distToObj > 1500) and (hp < 0.50 or mp < 0.50) then
+		flagTable[pid] = true
+	elseif flagTable[pid] and hp >= 0.88 and (not hasMana or mp >= 0.85) then
+		flagTable[pid] = false
+	end
+	return flagTable[pid] == true
+end
+
 local function ResolveTormentorLocations(nextSpawn, now)
 	local live = ScanLiveTormentor()
 	if live ~= nil then
 		local loc = live:GetLocation()
 		local corner = (loc.x >= 0) and "day" or "night"
-		return loc, GetTeamWaitingLoc(corner), live
+		return loc, GetNearestAlliedTowerStagingLoc(loc), GetTeamWaitingLoc(corner), live
 	end
 
 	local corner = State.tormentorPitOverride
@@ -1927,10 +2055,8 @@ local function ResolveTormentorLocations(nextSpawn, now)
 		-- Predict pit based on time-of-day AT spawn (e.g. 15:00 = night -> top-left pit)
 		corner = GetTormentorCornerForTime(nextSpawn + 1.0)
 	end
-	if corner == "day" then
-		return TORMENTOR_DAY_LOC, GetTeamWaitingLoc("day"), nil
-	end
-	return TORMENTOR_NIGHT_LOC, GetTeamWaitingLoc("night"), nil
+	local pitLoc = (corner == "day") and TORMENTOR_DAY_LOC or TORMENTOR_NIGHT_LOC
+	return pitLoc, GetNearestAlliedTowerStagingLoc(pitLoc), GetTeamWaitingLoc(corner), nil
 end
 
 function S.RecordTormentorKilled(killTime)
@@ -1946,6 +2072,9 @@ function S.RecordTormentorKilled(killTime)
 	State.tormentorPitOverride = nil
 	State.tormentorLastLiveLoc = nil
 	State.tormentorUnit = nil
+	State.tormentorStage = "gather"
+	State.tormentorGatherStartedAt = nil
+	State.tormentorFullBotsAt = nil
 	State.tormentorHealFlags = {}
 	State.tormentorPendingRespawnTP = {}
 end
@@ -1999,6 +2128,9 @@ function S.EvaluateTormentorDecision(bot)
 
 	local lockLevel = S.GetTormentorLockLevel()
 	if lockLevel == "none" then
+		State.tormentorStage = "gather"
+		State.tormentorGatherStartedAt = nil
+		State.tormentorFullBotsAt = nil
 		return {
 			active = false,
 			lockLevel = "none",
@@ -2008,11 +2140,12 @@ function S.EvaluateTormentorDecision(bot)
 			needHeal = false,
 			criticalLow = false,
 			respawnedTP = false,
+			holdOutside = false,
 			alliesReady = 0,
 		}
 	end
 
-	local pitLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
+	local pitLoc, stagingLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
 
 	-- Verify live status once past spawn time if any ally has direct vision of the pit
 	if now >= nextSpawn + 4.0 and liveUnit == nil then
@@ -2048,7 +2181,7 @@ function S.EvaluateTormentorDecision(bot)
 				State.tormentorTriedAltPit = true
 				local curCorner = GetTormentorCornerForTime(nextSpawn + 1.0)
 				State.tormentorPitOverride = (curCorner == "day") and "night" or "day"
-				pitLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
+				pitLoc, stagingLoc, waitLoc, liveUnit = ResolveTormentorLocations(nextSpawn, now)
 			else
 				-- Pit checked empty past spawn+12s (enemy already killed it) -> release immediately!
 				S.RecordTormentorKilled(now)
@@ -2064,13 +2197,13 @@ function S.EvaluateTormentorDecision(bot)
 		State.roshanCampaign = nil
 	end
 
-	-- Announce + ping 60s before spawn and at spawn!
+	-- Announce + ping staging tower 60s before spawn, and pit when attacking!
 	if bot ~= nil and not bot:IsNull() and bot:IsAlive() then
 		local cycleTag = tostring(State.tormentorKilledCount)
 		if now < nextSpawn then
 			local msg = Localization.Get('say_tormentor_prestage')
 			if msg and SendTeamChatOnce(bot, 'tormentor_pre_' .. cycleTag, msg, 70) then
-				pcall(bot.ActionImmediate_Ping, bot, pitLoc.x, pitLoc.y, true)
+				pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
 			end
 		else
 			local msg = Localization.Get('say_tormentor_go')
@@ -2092,6 +2225,7 @@ function S.EvaluateTormentorDecision(bot)
 				lockLevel = "soft",
 				phase = "yield_defend",
 				tormentorLoc = pitLoc,
+				stagingLoc = stagingLoc,
 				waitingLoc = waitLoc,
 				desire = 0,
 				canAttack = false,
@@ -2104,48 +2238,84 @@ function S.EvaluateTormentorDecision(bot)
 		end
 	end
 
-	-- Per-bot <50% HP heal-at-fountain rule (hysteresis up to 78% HP so bots don't oscillate)
-	local needHeal = false
+	-- Per-bot HP < 50% OR MP < 50% fountain refill rule
+	local needHeal = CheckBotNeedsFountainRefill(bot, State.tormentorHealFlags, pitLoc, State.tormentorStage ~= "attack")
 	local criticalLow = false
 	local respawnedTP = false
 	if bot ~= nil and not bot:IsNull() then
 		local pid = bot:GetPlayerID()
 		local hp = J.GetHP(bot)
 		local distToPit = GetUnitToLocationDistance(bot, pitLoc)
-		if distToPit > 1500 and hp < 0.50 then
-			State.tormentorHealFlags[pid] = true
-		elseif State.tormentorHealFlags[pid] and hp >= 0.78 then
-			State.tormentorHealFlags[pid] = false
-		end
-		needHeal = (State.tormentorHealFlags[pid] == true)
 		criticalLow = (distToPit <= 1500 and hp < 0.18)
 		respawnedTP = (State.tormentorPendingRespawnTP[pid] == true)
 	end
 
-	-- Count alive allies gathered near Tormentor pit/wait area (wait for >=3 before hitting!)
-	local alliesReady = 0
-	for _, ally in pairs(State.allies) do
+	-- Count alive allies gathered at the nearest allied tower (`stagingLoc`) or already at pit,
+	-- and count alive allies right at the pit (`alliesAtPit`) for DPS safety (>= 3 before hitting!)
+	local aliveAllies = 0
+	local aliveBots = 0
+	local gatheredAllies = 0
+	local gatheredBots = 0
+	local alliesAtPit = 0
+	for pid, ally in pairs(State.allies) do
 		if ally.alive and ally.loc ~= nil then
-			if J.GetDistance(ally.loc, pitLoc) <= 1350 or J.GetDistance(ally.loc, waitLoc) <= 1100 then
-				alliesReady = alliesReady + 1
+			aliveAllies = aliveAllies + 1
+			if not ally.isHuman then aliveBots = aliveBots + 1 end
+			local atPit = J.GetDistance(ally.loc, pitLoc) <= 1350 or J.GetDistance(ally.loc, waitLoc) <= 1050
+			local atTower = J.GetDistance(ally.loc, stagingLoc) <= 1400
+			if atPit then alliesAtPit = alliesAtPit + 1 end
+			if (atTower or atPit) and not State.tormentorHealFlags[pid] then
+				gatheredAllies = gatheredAllies + 1
+				if not ally.isHuman then gatheredBots = gatheredBots + 1 end
 			end
 		end
 	end
 
-	-- Count visible enemies controlling the pit so a wiped team regroups outside instead of feeding 1-by-1!
+	-- Count visible enemies controlling the pit
 	local enemiesAtPit = 0
 	for _, enemy in pairs(State.enemies) do
 		if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 6.0 then
-			if J.GetDistance(enemy.lastLoc, pitLoc) <= 1150 then
+			if J.GetDistance(enemy.lastLoc, pitLoc) <= 1250 then
 				enemiesAtPit = enemiesAtPit + 1
 			end
 		end
 	end
-	local holdOutside = (enemiesAtPit >= 3 and alliesReady < enemiesAtPit - 1)
 
 	local alreadyDamaged = (liveUnit ~= nil and J.GetHP(liveUnit) < 0.95)
-	local canAttack = (not holdOutside) and (now >= nextSpawn) and (alliesReady >= 3 or alreadyDamaged)
-	local phase = (now < nextSpawn) and "prestage" or (holdOutside and "regroup" or (canAttack and "attack" or "gather"))
+
+	-- Two-phase sticky state machine: "gather" (at nearest allied tower) -> "attack" (march to pit)
+	if State.tormentorStage ~= "attack" then
+		if State.tormentorGatherStartedAt == nil then
+			State.tormentorGatherStartedAt = now
+		end
+		-- Only leave nearest tower once within 15s of spawn (no idling in enemy fog 50s early!)
+		if now >= nextSpawn - 15.0 then
+			if aliveBots >= 3 and gatheredBots >= aliveBots then
+				if State.tormentorFullBotsAt == nil then
+					State.tormentorFullBotsAt = now
+				end
+			else
+				State.tormentorFullBotsAt = nil
+			end
+			local fullTeamReady = (aliveAllies >= 3 and gatheredAllies >= aliveAllies)
+			local botsReadyAfterGrace = (State.tormentorFullBotsAt ~= nil and (now - State.tormentorFullBotsAt) >= 15.0 and gatheredBots >= 3)
+			local gatherTimeout = (now >= nextSpawn + 10.0 and State.tormentorGatherStartedAt ~= nil and (now - State.tormentorGatherStartedAt) >= 40.0 and gatheredAllies >= 3)
+			if fullTeamReady or botsReadyAfterGrace or gatherTimeout or (alreadyDamaged and gatheredAllies >= 3) then
+				State.tormentorStage = "attack"
+			end
+		end
+	else
+		-- If squad got wiped/scattered at a contested pit, fall back to "gather" at nearest tower instead of feeding 1-by-1!
+		if alliesAtPit <= 1 and enemiesAtPit >= 2 and not alreadyDamaged and aliveAllies >= 2 then
+			State.tormentorStage = "gather"
+			State.tormentorGatherStartedAt = now
+			State.tormentorFullBotsAt = nil
+		end
+	end
+
+	local inAttackPhase = (State.tormentorStage == "attack")
+	local canAttack = inAttackPhase and (now >= nextSpawn) and (alliesAtPit >= 3 or alreadyDamaged)
+	local phase = inAttackPhase and (canAttack and "attack" or "march") or "gather"
 	-- Hard lock: 0.97 beats all modes; Soft lock: 0.76 yields cleanly to Defend (0.78/0.86/0.96) while blocking Push/Farm/Ward/Rune/Roam
 	local desire = (lockLevel == "hard") and 0.97 or 0.76
 
@@ -2154,14 +2324,15 @@ function S.EvaluateTormentorDecision(bot)
 		lockLevel = lockLevel,
 		phase = phase,
 		tormentorLoc = pitLoc,
+		stagingLoc = stagingLoc,
 		waitingLoc = waitLoc,
 		tormentorUnit = liveUnit,
-		alliesReady = alliesReady,
+		alliesReady = alliesAtPit,
 		canAttack = canAttack,
 		needHeal = needHeal,
 		criticalLow = criticalLow,
 		respawnedTP = respawnedTP,
-		holdOutside = holdOutside,
+		holdOutside = false,
 		desire = desire,
 	}
 end
@@ -2266,19 +2437,24 @@ function S.EvaluateRoshanDecision(bot)
 	local turbo = IsTurbo()
 	local roshAlive = J.IsRoshanAlive()
 	local roshLoc = ResolveRoshanLocation(bot, now, roshAlive)
+	local stagingLoc = GetNearestAlliedTowerStagingLoc(roshLoc)
 
 	-- First Tormentor hard lock overrides Roshan completely
 	if S.GetTormentorLockLevel() == "hard" then
 		State.roshanCampaign = nil
-		return { active = false, isSolo = false, phase = "yield_tormentor", reason = "tormentor_hard", roshanLoc = roshLoc, desire = 0 }
+		return { active = false, isSolo = false, phase = "yield_tormentor", reason = "tormentor_hard", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
 	end
 
 	local aliveAllies = 0
+	local aliveBots = 0
 	local aliveEnemies = 0
 	local longDeadEnemies = 0
 	local longDeadThreshold = turbo and 15.0 or 30.0
 	for _, ally in pairs(State.allies) do
-		if ally.alive then aliveAllies = aliveAllies + 1 end
+		if ally.alive then
+			aliveAllies = aliveAllies + 1
+			if not ally.isHuman then aliveBots = aliveBots + 1 end
+		end
 	end
 	for _, enemy in pairs(State.enemies) do
 		if enemy.alive then
@@ -2294,7 +2470,7 @@ function S.EvaluateRoshanDecision(bot)
 	local ourAncient = GetAncient(myTeam)
 	local ancientUnderSiege = ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 1600) >= 2 and J.GetHP(ourAncient) < 0.75
 
-	-- 1. Check active committed team Roshan campaign (STRICT exit rules!)
+	-- 1. Check active committed team Roshan campaign (STRICT exit rules + two-phase gather -> attack!)
 	local camp = State.roshanCampaign
 	if camp ~= nil and camp.active then
 		local shouldExit = false
@@ -2324,23 +2500,57 @@ function S.EvaluateRoshanDecision(bot)
 
 		if shouldExit then
 			State.roshanCampaign = nil
-			return { active = false, isSolo = false, phase = "exited", reason = exitReason, roshanLoc = roshLoc, desire = 0 }
+			return { active = false, isSolo = false, phase = "exited", reason = exitReason, roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
 		end
 
+		camp.healFlags = camp.healFlags or {}
+		local needHeal = CheckBotNeedsFountainRefill(bot, camp.healFlags, roshLoc, camp.stage ~= "attack")
+
+		-- Two-phase sticky transition: "gather" (at nearest allied tower) -> "attack" (march to Roshan pit!)
+		if camp.stage ~= "attack" and roshAlive then
+			local gatheredAllies = 0
+			local gatheredBots = 0
+			for pid, ally in pairs(State.allies) do
+				if ally.alive and ally.loc ~= nil and not camp.healFlags[pid] then
+					local atTower = J.GetDistance(ally.loc, stagingLoc) <= 1400
+					local atPit = J.GetDistance(ally.loc, roshLoc) <= 1600
+					if atTower or atPit then
+						gatheredAllies = gatheredAllies + 1
+						if not ally.isHuman then gatheredBots = gatheredBots + 1 end
+					end
+				end
+			end
+			if aliveBots >= 3 and gatheredBots >= aliveBots then
+				if camp.fullBotsAt == nil then camp.fullBotsAt = now end
+			else
+				camp.fullBotsAt = nil
+			end
+			local roshDamaged = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and J.GetHP(State.roshanLiveUnit) < 0.95)
+			local fullTeamReady = (aliveAllies >= 3 and gatheredAllies >= aliveAllies)
+			local botsReadyAfterGrace = (camp.fullBotsAt ~= nil and (now - camp.fullBotsAt) >= 15.0 and gatheredBots >= math.min(4, aliveBots))
+			local gatherTimeout = ((now - (camp.gatherStartedAt or camp.startedAt)) >= 35.0 and gatheredAllies >= 3)
+			if fullTeamReady or botsReadyAfterGrace or gatherTimeout or (roshDamaged and gatheredAllies >= 3) then
+				camp.stage = "attack"
+			end
+		end
+
+		local phase = (not roshAlive) and "pickup" or (camp.stage == "attack" and "attack" or "gather")
 		return {
 			active = true,
 			isSolo = false,
-			phase = roshAlive and "kill" or "pickup",
+			phase = phase,
 			reason = camp.reason,
 			roshanLoc = roshLoc,
+			stagingLoc = stagingLoc,
+			needHeal = needHeal,
 			desire = 0.96,
 		}
 	end
 
 	-- 2. Try starting a new team Roshan campaign:
 	--    Precondition: 5 allies alive + >=14m (Turbo 10m) + Roshan alive + base safe
-	--    Optional: (a) Stalemate >=5m (Turbo 3.5m) with neither side leading/trailing (>4000 NW)
-	--           OR (b) Window: >=2 enemy heroes dead with respawn remaining >30s (Turbo >15s)
+	--    Push-first rule: if an active team push campaign is already underway (e.g. just wiped
+	--    the enemy mid-push!), finish taking that tower (and both Barracks for T3!) BEFORE Roshan!
 	local minRoshTime = turbo and (10 * 60) or (14 * 60)
 	local stalemateNeeded = turbo and (3.5 * 60) or (5 * 60)
 	local stalemateDur = State.stalemateSince and (now - State.stalemateSince) or 0
@@ -2349,7 +2559,19 @@ function S.EvaluateRoshanDecision(bot)
 	local baseSafe = J.Utils.CountEnemyHeroesOnHighGround(myTeam) == 0
 		and (ourAncient == nil or J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2400) == 0)
 
-	-- Also honor explicit human ping on Roshan pit
+	local activePushInProgress = false
+	local pCamp = State.pushCampaign
+	if pCamp ~= nil and pCamp.active then
+		local pObjLoc = GetLaneObjectiveLocation(pCamp.lane, pCamp.targetTier)
+		local alliesPressingObj = CountAliveAlliesNearLoc(pObjLoc, 3200)
+		-- Stay committed to finish our target tower (and BOTH Barracks for T3!) during any active push/wipe;
+		-- only let a pure stalemate Roshan (not window, <2 enemies dead, nobody pressing outer tower) break an outer deadlock.
+		if deadEnemies >= 2 or pCamp.targetTier >= 3 or alliesPressingObj >= 1 or not isStalemate then
+			activePushInProgress = true
+		end
+	end
+
+	-- Also honor explicit human ping on Roshan pit (overrides push priority if human calls Rosh)
 	local humanPingedRosh = false
 	local human, humanPing = J.GetHumanPing()
 	if human ~= nil and humanPing ~= nil and humanPing.normal_ping and now > 60 then
@@ -2360,10 +2582,10 @@ function S.EvaluateRoshanDecision(bot)
 
 	if roshAlive and baseSafe then
 		local teamTriggerReason = nil
-		if aliveAllies >= 5 and now >= minRoshTime and (isStalemate or isWindow) then
-			teamTriggerReason = isWindow and "rosh_window" or "rosh_stalemate"
-		elseif humanPingedRosh and aliveAllies >= 4 then
+		if humanPingedRosh and aliveAllies >= 4 then
 			teamTriggerReason = "rosh_human_ping"
+		elseif not activePushInProgress and aliveAllies >= 5 and now >= minRoshTime and (isStalemate or isWindow) then
+			teamTriggerReason = isWindow and "rosh_window" or "rosh_stalemate"
 		end
 
 		if teamTriggerReason ~= nil then
@@ -2374,19 +2596,26 @@ function S.EvaluateRoshanDecision(bot)
 				startedAt = now,
 				reason = teamTriggerReason,
 				roshKilledAt = nil,
+				stage = "gather",
+				gatherStartedAt = now,
+				fullBotsAt = nil,
+				healFlags = {},
 			}
 			if bot ~= nil and not bot:IsNull() then
 				local msg = Localization.Get('say_roshan_go')
 				if msg and SendTeamChatOnce(bot, 'roshan_go_call', msg, 30) then
-					pcall(bot.ActionImmediate_Ping, bot, roshLoc.x, roshLoc.y, true)
+					pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
 				end
 			end
+			local needHeal = CheckBotNeedsFountainRefill(bot, State.roshanCampaign.healFlags, roshLoc, true)
 			return {
 				active = true,
 				isSolo = false,
-				phase = "kill",
+				phase = "gather",
 				reason = teamTriggerReason,
 				roshanLoc = roshLoc,
+				stagingLoc = stagingLoc,
+				needHeal = needHeal,
 				desire = 0.96,
 			}
 		end
@@ -2397,12 +2626,16 @@ function S.EvaluateRoshanDecision(bot)
 		if S.CanUrsaSoloRoshan(bot) then
 			local enemiesAtPit = J.GetEnemiesNearLoc(roshLoc, 1200)
 			if not (#enemiesAtPit >= 2 and J.GetHP(bot) < 0.35) then
+				State.ursaRoshHealFlags = State.ursaRoshHealFlags or {}
+				local needHeal = CheckBotNeedsFountainRefill(bot, State.ursaRoshHealFlags, roshLoc, false)
 				return {
 					active = true,
 					isSolo = true,
 					phase = "solo_ursa",
 					reason = "ursa_solo_rosh",
 					roshanLoc = roshLoc,
+					stagingLoc = stagingLoc,
+					needHeal = needHeal,
 					desire = 0.92,
 				}
 			end
@@ -2413,6 +2646,8 @@ function S.EvaluateRoshanDecision(bot)
 				phase = "pickup",
 				reason = "ursa_pickup_aegis",
 				roshanLoc = roshLoc,
+				stagingLoc = stagingLoc,
+				needHeal = false,
 				desire = 0.95,
 			}
 		end
@@ -2422,8 +2657,10 @@ function S.EvaluateRoshanDecision(bot)
 		active = false,
 		isSolo = false,
 		phase = "inactive",
-		reason = "none",
+		reason = activePushInProgress and "defer_active_push" or "none",
 		roshanLoc = roshLoc,
+		stagingLoc = stagingLoc,
+		needHeal = false,
 		desire = 0,
 	}
 end

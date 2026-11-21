@@ -5189,56 +5189,59 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 	end
 
-	-- Roshan
+	-- Roshan (skip TP while refilling HP/MP <50% at fountain; TP directly to staging tower during gather!)
 	if J.IsDoingRoshan(bot)
 	and nEnemyCount == 0
 	and not J.IsRoshanCloseToChangingSides()
 	then
-		local roshanLoc = J.GetCurrentRoshanLocation()
-		local targetLoc = J.GetNearbyLocationToTp(roshanLoc)
+		local roshDec = Strategy.EvaluateRoshanDecision(bot)
+		if roshDec ~= nil and roshDec.active and not roshDec.needHeal then
+			local destLoc = (roshDec.phase == "gather" and roshDec.stagingLoc) or roshDec.roshanLoc or J.GetCurrentRoshanLocation()
+			local targetLoc = J.GetNearbyLocationToTp(destLoc)
 
-		local tpLocDist = GetUnitToLocationDistance(bot, targetLoc)
-		local roshanLocDist = GetUnitToLocationDistance(bot, roshanLoc)
-		local tpToRoshDist = J.GetLocationToLocationDistance(targetLoc, roshanLoc)
-		local roshCommitted = Strategy.IsRoshanCommitted()
-		local minDist = roshCommitted and 4500 or 8000
+			local tpLocDist = GetUnitToLocationDistance(bot, targetLoc)
+			local destDist = GetUnitToLocationDistance(bot, destLoc)
+			local tpToDestDist = J.GetLocationToLocationDistance(targetLoc, destLoc)
+			local roshCommitted = Strategy.IsRoshanCommitted()
+			local minDist = roshCommitted and 3600 or 8000
 
-		if tpLocDist > (roshCommitted and 2200 or 8000)
-		and roshanLocDist > minDist
-		and tpToRoshDist + 1400 < roshanLocDist
-		then
-			if botName == 'npc_dota_hero_furion'
+			if tpLocDist > (roshCommitted and 2000 or 8000)
+			and destDist > minDist
+			and tpToDestDist + 1200 < destDist
 			then
-				local Teleportation = bot:GetAbilityByName('furion_teleportation')
-				if Teleportation:IsTrained()
-				and Teleportation:IsFullyCastable()
+				if botName == 'npc_dota_hero_furion'
 				then
-					bot.useProphetTP = true
-					bot.ProphetTPLocation = targetLoc
-					return BOT_ACTION_DESIRE_NONE
+					local Teleportation = bot:GetAbilityByName('furion_teleportation')
+					if Teleportation:IsTrained()
+					and Teleportation:IsFullyCastable()
+					then
+						bot.useProphetTP = true
+						bot.ProphetTPLocation = targetLoc
+						return BOT_ACTION_DESIRE_NONE
+					end
 				end
-			end
 
-			return BOT_ACTION_DESIRE_HIGH, targetLoc, 'ground', 'tp_roshan'
+				return BOT_ACTION_DESIRE_HIGH, targetLoc, 'ground', 'tp_roshan'
+			end
 		end
 	end
 
-	-- Tormentor (TP to nearest allied tower/outpost when far or right after respawning; skip while healing <50% HP!)
+	-- Tormentor (TP to nearest allied staging tower when far or right after respawning; skip while refilling HP/MP <50%!)
 	if J.IsDoingTormentor(bot)
 	and nEnemyCount == 0
 	then
 		local torDec = Strategy.EvaluateTormentorDecision(bot)
 		if torDec ~= nil and torDec.active and not torDec.needHeal then
-			local torLoc = torDec.tormentorLoc or J.GetTormentorLocation(team)
-			local distToTor = GetUnitToLocationDistance(bot, torLoc)
-			local minWalkDist = torDec.respawnedTP and 2600 or 3500
-			if distToTor > minWalkDist then
-				hEffectTarget = J.GetNearbyLocationToTp(torLoc)
+			local destLoc = (torDec.phase == "gather" and torDec.stagingLoc) or torDec.tormentorLoc or J.GetTormentorLocation(team)
+			local distToDest = GetUnitToLocationDistance(bot, destLoc)
+			local minWalkDist = torDec.respawnedTP and 2400 or 3400
+			if distToDest > minWalkDist then
+				hEffectTarget = J.GetNearbyLocationToTp(destLoc)
 				local distToTp = J.GetLocationToLocationDistance(bot:GetLocation(), hEffectTarget)
-				local distTpToTor = J.GetLocationToLocationDistance(hEffectTarget, torLoc)
+				local distTpToDest = J.GetLocationToLocationDistance(hEffectTarget, destLoc)
 				local minSavings = torDec.respawnedTP and 700 or 1200
 				sCastMotive = 'tormentor'
-				if distToTp > 1800 and (distTpToTor + minSavings < distToTor)
+				if distToTp > 1800 and (distTpToDest + minSavings < distToDest)
 				then
 					if botName == 'npc_dota_hero_furion'
 					then

@@ -92,7 +92,7 @@ function GetDesire()
 
 	local dec = Strategy.EvaluateRoshanDecision(bot)
 	activeDecision = dec
-	bot._roshanReason = dec.reason or "none"
+	bot._roshanReason = (dec.reason or "none") .. "_" .. (dec.phase or "none")
 
 	if dec.active then
 		if not dec.isSolo then
@@ -104,22 +104,46 @@ function GetDesire()
 	return BOT_MODE_DESIRE_NONE
 end
 
+local function ClearEnemyHeroTarget()
+	if bot == nil or bot:IsNull() then return end
+	bot._objFightAnchor = nil
+	local curT = bot:GetTarget()
+	if curT ~= nil and not curT:IsNull() and curT:IsHero() and curT:GetTeam() ~= bot:GetTeam() then
+		bot:SetTarget(nil)
+	end
+end
+
 function OnStart()
 end
 
 function OnEnd()
 	activeDecision = nil
+	ClearEnemyHeroTarget()
 end
+
+local FIGHT_LEASH_RADIUS = 1600 -- High-priority teamfight zone around Roshan; never chase past 1600u!
+local fNextStageJitter = 0
 
 function Think()
 	if J.CanNotUseActionExceptQueue(bot) then return end
-	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
 
 	local dec = activeDecision
 	if dec == nil or not dec.active then return end
 
 	local roshLoc = dec.roshanLoc or J.GetCurrentRoshanLocation()
+	local stagingLoc = dec.stagingLoc or roshLoc
 	local distToPit = GetUnitToLocationDistance(bot, roshLoc)
+
+	-- 0. HP < 50% OR MP < 50% before pit: refill fully at fountain (>=88% HP & >=85% MP) first!
+	if dec.needHeal then
+		ClearEnemyHeroTarget()
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+		local fountain = J.GetTeamFountain()
+		if fountain ~= nil and GetUnitToLocationDistance(bot, fountain) > 450 then
+			bot:Action_MoveToLocation(fountain)
+		end
+		return
+	end
 
 	-- 1. Priority pickup: Aegis / Cheese / Refresher Shard / Roshan's Banner
 	if distToPit <= 1300 then
@@ -129,6 +153,7 @@ function Think()
 				if (iName == 'item_aegis' or iName == 'item_cheese' or iName == 'item_refresher_shard' or iName == 'item_roshans_banner')
 				and J.GetDistance(drop.location, roshLoc) <= 1200 then
 					if ShouldBotPickUpRoshDrop(iName, drop.location) then
+						ClearEnemyHeroTarget()
 						if GetUnitToLocationDistance(bot, drop.location) > 200 then
 							bot:Action_MoveToLocation(drop.location)
 						else
@@ -141,16 +166,53 @@ function Think()
 		end
 	end
 
-	-- 2. Fight contesting enemies near the Roshan pit (stay committed in Roshan mode while defending the pit!)
-	local nearEnemies = bot:GetNearbyHeroes(1100, true, BOT_MODE_NONE)
-	if nearEnemies ~= nil and #nearEnemies > 0 then
+	-- 2. Phase 1 ("gather"): rally full squad safely at our NEAREST ALLIED TOWER before marching to Roshan!
+	if dec.phase == "gather" and not dec.isSolo then
+		local nearEnemies = bot:GetNearbyHeroes(1400, true, BOT_MODE_NONE)
 		local bestEnemy = nil
 		local bestScore = -1
-		for _, e in ipairs(nearEnemies) do
+		for _, e in ipairs(nearEnemies or {}) do
 			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
-				local inPitZone = GetUnitToLocationDistance(e, roshLoc) <= 1300 or GetUnitToUnitDistance(bot, e) <= 750
-				if inPitZone and (not dec.isSolo or e:GetAttackTarget() == bot or GetUnitToUnitDistance(bot, e) <= 650) then
-					local sc = (1.2 - J.GetHP(e)) * (J.IsCore(e) and 1.3 or 1.0)
+				if GetUnitToLocationDistance(e, stagingLoc) <= FIGHT_LEASH_RADIUS then
+					local sc = (1.3 - J.GetHP(e)) * (J.IsCore(e) and 1.3 or 1.0)
+					if sc > bestScore then
+						bestScore = sc
+						bestEnemy = e
+					end
+				end
+			end
+		end
+		if bestEnemy ~= nil and GetUnitToLocationDistance(bot, stagingLoc) <= FIGHT_LEASH_RADIUS then
+			bot._objFightAnchor = stagingLoc
+			bot:SetTarget(bestEnemy)
+			bot:Action_AttackUnit(bestEnemy, false)
+			return
+		end
+		ClearEnemyHeroTarget()
+
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+		local distStage = GetUnitToLocationDistance(bot, stagingLoc)
+		if distStage > 360 then
+			bot:Action_MoveToLocation(stagingLoc)
+		elseif DotaTime() >= fNextStageJitter then
+			bot:Action_MoveToLocation(stagingLoc + RandomVector(200))
+			fNextStageJitter = DotaTime() + RandomFloat(0.8, 1.6)
+		end
+		return
+	end
+
+	-- 3. Phase 2 ("attack" / "solo_ursa"):
+	--    HIGH-PRIORITY TEAMFIGHT vs any enemy hero inside 1600u of Roshan pit (drive them off first!),
+	--    with STRICT 1600u leash from roshLoc so enemies can NEVER lure us away (调虎离山)!
+	if distToPit <= FIGHT_LEASH_RADIUS then
+		local nearEnemies = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
+		local bestEnemy = nil
+		local bestScore = -1
+		for _, e in ipairs(nearEnemies or {}) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				local inZone = GetUnitToLocationDistance(e, roshLoc) <= FIGHT_LEASH_RADIUS
+				if inZone and (not dec.isSolo or e:GetAttackTarget() == bot or GetUnitToUnitDistance(bot, e) <= 650) then
+					local sc = (1.3 - J.GetHP(e)) * (J.IsCore(e) and 1.3 or 1.0)
 					if sc > bestScore then
 						bestScore = sc
 						bestEnemy = e
@@ -159,19 +221,23 @@ function Think()
 			end
 		end
 		if bestEnemy ~= nil then
+			-- Setting enemy hero target + leash anchor makes J.IsGoingOnSomeone(bot) == true so full teamfight spells fire!
+			bot._objFightAnchor = roshLoc
 			bot:SetTarget(bestEnemy)
 			bot:Action_AttackUnit(bestEnemy, false)
 			return
 		end
 	end
+	ClearEnemyHeroTarget()
 
-	-- 3. Move to the active Roshan pit
+	-- 4. Move to the active Roshan pit (also snaps back immediately if pushed past 1600u leash!)
 	if distToPit > 900 then
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
 		bot:Action_MoveToLocation(roshLoc)
 		return
 	end
 
-	-- 4. Attack Roshan continuously (bOnce = false so DPS & J.IsAttacking() stay 100% continuous!)
+	-- 5. Attack Roshan continuously (bOnce = false so DPS & J.IsAttacking() stay 100% continuous!)
 	local rosh = FindLiveRoshan(roshLoc)
 	if rosh ~= nil then
 		if bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == rosh then
@@ -195,6 +261,7 @@ function Think()
 	end
 
 	-- Roshan not visible yet (fog inside pit) -> step inside pit to gain vision
+	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
 	if distToPit > 220 then
 		bot:Action_MoveToLocation(roshLoc)
 	else

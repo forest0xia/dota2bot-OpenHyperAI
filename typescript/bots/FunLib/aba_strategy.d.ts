@@ -91,6 +91,7 @@ export interface TormentorDecision {
     lockLevel: "none" | "soft" | "hard";
     phase: string;
     tormentorLoc?: Vector;
+    stagingLoc?: Vector;
     waitingLoc?: Vector;
     tormentorUnit?: Unit | null;
     alliesReady: number;
@@ -108,6 +109,8 @@ export interface RoshanDecision {
     phase: string;
     reason: string;
     roshanLoc: Vector;
+    stagingLoc?: Vector;
+    needHeal?: boolean;
     desire: number;
 }
 
