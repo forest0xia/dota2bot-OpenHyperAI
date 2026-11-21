@@ -8691,7 +8691,17 @@ end
 
 function AbilityUsageThink()
 	if RefreshBotHandle() then return end
-	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+	-- Lifestealer Infest sets MODIFIER_STATE_INVULNERABLE + COMMAND_RESTRICTED + OUT_OF_GAME on `bot`,
+	-- while allied/enemy hero hosts never enter MinionThink. C++ CDOTA_Bot::UseAbilities still calls
+	-- AbilityUsageThink() while alive, and `life_stealer_consume` (UNRESTRICTED | IMMEDIATE) executes
+	-- cleanly via bot:Action_UseAbility(Consume), so exempt infested Lifestealer from IsInvulnerable().
+	local bInfestedLifestealer = botName == 'npc_dota_hero_life_stealer'
+		and bot:HasModifier('modifier_life_stealer_infest')
+	if (bot:IsInvulnerable() and not bInfestedLifestealer)
+		or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion()
+	then
+		return
+	end
 	if bot.lastAbilityFrameProcessTime == nil then bot.lastAbilityFrameProcessTime = DotaTime() end
 	if DotaTime() > 30 and (DotaTime() - bot.lastAbilityFrameProcessTime < (bot.frameProcessTime * (1 + Customize.ThinkLess))) and bot.isBear == nil then return end
 	bot.lastAbilityFrameProcessTime = DotaTime()

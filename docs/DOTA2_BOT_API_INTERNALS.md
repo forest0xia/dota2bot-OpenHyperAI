@@ -158,3 +158,23 @@ if unit:GetPrimaryAttribute() == ATTRIBUTE_ALL then ... end
 - **Path Actions**: `Action_MovePath(tWaypoints)`, `ActionPush_MovePath(tWaypoints)`, `ActionQueue_MovePath(tWaypoints)`, `ActionPush_Delay(fTime)`, `ActionQueue_Delay(fTime)`, plus `ActionPush_*` / `ActionQueue_*` variants of move/attack/cast/rune/item/drop/tree actions
 - **Damage & Regeneration Queries**: `GetHealthRegenPerStr()`, `GetManaRegenPerInt()`, `IsSpeciallyUndeniable()`, `TimeSinceDamagedByHero(hHero)`, `TimeSinceDamagedByPlayer(nID)`, `TimeSinceDamagedByTower()`, `TimeSinceDamagedByCreep()`
 - **Ability**: `hAbility:GetCooldown()` (base cooldown; documented scripts only listed `GetCooldownTimeRemaining()`)
+
+---
+
+## 6. `IsInvulnerable()` / `OUT_OF_GAME` Ability Dispatch & Lifestealer Infest Internals
+
+Verified against Patch 7.42 `server.dll`:
+
+### Engine Call Chain While Infested
+1. **`CDOTA_Ability_Life_Stealer_Infest::OnSpellStart` (`0x181155980`)**:
+   - Applies `modifier_life_stealer_infest` to Lifestealer (`bot`) and `modifier_life_stealer_infest_effect` to the host. **No dummy/proxy unit is spawned.**
+   - **`CDOTA_Modifier_Life_Stealer_Infest::CheckState` (`0x1810c6650`, bitmask `0x208904187`)** sets 10 states on Lifestealer: `ROOTED (0)`, `DISARMED (1)`, `ATTACK_IMMUNE (2)`, `INVISIBLE (7)`, `INVULNERABLE (8)`, `UNSELECTABLE (14)`, `COMMAND_RESTRICTED (20)`, `NO_HEALTH_BAR (23)`, `NO_UNIT_COLLISION (27)`, `OUT_OF_GAME (33)`. It does **not** set `SILENCED (3)`, `MUTED (4)`, `STUNNED (5)`, or `NIGHTMARED (11)`.
+   - `OnCreated` (`0x1810c5540`) calls `CDOTA_BaseNPC::UnHideAbilityToSlot(bot, "life_stealer_consume", "life_stealer_infest")` (`0x1826b4a20`), unhiding `life_stealer_consume` on `bot` (already trained via `Infest::OnUpgrade` @ `0x181167640`), hiding `life_stealer_infest` + Q/W/E, and continuously copying the host's `AbsOrigin` onto Lifestealer every tick (`0x1810c66f0`; auto-destroys if host dies).
+   - **Creep hosts (`(m_nUnitType & 3) == 0`)**: Applies `modifier_life_stealer_infest_creep` (`0x1810d22b0`), which auto-converts the creep's team/ownership/controllability (legacy `life_stealer_control` is dead code with zero callers in 7.42) and adds a copy of `life_stealer_consume` onto the creep, so `CDOTA_Bot::UpdateMinionList` (`0x18249dca0`) includes it and dispatches `MinionThink(hMinionUnit)`.
+   - **Allied / Scepter Enemy Hero hosts**: `modifier_life_stealer_infest_creep` is **never** applied and `UpdateMinionList` explicitly skips all non-illusion heroes (`(m_nUnitType & 1) != 0 && !IsIllusion`), so **`MinionThink` is never invoked for hero hosts**; only `bot` owns `life_stealer_consume` (Scepter enemy hosts also receive `modifier_life_stealer_infest_enemy_hero` with a 4.0s timer whose `OnDestroy` @ `0x1810cb2a0` auto-removes `modifier_life_stealer_infest`).
+2. **Bot VM Dispatch & Order Execution**:
+   - `CDOTA_Bot::UseAbilities` (`0x1824a0a60`) and `CDOTA_Bot::DoActionThink` (`0x18246b690`) check **only `bot->IsAlive()`** — C++ still calls Lua `AbilityUsageThink()` every tick while `bot` is `INVULNERABLE` / `OUT_OF_GAME`.
+   - `CDOTA_Bot_Script::CanBeSeen` (`0x1824d11a0`), `GetLocation` (`0x1824d96f0`), `GetNearbyHeroes` (`0x1824dbd90`), and `IsInvulnerable` (`0x1824e1350`) all short-circuit to visible for same-team units (`*(uint8*)(ent + 836) == GetCurrentBotTeam()`), so `bot:CanBeSeen()`, `bot:GetLocation()`, `bot:GetNearbyHeroes(...)`, and `bot:HasModifier('modifier_life_stealer_infest')` all work normally while infested, and `bot:IsInvulnerable()` returns `true` via bit 8 (`0x100`) of `m_nUnitState64` at `ent + 0xF68`.
+   - `CDOTA_BotAction_UseAbility::OnStart` (`0x18248db80`) only aborts on `MUTED / SILENCED / STUNNED / NIGHTMARED`, emits `OrderType = 8` (`CAST_NO_TARGET`), and `DOTA_ExecuteOrders` (`0x1820d6520`) explicitly exempts `DOTA_ABILITY_BEHAVIOR_UNRESTRICTED` (`0x100000`) from `MODIFIER_STATE_COMMAND_RESTRICTED` (`0x100000`). Because `life_stealer_consume` also carries `DOTA_ABILITY_BEHAVIOR_IMMEDIATE` (`0x800`), `CastAbilityNoTarget` (`0x18262fae0`) invokes `CastAbilityImmediately` (`0x18262f910`) → `Consume::OnSpellStart` (`0x1811556b0`) immediately.
+3. **Lua Pitfall (`ability_item_usage_generic.lua`)**:
+   - The generic `if bot:IsInvulnerable() ... then return end` guard at the top of `AbilityUsageThink()` completely blocked `X.ConsiderConsume()` on `bot`, trapping Lifestealer permanently inside allied heroes until host death. Exempting `npc_dota_hero_life_stealer` while `bot:HasModifier('modifier_life_stealer_infest')` (and driving exit conditions from objective world state rather than frozen `mode_*_generic` modes) resolves the stuck-inside-Infest bug for all host types.
