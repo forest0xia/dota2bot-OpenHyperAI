@@ -141,6 +141,10 @@ local Localization = {
         say_push_end = "All three lanes are down — group up mid to end the game!",
         say_space_push = "Pos 3/4/5 pressuring %s to create space — cores keep farming safely!",
         say_gank_squad = "Grouping up to hunt an isolated target!",
+        say_counter_push = "Enemies showing across the map — grouping up to counter-push %s Tier %d tower for space!",
+        say_roshan_go = "Roshan window open — all 5 group up for Roshan!",
+        say_tormentor_prestage = "Tormentor spawns in 60s — top up HP and gather at the offlane Tormentor pit!",
+        say_tormentor_go = "Tormentor is up — group up (or TP) and take it once 3+ are here!",
     },
     zh = {
         welcome_msgs = {
@@ -284,6 +288,10 @@ local Localization = {
         say_push_end = "三路已破，全员中路集合一波推基地！",
         say_space_push = "三四五号位去%s抱团牵制推塔，大哥安心刷钱！",
         say_gank_squad = "带人去抓对面刷钱的！",
+        say_counter_push = "敌人在另一侧露面，集合反推%s%d塔拉扯空间！",
+        say_roshan_go = "时机成熟，全员集合打肉山！",
+        say_tormentor_prestage = "痛苦魔方还有60秒刷新，状态不满的先回家补满，全员集合劣势路魔方！",
+        say_tormentor_go = "痛苦魔方已刷新，全员集合/TP打魔方，至少3人聚齐再开打！",
     },
     ru = {
         welcome_msgs = {
@@ -446,6 +454,10 @@ local Localization = {
         say_push_end = "Все три стороны сломаны — собираемся в миде и заканчиваем игру!",
         say_space_push = "Тройка и саппорты давят %s ради спейса — коры, спокойно фармите!",
         say_gank_squad = "Собираемся в ганк на одиночную цель!",
+        say_counter_push = "Враги на другой стороне карты — собираемся на %s и пушим Т%d ради спейса!",
+        say_roshan_go = "Окно на Рошана открыто — собираемся впятером на Рошана!",
+        say_tormentor_prestage = "Терзатель появится через 60 сек — поправьте здоровье и собирайтесь у его логова!",
+        say_tormentor_go = "Терзатель появился — собираемся (или ТП) и бьем, как только соберемся втроем+",
     },
     ja = {
         welcome_msgs = {
@@ -582,6 +594,10 @@ local Localization = {
         say_push_end = "全レーンの兵舎を破壊した！ミッドに集合して一気に終わらせよう！",
         say_space_push = "3・4・5番で%sを押してスペースを作るよ、コアは安心してファームして！",
         say_gank_squad = "孤立した敵をガンクしに行こう！",
+        say_counter_push = "敵が反対側に見えている！全員で%sのティア%dタワーをカウンタープッシュしてスペースを作ろう！",
+        say_roshan_go = "ロシャンの好機だ！全員集合してロシャンを倒そう！",
+        say_tormentor_prestage = "トーメンター出現まであと60秒！HPを整えてオフレーンの魔方へ全員集合しよう！",
+        say_tormentor_go = "トーメンター出現！集合・TPして3人以上集まったら一気に攻撃しよう！",
     },
 }
 

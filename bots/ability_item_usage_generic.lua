@@ -5199,10 +5199,13 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 
 		local tpLocDist = GetUnitToLocationDistance(bot, targetLoc)
 		local roshanLocDist = GetUnitToLocationDistance(bot, roshanLoc)
+		local tpToRoshDist = J.GetLocationToLocationDistance(targetLoc, roshanLoc)
+		local roshCommitted = Strategy.IsRoshanCommitted()
+		local minDist = roshCommitted and 4500 or 8000
 
-		if tpLocDist > 8000
-		and roshanLocDist > 8000
-		and roshanLocDist > tpLocDist
+		if tpLocDist > (roshCommitted and 2200 or 8000)
+		and roshanLocDist > minDist
+		and tpToRoshDist + 1400 < roshanLocDist
 		then
 			if botName == 'npc_dota_hero_furion'
 			then
@@ -5220,31 +5223,36 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		end
 	end
 
-	--Tormentor
+	-- Tormentor (TP to nearest allied tower/outpost when far or right after respawning; skip while healing <50% HP!)
 	if bot:GetActiveMode() == BOT_MODE_SIDE_SHOP
 	and nEnemyCount == 0
-	and (not J.IsInTeamFight(bot, 1200)
-		or not J.IsGoingOnSomeone(bot)
-		or not J.IsDefending(bot))
 	then
-		local torLoc = J.GetTormentorLocation(team)
-		if GetUnitToLocationDistance(bot, torLoc) > 8000 then
-			hEffectTarget = J.GetNearbyLocationToTp(torLoc)
-			sCastMotive = 'tormentor'
-			if J.GetLocationToLocationDistance(bot:GetLocation(), hEffectTarget) > 4400
-			then
-				if botName == 'npc_dota_hero_furion'
+		local torDec = Strategy.EvaluateTormentorDecision(bot)
+		if torDec ~= nil and torDec.active and not torDec.needHeal then
+			local torLoc = torDec.tormentorLoc or J.GetTormentorLocation(team)
+			local distToTor = GetUnitToLocationDistance(bot, torLoc)
+			local minWalkDist = torDec.respawnedTP and 2600 or 3500
+			if distToTor > minWalkDist then
+				hEffectTarget = J.GetNearbyLocationToTp(torLoc)
+				local distToTp = J.GetLocationToLocationDistance(bot:GetLocation(), hEffectTarget)
+				local distTpToTor = J.GetLocationToLocationDistance(hEffectTarget, torLoc)
+				local minSavings = torDec.respawnedTP and 700 or 1200
+				sCastMotive = 'tormentor'
+				if distToTp > 1800 and (distTpToTor + minSavings < distToTor)
 				then
-					local Teleportation = bot:GetAbilityByName('furion_teleportation')
-					if Teleportation:IsTrained()
-					and Teleportation:IsFullyCastable()
+					if botName == 'npc_dota_hero_furion'
 					then
-						bot.useProphetTP = true
-						bot.ProphetTPLocation = hEffectTarget
-						return BOT_ACTION_DESIRE_NONE
+						local Teleportation = bot:GetAbilityByName('furion_teleportation')
+						if Teleportation:IsTrained()
+						and Teleportation:IsFullyCastable()
+						then
+							bot.useProphetTP = true
+							bot.ProphetTPLocation = hEffectTarget
+							return BOT_ACTION_DESIRE_NONE
+						end
 					end
+					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 				end
-				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 			end
 		end
 	end

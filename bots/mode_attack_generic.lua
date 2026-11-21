@@ -32,6 +32,52 @@ local function GetActualDesire(nDesire)
 	return nDesire
 end
 
+local function IsUnderDangerousEnemyTower(target, myHP)
+	if not J.IsValidHero(target) then return false end
+	local tLoc = target:GetLocation()
+	local enemyTeam = GetOpposingTeam()
+	local coveringTowers = 0
+	local coveringHighTier = false
+
+	-- Check nearby enemy towers + always check enemy T3/T4 towers against diving into enemy base!
+	local nearTowers = bot:GetNearbyTowers(1600, true) or {}
+	local checked = {}
+	for _, tw in ipairs(nearTowers) do
+		if J.IsValidBuilding(tw) then
+			checked[tw] = true
+			if GetUnitToLocationDistance(tw, tLoc) <= 880 then
+				coveringTowers = coveringTowers + 1
+				local n = tw:GetUnitName()
+				if string.find(n, 'tower3') or string.find(n, 'tower4') then
+					coveringHighTier = true
+				end
+			end
+		end
+	end
+	for _, slot in ipairs({ TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }) do
+		local tw = GetTower(enemyTeam, slot)
+		if tw ~= nil and not checked[tw] and J.IsValidBuilding(tw) then
+			if GetUnitToLocationDistance(tw, tLoc) <= 880 then
+				coveringTowers = coveringTowers + 1
+				coveringHighTier = true
+			end
+		end
+	end
+
+	if coveringTowers == 0 then
+		return false
+	end
+	-- Never dive into double-tower (T4!) range unless target is 1-hit kill and we are full HP
+	if coveringTowers >= 2 then
+		return not (J.GetHP(target) < 0.12 and myHP > 0.70 and J.IsInRange(bot, target, botAttackRange))
+	end
+	-- Under T3/T4 or any tower: refuse to chase unless guaranteed instant kill right inside attack range
+	if coveringHighTier then
+		return not (J.GetHP(target) < 0.20 and myHP > 0.55 and J.IsInRange(bot, target, botAttackRange + 80))
+	end
+	return not (J.GetHP(target) < 0.22 and myHP > 0.45)
+end
+
 function Generic.GetDesire()
 	if not bot:IsAlive()
 	or bot:IsIllusion()
@@ -50,6 +96,11 @@ function Generic.GetDesire()
 		return GetActualDesire(BOT_MODE_DESIRE_NONE)
 	end
 
+	-- During 1st Tormentor hard lock, stay in Tormentor mode (mode_side_shop_generic handles pit fights)
+	if Strategy.GetTormentorLockLevel() == "hard" then
+		return GetActualDesire(BOT_MODE_DESIRE_NONE)
+	end
+
 	-- Avoid trading/counterattacking under lethal lane creep damage during laning
 	if J.IsInLaningPhase() then
 		local creepDmg = 0
@@ -64,13 +115,14 @@ function Generic.GetDesire()
 		end
 	end
 
-	-- Counterattack enemy heroes attacking this bot within 1200u, gated by real combat power (NW + level + numbers)
+	-- Counterattack enemy heroes attacking this bot within 1200u, gated by real combat power & anti-tower-dive!
 	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
 	for _, enemy in ipairs(nEnemyHeroes) do
 		if J.IsValidHero(enemy)
 		and not J.IsSuspiciousIllusion(enemy)
 		and (enemy:GetAttackTarget() == bot or bot:WasRecentlyDamagedByHero(enemy, 2.5))
 		and J.IsInRange(bot, enemy, 1200)
+		and not IsUnderDangerousEnemyTower(enemy, botHP)
 		then
 			local nAllyNear = J.GetAlliesNearLoc(botLocation, 1200)
 			local nEnemyNear = J.GetEnemiesNearLoc(botLocation, 1200)
@@ -108,6 +160,7 @@ function Generic.GetDesire()
 				if J.IsValidHero(enemy)
 				and not J.IsSuspiciousIllusion(enemy)
 				and J.IsInRange(bot, enemy, math.max(botAttackRange, 500))
+				and not IsUnderDangerousEnemyTower(enemy, botHP)
 				and botHP > 0.5
 				then
 					return GetActualDesire(0.42)
@@ -125,14 +178,18 @@ function Generic.Think()
 	end
 
 	botAttackRange = bot:GetAttackRange() + bot:GetBoundingRadius()
+	botHP = J.GetHP(bot)
 	botLocation = bot:GetLocation()
 
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 	local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 
-	if J.IsValidBuilding(nEnemyTowers[1]) and nEnemyTowers[1]:GetAttackTarget() == bot then
-		bot:Action_MoveToLocation(J.VectorAway(botLocation, nEnemyTowers[1]:GetLocation(), 900))
-		return
+	-- Check ALL nearby enemy towers for aggro (prevents T4 double-tower dive deaths!)
+	for _, tw in ipairs(nEnemyTowers or {}) do
+		if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot then
+			bot:Action_MoveToLocation(J.VectorAway(botLocation, tw:GetLocation(), 950))
+			return
+		end
 	end
 
 	local __target = nil
@@ -141,6 +198,7 @@ function Generic.Think()
 		and not J.IsSuspiciousIllusion(enemy)
 		and J.CanBeAttacked(enemy)
 		and J.IsInRange(bot, enemy, 1200)
+		and not IsUnderDangerousEnemyTower(enemy, botHP)
 		then
 			if enemy:GetAttackTarget() == bot or bot:WasRecentlyDamagedByHero(enemy, 2.5) then
 				__target = enemy
@@ -156,6 +214,7 @@ function Generic.Think()
 			and not J.IsSuspiciousIllusion(enemy)
 			and J.CanBeAttacked(enemy)
 			and J.IsInRange(bot, enemy, math.max(botAttackRange + 200, 500))
+			and not IsUnderDangerousEnemyTower(enemy, botHP)
 			and not enemy:HasModifier('modifier_abaddon_borrowed_time')
 			and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
 			and not enemy:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
@@ -179,7 +238,18 @@ function Generic.Think()
 		if dist <= botAttackRange then
 			bot:Action_AttackUnit(__target, true)
 		else
-			bot:Action_MoveToLocation(__target:GetLocation())
+			-- Double-check we don't step into enemy tower range without creeps tanking
+			local tLoc = __target:GetLocation()
+			for _, tw in ipairs(nEnemyTowers or {}) do
+				if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, tLoc) <= 860 then
+					local allyCreepsNearTower = J.GetAlliesNearLoc(tw:GetLocation(), 800)
+					if #allyCreepsNearTower < 2 and J.GetHP(__target) >= 0.22 then
+						bot:Action_MoveToLocation(J.VectorAway(botLocation, tw:GetLocation(), 900))
+						return
+					end
+				end
+			end
+			bot:Action_MoveToLocation(tLoc)
 		end
 		return
 	end

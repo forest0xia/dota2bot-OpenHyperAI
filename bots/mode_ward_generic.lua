@@ -34,8 +34,11 @@ function GetDesireHelper()
         return BOT_MODE_DESIRE_NONE
     end
 
-	-- 如果在打高地 就别撤退去干别的
-	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
+	-- Yield immediately to Tormentor, Roshan, or committed team push campaign
+	if Strategy.GetTormentorLockLevel() ~= "none"
+	or Strategy.IsRoshanCommitted()
+	or Strategy.ShouldJoinPushCampaign(bot)
+	or J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
 		return BOT_MODE_DESIRE_NONE
 	end
 	local enemiesAtAncient = J.Utils.CountEnemyHeroesNear(GetAncient(GetTeam()):GetLocation(), 3200)

@@ -63,11 +63,29 @@ local function SetStickyTarget(t)
 end
 
 local function CapForLanePush(desire)
-    -- keep "team roam" from overpowering active pushing, tower defense, or gank squad micro
+    -- First Tormentor hard lock: never break off for team roam!
+    local torLock = Strategy.GetTormentorLockLevel()
+    if torLock == "hard" then
+        return BOT_MODE_DESIRE_NONE
+    end
+    -- Committed Roshan or subsequent Tormentor: cap unless Ancient is under 4+ hero siege
+    if Strategy.IsRoshanCommitted() or torLock == "soft" then
+        if not bot._teamRoamBaseEmergency and desire > 0.50 then
+            return 0.50
+        end
+    end
+    -- Keep "team roam" (even 0.98/1.0 HelpAlly/CarryFindTarget!) from splintering a committed
+    -- push campaign, gank squad, or tower defense — only 4+ enemy Ancient siege may override.
     if J.IsInLaningPhase() then
         if desire > 0.9 then return 0.72 end  -- soft ceiling
-    elseif J.IsPushing(bot) or J.IsDefending(bot) or Strategy.IsAssignedDefender(bot) or Strategy.IsInGankSquad(bot) then
-        if desire < 0.96 and desire > 0.52 then return 0.52 end
+    elseif Strategy.ShouldJoinPushCampaign(bot) or Strategy.IsInGankSquad(bot) then
+        if not bot._teamRoamBaseEmergency and desire > 0.52 then
+            return 0.52
+        end
+    elseif J.IsPushing(bot) or J.IsDefending(bot) or Strategy.IsAssignedDefender(bot) then
+        if not bot._teamRoamBaseEmergency and desire > 0.52 then
+            return 0.52
+        end
     end
     return desire
 end
@@ -77,6 +95,7 @@ function GetDesire()
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.2 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
 
+    bot._teamRoamBaseEmergency = false
     local res = GetDesireHelper()
     res = CapForLanePush(res)
 
@@ -141,6 +160,7 @@ function GetDesireHelper()
         end
 
         if nEnemiesNearBase >= 4 and J.IsLateGame() then
+            bot._teamRoamBaseEmergency = true
             if hAllyAncient then
                 bot.ohaInvasionUntil = GameTime() + 6
                 bot.ohaInvasionLoc = hAllyAncient:GetLocation()

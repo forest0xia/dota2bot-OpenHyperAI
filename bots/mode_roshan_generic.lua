@@ -1,169 +1,199 @@
+-- ============================================================================
+-- mode_roshan_generic.lua
+-- Driven by FunLib/aba_strategy.lua Roshan State Machine:
+--   * Team entry: 5 allies alive + >=14m (Turbo 10m) + Roshan alive
+--                 AND (stalemate >=5m within +/-4000 NW OR >=2 enemies dead >30s)
+--   * Special solo Ursa: Lifesteal mask + Overpower Lv4 + Fury Swipes Lv4
+--   * Strict team exit lock: ONLY exit on ally deaths > enemy deaths + 1,
+--     Roshan killed (after Aegis pickup grace), or alive allies < 3.
+-- ============================================================================
+
 local bot = GetBot()
-local botName = bot:GetUnitName();
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+local botName = bot:GetUnitName()
+if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then
+	return
+end
 
-local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
-local Customize = require( GetScriptDirectory()..'/Customize/general' )
+local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
+local Customize = require(GetScriptDirectory() .. '/Customize/general')
 
-local killTime = 0.0
-local shouldKillRoshan = false
-local DoingRoshanMessage = DotaTime()
+local activeDecision = nil
+local RoshanUnit = nil
 
--- local rTwinGate = nil
--- local dTwinGate = nil
--- local rTwinGateLoc = Vector(5888, -7168, 256)
--- local dTwinGateLoc = Vector(6144, 7552, 256)
+local function HasAnyFreeSlot(u)
+	for slot = 0, 8 do
+		if u:GetItemInSlot(slot) == nil then
+			return true
+		end
+	end
+	return false
+end
 
-local sinceRoshAliveTime = 0
-local roshTimeFlag = false
-local initDPSFlag = false
+local function FindLiveRoshan(roshLoc)
+	if J.IsValid(RoshanUnit) and RoshanUnit:IsAlive() and string.find(RoshanUnit:GetUnitName(), 'roshan') then
+		return RoshanUnit
+	end
+	RoshanUnit = nil
 
-local Roshan
+	local near = bot:GetNearbyNeutralCreeps(1500)
+	for _, c in pairs(near or {}) do
+		if J.IsValid(c) and c:IsAlive() and string.find(c:GetUnitName(), 'roshan') then
+			RoshanUnit = c
+			return c
+		end
+	end
+	for _, c in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
+		if J.IsValid(c) and c:IsAlive() and string.find(c:GetUnitName(), 'roshan') then
+			RoshanUnit = c
+			return c
+		end
+	end
+	return nil
+end
+
+local function ShouldBotPickUpRoshDrop(itemName, dropLoc)
+	if not HasAnyFreeSlot(bot) then return false end
+	if itemName ~= 'item_aegis' then
+		return GetUnitToLocationDistance(bot, dropLoc) <= 1000
+	end
+
+	-- Prefer Pos 1 > Pos 2 > Pos 3 > others for Aegis among nearby alive allies with a free slot
+	local myPos = J.GetPosition(bot)
+	local myPrio = (myPos == 1 and 1) or (myPos == 2 and 2) or (myPos == 3 and 3) or (myPos + 3)
+	for i = 1, 5 do
+		local m = GetTeamMember(i)
+		if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() then
+			if GetUnitToLocationDistance(m, dropLoc) <= 1100 and HasAnyFreeSlot(m) then
+				local p = J.GetPosition(m)
+				local prio = (p == 1 and 1) or (p == 2 and 2) or (p == 3 and 3) or (p + 3)
+				-- Human core nearby always gets first dibs on Aegis
+				if not m:IsBot() and p <= 3 then
+					return false
+				end
+				if prio < myPrio then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
 
 function GetDesire()
-	local res = GetDesireHelper()
-	if res > 0.6 then J.ModeAnnounce(bot, 'say_roshan', 30) end
-	return res
+	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then
+		activeDecision = nil
+		return BOT_MODE_DESIRE_NONE
+	end
+	if J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
+		activeDecision = nil
+		return BOT_MODE_DESIRE_NONE
+	end
+
+	local dec = Strategy.EvaluateRoshanDecision(bot)
+	activeDecision = dec
+	bot._roshanReason = dec.reason or "none"
+
+	if dec.active then
+		if not dec.isSolo then
+			J.ModeAnnounce(bot, 'say_roshan', 35)
+		end
+		return dec.desire
+	end
+
+	return BOT_MODE_DESIRE_NONE
 end
-function GetDesireHelper()
-	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return BOT_MODE_DESIRE_NONE end
-    if Roshan == nil then
-        local nCreeps = bot:GetNearbyNeutralCreeps(700)
-        for _, creepOrRoshan in pairs(nCreeps)
-        do
-            if creepOrRoshan:GetUnitName() == "npc_dota_roshan"
-            then
-                Roshan = creepOrRoshan
-            end
-        end
-    end
 
-	-- 如果在打高地 就别撤退去干别的
-	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
-		return BOT_MODE_DESIRE_NONE
+function OnStart()
+end
+
+function OnEnd()
+	activeDecision = nil
+end
+
+function Think()
+	if J.CanNotUseActionExceptQueue(bot) then return end
+	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+
+	local dec = activeDecision
+	if dec == nil or not dec.active then return end
+
+	local roshLoc = dec.roshanLoc or J.GetCurrentRoshanLocation()
+	local distToPit = GetUnitToLocationDistance(bot, roshLoc)
+
+	-- 1. Priority pickup: Aegis / Cheese / Refresher Shard / Roshan's Banner
+	if distToPit <= 1300 then
+		for _, drop in pairs(GetDroppedItemList() or {}) do
+			if drop ~= nil and drop.item ~= nil and drop.location ~= nil then
+				local iName = drop.item:GetName()
+				if (iName == 'item_aegis' or iName == 'item_cheese' or iName == 'item_refresher_shard' or iName == 'item_roshans_banner')
+				and J.GetDistance(drop.location, roshLoc) <= 1200 then
+					if ShouldBotPickUpRoshDrop(iName, drop.location) then
+						if GetUnitToLocationDistance(bot, drop.location) > 200 then
+							bot:Action_MoveToLocation(drop.location)
+						else
+							bot:Action_PickUpItem(drop.item)
+						end
+						return
+					end
+				end
+			end
+		end
 	end
 
-	if J.GetEnemiesAroundAncient(bot, 3200) > 0 or J.GetHP(GetAncient(bot:GetTeam())) < 0.8 then
-		return BOT_MODE_DESIRE_NONE
+	-- 2. Fight contesting enemies near the Roshan pit (stay committed in Roshan mode while defending the pit!)
+	local nearEnemies = bot:GetNearbyHeroes(1100, true, BOT_MODE_NONE)
+	if nearEnemies ~= nil and #nearEnemies > 0 then
+		local bestEnemy = nil
+		local bestScore = -1
+		for _, e in ipairs(nearEnemies) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				local inPitZone = GetUnitToLocationDistance(e, roshLoc) <= 1300 or GetUnitToUnitDistance(bot, e) <= 750
+				if inPitZone and (not dec.isSolo or e:GetAttackTarget() == bot or GetUnitToUnitDistance(bot, e) <= 650) then
+					local sc = (1.2 - J.GetHP(e)) * (J.IsCore(e) and 1.3 or 1.0)
+					if sc > bestScore then
+						bestScore = sc
+						bestEnemy = e
+					end
+				end
+			end
+		end
+		if bestEnemy ~= nil then
+			bot:SetTarget(bestEnemy)
+			bot:Action_AttackUnit(bestEnemy, true)
+			return
+		end
 	end
 
-    local timeOfDay = J.CheckTimeOfDay()
+	-- 3. Move to the active Roshan pit
+	if distToPit > 900 then
+		bot:Action_MoveToLocation(roshLoc)
+		return
+	end
 
-    local nTeamFightLocation = J.GetTeamFightLocation(bot)
-    if nTeamFightLocation ~= nil
-    then
-        if timeOfDay == 'day'
-        and GetUnitToLocationDistance(bot, J.Utils.RadiantRoshanLoc) < 1600
-        and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
-        then
-            return BOT_ACTION_DESIRE_NONE
-        else
-            if timeOfDay == 'night'
-            and GetUnitToLocationDistance(bot, J.Utils.DireRoshanLoc) < 1600
-            and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
-            then
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
-    end
+	-- 4. Attack Roshan! (Squishy supports wait briefly outside slam range if alone until a core/2nd ally arrives)
+	local rosh = FindLiveRoshan(roshLoc)
+	if rosh ~= nil then
+		local alliesNearPit = J.GetAlliesNearLoc(roshLoc, 1000)
+		local myPos = J.GetPosition(bot)
+		local roshDamaged = J.GetHP(rosh) < 0.98
+		if not dec.isSolo and #alliesNearPit < 2 and myPos >= 4 and not roshDamaged then
+			local waitPt = J.VectorTowards(roshLoc, J.GetTeamFountain(), 620)
+			if GetUnitToLocationDistance(bot, waitPt) > 220 then
+				bot:Action_MoveToLocation(waitPt)
+			end
+			return
+		end
 
-    local lEnemyHeroesAroundLoc = J.GetLastSeenEnemiesNearLoc(bot:GetLocation(), 1200)
-    if #lEnemyHeroesAroundLoc >= 2 then
-        return BOT_ACTION_DESIRE_NONE
-    end
+		bot:SetTarget(rosh)
+		bot:Action_AttackUnit(rosh, true)
+		return
+	end
 
-    -- if Roshan is about to get killed, kill it unless there are other absolute actions.
-    if J.Utils.IsValidUnit(Roshan) then
-        local roshHP = Roshan:GetHealth() / Roshan:GetMaxHealth()
-        if roshHP < 0.5 and #lEnemyHeroesAroundLoc == 0 then
-            return RemapValClamped(roshHP, 100, 0, BOT_MODE_DESIRE_MODERATE, BOT_MODE_DESIRE_ABSOLUTE )
-        end
-    end
-
-    local aliveAlly = J.GetNumOfAliveHeroes(false)
-    local aliveEnemy = J.GetNumOfAliveHeroes(true)
-    local hasSameOrMoreHero = aliveAlly >= aliveEnemy
-
-    if not hasSameOrMoreHero then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    local nCoreWithNoEmptySlot = 0
-    local aliveHeroesList = {}
-    for _, h in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
-        if h:IsAlive()
-        then
-            if J.Utils.CountBackpackEmptySpace(h) <= 0 and J.IsCore(h) then
-                nCoreWithNoEmptySlot = nCoreWithNoEmptySlot + 1
-            end
-
-            -- do not take rosh if the cores do not have any empty slot, it may get dropped on ground.
-            if nCoreWithNoEmptySlot >= 2 then
-                return BOT_ACTION_DESIRE_NONE
-            end
-            table.insert(aliveHeroesList, h)
-        end
-    end
-
-    shouldKillRoshan = J.IsRoshanAlive()
-
-    if shouldKillRoshan
-    and not roshTimeFlag
-    then
-        sinceRoshAliveTime = DotaTime()
-        roshTimeFlag = true
-    else
-        if not shouldKillRoshan
-        then
-            sinceRoshAliveTime = 0
-            roshTimeFlag = false
-        end
-    end
-
-    if J.HasEnoughDPSForRoshan(aliveHeroesList)
-    then
-        initDPSFlag = true
-    end
-
-    if J.IsRoshanCloseToChangingSides()
-    then
-        local botTarget = J.GetProperTarget(bot)
-        if J.IsRoshan(botTarget) then
-            return RemapValClamped(J.GetHP(botTarget), 1, 0, BOT_ACTION_DESIRE_NONE, BOT_ACTION_DESIRE_VERYHIGH )
-        end
-        if not J.IsValid(botTarget) or not J.IsRoshan(botTarget) then
-            return BOT_ACTION_DESIRE_NONE
-        end
-    end
-
-    local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1300)
-    if nEnemyHeroes ~= nil and #nEnemyHeroes > 0
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    if shouldKillRoshan
-    and initDPSFlag
-    then
-        local human, humanPing = J.GetHumanPing()
-        if human ~= nil and DotaTime() > 5.0 then
-            if humanPing ~= nil
-            and humanPing.normal_ping
-            and GetUnitToLocationDistance(human, J.GetCurrentRoshanLocation()) < 4500
-            and J.GetDistance(humanPing.location, J.GetCurrentRoshanLocation()) < 600
-            and DotaTime() < humanPing.time + 5.0
-            then
-                return 0.95
-            end
-        end
-
-        local mul = RemapValClamped(DotaTime(), sinceRoshAliveTime, sinceRoshAliveTime + (2.5 * 60), 1, 2)
-        local nRoshanDesire = (GetRoshanDesire() * mul)
-
-        if hasSameOrMoreHero or (not hasSameOrMoreHero and J.HasEnoughDPSForRoshan(aliveHeroesList)) then
-            return Clamp(nRoshanDesire, 0, 0.95)
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE
+	-- Roshan not visible yet (fog inside pit) -> step inside pit to gain vision
+	if distToPit > 220 then
+		bot:Action_MoveToLocation(roshLoc)
+	else
+		bot:Action_AttackMove(roshLoc)
+	end
 end

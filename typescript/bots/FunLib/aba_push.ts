@@ -276,6 +276,12 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const laneTier = GetLaneBuildingTier(lane);
     const allThreeRazed = Strategy.AreAllLanesRazed();
 
+    // Yield immediately when Tormentor or Roshan team commitment is active
+    if (Strategy.GetTormentorLockLevel() !== "none" || Strategy.IsRoshanCommitted()) {
+        setPushReason(bot, lane, "ret_yield_objective");
+        return BotModeDesire.None;
+    }
+
     // Strict razed-lane rule: if a lane has neither T3 nor Barracks left, its push desire is
     // strictly 0 — EXCEPT when all 3 lanes are razed, in which case ONLY Mid is pushed to end.
     if (Strategy.IsLaneRazed(lane)) {
@@ -326,23 +332,30 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     const laneFront = GetLaneFrontLocation(gameState.team, lane, 0);
     const distBotToLaneFront = GetUnitToLocationDistance(bot, laneFront);
-    const distBotToEnemyAnc = hEnemyAncient ? GetUnitToUnitDistance(bot, hEnemyAncient) : 99999;
-    const distBotToOurAnc = ourAncient ? GetUnitToUnitDistance(bot, ourAncient) : 99999;
-    const inEnemyHalf = distBotToEnemyAnc + 600 < distBotToOurAnc;
     const alliesAtLaneFront = jmz.GetAlliesNearLoc(laneFront, 2200).length;
+    const laneFrontSafe = Strategy.IsLaneLocationSafeToFarm(lane, laneFront);
 
-    // Only bail out for being solo if ALREADY overextended in enemy half near lane front
-    // with no teammates converging there (fixes the 63% multi-agent grouping deadlock!)
-    if (inEnemyHalf && distBotToLaneFront < 2000 && alliesHere.length <= 1 && alliesAtLaneFront <= 1 && gameState.aliveEnemyCount >= 3) {
+    // Dynamic safe-line solo overextension check (anchored to our nearest standing tower,
+    // NOT static half-map!): never overextend solo past our safe lane boundary with enemies missing.
+    if (!laneFrontSafe && distBotToLaneFront < 2000 && alliesHere.length <= 1 && alliesAtLaneFront <= 1 && gameState.aliveEnemyCount >= 3) {
         setPushReason(bot, lane, "ret_overextended_solo");
         return BotModeDesire.None;
     }
 
     // Evaluate committed team push campaign (hysteresis prevents flapping during grouping,
-    // announces exact target lane/tier in team chat, and keeps T3->Barracks continuity!)
+    // announces exact target lane/tier in team chat, supports behind-team 4+1 counter-push,
+    // and keeps T3->Barracks continuity!)
     const preferredLane = WhichLaneToPush(bot, lane);
     const campaign = Strategy.EvaluatePushCampaign(bot, preferredLane);
-    const isCampaignLane = campaign.active && campaign.lane === lane;
+    const shouldJoinCamp = campaign.active && Strategy.ShouldJoinPushCampaign(bot);
+    const isCampaignLane = shouldJoinCamp && campaign.lane === lane;
+
+    // 4+1 behind-team counter-push: if campaign is active for teammates but this Pos 1 carry
+    // was intentionally left to farm safely, yield push on all lanes.
+    if (campaign.active && !shouldJoinCamp) {
+        setPushReason(bot, lane, "ret_4p1_carry_farm");
+        return BotModeDesire.None;
+    }
 
     // High-ground economic gate (T3 / Barracks / T4 / Ancient)
     const isHighGroundPush = laneTier >= 3;
@@ -358,6 +371,8 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         // Do NOT force a vastly outgunned team to march out and feed at enemy T1/T2
         setPushReason(bot, lane, "ret_team_too_weak");
         return BotModeDesire.VeryLow;
+    } else if (isCampaignLane) {
+        nMaxDesire = math.max(nMaxDesire, 0.88);
     }
 
     // Reduce desire when low HP
@@ -479,11 +494,12 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const levelAdvantage = gameState.averageLevel - enemyAverageLevel;
     const hasSignificantAdvantage = networthAdvantage > 15000 || levelAdvantage > 2;
 
-    // Powerplay boost: immediately convert 1-2+ enemy kills into coordinated tower push during respawn window
+    // Powerplay boost: immediately convert 1-2+ enemy kills into coordinated tower push AFTER laning phase
     const enemyDeadCount = 5 - gameState.aliveEnemyCount;
-    const hasPickoffAdvantage = enemyDeadCount >= 1 && aAliveCount > eAliveCount && currentTime >= (timeline.isTurbo ? 6 * 60 : 8 * 60);
+    const pickoffMinTime = timeline.isTurbo ? 8 * 60 : 12 * 60;
+    const hasPickoffAdvantage = enemyDeadCount >= 1 && aAliveCount > eAliveCount && currentTime >= pickoffMinTime;
     let powerplayBonus = 0;
-    if (enemyDeadCount >= 2) {
+    if (enemyDeadCount >= 2 && currentTime >= (timeline.isTurbo ? 7 * 60 : 11 * 60)) {
         powerplayBonus = RemapValClamped(enemyDeadCount, 2, 4, 0.4, 1.0);
         nMaxDesire = 0.95;
     } else if (hasPickoffAdvantage) {
@@ -517,9 +533,13 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         }
     }
 
-    // If close to enemy Ancient and it is hittable, prioritize it proportionally to HP
+    // If close to enemy Ancient and it is ACTUALLY exposed (both T4s dead) during end-push/wipe, focus it!
+    const t4Alive =
+        GetTower(gameState.enemyTeam, Tower.Base1) !== null || GetTower(gameState.enemyTeam, Tower.Base2) !== null;
     if (
         hEnemyAncient &&
+        !t4Alive &&
+        (allThreeRazed || eAliveCount <= 1) &&
         GetUnitToUnitDistance(bot, hEnemyAncient) < nSearchRange * 0.5 &&
         jmz.CanBeAttacked(hEnemyAncient) &&
         !bot.WasRecentlyDamagedByAnyHero(1) &&
@@ -644,6 +664,104 @@ function UnitIsT4(u: Unit): boolean {
     );
 }
 
+/** Return the primary standing objective building for the given `lane` & `laneTier`. */
+function GetCurrentLaneObjectiveBuilding(lane: Lane, laneTier: number): Unit | null {
+    const enemyTeam = GetOpposingTeam();
+    if (lane === Lane.Top) {
+        if (laneTier === 1) return GetTower(enemyTeam, Tower.Top1);
+        if (laneTier === 2) return GetTower(enemyTeam, Tower.Top2);
+        if (laneTier === 3) {
+            return (
+                GetTower(enemyTeam, Tower.Top3) ||
+                GetBarracks(enemyTeam, Barracks.TopMelee) ||
+                GetBarracks(enemyTeam, Barracks.TopRanged)
+            );
+        }
+    } else if (lane === Lane.Mid) {
+        if (laneTier === 1) return GetTower(enemyTeam, Tower.Mid1);
+        if (laneTier === 2) return GetTower(enemyTeam, Tower.Mid2);
+        if (laneTier === 3) {
+            return (
+                GetTower(enemyTeam, Tower.Mid3) ||
+                GetBarracks(enemyTeam, Barracks.MidMelee) ||
+                GetBarracks(enemyTeam, Barracks.MidRanged)
+            );
+        }
+    } else if (lane === Lane.Bot) {
+        if (laneTier === 1) return GetTower(enemyTeam, Tower.Bot1);
+        if (laneTier === 2) return GetTower(enemyTeam, Tower.Bot2);
+        if (laneTier === 3) {
+            return (
+                GetTower(enemyTeam, Tower.Bot3) ||
+                GetBarracks(enemyTeam, Barracks.BotMelee) ||
+                GetBarracks(enemyTeam, Barracks.BotRanged)
+            );
+        }
+    }
+    return GetTower(enemyTeam, Tower.Base1) || GetTower(enemyTeam, Tower.Base2) || GetAncient(enemyTeam);
+}
+
+/**
+ * Strictly verify that building `u` belongs to the active `lane` & `laneTier`!
+ * Prevents bots standing near Mid Rax from locking onto enemy T4s when switching to Bot T2
+ * (fixes the Match 3 30m Warlock/Lion/Storm base-lingering bug!).
+ */
+function BuildingBelongsToLaneObjective(u: Unit | null, lane: Lane, laneTier: number, allowBaseCore: boolean): boolean {
+    if (!UnitIsValidObjective(u)) return false;
+    const enemyTeam = GetOpposingTeam();
+
+    if (laneTier === 1) {
+        const t1 =
+            lane === Lane.Top
+                ? GetTower(enemyTeam, Tower.Top1)
+                : lane === Lane.Mid
+                  ? GetTower(enemyTeam, Tower.Mid1)
+                  : GetTower(enemyTeam, Tower.Bot1);
+        return u === t1;
+    }
+    if (laneTier === 2) {
+        const t2 =
+            lane === Lane.Top
+                ? GetTower(enemyTeam, Tower.Top2)
+                : lane === Lane.Mid
+                  ? GetTower(enemyTeam, Tower.Mid2)
+                  : GetTower(enemyTeam, Tower.Bot2);
+        return u === t2;
+    }
+    if (laneTier === 3) {
+        const t3 =
+            lane === Lane.Top
+                ? GetTower(enemyTeam, Tower.Top3)
+                : lane === Lane.Mid
+                  ? GetTower(enemyTeam, Tower.Mid3)
+                  : GetTower(enemyTeam, Tower.Bot3);
+        const rm =
+            lane === Lane.Top
+                ? GetBarracks(enemyTeam, Barracks.TopMelee)
+                : lane === Lane.Mid
+                  ? GetBarracks(enemyTeam, Barracks.MidMelee)
+                  : GetBarracks(enemyTeam, Barracks.BotMelee);
+        const rr =
+            lane === Lane.Top
+                ? GetBarracks(enemyTeam, Barracks.TopRanged)
+                : lane === Lane.Mid
+                  ? GetBarracks(enemyTeam, Barracks.MidRanged)
+                  : GetBarracks(enemyTeam, Barracks.BotRanged);
+        if (u === t3 || u === rm || u === rr) return true;
+        if (!allowBaseCore) return false;
+    }
+
+    // Tier 4 (all 3 lanes razed) or full enemy wipe with T4 exposed: allow T4s & Ancient
+    if (allowBaseCore) {
+        return (
+            u === GetTower(enemyTeam, Tower.Base1) ||
+            u === GetTower(enemyTeam, Tower.Base2) ||
+            u === GetAncient(enemyTeam)
+        );
+    }
+    return false;
+}
+
 /**
  * Compute a score for an objective; lower is better.
  * Base priority + mild distance terms; prefer closer to the bot and to approach targetLoc.
@@ -670,7 +788,7 @@ function ObjectiveScore(bot: Unit, u: Unit | null, targetLoc?: Vector | null): n
     return base + 0.35 * d1 + 0.2 * d2;
 }
 
-/** Decide whether to keep current target or switch to a better one */
+/** Decide whether to keep current target or switch to a better one (strictly scoped to `lane` & `laneTier`!) */
 function SelectOrStickHGTarget(bot: Unit, lane: Lane, targetLoc?: Vector | null): Unit | null {
     const pid = bot.GetPlayerID();
     ObjectiveState[pid] = ObjectiveState[pid] || {};
@@ -678,21 +796,34 @@ function SelectOrStickHGTarget(bot: Unit, lane: Lane, targetLoc?: Vector | null)
 
     const state = ObjectiveState[pid][lane] as LaneState;
     const now = GameTime();
-    const current = state.target || null;
+    const laneTier = GetLaneBuildingTier(lane);
+    const gameState = getGlobalGameState();
+    const allRazed = Strategy.AreAllLanesRazed();
+    const allowBaseCore =
+        allRazed ||
+        (gameState.aliveEnemyCount === 0 &&
+            (Strategy.IsLaneRazed(Lane.Top) || Strategy.IsLaneRazed(Lane.Mid) || Strategy.IsLaneRazed(Lane.Bot)));
 
-    // Respect stickiness ONLY if current is STILL alive, attackable, and not backdoored
-    // (immediately switches from destroyed T3 to Melee Barracks on the very next frame!)
+    let current = state.target || null;
+    if (current && !BuildingBelongsToLaneObjective(current, lane, laneTier, allowBaseCore)) {
+        current = null;
+        state.target = null;
+        state.lockUntil = undefined;
+    }
+
+    // Respect stickiness ONLY if current is STILL alive, attackable, belongs to this lane/tier, and not backdoored
     if (current && UnitIsValidObjective(current) && !HasBackdoorProtect(current) && now < (state.lockUntil ?? 0)) {
         return current;
     }
 
     const currentScore = current ? ObjectiveScore(bot, current, targetLoc) : Number.POSITIVE_INFINITY;
 
-    // Scan candidates
+    // Scan candidates strictly filtered to the active lane & tier
     const unitState = updateUnitStateCache();
     let best: Unit | null = null;
     let bestScore = Number.POSITIVE_INFINITY;
     for (const b of unitState.enemyBuildings) {
+        if (!BuildingBelongsToLaneObjective(b, lane, laneTier, allowBaseCore)) continue;
         const sc = ObjectiveScore(bot, b, targetLoc);
         if (sc < bestScore) {
             best = b;
@@ -938,9 +1069,54 @@ export function PushThink(bot: Unit, lane: Lane): void {
     }
 
     // 5) Compute our approach waypoint for this lane
-    const targetLoc = GetLaneFrontLocation(gameState.team, lane, fDeltaFromFront);
-    const laneFrontPos = GetLaneFrontLocation(gameState.team, lane, 0);
+    let targetLoc = GetLaneFrontLocation(gameState.team, lane, fDeltaFromFront);
+    let laneFrontPos = GetLaneFrontLocation(gameState.team, lane, 0);
     const laneTier = GetLaneBuildingTier(lane);
+    const allRazed = Strategy.AreAllLanesRazed();
+    hEnemyAncient = gameState.enemyAncient;
+    const ourAncient = gameState.ourAncient;
+    const ourAncLoc = ourAncient ? ourAncient.GetLocation() : locationState.teamFountain;
+    const currentObj = GetCurrentLaneObjectiveBuilding(lane, laneTier);
+
+    // 5.0) Immediate exit from enemy base when switching from a razed HG lane to an outer T1/T2 lane!
+    // Prevents lingering at enemy Mid Rax / T4s after Mid is razed and team switches to Bot T2.
+    if (laneTier <= 2 && hEnemyAncient !== null && botState.distanceToAncient < 3800) {
+        const exitPt = jmz.VectorTowards(botLocation, ourAncLoc, 900);
+        bot.Action_MoveToLocation(GetUnitToLocationDistance(bot, targetLoc) < 3500 ? targetLoc : exitPt);
+        return;
+    }
+
+    // 5.1) Strict T4 No-Go Zone while laneTier <= 3 (unless all 3 lanes razed or enemy wiped with T4 exposed):
+    // Prevents diving past T3/Barracks into enemy T4 double-tower range!
+    const allowBaseDive = allRazed || (gameState.aliveEnemyCount === 0 && Strategy.IsLaneRazed(lane));
+    if (!allowBaseDive && laneTier <= 3 && hEnemyAncient !== null) {
+        const enemyT4A = GetTower(gameState.enemyTeam, Tower.Base1);
+        const enemyT4B = GetTower(gameState.enemyTeam, Tower.Base2);
+        const tooCloseT4 =
+            (enemyT4A !== null && GetUnitToUnitDistance(bot, enemyT4A) <= 920) ||
+            (enemyT4B !== null && GetUnitToUnitDistance(bot, enemyT4B) <= 920) ||
+            botState.distanceToAncient < 2050;
+        if (tooCloseT4) {
+            const safeBack = currentObj
+                ? jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, 500)
+                : jmz.VectorTowards(botLocation, ourAncLoc, 900);
+            bot.Action_MoveToLocation(safeBack);
+            return;
+        }
+    }
+
+    // 5.2) Anti-creep-pull clamp: if the enemy pulled our creep wave behind the standing T1/T2/T3/Rax
+    // (e.g. pulling creeps behind T3 toward T4), NEVER chase the pulled wave past `currentObj`!
+    if (laneTier <= 3 && currentObj !== null && hEnemyAncient !== null) {
+        const enemyAncLoc = hEnemyAncient.GetLocation();
+        const objDistToEnemyAnc = GetUnitToUnitDistance(currentObj, hEnemyAncient);
+        const frontDistToEnemyAnc = jmz.GetDistance(laneFrontPos, enemyAncLoc);
+        if (frontDistToEnemyAnc < objDistToEnemyAnc - 120) {
+            const clampedFront = jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, 340);
+            laneFrontPos = clampedFront;
+            targetLoc = jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, Math.max(460, Math.abs(fDeltaFromFront) + 180));
+        }
+    }
 
     // Update bot cache with target location for distance calculations (only if needed)
     if (!botState.distanceToTargetLoc || Math.abs(botState.distanceToTargetLoc - GetUnitToLocationDistance(bot, targetLoc)) > 50) {
@@ -963,23 +1139,30 @@ export function PushThink(bot: Unit, lane: Lane): void {
     }
 
     // 5b) Strict "creeps in front, heroes behind" discipline: NEVER walk up HG or into tower without creeps tanking
-    hEnemyAncient = gameState.enemyAncient;
     const hgTarget = SelectOrStickHGTarget(bot, lane, targetLoc);
+    const anyTowerTargetingBot = nEnemyTowers.some(tw => jmz.IsValidBuilding(tw) && tw.GetAttackTarget() === bot);
     if (hEnemyAncient !== null && (laneTier >= 3 || nEnemyTowers.length > 0)) {
         const unitState = updateUnitStateCache();
         let frontCreepDistToEnemyAnc = Number.POSITIVE_INFINITY;
         let frontAllyCreepCount = 0;
+        const objDistToEnemyAnc = currentObj !== null ? GetUnitToUnitDistance(currentObj, hEnemyAncient) : 0;
         for (const c of unitState.alliedCreeps) {
             if (jmz.IsValid(c) && GetUnitToLocationDistance(c, laneFrontPos) <= 1800) {
                 const d = GetUnitToUnitDistance(c, hEnemyAncient);
+                // Ignore creeps that were pulled far behind our standing objective (toward T4!)
+                if (laneTier <= 3 && currentObj !== null && d < objDistToEnemyAnc - 220) {
+                    continue;
+                }
                 if (d < frontCreepDistToEnemyAnc) frontCreepDistToEnemyAnc = d;
                 frontAllyCreepCount++;
             }
         }
         const nearEnemyTowerOrHG = nEnemyTowers.length > 0 || botState.distanceToAncient < 4600;
         if (frontAllyCreepCount === 0 && nearEnemyTowerOrHG) {
-            // Current creep wave died -> pull back to meet the next friendly wave, never face-tank HG/tower
-            const waitWaveLoc = GetLaneFrontLocation(gameState.team, lane, -1100);
+            // Current creep wave died (or was pulled behind T3 to T4) -> pull back and wait for next wave!
+            const waitWaveLoc = currentObj
+                ? jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, 1050)
+                : GetLaneFrontLocation(gameState.team, lane, -1100);
             bot.Action_MoveToLocation(waitWaveLoc);
             return;
         }
@@ -988,33 +1171,44 @@ export function PushThink(bot: Unit, lane: Lane): void {
             !HasBackdoorProtect(hgTarget) &&
             jmz.IsInRange(bot, hgTarget, botAttackRange + 150) &&
             nAllyCreeps.length >= 2 &&
-            !(jmz.IsValidBuilding(nEnemyTowers[0]) && nEnemyTowers[0].GetAttackTarget() === bot);
+            !anyTowerTargetingBot;
         if (!safeBuildingHit && nearEnemyTowerOrHG && botState.distanceToAncient < frontCreepDistToEnemyAnc + 140) {
-            const behindCreepsLoc = GetLaneFrontLocation(gameState.team, lane, -320);
+            const behindCreepsLoc = jmz.VectorTowards(laneFrontPos, ourAncLoc, 340);
             bot.Action_MoveToLocation(behindCreepsLoc);
             return;
         }
     }
 
-    // 6) If the nearest enemy tower is shooting (or just shot) us → kite back
-    if (
-        jmz.IsValidBuilding(nEnemyTowers[0]) &&
-        (nEnemyTowers[0].GetAttackTarget() === bot || (nEnemyTowers[0].GetAttackTarget() !== bot && bot.WasRecentlyDamagedByTower(nAllyCreeps.length <= 2 ? 4.0 : 2.0)))
-    ) {
-        const nDamage = nEnemyTowers[0].GetAttackDamage() * nEnemyTowers[0].GetAttackSpeed() * 5.0 - bot.GetHealthRegen() * 5.0;
-        if (bot.GetActualIncomingDamage(nDamage, DamageType.Physical) / bot.GetHealth() > 0.15 || nAllyCreeps.length > 2) {
-            const retreat = Math.min(fDeltaFromFront - 200, -300);
-            const retreatLoc = GetLaneFrontLocation(gameState.team, lane, retreat);
-            bot.Action_MoveToLocation(retreatLoc);
-            return;
+    // 6) Check ALL nearby enemy towers for aggro or diving behind our objective → kite back immediately!
+    for (const tw of nEnemyTowers) {
+        if (!jmz.IsValidBuilding(tw)) continue;
+        const isDivingOtherTower =
+            !allowBaseDive &&
+            currentObj !== null &&
+            tw !== currentObj &&
+            GetUnitToUnitDistance(bot, tw) <= 860 &&
+            (UnitIsT4(tw) || UnitIsT3(tw));
+        const isTowerAggro =
+            tw.GetAttackTarget() === bot ||
+            (tw.GetAttackTarget() !== bot && bot.WasRecentlyDamagedByTower(nAllyCreeps.length <= 2 ? 4.0 : 2.0));
+        if (isDivingOtherTower || isTowerAggro) {
+            const nDamage = tw.GetAttackDamage() * tw.GetAttackSpeed() * 5.0 - bot.GetHealthRegen() * 5.0;
+            if (isDivingOtherTower || bot.GetActualIncomingDamage(nDamage, DamageType.Physical) / bot.GetHealth() > 0.15 || nAllyCreeps.length > 2) {
+                const retreatLoc = jmz.VectorTowards(botLocation, ourAncLoc, 650);
+                bot.Action_MoveToLocation(retreatLoc);
+                return;
+            }
         }
     }
 
-    // 7) Ancient-endgame logic: if we're in range and it's hittable, do it
-    hEnemyAncient = gameState.enemyAncient;
+    // 7) Ancient-endgame logic: ONLY when T4s are down & we're ending or enemy wiped
+    const t4StillUp =
+        GetTower(gameState.enemyTeam, Tower.Base1) !== null || GetTower(gameState.enemyTeam, Tower.Base2) !== null;
     const alliesNearAncient = hEnemyAncient && jmz.GetAlliesNearLoc(hEnemyAncient.GetLocation(), 1600);
     if (
         hEnemyAncient &&
+        !t4StillUp &&
+        allowBaseDive &&
         botState.distanceToAncient < 1000 &&
         jmz.CanBeAttacked(hEnemyAncient) &&
         !HasBackdoorProtect(hEnemyAncient) &&
@@ -1039,33 +1233,41 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 9) Find attackable creeps to thin out while we approach (prefer those not under tower)
+    // 9) Find attackable creeps to thin out while we approach (NEVER chase creeps behind tower or near T4!)
     let nRange = Math.min(700 + botAttackRange, 1600);
     if (hEnemyAncient && botState.distanceToAncient < 2600) {
-        // bump the search radius when we're near high ground / base
         nRange = 1600;
     }
 
-    // Use cached creeps with global cache
     let nCreeps = botState.nearbyCreeps;
     const creepCacheKey = `specialCreeps_${bot.GetPlayerID()}_${Math.floor(now * 5)}`;
     nCreeps = getCachedData(creepCacheKey, 0.2, () => GetSpecialUnitsNearby(bot, nCreeps, nRange));
 
     const vTeamFountain = locationState.teamFountain;
-    const bTowerNearby = jmz.IsValidBuilding(nEnemyTowers[0]); // only consider creeps "in front" of tower
+    const bTowerNearby = jmz.IsValidBuilding(nEnemyTowers[0]);
     const towerDistanceToFountain = bTowerNearby ? GetUnitToLocationDistance(nEnemyTowers[0], vTeamFountain) : 0;
+    const objDistToAncForCreep = currentObj !== null && hEnemyAncient !== null ? GetUnitToUnitDistance(currentObj, hEnemyAncient) : 0;
+    const t4A = GetTower(gameState.enemyTeam, Tower.Base1);
+    const t4B = GetTower(gameState.enemyTeam, Tower.Base2);
 
     for (const creep of nCreeps) {
         if (!jmz.IsValid(creep) || !jmz.CanBeAttacked(creep)) continue;
         if (jmz.IsTormentor(creep) || jmz.IsRoshan(creep)) continue;
 
         if (bTowerNearby && GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain) continue;
+        // Never chase creeps pulled behind our standing objective or into T4 tower range!
+        if (!allowBaseDive && laneTier <= 3 && hEnemyAncient !== null) {
+            if (currentObj !== null && GetUnitToUnitDistance(creep, hEnemyAncient) < objDistToAncForCreep - 150) continue;
+            if ((t4A !== null && GetUnitToUnitDistance(creep, t4A) <= 920) || (t4B !== null && GetUnitToUnitDistance(creep, t4B) <= 920)) {
+                continue;
+            }
+        }
 
         bot.Action_AttackUnit(creep, true);
         return;
     }
 
-    // 10) Building objective attack/approach (Barracks → T3 → T2 → T1 → T4 → fillers)
+    // 10) Building objective attack/approach (strictly scoped to current lane & tier!)
     if (hgTarget) {
         if (jmz.IsInRange(bot, hgTarget, botAttackRange + 150)) {
             bot.Action_AttackUnit(hgTarget, true);
@@ -1075,7 +1277,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 10) Movement fallback: path to approach point, then do small attack-move jitter to hold space
+    // 11) Movement fallback: path to approach point, then do small attack-move jitter to hold space
     if (botState.distanceToTargetLoc > 500) {
         bot.Action_MoveToLocation(targetLoc);
         return;

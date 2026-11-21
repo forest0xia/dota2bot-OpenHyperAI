@@ -123,6 +123,14 @@ function GetDesire()
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
     local res = GetDesireHelper()
+    -- During 1st Tormentor hard lock, don't let low-mana / stash-item retreat hijack healthy bots
+    -- (<50% HP heal-at-fountain is already handled cleanly inside mode_side_shop_generic!)
+    if Strategy.GetTormentorLockLevel() == "hard"
+    and J.GetHP(bot) >= 0.45
+    and not bot:HasModifier('modifier_fountain_aura_buff')
+    and res > 0.85 then
+        res = 0.85
+    end
     -- J.Utils.SetCachedVars(cacheKey, res)
     return res
 end

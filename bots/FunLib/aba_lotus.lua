@@ -1,6 +1,11 @@
 -- ============================================================================
--- mode_lotus_pool_generic.lua (Engine Mode Slot 30: BOT_MODE_LOTUS_POOL)
--- Patch 7.42 Lotus Pool mechanics (verified from pak01_dir.vpk & maps/dota.vpk):
+-- aba_lotus.lua
+-- Patch 7.42 Lotus Pool capture helper invoked from mode_rune_generic.lua
+-- (Dota 2's bot engine does NOT script-load mode_lotus_pool_generic.lua for
+--  slot 30, just as it does not load mode_wisdom_shrine_generic.lua for slot 29;
+--  running both inside mode_rune_generic.lua guarantees reliable execution.)
+--
+-- Verified 7.42 VPK mechanics (pak01_dir.vpk & maps/dota.vpk):
 --   * ability_lotus_pool is DOTA_ABILITY_BEHAVIOR_PASSIVE (radius = 350u)
 --   * Standing uncontested inside the pool automatically picks up Healing
 --     Lotuses (first pickup 1.5s, subsequent stacked pickups 0.3-0.45s)
@@ -10,15 +15,11 @@
 --       Bot pool (Radiant side): Vector( 7504.0, -4404.7, 101.0)
 -- ============================================================================
 
-local bot = GetBot()
-local botName = bot:GetUnitName()
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then
-	return
-end
-
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
 local Customize = require(GetScriptDirectory() .. '/Customize/general')
+
+local L = {}
 
 local STAND_RADIUS = 190       -- well inside 350u passive capture aura
 local PRESTAGE_LEAD = 12.0     -- arrive ~12s before spawn
@@ -31,14 +32,26 @@ local FALLBACK_POOLS = {
 	bot = Vector( 7504.0, -4404.7, 101.0),
 }
 
--- Per-bot local state
-local activePoolKey = nil
-local activePoolLoc = nil
-local activePoolUnit = nil
-local activeCycle = 0
-local enteredPoolAt = 0
-local initialLotusScore = 0
-local extraCollectUntil = 0
+-- Per-bot state keyed by PlayerID (safe across shared team Lua VM!)
+local BotStates = {}
+
+local function GetBotState(bot)
+	local pid = bot:GetPlayerID()
+	local bs = BotStates[pid]
+	if bs == nil then
+		bs = {
+			activePoolKey = nil,
+			activePoolLoc = nil,
+			activePoolUnit = nil,
+			activeCycle = 0,
+			enteredPoolAt = 0,
+			initialLotusScore = 0,
+			extraCollectUntil = 0,
+		}
+		BotStates[pid] = bs
+	end
+	return bs
+end
 
 local function GetSharedLotusState()
 	J.Utils.GameStates = J.Utils.GameStates or {}
@@ -148,7 +161,7 @@ local function IsHumanTakingPoolUncontested(poolLoc)
 	return false
 end
 
-local function IsBestOrBackupClaimant(poolLoc, maxRange)
+local function IsBestOrBackupClaimant(bot, poolLoc, maxRange)
 	local myDist = GetUnitToLocationDistance(bot, poolLoc)
 	if myDist > maxRange then return false, false end
 
@@ -188,8 +201,8 @@ local function IsBestOrBackupClaimant(poolLoc, maxRange)
 	return false, false
 end
 
-local function IsSuitableForLotus()
-	if not bot:IsAlive() or bot:IsIllusion() or bot:IsInvulnerable() then
+local function IsSuitableForLotus(bot)
+	if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsIllusion() or bot:IsInvulnerable() then
 		return false
 	end
 	if J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
@@ -202,6 +215,14 @@ local function IsSuitableForLotus()
 		return false
 	end
 
+	-- Yield to critical macro commitments (Tormentor / Roshan / Push Campaign / Base Defense)
+	if Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() then
+		return false
+	end
+	if Strategy.ShouldJoinPushCampaign(bot) then
+		return false
+	end
+
 	local team = GetTeam()
 	local anc = GetAncient(team)
 	if J.Utils.CountEnemyHeroesOnHighGround(team) >= 1
@@ -209,12 +230,6 @@ local function IsSuitableForLotus()
 		return false
 	end
 	if Strategy.IsAssignedDefender(bot) then
-		return false
-	end
-
-	-- Don't peel off from a committed team push campaign
-	local camp = Strategy.GetActivePushCampaign()
-	if camp ~= nil and camp.active then
 		return false
 	end
 
@@ -232,13 +247,13 @@ local function IsSuitableForLotus()
 	return true
 end
 
-local function EvaluatePoolCandidate()
+local function EvaluatePoolCandidate(bot)
 	local now = DotaTime()
 	local turbo = J.IsModeTurbo()
 	local interval = turbo and 90 or 180
 	-- First lotus spawns at 3:00 (Turbo 1:30); start pre-staging 12s before
 	if now < interval - PRESTAGE_LEAD then
-		return nil, 0, "too_early"
+		return nil, 0, "too_early", 0
 	end
 
 	-- After 30m (Turbo 20m), only supports passing close by grab lotuses
@@ -246,7 +261,7 @@ local function EvaluatePoolCandidate()
 	local isLate = now >= lateCutoff
 	local myPos = J.GetPosition(bot)
 	if isLate and myPos <= 3 then
-		return nil, 0, "late_core_skip"
+		return nil, 0, "late_core_skip", 0
 	end
 
 	local st = RefreshPools()
@@ -255,7 +270,7 @@ local function EvaluatePoolCandidate()
 	local nextSpawnAt = nextCycle * interval
 	local inPrestage = (nextSpawnAt - now) <= PRESTAGE_LEAD
 
-	local maxRange = isLate and 1300 or (myPos >= 4 and 2800 or 2100)
+	local maxRange = isLate and 1400 or (myPos >= 4 and 3200 or 2300)
 	local bestPool = nil
 	local bestDesire = 0
 	local bestCycle = curCycle
@@ -270,18 +285,18 @@ local function EvaluatePoolCandidate()
 
 		if hasKnownLotus or cycleReady or inPrestage then
 			if not IsHumanTakingPoolUncontested(pool.loc) then
-				local okClaim, isBackup = IsBestOrBackupClaimant(pool.loc, maxRange)
+				local okClaim, isBackup = IsBestOrBackupClaimant(bot, pool.loc, maxRange)
 				if okClaim then
 					-- Safety check: don't feed into an unwinnable fight over a lotus
 					local fight = Strategy.EvaluateAreaFight(pool.loc, 1300, bot)
 					if fight.enemyCount == 0 or fight.ratio >= 0.80 then
 						local dist = GetUnitToLocationDistance(bot, pool.loc)
-						local desire = RemapValClamped(dist, maxRange, 0, 0.62, 0.84)
+						local desire = RemapValClamped(dist, maxRange, 0, 0.68, 0.86)
 						if hasKnownLotus or cycleReady then
-							desire = math.min(0.86, desire + 0.05)
+							desire = math.min(0.88, desire + 0.05)
 						end
 						if isBackup then
-							desire = math.min(0.82, desire)
+							desire = math.min(0.84, desire)
 						end
 						if desire > bestDesire then
 							bestDesire = desire
@@ -299,78 +314,87 @@ local function EvaluatePoolCandidate()
 	return bestPool, bestDesire, bestReason, bestCycle
 end
 
-function GetDesire()
-	if not IsSuitableForLotus() then
-		activePoolKey = nil
-		return BOT_MODE_DESIRE_NONE
+function L.GetDesire(bot)
+	local bs = GetBotState(bot)
+	if not IsSuitableForLotus(bot) then
+		bs.activePoolKey = nil
+		return BOT_MODE_DESIRE_NONE, "unsuitable"
 	end
 
 	-- If already inside the pool finishing a multi-lotus pickup, hold briefly
-	if activePoolKey ~= nil and extraCollectUntil > 0 and DotaTime() < extraCollectUntil then
-		return 0.86
+	if bs.activePoolKey ~= nil and bs.extraCollectUntil > 0 and DotaTime() < bs.extraCollectUntil then
+		return 0.88, "lotus_stack_grace"
 	end
 
-	local pool, desire, _, cycle = EvaluatePoolCandidate()
+	local pool, desire, reason, cycle = EvaluatePoolCandidate(bot)
 	if pool ~= nil and desire > 0 then
-		if activePoolKey ~= pool.key then
-			activePoolKey = pool.key
-			activePoolLoc = pool.loc
-			activePoolUnit = pool.unit
-			activeCycle = cycle
-			enteredPoolAt = 0
-			initialLotusScore = CountLotusScore(bot)
-			extraCollectUntil = 0
+		if bs.activePoolKey ~= pool.key then
+			bs.activePoolKey = pool.key
+			bs.activePoolLoc = pool.loc
+			bs.activePoolUnit = pool.unit
+			bs.activeCycle = cycle
+			bs.enteredPoolAt = 0
+			bs.initialLotusScore = CountLotusScore(bot)
+			bs.extraCollectUntil = 0
 		else
-			activePoolLoc = pool.loc
-			activePoolUnit = pool.unit
-			activeCycle = cycle
+			bs.activePoolLoc = pool.loc
+			bs.activePoolUnit = pool.unit
+			bs.activeCycle = cycle
 		end
-		return desire
+		return desire, reason
 	end
 
-	activePoolKey = nil
-	activePoolLoc = nil
-	activePoolUnit = nil
-	return BOT_MODE_DESIRE_NONE
+	bs.activePoolKey = nil
+	bs.activePoolLoc = nil
+	bs.activePoolUnit = nil
+	return BOT_MODE_DESIRE_NONE, reason
 end
 
-function OnStart()
-	enteredPoolAt = 0
-	initialLotusScore = CountLotusScore(bot)
-	extraCollectUntil = 0
+function L.HasActiveTarget(bot)
+	local bs = GetBotState(bot)
+	return bs.activePoolKey ~= nil and bs.activePoolLoc ~= nil
 end
 
-function OnEnd()
-	activePoolKey = nil
-	activePoolLoc = nil
-	activePoolUnit = nil
-	enteredPoolAt = 0
-	extraCollectUntil = 0
+function L.OnStart(bot)
+	local bs = GetBotState(bot)
+	bs.enteredPoolAt = 0
+	bs.initialLotusScore = CountLotusScore(bot)
+	bs.extraCollectUntil = 0
 end
 
-function Think()
-	if J.CanNotUseActionExceptQueue(bot) then return end
-	if activePoolKey == nil or activePoolLoc == nil then return end
-	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "lotus_pool") then return end
+function L.OnEnd(bot)
+	local bs = GetBotState(bot)
+	bs.activePoolKey = nil
+	bs.activePoolLoc = nil
+	bs.activePoolUnit = nil
+	bs.enteredPoolAt = 0
+	bs.extraCollectUntil = 0
+end
+
+function L.Think(bot)
+	local bs = GetBotState(bot)
+	if bs.activePoolKey == nil or bs.activePoolLoc == nil then return false end
+	if J.CanNotUseActionExceptQueue(bot) then return true end
+	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "lotus_pool") then return true end
 
 	local now = DotaTime()
 	local turbo = J.IsModeTurbo()
 	local interval = turbo and 90 or 180
 	local st = GetSharedLotusState()
-	local pool = st.pools[activePoolKey]
-	if pool == nil then return end
+	local pool = st.pools[bs.activePoolKey]
+	if pool == nil then return false end
 
 	-- Abort immediately if fight around pool turns unwinnable
-	local fight = Strategy.EvaluateAreaFight(activePoolLoc, 1300, bot)
+	local fight = Strategy.EvaluateAreaFight(bs.activePoolLoc, 1300, bot)
 	if fight.enemyCount > 0 and fight.ratio < 0.78 then
-		activePoolKey = nil
-		return
+		bs.activePoolKey = nil
+		return false
 	end
 
-	local dist = GetUnitToLocationDistance(bot, activePoolLoc)
+	local dist = GetUnitToLocationDistance(bot, bs.activePoolLoc)
 
 	-- If enemy is contesting inside the 350u ring and we are stronger, zone/attack them!
-	local enemiesInPool = J.GetEnemiesNearLoc(activePoolLoc, 500)
+	local enemiesInPool = J.GetEnemiesNearLoc(bs.activePoolLoc, 500)
 	if #enemiesInPool > 0 and fight.ratio >= 0.85 then
 		local targetEnemy = nil
 		for _, e in ipairs(enemiesInPool) do
@@ -381,63 +405,65 @@ function Think()
 		end
 		if targetEnemy ~= nil then
 			if dist > STAND_RADIUS + 80 then
-				bot:Action_MoveToLocation(activePoolLoc)
+				bot:Action_MoveToLocation(bs.activePoolLoc)
 			else
 				bot:SetTarget(targetEnemy)
 				bot:Action_AttackUnit(targetEnemy, true)
 			end
-			return
+			return true
 		end
 	end
 
 	-- Walk into the passive capture ring (radius 350u; stand within 190u)
 	if dist > STAND_RADIUS then
-		enteredPoolAt = 0
-		bot:Action_MoveToLocation(activePoolLoc)
-		return
+		bs.enteredPoolAt = 0
+		bot:Action_MoveToLocation(bs.activePoolLoc)
+		return true
 	end
 
 	-- Inside the capture ring: track lotus pickup & empty-pool timeout
-	if enteredPoolAt == 0 then
-		enteredPoolAt = now
-		initialLotusScore = CountLotusScore(bot)
+	if bs.enteredPoolAt == 0 then
+		bs.enteredPoolAt = now
+		bs.initialLotusScore = CountLotusScore(bot)
 	end
 
 	local curScore = CountLotusScore(bot)
 	local stacks = GetPoolObservableStacks(pool.unit)
-	local spawnTime = activeCycle * interval
+	local spawnTime = bs.activeCycle * interval
 
 	-- Detected a new lotus arriving in inventory!
-	if curScore > initialLotusScore then
-		initialLotusScore = curScore
-		-- If observable stacks == 0, we're done immediately; else wait 0.75s for any extra stacked lotus
+	if curScore > bs.initialLotusScore then
+		bs.initialLotusScore = curScore
 		if stacks ~= nil and stacks <= 0 then
 			pool.lastCollectedCycle = math.max(pool.lastCollectedCycle, math.floor(now / interval))
-			extraCollectUntil = 0
-			activePoolKey = nil
-			return
+			bs.extraCollectUntil = 0
+			bs.activePoolKey = nil
+			return true
 		end
-		extraCollectUntil = now + EXTRA_STACK_GRACE
-	elseif extraCollectUntil > 0 and now >= extraCollectUntil then
+		bs.extraCollectUntil = now + EXTRA_STACK_GRACE
+	elseif bs.extraCollectUntil > 0 and now >= bs.extraCollectUntil then
 		pool.lastCollectedCycle = math.max(pool.lastCollectedCycle, math.floor(now / interval))
-		extraCollectUntil = 0
-		activePoolKey = nil
-		return
+		bs.extraCollectUntil = 0
+		bs.activePoolKey = nil
+		return true
 	end
 
 	-- If past spawn time and pool is visibly empty (or uncontested for 3.2s with no gain), mark collected
 	if now >= spawnTime + 1.0 then
-		if (stacks ~= nil and stacks <= 0 and now - enteredPoolAt >= 0.6)
-		or (#enemiesInPool == 0 and now - enteredPoolAt >= EMPTY_STAY_TIMEOUT) then
+		if (stacks ~= nil and stacks <= 0 and now - bs.enteredPoolAt >= 0.6)
+		or (#enemiesInPool == 0 and now - bs.enteredPoolAt >= EMPTY_STAY_TIMEOUT) then
 			pool.lastCollectedCycle = math.max(pool.lastCollectedCycle, math.floor(now / interval))
-			extraCollectUntil = 0
-			activePoolKey = nil
-			return
+			bs.extraCollectUntil = 0
+			bs.activePoolKey = nil
+			return true
 		end
 	end
 
 	-- Hold position cleanly inside the ring to complete passive capture
 	if dist > 90 then
-		bot:Action_MoveToLocation(activePoolLoc)
+		bot:Action_MoveToLocation(bs.activePoolLoc)
 	end
+	return true
 end
+
+return L

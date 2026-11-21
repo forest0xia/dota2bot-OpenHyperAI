@@ -58,13 +58,13 @@ During `CDOTA_Bot::Init`, the engine iterates `mode = 0..31` over `EDOTABotMode`
 | 26 | `OUTPOST` | `mode_outpost_generic.lua` | `BOT_MODE_OUTPOST` | Active in OHA (`BOT_MODE_OUTPOST = 26`) |
 | 27 | `BOT_CHALLENGE_MODE_ENDGAME` | `mode_bot_challenge_mode_endgame_generic.lua` | — | Engine slot present |
 | 28 | `WATCHER` | `mode_watcher_generic.lua` | — | C++ `Think` exists; no `GetDesire` export / Lua constant |
-| 29 | `WISDOM_SHRINE` | `mode_wisdom_shrine_generic.lua` | — | Engine mode (`CDOTA_BotMode_WisdomShrine`); no Lua `BOT_MODE_*` constant |
-| 30 | `LOTUS_POOL` | `mode_lotus_pool_generic.lua` | — | Active override in OHA (`ability_lotus_pool` is `PASSIVE`, 350u capture ring); no Lua `BOT_MODE_*` constant |
+| 29 | `WISDOM_SHRINE` | `mode_wisdom_shrine_generic.lua` | — | Engine mode (`CDOTA_BotMode_WisdomShrine`); NOT script-loaded by Dota 2 (handled via `mode_rune_generic.lua`) |
+| 30 | `LOTUS_POOL` | `mode_lotus_pool_generic.lua` | — | Engine mode (`CDOTA_BotMode_LotusPool`); NOT script-loaded by Dota 2 (`ability_lotus_pool` is `PASSIVE` 350u ring; handled via `FunLib/aba_lotus.lua` inside `mode_rune_generic.lua`) |
 | 31 | `DEWARD` | `mode_deward_generic.lua` | — | Engine mode (`CDOTA_BotMode_Deward`); no Lua `BOT_MODE_*` constant |
 
 ### Mode Slot Gotchas
 - **Missing Lua constants for modes 28–31**: Calling `bot:GetActiveMode()` returns numeric `29`, `30`, or `31` even though no `BOT_MODE_WISDOM_SHRINE` / `BOT_MODE_LOTUS_POOL` / `BOT_MODE_DEWARD` globals exist. Guard numeric values (`>= 28`) or provide Lua fallback definitions when writing mode checks.
-- **Map objective overrides in OHA**: `mode_rune_generic.lua` handles Wisdom Shrines and `mode_side_shop_generic.lua` handles Tormentor alongside `mode_outpost_generic.lua`.
+- **Map objective overrides in OHA**: Because Dota 2 does not script-load slots 29 (`WISDOM_SHRINE`) or 30 (`LOTUS_POOL`), `mode_rune_generic.lua` handles both Wisdom Shrines and Lotus Pools (via `FunLib/aba_lotus.lua`), while `mode_side_shop_generic.lua` handles Tormentor alongside `mode_outpost_generic.lua`.
 
 ---
 

@@ -80,6 +80,12 @@ function GetDesireHelper()
 	-- 	return BOT_ACTION_DESIRE_ABSOLUTE
 	-- end
 
+	-- Yield completely during 1st Tormentor hard lock (no roaming, tango micro, or ganks!)
+	local torLock = Strategy.GetTormentorLockLevel()
+	if torLock == "hard" then
+		return BOT_MODE_DESIRE_NONE
+	end
+
 	tangoDesire, tangoTarget = ConsiderUseTango()
 	if tangoDesire > 0 then
 		return BOT_MODE_DESIRE_ABSOLUTE
@@ -101,6 +107,11 @@ function GetDesireHelper()
 		ShouldMoveOutsideFountain = true
 		ShouldMoveOutsideFountainCheckTime = DotaTime()
 		return Clamp(bot:GetActiveModeDesire() + 0.2, 0, 1.1)
+	end
+
+	-- Yield non-fountain roaming during soft Tormentor or committed Roshan
+	if torLock ~= "none" or Strategy.IsRoshanCommitted() then
+		return BOT_MODE_DESIRE_NONE
 	end
 
 	-- unit special abilities
@@ -127,8 +138,11 @@ function GetDesireHelper()
 		end
 	end
 
-	-- Coordinated 2-3 hero gank & enemy-jungle invasion squad
-	if not J.IsInLaningPhase() and not J.IsDefending(bot) and not J.IsRetreating(bot) then
+	-- Coordinated 2-3 hero gank & opposite-lane space-push / enemy-jungle invasion squad
+	if not J.IsInLaningPhase()
+	and not J.IsDefending(bot)
+	and not J.IsRetreating(bot)
+	and not Strategy.ShouldJoinPushCampaign(bot) then
 		local gankOrder = Strategy.GetBotGankOrder(bot)
 		if gankOrder ~= nil and gankOrder.active then
 			activeGankOrder = gankOrder

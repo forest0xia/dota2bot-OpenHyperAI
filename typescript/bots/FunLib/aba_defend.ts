@@ -667,6 +667,13 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
+    // First Tormentor hard lock: forbid tower defense until 1st Tormentor is killed
+    // (Subsequent Tormentors use "soft" lock which ALLOWS tower defense!)
+    if (Strategy.GetTormentorLockLevel() === "hard") {
+        (bot as any)._defendReason = "yield_tormentor_hard";
+        return BotModeDesire.None;
+    }
+
     // Pre-fetch building + tier and run economic / proportional tower defense evaluation
     const [furthestBuilding, urgentMul, buildingTier] = GetFurthestBuildingOnLane(lane);
     if (!IsValidBuildingTarget(furthestBuilding)) {
@@ -674,8 +681,14 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
     const defenseEval = Strategy.EvaluateTowerDefense(bot, lane, furthestBuilding, buildingTier);
 
-    // If T1/T2 is economically undefendable (totalRespondNW + n < attackerNW): give up, split farm, save Glyph!
-    if (defenseEval.decision === "give_up" || defenseEval.decision === "wait_human") {
+    // If T1/T2 is economically undefendable, waiting on human, or yielded for push/Roshan/Tormentor:
+    if (
+        defenseEval.decision === "give_up" ||
+        defenseEval.decision === "wait_human" ||
+        defenseEval.decision === "yield_tormentor" ||
+        defenseEval.decision === "yield_roshan" ||
+        defenseEval.decision === "skip_push_priority"
+    ) {
         (bot as any)._defendReason = defenseEval.decision;
         return BotModeDesire.None;
     }

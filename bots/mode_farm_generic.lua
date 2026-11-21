@@ -121,13 +121,13 @@ function GetDesireHelper()
 	or J.IsInLaningPhase()
 	or (J.IsDoingRoshan(bot) and bNotClone)
 	or (J.IsDoingTormentor(bot) and bNotClone)
+	or (bNotClone and (Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() or Strategy.ShouldJoinPushCampaign(bot)))
     or DotaTime() < 50
     or ((botActiveMode == BOT_MODE_SECRET_SHOP
 		or botActiveMode == BOT_MODE_RUNE
 		or botActiveMode == BOT_MODE_WARD
 		or botActiveMode == BOT_MODE_RETREAT
-		or botActiveMode == BOT_MODE_OUTPOST
-		or botActiveMode == 30) and botActiveModeDesire > 0)
+		or botActiveMode == BOT_MODE_OUTPOST) and botActiveModeDesire > 0)
     then
         return BOT_MODE_DESIRE_NONE
     end
@@ -477,18 +477,16 @@ function GetDesireHelper()
 			-- When behind in mid-game, Pos 1/2 carries ALWAYS check safe lanes regardless of death count
 			-- so they alternate smoothly between safe lane waves and jungle camps!
 			if (bEarlyGame and nDeaths < 5) or (behindMid and myPos <= 2) then
-				-- Find the closest safe lane front to farm
+				-- Find the closest SAFE lane front to farm (dynamically bounded by our nearest standing
+				-- allied tower via Strategy.IsLaneLocationSafeToFarm, regardless of ahead or behind!)
 				local bestLane = nil
 				local bestDist = 99999
 				for _, lane in pairs({LANE_TOP, LANE_MID, LANE_BOT}) do
 					local laneFront = GetLaneFrontLocation(GetTeam(), lane, 0)
 					local dist = GetUnitToLocationDistance(bot, laneFront)
 					local nEnemiesAtLane = J.GetLastSeenEnemiesNearLoc(laneFront, 1800)
-					local ancOur = GetAncient(GetTeam())
-					local ancEne = GetAncient(GetOpposingTeam())
-					local safeHalf = (ancOur == nil or ancEne == nil)
-						or (J.GetDistance(laneFront, ancOur:GetLocation()) <= J.GetDistance(laneFront, ancEne:GetLocation()) + 800)
-					if #nEnemiesAtLane == 0 and (not behindMid or safeHalf) and dist < bestDist then
+					local laneSafe = Strategy.IsLaneLocationSafeToFarm(lane, laneFront)
+					if #nEnemiesAtLane == 0 and laneSafe and dist < bestDist then
 						bestDist = dist
 						bestLane = lane
 					end

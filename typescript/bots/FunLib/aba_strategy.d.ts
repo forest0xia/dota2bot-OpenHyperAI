@@ -48,6 +48,7 @@ export interface PushCampaignEval {
     lead: number;
     teamPowerRatio: number;
     startedAt?: number;
+    isCounterPush?: boolean;
 }
 
 export interface HighGroundStagingStatus {
@@ -70,6 +71,7 @@ export interface TowerDefenseEval {
 export interface GankOrder {
     active: boolean;
     kind?: string;
+    lane?: Lane | null;
     targetPid?: number | null;
     targetLoc?: Vector | null;
     shouldWaitForSquad?: boolean;
@@ -77,7 +79,39 @@ export interface GankOrder {
     desire: number;
 }
 
+export interface TeamEconomySummary {
+    totalAllyNW: number;
+    totalEnemyNW: number;
+    totalLead: number;
+    stalemateDuration: number;
+}
+
+export interface TormentorDecision {
+    active: boolean;
+    lockLevel: "none" | "soft" | "hard";
+    phase: string;
+    tormentorLoc?: Vector;
+    waitingLoc?: Vector;
+    tormentorUnit?: Unit | null;
+    alliesReady: number;
+    canAttack: boolean;
+    needHeal: boolean;
+    criticalLow: boolean;
+    respawnedTP: boolean;
+    desire: number;
+}
+
+export interface RoshanDecision {
+    active: boolean;
+    isSolo: boolean;
+    phase: string;
+    reason: string;
+    roshanLoc: Vector;
+    desire: number;
+}
+
 export function UpdateTracker(): any;
+export function GetTeamEconomySummary(): TeamEconomySummary;
 export function ComputeHeroPower(nw: number, level: number, hpPct: number): number;
 export function EvaluateAreaFight(loc: Vector, radius?: number, extraAllyBot?: Unit | null): FightEval;
 export function EvaluateLocalFight(bot: Unit, radius?: number): FightEval;
@@ -85,9 +119,11 @@ export function EvaluateTeamCombatPower(): TeamCombatPowerEval;
 export function GetLaneTier(lane: Lane): number;
 export function IsLaneRazed(lane: Lane): boolean;
 export function AreAllLanesRazed(): boolean;
+export function IsLaneLocationSafeToFarm(lane: Lane, loc: Vector): boolean;
 export function GetPushTimelineState(): PushTimelineState;
 export function EvaluateHighGroundPush(): HighGroundPushEval;
 export function GetActivePushCampaign(): PushCampaignEval | null;
+export function ShouldJoinPushCampaign(bot: Unit): boolean;
 export function EvaluatePushCampaign(bot: Unit, preferredLane: Lane | null): PushCampaignEval;
 export function GetHighGroundStagingStatus(lane: Lane, laneFrontLoc: Vector): HighGroundStagingStatus;
 export function EvaluateTowerDefense(bot: Unit, lane: Lane, building: Unit | null, tier: number): TowerDefenseEval;
@@ -98,3 +134,9 @@ export function HasActiveCarryFarmers(): boolean;
 export function GetBotGankOrder(bot: Unit): GankOrder;
 export function IsInGankSquad(bot: Unit): boolean;
 export function AnnounceHighGroundPush(bot: Unit, lane?: Lane): void;
+export function RecordTormentorKilled(killTime?: number): void;
+export function GetTormentorLockLevel(): "none" | "soft" | "hard";
+export function EvaluateTormentorDecision(bot: Unit): TormentorDecision;
+export function CanUrsaSoloRoshan(bot: Unit): boolean;
+export function IsRoshanCommitted(): boolean;
+export function EvaluateRoshanDecision(bot: Unit): RoshanDecision;

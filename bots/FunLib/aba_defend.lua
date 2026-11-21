@@ -918,12 +918,16 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     if botLevel < 3 then
         return BotModeDesire.None
     end
+    if Strategy.GetTormentorLockLevel() == "hard" then
+        bot._defendReason = "yield_tormentor_hard"
+        return BotModeDesire.None
+    end
     local furthestBuilding, urgentMul, buildingTier = unpack(____exports.GetFurthestBuildingOnLane(lane))
     if not IsValidBuildingTarget(furthestBuilding) then
         return BotModeDesire.None
     end
     local defenseEval = Strategy.EvaluateTowerDefense(bot, lane, furthestBuilding, buildingTier)
-    if defenseEval.decision == "give_up" or defenseEval.decision == "wait_human" then
+    if defenseEval.decision == "give_up" or defenseEval.decision == "wait_human" or defenseEval.decision == "yield_tormentor" or defenseEval.decision == "yield_roshan" or defenseEval.decision == "skip_push_priority" then
         bot._defendReason = defenseEval.decision
         return BotModeDesire.None
     end

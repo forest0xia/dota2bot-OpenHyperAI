@@ -1,9 +1,12 @@
 local X = {}
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
+local Lotus = require(GetScriptDirectory()..'/FunLib/aba_lotus')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
 
 local bot = GetBot()
+local activeSubMode = "none" -- "wisdom" | "lotus" | "rune"
 
 local minute = 0
 local second = 0
@@ -74,22 +77,34 @@ function GetDesire()
 	nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
 	if bot:IsInvulnerable() and botHP > 0.9 and bot:DistanceFromFountain() < 500 then
+		activeSubMode = "rune"
 		return BOT_MODE_DESIRE_ABSOLUTE
 	end
+
+	-- Yield completely during Tormentor / Roshan commitments
+	if Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() then
+		activeSubMode = "none"
+		Lotus.OnEnd(bot)
+		return BOT_MODE_DESIRE_NONE
+	end
+
+	local joiningPush = Strategy.ShouldJoinPushCampaign(bot)
 
 	-- Drop rune desire when outnumbered or taking damage so attack/retreat can take over.
 	-- This prevents bots from walking into 5-man ambushes at rune spots.
 	if #nEnemyHeroes > 0 then
 		if #nEnemyHeroes > #nAllyHeroes then
+			activeSubMode = "none"
 			return BOT_MODE_DESIRE_NONE
 		end
 		if bot:WasRecentlyDamagedByAnyHero(2.0) and botHP < 0.7 then
+			activeSubMode = "none"
 			return BOT_MODE_DESIRE_NONE
 		end
 	end
 
-	-- Wisdom Rune
-	if bot:GetLevel() < 30 then
+	-- Wisdom Rune (skip during active team push campaign so nobody splits off)
+	if not joiningPush and bot:GetLevel() < 30 then
 		nShrineOfWisdomTime = X.GetCurrentWisdomTime()
 		X.UpdateWisdom()
 
@@ -102,6 +117,7 @@ function GetDesire()
 
 			if DotaTime() < wisdom.time + 3.5 then
 				if not bot:WasRecentlyDamagedByAnyHero(3.0) then
+					activeSubMode = "wisdom"
 					return BOT_MODE_DESIRE_ABSOLUTE
 				end
 			end
@@ -111,6 +127,7 @@ function GetDesire()
 			if (#nEnemyTowers > 0 and bot:WasRecentlyDamagedByTower(1.0) and botHP < 0.3)
 			or (#nInRangeEnemy > 0 and not J.IsRealInvisible(bot))
 			then
+				activeSubMode = "none"
 				return 0
 			end
 
@@ -120,6 +137,7 @@ function GetDesire()
 				local vLocation = wisdom.spot[nShrineOfWisdomTeam].location
 				if bChecked == false then
 					if bot == X.GetWisdomAlly(vLocation) then
+						activeSubMode = "wisdom"
 						return X.GetWisdomDesire(vLocation)
 					end
 				end
@@ -127,16 +145,31 @@ function GetDesire()
 		end
 	end
 
+	-- Patch 7.42 Lotus Pool (passive 350u capture; Dota 2 does NOT script-load slot 30!)
+	if not joiningPush then
+		local lotusDesire, lotusReason = Lotus.GetDesire(bot)
+		if lotusDesire > 0 then
+			activeSubMode = "lotus"
+			bot._runeReason = lotusReason
+			return lotusDesire
+		end
+	else
+		Lotus.OnEnd(bot)
+	end
+
 	if (DotaTime() > -10 and bot:GetCurrentActionType() == BOT_ACTION_TYPE_IDLE) then
+		activeSubMode = "none"
 		return BOT_MODE_DESIRE_NONE
 	end
 
 	-- Don't leave high ground push or ancient defense for runes (local addition)
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
+		activeSubMode = "none"
 		return BOT_MODE_DESIRE_NONE
 	end
 	local enemiesAtAncient = J.Utils.CountEnemyHeroesNear(GetAncient(GetTeam()):GetLocation(), 3200)
 	if enemiesAtAncient >= 1 then
+		activeSubMode = "none"
 		return BOT_MODE_DESIRE_NONE
 	end
 
@@ -149,12 +182,23 @@ function GetDesire()
 
 		-- Pre-game: move toward rune with moderate desire
 		if DotaTime() < 0 and not bot:WasRecentlyDamagedByAnyHero(10.0) then
+			activeSubMode = "rune"
 			return BOT_MODE_DESIRE_MODERATE
 		end
 
 		if rune.location ~= -1 then
 			rune.type = GetRuneType(rune.location)
 			rune.status = GetRuneStatus(rune.location)
+
+			-- During an active team push campaign, ONLY grab an already-spawned Power Rune right along the path (<=900u)!
+			if joiningPush then
+				local isPower = (rune.location == RUNE_POWERUP_1 or rune.location == RUNE_POWERUP_2)
+				if not (isPower and rune.status == RUNE_STATUS_AVAILABLE and rune.distance <= 900) then
+					activeSubMode = "none"
+					return BOT_MODE_DESIRE_NONE
+				end
+			end
+			activeSubMode = "rune"
 
 			local vRuneLocation = GetRuneSpawnLocation(rune.location)
 
@@ -236,10 +280,15 @@ function OnStart()
 	if bot:GetItemSlotType(nSlot) == ITEM_SLOT_TYPE_MAIN then
 		Bottle = bot:GetItemInSlot(nSlot)
 	end
+	if activeSubMode == "lotus" then
+		Lotus.OnStart(bot)
+	end
 end
 
 function OnEnd()
 	Bottle = nil
+	activeSubMode = "none"
+	Lotus.OnEnd(bot)
 end
 
 --------------------------------------------------------------------
@@ -256,6 +305,13 @@ function Think()
 	or bot:GetCurrentActionType() == BOT_ACTION_TYPE_PICK_UP_RUNE
 	then
 		return
+	end
+
+	-- Lotus Pool capture (active when Lotus.GetDesire won)
+	if activeSubMode == "lotus" or Lotus.HasActiveTarget(bot) then
+		if Lotus.Think(bot) then
+			return
+		end
 	end
 
 	-- Wisdom Rune

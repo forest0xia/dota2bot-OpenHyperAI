@@ -40,6 +40,8 @@ declare function GetLastSeenEnemiesNearLoc(location: Vector, radius: number): Un
 
 declare function AdjustLocationWithOffsetTowardsFountain(vector: Vector, distance: number): Vector;
 
+declare function VectorTowards(start: Vector, towards: Vector, distance: number): Vector;
+
 declare function GetNearbyLocationToTp(location: Vector): Vector;
 
 declare function GetPosition(bot: Unit | null): number;
