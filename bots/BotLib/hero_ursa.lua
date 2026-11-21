@@ -34,6 +34,7 @@ sRoleItemsBuyList['pos_1'] = {
 
     "item_magic_wand",
     "item_phase_boots",
+    "item_lifesteal", -- Early Morbid Mask enables solo Roshan sneak & upgrades into Satanic
 	"item_diffusal_blade",
     -- "item_bfury",--
     "item_blink",
@@ -124,6 +125,8 @@ end
 
 function X.ConsiderEarthshock()
 	if not Earthshock:IsFullyCastable()
+	or bot._ursaPrechargingRosh
+	or (J.IsDoingRoshan(bot) and bot:HasModifier('modifier_ursa_overpower'))
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -300,8 +303,10 @@ function X.ConsiderOverpower()
 	end
 
 	if J.IsDoingRoshan(bot)
+	and not bot:HasModifier('modifier_ursa_overpower')
 	then
 		if J.IsRoshan(botTarget)
+		or GetUnitToLocationDistance(bot, J.GetCurrentRoshanLocation()) <= 650
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -385,11 +390,25 @@ function X.ConsiderEnrage()
 	end
 
 	if J.IsDoingRoshan(bot)
-	and J.GetHP(bot) < 0.33
+	and not bot._ursaPrechargingRosh
 	then
-		if J.IsRoshan(botTarget)
-		then
-			return BOT_ACTION_DESIRE_MODERATE
+		local roshTarget = J.IsRoshan(botTarget) and botTarget or nil
+		if roshTarget == nil then
+			for _, c in pairs(bot:GetNearbyNeutralCreeps(400) or {}) do
+				if J.IsValid(c) and J.IsRoshan(c) then
+					roshTarget = c
+					break
+				end
+			end
+		end
+		if roshTarget ~= nil and J.IsInRange(bot, roshTarget, 360) then
+			-- Low-level opening 12-hit protection (pop Enrage on engagement so bash doesn't interrupt Fury Swipes stack)
+			-- or mid-fight survivability threshold (<50% HP so double-bash doesn't burst Ursa down)
+			if (bot:GetLevel() < 16 and bot:HasModifier('modifier_ursa_overpower') and J.GetHP(roshTarget) >= 0.88)
+			or J.GetHP(bot) < 0.50
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
 		end
 	end
 

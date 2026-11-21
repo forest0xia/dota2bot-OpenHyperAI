@@ -506,7 +506,11 @@ function Think()
         if hInvTarget ~= nil then
             targetUnit = hInvTarget
             bot:SetTarget(hInvTarget)
-            bot:Action_AttackUnit(hInvTarget, true)
+            if J.ShouldDarkWillowHoldShadowRealmAttack(bot, hInvTarget) then
+                bot:Action_MoveToLocation(hInvTarget:GetExtrapolatedLocation(0.25))
+            else
+                bot:Action_AttackUnit(hInvTarget, true)
+            end
             return
         end
         if GetUnitToLocationDistance(bot, bot.ohaInvasionLoc) > 600 then
@@ -518,12 +522,20 @@ function Think()
     end
 
     if ShouldHelpAlly and J.Utils.IsValidUnit(targetUnit) then
-        bot:Action_AttackUnit(targetUnit, false)
+        if J.ShouldDarkWillowHoldShadowRealmAttack(bot, targetUnit) then
+            bot:Action_MoveToLocation(targetUnit:GetExtrapolatedLocation(0.25))
+        else
+            bot:Action_AttackUnit(targetUnit, false)
+        end
         return
     end
 
     if (IsHeroCore or IsSupport) and J.Utils.IsValidUnit(targetUnit) then
-        bot:Action_AttackUnit(targetUnit, false)
+        if J.ShouldDarkWillowHoldShadowRealmAttack(bot, targetUnit) then
+            bot:Action_MoveToLocation(targetUnit:GetExtrapolatedLocation(0.25))
+        else
+            bot:Action_AttackUnit(targetUnit, false)
+        end
         return
     end
 end

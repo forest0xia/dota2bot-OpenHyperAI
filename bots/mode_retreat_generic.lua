@@ -149,6 +149,10 @@ function GetDesireHelper()
     or J.GetModifierTime(bot, "modifier_muerta_pierce_the_veil_buff") > 2
     or J.GetModifierTime(bot, 'modifier_dazzle_shallow_grave') > 3
     or J.GetModifierTime(bot, 'modifier_oracle_false_promise_timer') > 3
+    or (bot:GetUnitName() == 'npc_dota_hero_dark_willow'
+        and bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
+        and J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff') > 0.75
+        and (bot:HasModifier('modifier_dark_willow_bedlam') or (bot:HasScepter() and J.GetHP(bot) > 0.35)))
     then
         return BOT_MODE_DESIRE_NONE
     end
@@ -185,6 +189,15 @@ function GetDesireHelper()
         if abilityR:GetCooldownTimeRemaining() <= 1.0 and bot:GetMana() >= 160 then
             return BOT_MODE_DESIRE_NONE
         end
+    end
+
+    -- Don't abort Ursa solo Roshan mid-stack when lifesteal is sustaining him and no enemy heroes are present
+    if botName == 'npc_dota_hero_ursa'
+        and botActiveMode == BOT_MODE_ROSHAN
+        and botHP >= 0.22
+        and #nEnemyHeroes == 0
+    then
+        return BOT_MODE_DESIRE_NONE
     end
 
     if DotaTime() < 0 and botHP < 1 then

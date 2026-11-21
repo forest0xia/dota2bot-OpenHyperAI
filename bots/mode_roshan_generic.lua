@@ -201,6 +201,7 @@ function OnEnd()
 	activeDecision = nil
 	fRoshStepBackUntil = 0
 	fRoshAggroSince = 0
+	bot._ursaPrechargingRosh = false
 	ClearEnemyHeroTarget()
 end
 
@@ -323,10 +324,49 @@ function Think()
 		return
 	end
 
-	-- 5. Attack Roshan continuously + real-hero aggro-sharing micro (step back 1~2s when hit so whole team splits damage!)
+	-- 5. Attack Roshan continuously + Ursa low-level Double-Overpower pre-charge + real-hero aggro-sharing micro
 	local rosh = FindLiveRoshan(roshLoc)
 	if rosh ~= nil then
 		local now = DotaTime()
+
+		-- Ursa low-level Roshan micro:
+		-- 1) Pre-cast Overpower (20s buff) before hitting Roshan,
+		-- 2) Wait ~6s until Overpower CD <= 2.8s without hitting Roshan,
+		-- 3) Pop Enrage (-80% dmg, -50% stun) and open fire -> immediately chain 2nd Overpower for 12 uninterrupted Fury Swipes hits!
+		if botName == 'npc_dota_hero_ursa'
+		and bot:GetLevel() < 16
+		and J.GetHP(rosh) >= 0.98
+		and not bot:WasRecentlyDamagedByCreep(1.8)
+		then
+			local overpower = bot:GetAbilityByName('ursa_overpower')
+			local enrage = bot:GetAbilityByName('ursa_enrage')
+			if overpower ~= nil and overpower:GetLevel() >= 3 then
+				local hasOP = bot:HasModifier('modifier_ursa_overpower')
+				local stagePt = J.VectorTowards(rosh:GetLocation(), Vector(0, 0, 0), 260)
+				if not hasOP and overpower:IsFullyCastable() then
+					bot._ursaPrechargingRosh = true
+					bot:Action_UseAbility(overpower)
+					return
+				elseif hasOP and (overpower:GetCooldownTimeRemaining() or 0) > 2.8 then
+					bot._ursaPrechargingRosh = true
+					if GetUnitToLocationDistance(bot, stagePt) > 120 then
+						bot:Action_MoveToLocation(stagePt)
+					end
+					return
+				elseif hasOP then
+					-- Overpower CD <= 2.8s: pop Enrage right on engagement so first 12 hits can't be bash-interrupted!
+					bot._ursaPrechargingRosh = false
+					if enrage ~= nil and enrage:IsFullyCastable() and GetUnitToUnitDistance(bot, rosh) <= 360 then
+						bot:SetTarget(rosh)
+						bot:Action_UseAbility(enrage)
+						return
+					end
+				end
+			end
+		else
+			bot._ursaPrechargingRosh = false
+		end
+
 		if not dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.04 then
 			if now >= fRoshStepBackUntil and IsBeingAttackedByRoshan(rosh, now) and HasOtherRoshanTanker(rosh) then
 				fRoshStepBackUntil = now + RandomFloat(1.2, 1.9)
@@ -362,6 +402,7 @@ function Think()
 		bot:Action_AttackUnit(rosh, false)
 		return
 	end
+	bot._ursaPrechargingRosh = false
 
 	-- Roshan not visible yet (fog inside pit) -> step inside pit to gain vision
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end

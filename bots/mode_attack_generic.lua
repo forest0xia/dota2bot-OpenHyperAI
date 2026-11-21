@@ -63,6 +63,21 @@ local function IsUnderDangerousEnemyTower(target, myHP)
 	if coveringTowers == 0 then
 		return false
 	end
+	-- Dark Willow Shadow Realm makes her untargetable by towers (safe to tower-dive single tower with Bedlam/Shadow Realm!)
+	if botName == 'npc_dota_hero_dark_willow' and coveringTowers == 1 then
+		if bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
+		and J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff') > 0.75
+		then
+			return false
+		end
+		if not coveringHighTier and myHP > 0.55 and J.GetHP(target) < 0.75 and bot:GetMana() >= 200 then
+			local sr = bot:GetAbilityByName('dark_willow_shadow_realm')
+			local bd = bot:GetAbilityByName('dark_willow_bedlam')
+			if sr ~= nil and sr:IsFullyCastable() and bd ~= nil and bd:IsFullyCastable() then
+				return false
+			end
+		end
+	end
 	-- Never dive into double-tower (T4!) range unless target is 1-hit kill and we are full HP
 	if coveringTowers >= 2 then
 		return not (J.GetHP(target) < 0.12 and myHP > 0.70 and J.IsInRange(bot, target, botAttackRange))
@@ -108,6 +123,47 @@ function Generic.GetDesire()
 		end
 		if creepDmg / (bot:GetHealth() + 1) >= 0.25 then
 			return GetActualDesire(BOT_MODE_DESIRE_NONE)
+		end
+	end
+
+	-- Dark Willow specialized kill/Aghs attack desire:
+	-- 1) Active Shadow Realm + Bedlam (or Aghs machine-gun) -> stay committed to finish burst!
+	-- 2) Lv6+ Bedlam + Shadow Realm ready on an isolated enemy -> initiate the Lv6 burst combo!
+	if botName == 'npc_dota_hero_dark_willow' then
+		local inRealm = bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
+		local realmRem = inRealm and J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff') or 0
+		if inRealm and realmRem > 0.4 then
+			if bot:HasScepter() then
+				for _, enemy in ipairs(nEnemyHeroes) do
+					if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) and J.IsInRange(bot, enemy, botAttackRange) then
+						return GetActualDesire(0.90)
+					end
+				end
+			elseif bot:HasModifier('modifier_dark_willow_bedlam') and realmRem > 0.65 then
+				for _, enemy in ipairs(nEnemyHeroes) do
+					if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) and J.IsInRange(bot, enemy, 800) then
+						return GetActualDesire(0.92)
+					end
+				end
+			end
+		elseif bot:GetLevel() >= 6 and botHP >= 0.60 and bot:GetMana() >= 220 then
+			local sr = bot:GetAbilityByName('dark_willow_shadow_realm')
+			local bd = bot:GetAbilityByName('dark_willow_bedlam')
+			if sr ~= nil and sr:IsFullyCastable() and bd ~= nil and bd:IsFullyCastable() then
+				local nAllyNear = J.GetAlliesNearLoc(botLocation, 1200)
+				local nEnemyNear = J.GetEnemiesNearLoc(botLocation, 1200)
+				if #nEnemyNear <= #nAllyNear + 1 then
+					for _, enemy in ipairs(nEnemyHeroes) do
+						if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy)
+						and J.IsInRange(bot, enemy, 750)
+						and J.GetHP(enemy) < 0.78
+						and not IsUnderDangerousEnemyTower(enemy, botHP)
+						then
+							return GetActualDesire(0.84)
+						end
+					end
+				end
+			end
 		end
 	end
 
@@ -181,11 +237,17 @@ function Generic.Think()
 	local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 
 	-- Check ALL nearby enemy towers for aggro (prevents T4 double-tower dive deaths;
-	-- after 20m / Turbo 14m, high-armor/Heart heroes losing <2%/s HP with >50% HP & creeps present can tank!)
-	for _, tw in ipairs(nEnemyTowers or {}) do
-		if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, tw) then
-			bot:Action_MoveToLocation(J.VectorAway(botLocation, tw:GetLocation(), 950))
-			return
+	-- after 20m / Turbo 14m, high-armor/Heart heroes losing <2%/s HP with >50% HP & creeps present can tank!;
+	-- Dark Willow in Shadow Realm is untargetable by towers!)
+	local dwUntargetable = (botName == 'npc_dota_hero_dark_willow'
+		and bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
+		and J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff') > 0.75)
+	if not dwUntargetable then
+		for _, tw in ipairs(nEnemyTowers or {}) do
+			if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, tw) then
+				bot:Action_MoveToLocation(J.VectorAway(botLocation, tw:GetLocation(), 950))
+				return
+			end
 		end
 	end
 
@@ -231,18 +293,26 @@ function Generic.Think()
 
 	if __target ~= nil then
 		bot:SetTarget(__target)
+		-- Dark Willow WITHOUT Aghs in Shadow Realm: NEVER auto-attack early (breaks untargetability!) —
+		-- instead walk continuously right on top of the target so Bedlam hits every tick, then fire full-charge shot!
+		if J.ShouldDarkWillowHoldShadowRealmAttack(bot, __target) then
+			bot:Action_MoveToLocation(__target:GetExtrapolatedLocation(0.25))
+			return
+		end
 		local dist = GetUnitToUnitDistance(bot, __target)
 		if dist <= botAttackRange then
-			bot:Action_AttackUnit(__target, true)
+			bot:Action_AttackUnit(__target, not (botName == 'npc_dota_hero_dark_willow' and bot:HasScepter()))
 		else
-			-- Double-check we don't step into enemy tower range without creeps tanking
+			-- Double-check we don't step into enemy tower range without creeps tanking (Dark Willow untargetable in Shadow Realm can dive!)
 			local tLoc = __target:GetLocation()
-			for _, tw in ipairs(nEnemyTowers or {}) do
-				if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, tLoc) <= 860 then
-					local allyCreepsNearTower = J.GetAlliesNearLoc(tw:GetLocation(), 800)
-					if #allyCreepsNearTower < 2 and J.GetHP(__target) >= 0.22 then
-						bot:Action_MoveToLocation(J.VectorAway(botLocation, tw:GetLocation(), 900))
-						return
+			if not dwUntargetable then
+				for _, tw in ipairs(nEnemyTowers or {}) do
+					if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, tLoc) <= 860 then
+						local allyCreepsNearTower = J.GetAlliesNearLoc(tw:GetLocation(), 800)
+						if #allyCreepsNearTower < 2 and J.GetHP(__target) >= 0.22 then
+							bot:Action_MoveToLocation(J.VectorAway(botLocation, tw:GetLocation(), 900))
+							return
+						end
 					end
 				end
 			end

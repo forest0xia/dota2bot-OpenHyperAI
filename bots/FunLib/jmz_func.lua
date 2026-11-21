@@ -4801,6 +4801,51 @@ function J.GetEstimatedNetWorth(unit)
 	return math.max(600, 600 + level * 450 + kills * 260 + assists * 110)
 end
 
+-- Dark Willow Shadow Realm attack discipline:
+-- * WITH Aghanim's Scepter: NEVER hold attacks (attacks do NOT break Shadow Realm; every hit adds +360 magic dmg!).
+-- * WITHOUT Aghanim's Scepter: DO NOT auto-attack early (breaks Shadow Realm immediately!); instead hug target
+--   so Bedlam deals full orbit damage, releasing the charged shot only right before expiry (<= 0.65s),
+--   on lethal 1-shot HP, or if target is escaping out of Bedlam reach!
+function J.ShouldDarkWillowHoldShadowRealmAttack(bot, target)
+	if bot == nil or bot:IsNull() or bot:GetUnitName() ~= 'npc_dota_hero_dark_willow' then
+		return false
+	end
+	if not bot:HasModifier('modifier_dark_willow_shadow_realm_buff') then
+		return false
+	end
+	if bot:HasScepter() then
+		return false
+	end
+	if not J.IsValidHero(target) or J.IsSuspiciousIllusion(target) then
+		return false
+	end
+
+	local realmRem = J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff')
+	if realmRem <= 0.65 then
+		return false
+	end
+
+	local sr = bot:GetAbilityByName('dark_willow_shadow_realm')
+	local srLevel = (sr ~= nil and sr:GetLevel()) or 1
+	local maxBonus = ({ 120, 200, 280, 360 })[srLevel] or 360
+	local totalDur = (sr ~= nil and sr:GetSpecialValueFloat('duration')) or 5.0
+	if totalDur <= 0 then totalDur = 5.0 end
+	local elapsed = math.max(0, totalDur - realmRem)
+	local chargeFrac = math.min(1.0, elapsed / 3.5)
+	local estMagic = target:GetActualIncomingDamage(maxBonus * chargeFrac, DAMAGE_TYPE_MAGICAL)
+	local estPhys = target:GetActualIncomingDamage(bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL)
+	if target:GetHealth() <= (estMagic + estPhys) * 0.92 then
+		return false
+	end
+
+	local dist = GetUnitToUnitDistance(bot, target)
+	if not bot:HasModifier('modifier_dark_willow_bedlam') and dist > 560 and realmRem <= 2.2 then
+		return false
+	end
+
+	return true
+end
+
 function J.WeAreStronger(bot, nRadius)
 	local cacheKey = 'WeAreStronger'..tostring(bot)..'-'..tostring(nRadius)
 	local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35)
