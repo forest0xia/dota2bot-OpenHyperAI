@@ -5,3 +5,6 @@ if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() o
 function GetDesire()
 	return BOT_MODE_DESIRE_NONE
 end
+
+function Think()
+end
