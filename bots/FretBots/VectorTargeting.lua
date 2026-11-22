@@ -495,11 +495,52 @@ function VectorTargeting:OrderFilter(filterTable)
     return true
 end
 
+local function IsOHASpawnedGameMode(mode)
+    if not mode then return false end
+    if mode.IsNull then
+        local okNull, isNull = pcall(mode.IsNull, mode)
+        if okNull and isNull then return false end
+    end
+    if rawget(_G, '__OHA_SPAWNED_GAME_MODE') then return true end
+    local okClass, cls = pcall(function() return mode.GetClassname and mode:GetClassname() end)
+    local okName, name = pcall(function() return mode.GetName and mode:GetName() end)
+    return okClass and cls == 'dota_base_game_mode'
+        and okName and (name == 'oha_dota_base_game_mode' or name == 'dota_base_game_mode')
+end
+
+local function RestoreStandardGameModeDefaults(mode)
+    -- CRITICAL (verified in Patch 7.42 server.dll):
+    -- CDOTABaseGameMode::ctor (0x181761660) initializes m_bBotThinkingEnabled (+0x501) = 0,
+    -- m_bTowerBackdoorProtectionEnabled (+0x500) = 0, m_bDefaultRuneSpawnLogic (+0x5b4) = 0,
+    -- and m_bEnableFreeCourierMode (+0x5b5) = 0. Once GameRules->m_hGameModeEntity (+0x488)
+    -- is non-NULL, CDOTAGamerules::ShouldBotsThink (0x1818b75b1) and tower backdoor checks
+    -- (0x1818fdfa0 / 0x18190f140) read those fields unconditionally even in standard Dota 2
+    -- modes — immediately freezing all bots and stripping backdoor protection unless restored.
+    if mode.SetBotThinkingEnabled then
+        pcall(mode.SetBotThinkingEnabled, mode, true)
+    end
+    if mode.SetTowerBackdoorProtectionEnabled then
+        pcall(mode.SetTowerBackdoorProtectionEnabled, mode, true)
+    end
+    if mode.SetUseDefaultDOTARuneSpawnLogic then
+        pcall(mode.SetUseDefaultDOTARuneSpawnLogic, mode, true)
+    end
+    if mode.SetFreeCourierModeEnabled then
+        pcall(mode.SetFreeCourierModeEnabled, mode, true)
+    end
+end
+
 function VectorTargeting:Initialize()
+    local logFn = (Debug and Debug.orig_print) or print
     if rawget(_G, '__OHA_VECTOR_FILTER_REGISTERED') then
+        if GameRules and GameRules.GetGameModeEntity then
+            local existingMode = GameRules:GetGameModeEntity()
+            if IsOHASpawnedGameMode(existingMode) then
+                RestoreStandardGameModeDefaults(existingMode)
+            end
+        end
         return true
     end
-    local logFn = (Debug and Debug.orig_print) or print
     if not GameRules or not GameRules.GetGameModeEntity then
         logFn('[VectorTargeting] GameRules.GetGameModeEntity unavailable.')
         return false
@@ -508,12 +549,17 @@ function VectorTargeting:Initialize()
     if not mode and Entities and Entities.FindByClassname then
         mode = Entities:FindByClassname(nil, 'dota_base_game_mode')
     end
+    local spawnedFreshMode = false
     -- Standard 'dota' Practice/local lobbies do not spawn dota_base_game_mode by default;
     -- spawning it registers CDOTABaseGameMode with GameRules so SetExecuteOrderFilter works.
     if not mode and SpawnEntityFromTableSynchronous then
-        local okSpawn, spawned = pcall(SpawnEntityFromTableSynchronous, 'dota_base_game_mode', { targetname = 'dota_base_game_mode' })
+        local okSpawn, spawned = pcall(SpawnEntityFromTableSynchronous, 'dota_base_game_mode', { targetname = 'oha_dota_base_game_mode' })
         if okSpawn then
             mode = GameRules:GetGameModeEntity() or spawned
+            if mode then
+                spawnedFreshMode = true
+                rawset(_G, '__OHA_SPAWNED_GAME_MODE', true)
+            end
         else
             logFn('[VectorTargeting] Failed to spawn dota_base_game_mode: ' .. tostring(spawned))
         end
@@ -521,6 +567,9 @@ function VectorTargeting:Initialize()
     if not mode then
         logFn('[VectorTargeting] GameRules:GetGameModeEntity() unavailable.')
         return false
+    end
+    if spawnedFreshMode or IsOHASpawnedGameMode(mode) then
+        RestoreStandardGameModeDefaults(mode)
     end
     if not mode.SetExecuteOrderFilter then
         logFn('[VectorTargeting] mode.SetExecuteOrderFilter unavailable on ' .. tostring(mode))
@@ -535,7 +584,11 @@ function VectorTargeting:Initialize()
     end
     rawset(_G, '__OHA_VECTOR_FILTER_REGISTERED', true)
     rawset(_G, 'OHA_VectorTargeting', VectorTargeting)
-    logFn('[VectorTargeting] Server ExecuteOrderFilter registered for bot vector-targeted abilities.')
+    if spawnedFreshMode then
+        logFn('[VectorTargeting] Server ExecuteOrderFilter registered (spawned dota_base_game_mode with standard bot/backdoor defaults restored).')
+    else
+        logFn('[VectorTargeting] Server ExecuteOrderFilter registered for bot vector-targeted abilities.')
+    end
     return true
 end
 
