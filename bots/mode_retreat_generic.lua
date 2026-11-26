@@ -160,6 +160,13 @@ local function FinishingTheBase()
 end
 function GetDesire()
     rWhy = '?'
+    -- No camp it can afford for HP, under 55%: heal instead of standing.
+    if J.GetPosition(bot) <= 3 and not J.IsInLaningPhase() and J.GetHP(bot) < 0.55
+    and DotaTime() - (bot._noCampHPT or -math.huge) < 3 then
+        RWhy('heal: every camp costs too much HP')
+        pcall(TallyWhy, 0.6)
+        return 0.6
+    end
     local okF, finishing = pcall(FinishingTheBase)
     if okF and finishing then
         RWhy('none: finishing their base')

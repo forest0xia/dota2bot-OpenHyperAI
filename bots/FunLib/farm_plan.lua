@@ -463,6 +463,10 @@ function X.BestCamp(bot, list, fallback)
 		print(string.format('[Farm] %s goes to a far %s camp (%d away); near ones: %s', bot:GetUnitName(),
 			tostring(best.cattr.type), GetUnitToLocationDistance(bot, best.cattr.location), table.concat(nearWhy, ', ')))
 	end
+	-- Every free camp turned down for HP: the retreat sends it to heal
+	-- (Outworld Destroyer sat at 39-45% HP with "HP short 25 of 25" and
+	-- farmed nothing, 9106893779).
+	if not best and nFree > 0 and nHP >= nFree - 1 then bot._noCampHPT = DotaTime() end
 	if not best then Diag(bot, string.format('no camp: %d camps, %d safe, %d not taken (HP short %d, mana short %d, too far %d, no rate %d; HP %d%%)',
 		#list, nSafe, nFree, nHP, nMana, nFar, nZero, J.GetHP(bot) * 100)) end
 	if best then
