@@ -2487,8 +2487,14 @@ function X.EnemyPotential(pid, loc, radius)
 	local u = snap and snap.unit
 	if not u or not GetUnitPotentialValue then return nil end
 	local ok, v = pcall(GetUnitPotentialValue, u, loc, radius or 900)
-	if ok and type(v) == 'number' then return v end
-	return nil
+	if not ok or type(v) ~= 'number' then return nil end
+	-- Trusted only once it has said anything but 0: in 9106279973 it gave 0
+	-- for every enemy, one seen 2 s ago 1870 away too, and the "not there"
+	-- answers hid all the fog enemies (15 pickoff-risk lines by 10:00, 602
+	-- in the last game). Until then the circle decides.
+	if v > 0 then PotentialWorks = true end
+	if not PotentialWorks then return nil end
+	return v
 end
 
 -- Once a minute: the old circle's answer next to the engine's, to tune
@@ -2509,7 +2515,12 @@ end
 -- when the engine has no answer.)
 function X.MayBeThere(pid, loc, radius, d)
 	local pot = X.EnemyPotential(pid, loc, math.min(1600, radius or 900))
-	PotentialLog(pid, loc, d, pot, true)
+	if DotaTime() - potLogT >= 60 then
+		local snap = enemySnap[pid]
+		local okR, raw = false, nil
+		if snap and snap.unit and GetUnitPotentialValue then okR, raw = pcall(GetUnitPotentialValue, snap.unit, loc, math.min(1600, radius or 900)) end
+		PotentialLog(pid, loc, d, okR and raw or nil, true)
+	end
 	return pot == nil or pot >= X.POTENTIAL_MIN
 end
 

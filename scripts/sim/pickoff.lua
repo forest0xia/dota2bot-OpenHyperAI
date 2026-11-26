@@ -54,9 +54,14 @@ do
 	pos = 1 fight = 0.8 SIM_T = 1300
 	O._pickoffLogT = nil
 	assert(O.PickoffRisk(bot, loc), 'fog map: two may be there by the circle')
-	local pot = { [6] = 3 }
+	local pot = { [6] = 0 }
 	GetUnitPotentialValue = function(u, l, r) return pot[u.pid] end
 	O._enemySnap[6] = { unit = { pid = 6 }, power = 0, hp = 1 }
+	-- Only zeros so far (9106279973): not trusted, the circle decides.
+	assert(O.PickoffRisk(bot, loc), 'fog map all 0: untrusted, enemy 6 still may be there')
+	pot[7] = 50 O._enemySnap[7] = { unit = { pid = 7 }, power = 0, hp = 1 }
+	O.PickoffRisk(bot, loc) -- a nonzero answer somewhere: trusted from now on
+	pot[6], pot[7] = 3, nil
 	assert(not O.PickoffRisk(bot, loc), 'fog map: enemy 6 walked away by the engine map')
 	pot[6] = 200
 	assert(O.PickoffRisk(bot, loc), 'fog map: enemy 6 likely here')

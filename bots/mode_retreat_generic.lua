@@ -165,6 +165,7 @@ function GetDesireOuter()
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
     local res = GetDesireHelper()
+    if rWhy == '?' then RWhy(res <= 0 and 'no retreat wanted (mode lingers)' or 'unlabelled') end
     -- Laning: the default formula adds up "more enemies than allies", "each
     -- hero hitting me" and "we aren't stronger", so in a 2v1 lane any harass
     -- at 70% HP beat the lane desire (WK spent 24% of the first 10 minutes
@@ -283,6 +284,7 @@ function GetDesireHelper()
     if DotaTime() < 0 and botHP < 1 then
         for _, enemy in pairs(nEnemyHeroes) do
             if J.IsValidHero(enemy) and not enemy:IsBot() then
+                RWhy('hurt before the horn, human near')
                 return RemapValClamped(botHP, 1, 0.1, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_ABSOLUTE)
             end
         end
@@ -299,6 +301,7 @@ function GetDesireHelper()
 
     -- Not part of actual retreat
     if (botName == 'npc_dota_hero_lone_druid' and DotaTime() > 25 and DotaTime() < fRetreatFromRoshanTime + 6.5) then
+        RWhy('lone druid roshan')
         return 3.33
     end
 
@@ -311,6 +314,7 @@ function GetDesireHelper()
     then
         if C.aegisNearby1200 then
             fRetreatFromRoshanTime = DotaTime()
+            RWhy('lone druid aegis')
             return 3.33
         end
     end
@@ -322,6 +326,7 @@ function GetDesireHelper()
         and IsLocationVisible(vRoshanLocation)
     then
         if not C.aegisNearby1200 then
+            RWhy('after roshan')
             return BOT_MODE_DESIRE_MODERATE
         end
     end
@@ -330,6 +335,7 @@ function GetDesireHelper()
         or (not bTeamFight and J.IsTargetedByEnemyWithModifier(nEnemyHeroes, 'modifier_skeleton_king_reincarnation_scepter_active'))
         or (not bTeamFight and J.IsTargetedByEnemyWithModifier(nEnemyHeroes, 'modifier_item_helm_of_the_undying_active'))
     then
+        RWhy('swipes or an undying enemy')
         return RemapValClamped(botHP, 0.9, 0.5, BOT_MODE_DESIRE_VERYLOW, BOT_MODE_DESIRE_ABSOLUTE)
     end
 
@@ -338,6 +344,7 @@ function GetDesireHelper()
         or (bot:HasModifier('modifier_ursa_fury_swipes_damage_increase') and not bTeamFight and J.IsUnitNearby(bot, nEnemyHeroes, 700, 'npc_dota_hero_ursa', true))
         or (bot:HasModifier('modifier_ice_blast') and not bTeamFight and #nEnemyHeroes > #nAllyHeroes)
     then
+        RWhy('debuff (doom, static link, swipes, ice blast)')
         return RemapValClamped(botHP, 0.9, 0.6, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_ABSOLUTE)
     end
 
@@ -362,6 +369,7 @@ function GetDesireHelper()
 
         if (#nEnemyHeroes > #nAllyHeroes) and not bWeAreStronger and not J.CanBeAttacked(hTeamAncient)
         then
+            RWhy('at the fountain, outnumbered')
             return RemapValClamped(botHP, 0.9, 0.5, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_HIGH)
         end
     end
