@@ -118,7 +118,42 @@ end
 
 -- === existing functions, now reusing context ===
 
+-- Why this bot retreats: the branch that set the desire (RWhy), summed
+-- while the retreat mode is on, printed every 5 game minutes:
+--   [Score] retreat why spectre: enemies near (formula) 34 s, fight hint 20 s, ...
+local rWhy = '?'
+local function RWhy(w) rWhy = w end
+local whyT, whyLastT, whySlot = {}, nil, nil
+local function TallyWhy(res)
+    local now = DotaTime()
+    if whyLastT and bot:GetActiveMode() == BOT_MODE_RETREAT then
+        local dt = math.min(1, now - whyLastT)
+        if dt > 0 then whyT[bot._rwhyLast or '?'] = (whyT[bot._rwhyLast or '?'] or 0) + dt end
+    end
+    whyLastT = now
+    bot._rwhyLast = rWhy
+    local slot = math.floor(now / 300)
+    if whySlot == nil then whySlot = slot
+    elseif slot > whySlot then
+        whySlot = slot
+        local list = {}
+        for k, v in pairs(whyT) do if v >= 1 then table.insert(list, { k = k, v = v }) end end
+        table.sort(list, function(a, b) return a.v > b.v end)
+        local parts = {}
+        for i = 1, math.min(6, #list) do table.insert(parts, string.format('%s %d s', list[i].k, list[i].v)) end
+        if #parts > 0 then print('[Score] retreat why '..bot:GetUnitName():gsub('npc_dota_hero_', '')..': '..table.concat(parts, ', ')) end
+        whyT = {}
+    end
+end
+
 function GetDesire()
+    rWhy = '?'
+    local resOut = GetDesireOuter()
+    pcall(TallyWhy, resOut)
+    return resOut
+end
+
+function GetDesireOuter()
     -- local cacheKey = 'GetRetreatDesire'..tostring(bot:GetPlayerID())
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
@@ -136,7 +171,7 @@ function GetDesire()
     -- J.Utils.SetCachedVars(cacheKey, res)
     -- Fight value (FunLib/objectives.lua): leave fights that cost more than they bring.
     local ok, hint = pcall(Objectives.FightHint, bot)
-    if ok and hint and hint > res then res = hint end
+    if ok and hint and hint > res then res = hint RWhy('fight hint') end
     -- Laning: a last hit or deny ready right now (in range, dies to one hit)
     -- goes first unless it's real danger (WK stepped back from one hit of
     -- Grimstroke and Grimstroke denied the creep).
@@ -148,7 +183,10 @@ function GetDesire()
     local now = DotaTime()
     local hold = bot._retreatHold
     if hold and now < hold.untilT then
-        if hold.kind == 'retreat' then return math.max(res, hold.val) end
+        if hold.kind == 'retreat' then
+            if hold.val > res then RWhy('hold after a retreat') end
+            return math.max(res, hold.val)
+        end
         if hold.kind == 'lasthit' and res < 0.75 then return 0.3 end
     end
     if res > 0.3 and J.IsInLaningPhase() and J.GetHP(bot) > 0.35 and not bot:IsChanneling() then
@@ -244,9 +282,11 @@ function GetDesireHelper()
     end
 
     if botHP < 0.3 and #nEnemyHeroes >= 2 and bot:WasRecentlyDamagedByAnyHero(1) then
+        RWhy('low HP, 2+ enemies')
         return RemapValClamped(botHP, 0.5, 0, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_ABSOLUTE)
     end
     if X.LowChanceToRun() then
+        RWhy('low chance to run')
         return BOT_MODE_DESIRE_MODERATE
     end
 
@@ -303,11 +343,13 @@ function GetDesireHelper()
     end
 
     if ((botMP < 0.4) and bot:DistanceFromFountain() <= 4000 and not bTeamFight) then
+        RWhy('low mana near base')
         return RemapValClamped(botHP, 0.9, 0.2, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
     end
 
     if bot:HasModifier('modifier_fountain_aura_buff') then
         if botHP <= 0.9 or (botMP <= 0.8 and botName ~= 'npc_dota_hero_huskar') then
+            RWhy('healing at the fountain')
             return RemapValClamped(botHP, 0.9, 0.5, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_ABSOLUTE)
         end
 
@@ -331,6 +373,7 @@ function GetDesireHelper()
         end
 
         if creepDamage / (botHealth + botHealthRegen * 3.0) > 0.15 then
+            RWhy('creeps hitting')
             return RemapValClamped(botHP, 0.9, 0.5, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
         end
     end
@@ -338,6 +381,7 @@ function GetDesireHelper()
     -- should directly run
     if bot:IsAlive() then
         if fCurrentRunTime ~= 0 and DotaTime() < fCurrentRunTime + fShouldRunTime then
+            RWhy('should run')
             return BOT_MODE_DESIRE_ABSOLUTE * 1.1
         else
             fCurrentRunTime = 0
@@ -348,6 +392,7 @@ function GetDesireHelper()
             if fCurrentRunTime == 0 then
                 fCurrentRunTime = DotaTime()
             end
+            RWhy('should run')
             return BOT_MODE_DESIRE_ABSOLUTE * 1.1
         end
     end
@@ -355,6 +400,7 @@ function GetDesireHelper()
     -- try complete items
     local nCompletItemDesire = X.ConsiderCompleteItem()
     if nCompletItemDesire > 0 then
+        RWhy('complete an item')
         return nCompletItemDesire
     end
 
@@ -411,7 +457,21 @@ function GetDesireHelper()
 
     local nDesire = 1 - ((nHealth + 1 - (1 - nHealth) ^ 4) / 2)
 
-    if nEnemyNearbyCount > 0 then
+    -- By strength, not heads, out of the laning stage: the "+0.19 per extra
+    -- enemy seen within 3200 in 5 s, +0.25 unless WeAreStronger" terms pull
+    -- a lone carry off its farm at half HP whenever an enemy showed up,
+    -- whoever wins there (Spectre retreated 19-29% of 5-15 min, Sven up to
+    -- 25%, 9105791662). They count only where FightAt (this hero, fog
+    -- enemies included) says we don't win; real danger comes from the fight
+    -- hint (Objectives.FightHint) either way.
+    local bCountEnemies = true
+    if not J.IsInLaningPhase() and nEnemyNearbyCount > 0 and Objectives and Objectives.FightAt then
+        local okF, r = pcall(Objectives.FightAt, botLocation, bot, false, true)
+        if okF and r and r >= 1.3 then bCountEnemies = false end
+    end
+    RWhy(bCountEnemies and nEnemyNearbyCount > 0 and 'enemies near (formula)' or 'low HP (formula)')
+
+    if nEnemyNearbyCount > 0 and bCountEnemies then
         if nEnemyNearbyCount - nAllyNearbyCount > 0 then
             nDesire = nDesire + (nEnemyNearbyCount - nAllyNearbyCount) * (0.75 / 4)
             if J.IsInLaningPhase() then
