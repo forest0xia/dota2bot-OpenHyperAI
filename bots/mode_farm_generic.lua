@@ -516,7 +516,20 @@ function GetDesireHelper()
 			-- wave in their half is checked for a pick-off.
 			local bEarlyGame = true
 
-			if bEarlyGame then
+			-- The lane and camp comparison is cached 0.5 s per bot: farm was the
+			-- heaviest mode once it ran all game (0.6-0.8 ms a call, up to 8 ms,
+			-- 30-50 calls over 2 ms per 5 min, 9106279973).
+			local pc = bot._farmPlanCache
+			local cached = pc and DotaTime() - pc.t < 0.5 and DotaTime() >= pc.t
+			if bEarlyGame and cached then
+				if pc.lane then
+					bot.farmLocation = GetLaneFrontLocation(GetTeam(), pc.lane, 0)
+					bot._farmBranch = 'front'
+					return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.35, BOT_MODE_DESIRE_HIGH), nFarmCap)
+				end
+				if pc.camp then preferedCamp = pc.camp end
+			end
+			if bEarlyGame and not cached then
 				-- The best wave by gold per second (walk + clear), our own lane
 				-- first by a bit; never a lane another of our cores is farming
 				-- (MK walked to mid and took SF's creeps), nor a risky front.
@@ -575,6 +588,7 @@ function GetDesireHelper()
 						if J.IsValid(n) and n:GetHealth() < n:GetMaxHealth() then bestLane = nil break end
 					end
 				end
+				bot._farmPlanCache = { t = DotaTime(), lane = bestLane, rate = bestRate, camp = (not bestLane) and preferedCamp or nil }
 				if bestLane and DotaTime() - (bot._waveLogT or -math.huge) > 60 then
 					bot._waveLogT = DotaTime()
 					print(string.format('[Farm] %s -> wave in lane %d (%.1f gold/s, best camp %.1f)', bot:GetUnitName(), bestLane, bestRate, campRate))

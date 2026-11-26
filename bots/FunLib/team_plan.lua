@@ -1207,8 +1207,10 @@ function X.StackThink(bot)
 	if st.state == 'go' then
 		-- Wait at the camp's edge until :52.5, then hit a neutral once.
 		local neutrals = bot:GetNearbyNeutralCreeps(700)
-		if sec >= 52.5 and #neutrals > 0 then
+		if sec >= 52.5 and #neutrals > 0 and J.IsValid(neutrals[1]) then
 			local n = neutrals[1]
+			-- (A neutral that just died gave no location: "Action_MoveToLocation
+			-- expected vector but got void", 9106279973.)
 			if GetUnitToUnitDistance(bot, n) > bot:GetAttackRange() + 150 then
 				bot:Action_MoveToLocation(n:GetLocation())
 			else
