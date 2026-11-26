@@ -445,7 +445,24 @@ local function TrackSkills(S)
 			S.skills[pid] = r
 			local tgt = m:GetAttackTarget()
 			local onHero = tgt and not tgt:IsNull() and tgt:IsHero() and tgt:GetTeam() ~= GetTeam()
-			for i = 0, 5 do
+			-- Once at 3:00: every slot (name, level, hidden), to see what a hero
+			-- learned (Kez's report showed only Switch Discipline at 10:00,
+			-- 9106490293 - its spells sit past slot 5 or weren't learned).
+			if DotaTime() > 180 and not r.slotsLogged then
+				r.slotsLogged = true
+				local parts = {}
+				for i = 0, 15 do
+					local a = m:GetAbilityInSlot(i)
+					if a and not a:IsNull() then
+						local okN, n = pcall(function() return a:GetName() end)
+						if okN and n and not string.find(n, 'special_bonus') then
+							table.insert(parts, string.format('%d:%s L%d%s', i, n, a:GetLevel(), a:IsHidden() and ' hidden' or ''))
+						end
+					end
+				end
+				print('[Diag] '..m:GetUnitName()..' slots: '..table.concat(parts, ', '))
+			end
+			for i = 0, 9 do
 				local a = m:GetAbilityInSlot(i)
 				if a and not a:IsNull() and a:GetLevel() > 0 and not a:IsPassive() and not a:IsHidden() then
 					local name = a:GetName()
