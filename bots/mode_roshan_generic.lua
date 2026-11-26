@@ -205,7 +205,16 @@ function Think()
 	if rosh == nil and present >= need then wait = loc end
 	if GetUnitToLocationDistance(bot, wait) > 150 then bot:Action_MoveToLocation(wait) end
 end
+local helperProbe = false
 function GetDesireHelper()
+	-- Once per bot after 15:00: which early exit (no Roshan line came from
+	-- any of the later ones in 9106787501 or 9106819081).
+	if DotaTime() > 15 * 60 and not helperProbe then
+		helperProbe = true
+		print(string.format('[Rosh] %s helper: invulnerable %s, hero %s, alive %s, illusion %s, pushing HG %s',
+			botName, tostring(bot:IsInvulnerable()), tostring(bot:IsHero()), tostring(bot:IsAlive()), tostring(bot:IsIllusion()),
+			tostring(J.Utils.IsTeamPushingSecondTierOrHighGround(bot))))
+	end
 	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return BOT_MODE_DESIRE_NONE end
     if Roshan == nil then
         local nCreeps = bot:GetNearbyNeutralCreeps(700)

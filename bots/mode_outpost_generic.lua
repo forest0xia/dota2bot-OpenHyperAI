@@ -214,6 +214,7 @@ end
 -- it lived in): whichever wants more wins; its Think runs while it does.
 do
 	local okT, Torm = pcall(dofile, GetScriptDirectory()..'/mode_side_shop_generic')
+	print('[Torm] '..botName..' Tormentor logic: '..(okT and type(Torm) or ('load error '..tostring(Torm))))
 	if okT and type(Torm) == 'table' and Torm.GetDesire and Torm.Think then
 		local OutpostGetDesire, OutpostThink = GetDesire, Think
 		local tormOn = false
