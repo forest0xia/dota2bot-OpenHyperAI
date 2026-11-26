@@ -116,13 +116,48 @@ function Think()
 		if d and d.item and d.location and GetUnitToLocationDistance(bot, d.location) < 1200 then
 			local name = d.item:GetName()
 			if name == 'item_aegis' then
+				-- The richest core at the pit takes it, a full one too: it drops its
+				-- cheapest item first. Only cores with a free backpack slot counted,
+				-- and Ogre took the third Aegis while Sniper (68k) and Gyrocopter
+				-- stood there full (9106279973, 80:43). Anyone takes it once it has
+				-- lain 6 s (the core may have left the Roshan mode).
+				AegisSeenT = AegisSeenT or {}
+				local seen = AegisSeenT[GetTeam()]
+				if not seen or DotaTime() - seen > 60 then AegisSeenT[GetTeam()] = DotaTime() seen = DotaTime() end
 				local richest, nw = nil, -1
 				for i = 1, 5 do
 					local m = GetTeamMember(i)
-					if m and m:IsAlive() and J.IsCore(m) and GetUnitToLocationDistance(m, d.location) < 1500 and m:GetNetWorth() > nw
-					and J.Utils.CountBackpackEmptySpace(m) > 0 then richest, nw = m, m:GetNetWorth() end
+					if m and m:IsAlive() and J.IsCore(m) and GetUnitToLocationDistance(m, d.location) < 1500 and m:GetNetWorth() > nw then
+						richest, nw = m, m:GetNetWorth()
+					end
 				end
-				if richest == nil or richest == bot then bot:Action_PickUpItem(d.item) return end
+				if richest == bot then
+					local free = 0
+					for sl = 0, 8 do if bot:GetItemInSlot(sl) == nil then free = free + 1 end end
+					if free == 0 then
+						local keep = { item_aegis = true, item_gem = true, item_rapier = true, item_black_king_bar = true }
+						local dropSlot, dropCost = nil, math.huge
+						for sl = 0, 8 do
+							local it = bot:GetItemInSlot(sl)
+							if it then
+								local n = it:GetName()
+								local c = GetItemCost(n) or 0
+								if not keep[n] and c > 0 and c < dropCost then dropSlot, dropCost = sl, c end
+							end
+						end
+						if dropSlot and DotaTime() - (bot._aegisDropT or -math.huge) > 3 then
+							local it = bot:GetItemInSlot(dropSlot)
+							bot._aegisDropT = DotaTime()
+							bot._aegisDropped = { name = it:GetName(), loc = bot:GetLocation(), t = DotaTime() }
+							print('[Rosh] '..botName..' drops '..it:GetName()..' to take the Aegis')
+							bot:Action_DropItem(it, bot:GetLocation())
+							return
+						end
+					end
+					bot:Action_PickUpItem(d.item)
+					return
+				end
+				if richest == nil or DotaTime() - seen > 6 then bot:Action_PickUpItem(d.item) return end
 			elseif name == 'item_cheese' or name == 'item_refresher_shard' or name == 'item_roshans_banner' then
 				bot:Action_PickUpItem(d.item)
 				return
