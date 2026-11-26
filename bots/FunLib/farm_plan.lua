@@ -308,6 +308,7 @@ function X.NoteStack(camp)
 	if not (camp and camp.location) then return end
 	local k = CampKey(camp)
 	stacks[k] = math.min(4, (stacks[k] or 0) + 1)
+	print(string.format('[Farm] stack noted at (%d, %d): x%d', camp.location.x, camp.location.y, stacks[k] + 1))
 end
 function X.Stacks(camp)
 	if not (camp and camp.location) then return 0 end

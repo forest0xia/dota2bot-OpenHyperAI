@@ -48,16 +48,16 @@ local function ScanTormentor()
 	end
 end
 
-function GetDesire()
+function X.GetDesire()
 	pcall(ScanTormentor)
 	-- local cacheKey = 'GetSideShopDesire'..tostring(bot:GetPlayerID())
 	-- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.6 * (1 + Customize.ThinkLess))
 	-- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
-	local res = GetDesireHelper()
+	local res = X.DesireHelper()
 	-- J.Utils.SetCachedVars(cacheKey, res)
 	return res
 end
-function GetDesireHelper()
+function X.DesireHelper()
 	-- 如果在打高地 就别撤退去干别的
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
 		return X.No('pushing their high ground')
@@ -317,7 +317,7 @@ end
 local fNextMovementTime = 0
 local fStillAlive = 0
 local bTormentorAlive = false
-function Think()
+function X.Think()
     if J.CanNotUseAction(bot) then return end
     if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "side_shop") then return end
     if DotaTime() - bot.tormentor_kill_time <= nRestForSeconds then
@@ -542,7 +542,12 @@ function X.DidHumanPingedOrAtLocation()
     return false
 end
 
--- Per-mode timing (FunLib/prof).
+-- The engine never evaluates the side shop mode (no side shops on the map):
+-- not one Tormentor or side_shop second in four games, and the "[Torm] no
+-- Tormentor" line due once a minute from 20:00 never came (9106279973).
+-- mode_outpost_generic loads this file as a library (TormentorAsLib) and
+-- runs the Tormentor through its own mode; on its own it stays a mode.
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
-if GetDesire then GetDesire = __Prof.Wrap('side_shop', GetDesire) end
-if Think then Think = __Prof.Wrap('side_shop think', Think) end
+if TormentorAsLib then return X end
+GetDesire = __Prof.Wrap('side_shop', X.GetDesire)
+Think = __Prof.Wrap('side_shop think', X.Think)

@@ -210,6 +210,32 @@ function IsSuitableToCaptureOutpost()
 	return true
 end
 
+-- The Tormentor rides on this mode (the engine skips the side shop mode
+-- it lived in): whichever wants more wins; its Think runs while it does.
+do
+	TormentorAsLib = true
+	local okT, Torm = pcall(dofile, GetScriptDirectory()..'/mode_side_shop_generic')
+	TormentorAsLib = nil
+	if okT and type(Torm) == 'table' and Torm.GetDesire and Torm.Think then
+		local OutpostGetDesire, OutpostThink = GetDesire, Think
+		local tormOn = false
+		GetDesire = function()
+			local o = OutpostGetDesire() or 0
+			local okD, t = pcall(Torm.GetDesire)
+			t = (okD and type(t) == 'number') and t or 0
+			if t > o and not tormOn then print('[Torm] '..botName..' goes for the Tormentor ('..string.format('%.2f', t)..')') end
+			tormOn = t > o
+			return tormOn and t or o
+		end
+		Think = function()
+			if tormOn then return Torm.Think() end
+			return OutpostThink()
+		end
+	elseif not okT then
+		print('[Diag] Tormentor logic failed to load: '..tostring(Torm))
+	end
+end
+
 -- Per-mode timing (FunLib/prof).
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('outpost', GetDesire) end

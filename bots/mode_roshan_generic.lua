@@ -61,6 +61,18 @@ local function RoshanHere()
 	return nil, loc
 end
 
+-- Why no Roshan: once a minute after 15:00 for the first bot of the team
+-- (no Roshan kill in 9105761054, 9105791662, and the mode never came on in
+-- 9106279973). The engine's own team desire is in the line too.
+local roshNoT = -math.huge
+local function RoshNo(why)
+	if DotaTime() > 15 * 60 and DotaTime() - roshNoT > 60 and J.GetFirstBotInTeam() == bot then
+		roshNoT = DotaTime()
+		print(string.format('[Rosh] team %d no Roshan: %s (team desire %.2f)', GetTeam(), why, GetRoshanDesire()))
+	end
+	return BOT_ACTION_DESIRE_NONE
+end
+
 local TeamPlan
 function GetDesire()
 	local res = GetDesireHelper()
@@ -166,11 +178,11 @@ function GetDesireHelper()
 
 	-- 如果在打高地 就别撤退去干别的
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
-		return BOT_MODE_DESIRE_NONE
+		return RoshNo('pushing their T2 or high ground')
 	end
 
 	if J.GetEnemiesAroundAncient(bot, 3200) > 0 or J.GetHP(GetAncient(bot:GetTeam())) < 0.8 then
-		return BOT_MODE_DESIRE_NONE
+		return RoshNo('enemies at our ancient / it is hurt')
 	end
 
     local timeOfDay = J.CheckTimeOfDay()
@@ -182,20 +194,20 @@ function GetDesireHelper()
         and GetUnitToLocationDistance(bot, J.Utils.RadiantRoshanLoc) < 1600
         and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
         then
-            return BOT_ACTION_DESIRE_NONE
+            return RoshNo('team fight by the pit (day)')
         else
             if timeOfDay == 'night'
             and GetUnitToLocationDistance(bot, J.Utils.DireRoshanLoc) < 1600
             and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
             then
-                return BOT_ACTION_DESIRE_NONE
+                return RoshNo('team fight by the pit (night)')
             end
         end
     end
 
     local lEnemyHeroesAroundLoc = J.GetLastSeenEnemiesNearLoc(bot:GetLocation(), 1200)
     if #lEnemyHeroesAroundLoc >= 2 then
-        return BOT_ACTION_DESIRE_NONE
+        return RoshNo('2+ enemies seen near')
     end
 
     -- if Roshan is about to get killed, kill it unless there are other absolute actions.
@@ -211,7 +223,7 @@ function GetDesireHelper()
     local hasSameOrMoreHero = aliveAlly >= aliveEnemy
 
     if not hasSameOrMoreHero then
-        return BOT_ACTION_DESIRE_NONE
+        return RoshNo('fewer heroes alive than them')
     end
 
     -- Not when nobody can carry the drops: "two cores with a full backpack"
@@ -227,7 +239,7 @@ function GetDesireHelper()
             table.insert(aliveHeroesList, h)
         end
     end
-    if nWithSlot == 0 then return BOT_ACTION_DESIRE_NONE end
+    if nWithSlot == 0 then return RoshNo('no free slot for the drops') end
 
     shouldKillRoshan = J.IsRoshanAlive()
 
@@ -256,14 +268,14 @@ function GetDesireHelper()
             return RemapValClamped(J.GetHP(botTarget), 1, 0, BOT_ACTION_DESIRE_NONE, BOT_ACTION_DESIRE_VERYHIGH )
         end
         if not J.IsValid(botTarget) or not J.IsRoshan(botTarget) then
-            return BOT_ACTION_DESIRE_NONE
+            return RoshNo('Roshan about to change pits')
         end
     end
 
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1300)
     if nEnemyHeroes ~= nil and #nEnemyHeroes > 0
     then
-        return BOT_ACTION_DESIRE_NONE
+        return RoshNo('enemies within 1300')
     end
 
     if shouldKillRoshan
@@ -285,11 +297,12 @@ function GetDesireHelper()
         local nRoshanDesire = (GetRoshanDesire() * mul)
 
         if hasSameOrMoreHero or (not hasSameOrMoreHero and J.HasEnoughDPSForRoshan(aliveHeroesList)) then
+            if nRoshanDesire < 0.4 then RoshNo(string.format('the engine wants it at %.2f only', nRoshanDesire)) end
             return Clamp(nRoshanDesire, 0, 0.95)
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE
+    return RoshNo((not shouldKillRoshan) and 'Roshan dead (respawn timer)' or 'not enough damage')
 end
 
 -- Per-mode timing (FunLib/prof).
