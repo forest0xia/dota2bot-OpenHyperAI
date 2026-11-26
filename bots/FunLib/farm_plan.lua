@@ -151,11 +151,17 @@ end
 function X.CanAffordCamp(bot, camp)
 	local maxHP = math.max(1, bot:GetMaxHealth() or 1)
 	local early = DotaTime() < 10 * 60
+	-- A lost lane sent the core to the jungle (mode_laning _lostLaneUntil /
+	-- _laneSwap): it has no lane to keep HP for. With the laning-stage 55% /
+	-- 40% rule the jungle it was sent to had "no camp: 25 safe, 25 not
+	-- taken" (Luna three times, Riki, WK, 9106490293).
+	local lostLane = (bot._lostLaneUntil or -math.huge) > DotaTime()
 	local after = (bot:GetHealth() - X.CampCost(bot, camp)) / maxHP
-	if after < (early and 0.55 or 0.35) then return false end
-	if early then
+	local need = (early and not lostLane) and 0.55 or (lostLane and 0.3 or 0.35)
+	if after < need then return false, 'hp' end
+	if early and not lostLane then
 		local okM, mp = pcall(function() return J.GetMP(bot) end)
-		if okM and mp and mp < 0.4 then return false end
+		if okM and mp and mp < 0.4 then return false, 'mana' end
 	end
 	return true
 end
@@ -385,6 +391,7 @@ function X.BestCamp(bot, list, fallback)
 	local best, bestRate = nil, 0
 	local nearBest, nearRate = nil, 0
 	local nSafe, nFree = 0, 0
+	local nHP, nMana, nFar, nZero = 0, 0, 0, 0
 	local nearWhy = {}
 	for _, entry in ipairs(list) do
 		local camp = entry.cattr
@@ -395,11 +402,23 @@ function X.BestCamp(bot, list, fallback)
 			if not TakenByOther(bot, camp) then -- one farmer per camp
 				nFree = nFree + 1
 				local r = X.CampRate(bot, camp)
-				if not X.CanAffordCamp(bot, camp) then r = 0 end
+				if r <= 0 then nZero = nZero + 1 end
+				local okAff, affWhy = X.CanAffordCamp(bot, camp)
+				if not okAff then
+					r = 0
+					if affWhy == 'mana' then nMana = nMana + 1 else nHP = nHP + 1 end
+				end
 				if r > 0 then r = r + X.RouteBonus(bot, camp.location, camp) end
 				-- Not across the map (Arc Warden walked 10200 for a camp):
-				-- beyond 6000 the lanes are closer gold.
-				if GetUnitToLocationDistance(bot, camp.location) > 6000 then r = 0 end
+				-- beyond 6000 the lanes are closer gold. Beyond 3500 only a
+				-- medium or bigger camp, or a stacked one: Furion, Abaddon, WK
+				-- and Riki walked 4000-5900 for small camps 15-25 times each
+				-- (9106490293), "near ones: large empty".
+				local dCamp = GetUnitToLocationDistance(bot, camp.location)
+				if dCamp > 6000 or (dCamp > 3500 and camp.type == 'small' and X.Stacks(camp) == 0) then
+					if r > 0 then nFar = nFar + 1 end
+					r = 0
+				end
 				if r > bestRate then best, bestRate = entry, r end
 				if near and r > nearRate then nearBest, nearRate = entry, r end
 			elseif near then table.insert(nearWhy, tostring(camp.type)..' taken')
@@ -423,7 +442,8 @@ function X.BestCamp(bot, list, fallback)
 		print(string.format('[Farm] %s goes to a far %s camp (%d away); near ones: %s', bot:GetUnitName(),
 			tostring(best.cattr.type), GetUnitToLocationDistance(bot, best.cattr.location), table.concat(nearWhy, ', ')))
 	end
-	if not best then Diag(bot, string.format('no camp: %d camps, %d safe, %d not taken', #list, nSafe, nFree)) end
+	if not best then Diag(bot, string.format('no camp: %d camps, %d safe, %d not taken (HP short %d, mana short %d, too far %d, no rate %d; HP %d%%)',
+		#list, nSafe, nFree, nHP, nMana, nFar, nZero, J.GetHP(bot) * 100)) end
 	if best then
 		Claim(bot, best.cattr)
 		if bot._farmCamp ~= best.idx then

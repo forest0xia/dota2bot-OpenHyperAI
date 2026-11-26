@@ -711,9 +711,16 @@ local function PickHelpers(S, obj, taken, maxHelpers)
 	if not obj.ancient and (obj.enemies > 0 or (obj.kind == 'push' and (obj.tier or 1) >= 3)) then return PickGroup(S, obj, taken) end
 	local helpers = {}
 	local a, e = obj.allies, obj.enemies
+	-- Creeps alone at our tower: not a core's job unless it falls within
+	-- 15 s (the core's farm takes that wave anyway, through the farm mode).
+	-- Most core defends were these, "gain 2-8 vs cost 2": Kez 24 of 40, WK
+	-- 19 of 36, each a walk off the farm (9106490293).
+	local creepsOnly = obj.kind == 'defend' and not obj.ancient and (obj.enemies or 0) == 0
+	local urgent = obj.ttd and obj.ttd < 15
 	for _, c in ipairs(Candidates(S, obj.loc, taken, obj.lane, obj.kind, obj.tier)) do
 		if #helpers >= maxHelpers then break end
 		if obj.ttd and c.travel > obj.ttd + 5 then break end -- too late to save it
+		if creepsOnly and not urgent and J.GetPosition(c.m) <= 3 then goto nextCandidate end
 		local near = GetUnitToLocationDistance(c.m, obj.loc) < 1200 or obj.ancient
 		local gain = obj.value * (WinChance(a + 1, e) - WinChance(a, e)) + obj.value * WinChance(a + 1, e) * 0.15
 		local cost = X.Rate(c.m) * c.travel / 60 + 2
@@ -722,6 +729,7 @@ local function PickHelpers(S, obj, taken, maxHelpers)
 			if not near then a = a + 1 end
 			if WinChance(a, e) >= obj.enough then break end
 		end
+		::nextCandidate::
 	end
 	return helpers
 end

@@ -174,3 +174,32 @@ do
 	assert(F3.Stacks(stacked) == 0, 'stack gone once the camp is found empty')
 end
 print('stacks ok')
+-- A lost lane: the jungle at 65% HP is fine (it has no lane to keep HP
+-- for); a small camp 4000 away isn't worth the walk (9106490293).
+do
+	SIM_T = 8 * 60
+	require = function(p) if p:find('jmz_func') then return J end end
+	local F4 = dofile(BOTS..'/FunLib/farm_plan.lua')
+	J.GetMP = function() return 0.9 end
+	local camp = { location = Vector(800, 0), team = 2, type = 'medium' }
+	bot.GetHealth = function() return 1300 end bot.GetMaxHealth = function() return 2000 end
+	bot.GetAttackDamage = function() return 180 end
+	bot._lostLaneUntil = nil
+	local before = F4.CanAffordCamp(bot, camp)
+	bot._lostLaneUntil = SIM_T + 60
+	local after = F4.CanAffordCamp(bot, camp)
+	print('65% HP, medium camp: lane held', before, '| lane lost', after)
+	assert(not before and after)
+	bot._lostLaneUntil = nil
+	SIM_T = 20 * 60
+	bot.loc = Vector(0, 0) neutrals = { {} }
+	bot.GetHealth = function() return 2000 end
+	local small = { location = Vector(4200, 0), team = 2, type = 'small' }
+	local mid = { location = Vector(4200, 600), team = 2, type = 'medium' }
+	GetNeutralSpawners = function() return { small, mid } end
+	local pickS = F4.BestCamp(bot, { { idx = 31, cattr = small } }, function() return nil end)
+	local pickM = F4.BestCamp(bot, { { idx = 32, cattr = mid } }, function() return nil end)
+	print('4200 away: small ->', pickS and pickS.idx, '| medium ->', pickM and pickM.idx)
+	assert(pickS == nil and pickM and pickM.idx == 32)
+end
+print('route limits ok')
