@@ -856,24 +856,46 @@ end
 
 function X.NextLateItem(bot, pos)
 	local hero = bot:GetUnitName()
+	-- The ban ("keeps coming back unbought: skipped for 10 min") held for the
+	-- candidates below only: the Shard came first again every 5 s, was
+	-- banned, came back, and Moon Shard, Blessing and the blinks behind it
+	-- were never reached - Sniper at 58k and Wraith King at 36k bought
+	-- nothing from 40 to 70 min (9106279973).
+	local function Banned(item) return bot._lateBan and bot._lateBan[item] and DotaTime() < bot._lateBan[item] end
 	if not bot:HasModifier('modifier_item_aghanims_shard') and not Has(bot, 'item_aghanims_shard')
 	and bot.hasBuyShard ~= false -- false: already saving up for it
-	and DotaTime() > 15 * 60 then
+	and DotaTime() > 15 * 60 and not Banned('item_aghanims_shard') then
 		return 'item_aghanims_shard'
 	end
-	if not bot:HasScepter() and KnownRate(hero, pos, 'item_ultimate_scepter') >= 10 then
+	if not bot:HasScepter() and KnownRate(hero, pos, 'item_ultimate_scepter') >= 10 and not Banned('item_ultimate_scepter') then
 		return 'item_ultimate_scepter'
 	end
 	if pos <= 3 and not bot:HasModifier('modifier_item_moon_shard_consumed') and not Has(bot, 'item_moon_shard')
-	and bot:GetNetWorth() > 18000 then
+	and bot:GetNetWorth() > 18000 and not Banned('item_moon_shard') then
 		return 'item_moon_shard'
 	end
 	if not bot:HasModifier('modifier_item_ultimate_scepter_consumed') and bot:GetNetWorth() > 22000
-	and (bot:HasScepter() or KnownRate(hero, pos, 'item_ultimate_scepter_2') >= 3) then
+	and (bot:HasScepter() or KnownRate(hero, pos, 'item_ultimate_scepter_2') >= 3) and not Banned('item_ultimate_scepter_2') then
 		return 'item_ultimate_scepter_2'
 	end
-	-- Six big items: nothing left to add (selling for upgrades isn't planned).
-	if BigItemsCount(bot) >= 6 then return nil end
+	-- Six big items: only an upgrade worth 1.15x the cheapest of the main
+	-- six (the full-inventory rule in item_purchase_generic sells it for
+	-- the new one) - Wraith King kept saving with a Blink and no
+	-- Overwhelming Blink.
+	local minHeld = nil
+	if BigItemsCount(bot) >= 6 then
+		for i = 0, 5 do
+			local it = bot:GetItemInSlot(i)
+			if it then
+				local n = it:GetName()
+				if not (string.find(n, 'boots') or string.find(n, 'treads') or string.find(n, 'greaves')) then
+					local c = GetItemCost(n) or 0
+					if c > 0 and (not minHeld or c < minHeld) then minHeld = c end
+				end
+			end
+		end
+		if not minHeld then return nil end
+	end
 
 	-- Candidates: what this hero buys on Stratz, the role list and the new
 	-- 7.42 items; ranked by the item's stats for this hero now (item_value.lua),
@@ -896,6 +918,7 @@ function X.NextLateItem(bot, pos)
 		local okc, comps = pcall(GetItemComponents, item)
 		local buildable = okc and comps and comps[1] and #comps[1] > 0
 		if buildable and not NOT_LATE[name] and GetItemCost(item) >= 2000 and not Has(bot, item)
+		and (not minHeld or GetItemCost(item) >= minHeld * 1.15)
 		and not (bot._lateBan and bot._lateBan[item] and DotaTime() < bot._lateBan[item])
 		and not (Stats and Stats.Items and not Stats.Items[item])
 		and not (TEAM_UNIQUE[item] and AllyHasItem(bot, item)) then
