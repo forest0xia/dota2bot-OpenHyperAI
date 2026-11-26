@@ -148,6 +148,13 @@ end
 
 function GetDesire()
     rWhy = '?'
+    -- Hurt before the lane: fountain, then TP (Objectives.LaneReset).
+    local okR, reset = pcall(Objectives.LaneReset, bot)
+    if okR and reset then
+        RWhy('reset before the lane')
+        pcall(TallyWhy, 0.85)
+        return 0.85
+    end
     local resOut = GetDesireOuter()
     pcall(TallyWhy, resOut)
     return resOut
@@ -908,6 +915,8 @@ end
 -- enemies): towards a safe tower or the fountain, bending away from enemies.
 function Think()
 	if J.CanNotUseAction(bot) then return end
+	local okR, did = pcall(Objectives.LaneResetThink, bot)
+	if okR and did then return end
 	local ok, loc = pcall(Objectives.RetreatStep, bot)
 	if ok and loc then
 		bot:Action_MoveToLocation(loc)

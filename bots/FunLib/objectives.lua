@@ -985,6 +985,72 @@ end
 -- The goal holds for 4 s unless it gets cut off: Largo turned back and forth
 -- with Bristleback hitting him (a chaser at his side made the closest tower
 -- look "blocked" one moment and free the next).
+-- A hurt hero before the lane starts: to the fountain, heal, then the TP
+-- to its lane's tower. Gyrocopter was hit at the bounty before the horn
+-- by Shadow Shaman and Wraith King and walked to his T1 instead: stood
+-- there at 0:07 low on HP, bought a salve at 1:00, had 196 HP at 1:42 and
+-- 2 last hits in the first minute (9106279973). Only before 0:15, with
+-- no enemy hero within 1200 (a chase is the retreat's), the TP ready and
+-- the fountain 3000+ away; once a game.
+local LANE_T1 = { [LANE_TOP] = TOWER_TOP_1, [LANE_MID] = TOWER_MID_1, [LANE_BOT] = TOWER_BOT_1 }
+local LANE_T2 = { [LANE_TOP] = TOWER_TOP_2, [LANE_MID] = TOWER_MID_2, [LANE_BOT] = TOWER_BOT_2 }
+local function ReadyTp(bot)
+	local slot = bot:FindItemSlot('item_tpscroll')
+	if slot < 0 then return nil end
+	local item = bot:GetItemInSlot(slot)
+	if item and item:IsFullyCastable() then return item end
+	return nil
+end
+function X.LaneReset(bot)
+	local r = bot._laneReset
+	local t = DotaTime()
+	if r then
+		if not bot:IsAlive() or t - r.t > 90 then bot._laneReset = nil return false end
+		return true
+	end
+	if bot._laneResetDone or t > 15 or not bot:IsAlive() then return false end
+	if J.GetHP(bot) >= 0.55 then return false end
+	if #HeroesNear(GetOpposingTeam(), bot:GetLocation(), 1200) > 0 then return false end
+	if bot:DistanceFromFountain() < 3000 then return false end
+	if not ReadyTp(bot) then return false end
+	bot._laneReset = { t = t, phase = 'walk' }
+	bot._laneResetDone = true
+	print(string.format('[Lane] %s at %d%% HP before the lane: fountain, then TP to the lane', bot:GetUnitName(), J.GetHP(bot) * 100))
+	return true
+end
+function X.LaneResetThink(bot)
+	local r = bot._laneReset
+	if not r then return false end
+	if bot:IsChanneling() or bot:IsCastingAbility() then return true end
+	if r.phase == 'walk' then
+		local atFountain = bot:HasModifier('modifier_fountain_aura_buff') or bot:DistanceFromFountain() < 600
+		if atFountain and ((J.GetHP(bot) >= 0.95 and J.GetMP(bot) >= 0.8) or (r.atT and DotaTime() - r.atT > 12)) then
+			r.phase = 'tp'
+		else
+			if atFountain then r.atT = r.atT or DotaTime() end
+			bot:Action_MoveToLocation(J.GetTeamFountain())
+			return true
+		end
+	end
+	if r.phase == 'tp' then
+		-- Not before the horn: the creeps aren't there yet and the TP
+		-- would wait at the tower.
+		local lane = bot:GetAssignedLane()
+		local tw = (LANE_T1[lane] and GetTower(GetTeam(), LANE_T1[lane])) or (LANE_T2[lane] and GetTower(GetTeam(), LANE_T2[lane]))
+		local tp = ReadyTp(bot)
+		if not tw or not tp then bot._laneReset = nil return false end
+		if DotaTime() < 0 then bot:Action_MoveToLocation(J.GetTeamFountain()) return true end
+		if r.tpT and DotaTime() - r.tpT > 1 and bot:DistanceFromFountain() > 2000 then bot._laneReset = nil return false end
+		if not r.tpT or DotaTime() - r.tpT > 1 then
+			r.tpT = DotaTime()
+			print('[Lane] '..bot:GetUnitName()..' healed: TP to its lane tower')
+			bot:Action_UseAbilityOnLocation(tp, tw:GetLocation())
+		end
+		return true
+	end
+	return false
+end
+
 function X.RetreatStep(bot)
 	local myLoc = bot:GetLocation()
 	local fountain = J.GetTeamFountain()
