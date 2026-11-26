@@ -1233,6 +1233,16 @@ function ItemPurchaseThink()
 	-- Late game with a full inventory: sell the cheapest filler item so the
 	-- next big item (or Moon Shard / Blessing) has room. Meta builds have no
 	-- sell list, so without this the inventory stayed full of wands/bracers.
+	-- What every bot holds, every 5 game minutes (to check builds from the log).
+	if DotaTime() > 0 and math.floor(DotaTime() / 300) ~= bot._holdLogSlot then
+		bot._holdLogSlot = math.floor(DotaTime() / 300)
+		local held = {}
+		for i = 0, 16 do
+			local it = bot:GetItemInSlot(i)
+			if it then held[#held + 1] = i..':'..string.gsub(it:GetName(), 'item_', '') end
+		end
+		print('[Items] '..botName..' holds '..table.concat(held, ' ')..' | gold '..botGold..', next '..tostring(bot.currBuyingItemInPurchaseList))
+	end
 	-- What waits for a slot: the item being bought, or the dearest one in
 	-- the stash (bought with no room). The cap was 2200 whatever came next,
 	-- so a late core with nine big items never sold one: Troll held Dragon

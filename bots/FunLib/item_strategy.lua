@@ -568,6 +568,10 @@ local RULES = {
 	{ name = 'anti_evasion', minute = 16,
 	  when = function(S) return S.core and S.physical and (Count(S.enemies, EVASION) >= 1 or EnemyHasItem('item_butterfly')) end,
 	  pick = function(S, bot, stack) return 'item_monkey_king_bar', 'enemy evasion' end },
+	-- Heaven's Halberd disarms a right-clicker for seconds; BKB blocks it.
+	{ name = 'anti_disarm', minute = 12,
+	  when = function(S) return S.core and S.physical and EnemyHasItem('item_heavens_halberd') end,
+	  pick = function(S, bot, stack) return 'item_black_king_bar', 'enemy halberd' end },
 	{ name = 'anti_magic', minute = 10,
 	  when = function(S) return CountRole(S.enemies, 'IsNuker') >= 3 end,
 	  pick = function(S, bot, stack)
@@ -862,6 +866,15 @@ function X.NextLateItem(bot, pos)
 	-- were never reached - Sniper at 58k and Wraith King at 36k bought
 	-- nothing from 40 to 70 min (9106279973).
 	local function Banned(item) return bot._lateBan and bot._lateBan[item] and DotaTime() < bot._lateBan[item] end
+	-- A core with no BKB against heavy magic, disables or a Halberd: BKB
+	-- first, whatever else is left (Wraith King carried Desolator into a
+	-- late game against Halberd and five spellcasters, 9106279973).
+	if pos <= 3 and not Has(bot, 'item_black_king_bar') and not Banned('item_black_king_bar') then
+		local enemies = HeroesOf(GetOpposingTeam())
+		if EnemyHasItem('item_heavens_halberd') or CountRole(enemies, 'IsNuker') >= 3 or CountRole(enemies, 'IsDisabler') >= 3 then
+			return 'item_black_king_bar'
+		end
+	end
 	if not bot:HasModifier('modifier_item_aghanims_shard') and not Has(bot, 'item_aghanims_shard')
 	and bot.hasBuyShard ~= false -- false: already saving up for it
 	and DotaTime() > 15 * 60 and not Banned('item_aghanims_shard') then
