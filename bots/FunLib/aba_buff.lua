@@ -1,7 +1,8 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 local ____exports = {}
 ____exports.creep_is_immune = {"modifier_fountain_glyph", "modifier_crystal_maiden_frostbite"}
-____exports.enemy_is_immune = {"modifier_necrolyte_reapers_scythe", "modifier_winter_wyvern_winters_curse", "modifier_winter_wyvern_winters_curse_aura", "modifier_troll_warlord_battle_trance"}
+-- + Wraith King's wraith form (dead already, can't be killed: the enemies kept hitting it, 9106279973).
+____exports.enemy_is_immune = {"modifier_necrolyte_reapers_scythe", "modifier_winter_wyvern_winters_curse", "modifier_winter_wyvern_winters_curse_aura", "modifier_troll_warlord_battle_trance", "modifier_skeleton_king_reincarnation_scepter_active"}
 ____exports.enemy_is_undead = {"modifier_dazzle_shallow_grave", "modifier_oracle_false_promise_timer", "modifier_abaddon_borrowed_time"}
 ____exports.enemy_not_illusion = {
     "modifier_item_satanic_unholy",

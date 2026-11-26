@@ -1598,8 +1598,21 @@ local function BuildingNear(team, loc, r)
 end
 
 -- Returns ev, pKill, pDeath.
+-- Not worth a hit: Wraith King in his wraith form is dead already (it ends
+-- in his death whatever we do), Abaddon in Borrowed Time heals from it.
+-- The enemies kept hitting the wraith while his allies hit them
+-- (9106279973).
+local POINTLESS = { 'modifier_skeleton_king_reincarnation_scepter_active', 'modifier_abaddon_borrowed_time' }
+function X.Pointless(target)
+	for _, m in ipairs(POINTLESS) do
+		local ok, has = pcall(function() return target:HasModifier(m) end)
+		if ok and has then return true end
+	end
+	return false
+end
 function X.FightValue(bot, target)
 	if not J.IsValidHero(target) then return 0, 0, 0 end
+	if X.Pointless(target) then return -10, 0, 0 end
 	local tloc = target:GetLocation()
 	local allies = HeroesNear(GetTeam(), tloc, 1300)
 	local enemies = HeroesNear(GetOpposingTeam(), bot:GetLocation(), 1300)
