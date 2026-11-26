@@ -647,12 +647,48 @@ end
 -- The full prediction swung too early: "HP 139 at the swing, our hit 52,
 -- others 89 within 1.64 s" - the others' hits came late and the creep lived
 -- (44 such misses in 9102358727, the cores had ~30 last hits at 10:00).
+-- Hits still to come from what attacks the creep now: the forecast counts
+-- projectiles in flight and swings already started only. Over a long wait
+-- (our attack on cooldown, ~1 s) the wave swings again: Kez swung at a
+-- creep of 15 HP with his 80 from 40 away, "others 0 within 1.05 s", and
+-- the wave took it (9106490293; 3 misses by 5:00, 10 last hits).
+local function ExpectedHits(c, delay)
+	local sum = 0
+	local cl = c:GetLocation()
+	for _, lt in ipairs({ UNIT_LIST_ALLIED_CREEPS, UNIT_LIST_ENEMY_CREEPS, UNIT_LIST_ALLIED_HEROES, UNIT_LIST_ENEMY_HEROES }) do
+		for _, u in pairs(GetUnitList(lt) or {}) do
+			if u and not u:IsNull() and u:IsAlive() and u ~= c then
+				local okT, tgt = pcall(function() return u:GetAttackTarget() end)
+				if okT and tgt == c and (u:GetLocation() - cl):Length2D() < 900 then
+					local okA, dmg = pcall(function() return u:GetAttackDamage() end)
+					local okS, spa = pcall(function() return u:GetSecondsPerAttack() end)
+					if okA and dmg and okS and spa and spa > 0 then
+						local n = math.floor(delay / spa)
+						-- a swing due within the wait (one at least past half a period)
+						if n == 0 and delay > spa * 0.5 then n = 1 end
+						local okR, real = pcall(function() return c:GetActualIncomingDamage(dmg, DAMAGE_TYPE_PHYSICAL) end)
+						sum = sum + n * ((okR and real) or dmg)
+					end
+				end
+			end
+		end
+	end
+	return sum
+end
+X._ExpectedHits = ExpectedHits
+
 function X.KillsOnSwing(c, dmg, delay, ownOnly)
 	local regen = 0
 	pcall(function() regen = c:GetHealthRegen() or 0 end)
 	local hp = c:GetHealth() + regen * delay + 0.8
 	local others = 0
 	pcall(function() others = J.GetTotalAttackWillRealDamage(c, delay) or 0 end)
+	-- A long wait: the attackers' coming swings too; if they take it first,
+	-- no swing now (wait by it for the next window).
+	if delay > 0.5 then
+		local okE, exp = pcall(ExpectedHits, c, delay * 0.85)
+		if okE and exp and math.max(others, exp) >= hp - 1 then return false end
+	end
 	local okD, ours = pcall(function() return c:GetActualIncomingDamage(dmg, DAMAGE_TYPE_PHYSICAL) end)
 	if not okD or not ours then return J.WillKillTarget(c, dmg, DAMAGE_TYPE_PHYSICAL, delay) end
 	-- Only the other hits that land well before ours (the first 60% of the
