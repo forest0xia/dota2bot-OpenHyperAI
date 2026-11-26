@@ -364,8 +364,15 @@ function Think()
 				-- the same, 9105606782). Each retry tries the next available slot.
 				local again = bot._runeOrderT and now - bot._runeOrderT < 2
 				local slots = { bot._passRune }
+				-- Only slots whose spot is here: an order for a rune elsewhere walks
+				-- the bot there - Kez on the bottom river bounty tried slot 0 and
+				-- walked toward the top one, Furion took it, and Kez stood in mid
+				-- (9106490293, 0:03-0:20).
 				for _, r2 in ipairs({ RUNE_POWERUP_1, RUNE_POWERUP_2, RUNE_BOUNTY_1, RUNE_BOUNTY_2, RUNE_BOUNTY_3, RUNE_BOUNTY_4 }) do
-					if type(r2) == 'number' and r2 ~= bot._passRune and GetRuneStatus(r2) == RUNE_STATUS_AVAILABLE then table.insert(slots, r2) end
+					if type(r2) == 'number' and r2 ~= bot._passRune and GetRuneStatus(r2) == RUNE_STATUS_AVAILABLE then
+						local okL, l2 = pcall(GetRuneSpawnLocation, r2)
+						if okL and l2 and GetUnitToLocationDistance(bot, l2) < 400 then table.insert(slots, r2) end
+					end
 				end
 				bot._runeTryIdx = again and ((bot._runeTryIdx or 1) % #slots) + 1 or 1
 				local r = slots[bot._runeTryIdx]
