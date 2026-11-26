@@ -633,7 +633,12 @@ function GetDesireHelper()
 					end
 				end
 
-				if not J.Site.IsModeSuitableToFarm(bot)
+				-- The laning mode after the laning stage doesn't block the farm:
+				-- it wins at 0.1 only because the farm wants nothing, and the
+				-- farm wanted nothing because the bot was in the laning mode -
+				-- 19 of 33 late laning idles by 20:00 of 9106490293.
+				local laningLock = bot:GetActiveMode() == BOT_MODE_LANING and not J.IsInLaningPhase()
+				if not J.Site.IsModeSuitableToFarm(bot) and not laningLock
 				then
 					return FarmNo('mode not suitable to farm');
 				elseif bot:GetHealth() <= 200
