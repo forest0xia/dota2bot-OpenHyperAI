@@ -313,9 +313,16 @@ function GetDesireHelper()
 		end
 	end
 
+    -- Allies on an enemy hero next to us: the farm waits for the fight -
+    -- only with an enemy there and the fight within 1200 of us (we join
+    -- it). "No enemy there" passed the count (1 + 1 >= 0) and a bot 1600
+    -- away stood in the laning mode instead: 20 of 64 late laning idles by
+    -- 30:00 of 9106490293.
     if #nAllyHeroes_attacking > 0 then
-        local nInRangeEnemy = J.GetEnemiesNearLoc(J.GetCenterOfUnits(nAllyHeroes_attacking), 1200)
-        if #nAllyHeroes_attacking + 1 >= #nInRangeEnemy then
+        local center = J.GetCenterOfUnits(nAllyHeroes_attacking)
+        local nInRangeEnemy = J.GetEnemiesNearLoc(center, 1200)
+        if #nInRangeEnemy >= 1 and #nAllyHeroes_attacking + 1 >= #nInRangeEnemy
+        and GetUnitToLocationDistance(bot, center) < 1200 then
             return FarmNo('allies fighting near')
         end
     end
