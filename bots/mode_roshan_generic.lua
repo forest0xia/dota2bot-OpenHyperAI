@@ -61,8 +61,21 @@ local function RoshanHere()
 	return nil, loc
 end
 
+local TeamPlan
 function GetDesire()
 	local res = GetDesireHelper()
+	-- The team chose Roshan after a won fight (team_plan RoshanAfterFight):
+	-- all go, unless enemies are at the pit or our ancient.
+	if TeamPlan == nil then
+		local ok, T = pcall(require, GetScriptDirectory()..'/FunLib/team_plan')
+		TeamPlan = ok and T or false
+	end
+	if TeamPlan and TeamPlan.RoshanNow then
+		local ok, now = pcall(TeamPlan.RoshanNow, bot)
+		if ok and now and #J.GetEnemiesNearLoc(PitLocation(), 1600) == 0 and J.GetEnemiesAroundAncient(bot, 3200) == 0 then
+			res = math.max(res, 0.9)
+		end
+	end
 	RoshanCall[GetTeam()] = RoshanCall[GetTeam()] or {}
 	if res > 0.4 then RoshanCall[GetTeam()][bot:GetPlayerID()] = DotaTime() end
 	if res > 0 then
@@ -94,7 +107,8 @@ function Think()
 				local richest, nw = nil, -1
 				for i = 1, 5 do
 					local m = GetTeamMember(i)
-					if m and m:IsAlive() and J.IsCore(m) and GetUnitToLocationDistance(m, d.location) < 1500 and m:GetNetWorth() > nw then richest, nw = m, m:GetNetWorth() end
+					if m and m:IsAlive() and J.IsCore(m) and GetUnitToLocationDistance(m, d.location) < 1500 and m:GetNetWorth() > nw
+					and J.Utils.CountBackpackEmptySpace(m) > 0 then richest, nw = m, m:GetNetWorth() end
 				end
 				if richest == nil or richest == bot then bot:Action_PickUpItem(d.item) return end
 			elseif name == 'item_cheese' or name == 'item_refresher_shard' or name == 'item_roshans_banner' then
@@ -200,22 +214,20 @@ function GetDesireHelper()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nCoreWithNoEmptySlot = 0
+    -- Not when nobody can carry the drops: "two cores with a full backpack"
+    -- turned Roshan off for the rest of a late game. Any hero with a free
+    -- backpack slot takes the Aegis (Think gives it to the richest core
+    -- that can).
+    local nWithSlot = 0
     local aliveHeroesList = {}
     for _, h in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
         if h:IsAlive()
         then
-            if J.Utils.CountBackpackEmptySpace(h) <= 0 and J.IsCore(h) then
-                nCoreWithNoEmptySlot = nCoreWithNoEmptySlot + 1
-            end
-
-            -- do not take rosh if the cores do not have any empty slot, it may get dropped on ground.
-            if nCoreWithNoEmptySlot >= 2 then
-                return BOT_ACTION_DESIRE_NONE
-            end
+            if J.Utils.CountBackpackEmptySpace(h) > 0 then nWithSlot = nWithSlot + 1 end
             table.insert(aliveHeroesList, h)
         end
     end
+    if nWithSlot == 0 then return BOT_ACTION_DESIRE_NONE end
 
     shouldKillRoshan = J.IsRoshanAlive()
 

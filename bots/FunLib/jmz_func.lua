@@ -6040,12 +6040,19 @@ function J.IsHumanInLoc(vLoc, nRadius)
 end
 
 function J.GetCurrentRoshanLocation()
-	-- 7.41: Roshan's pit preference switched (day/night swap)
-	if J.CheckTimeOfDay() == 'day'
+	-- The top-left pit (J.Utils.RadiantRoshanLoc, (-2984, 2349)) by day and
+	-- until 15:00, the bottom-right one by night - as ryndrb's 7.41f script
+	-- has it. The 7.41 "swap" (189cf6b) sent the bots to the empty pit every
+	-- time: in 9105791662 the Dire stood at its very center with no Roshan
+	-- at 32:44 and 50:06 (day, bottom-right) and 37:38, 65:55 and 76:34
+	-- (night, top-left); no team killed Roshan in 90 minutes, none in
+	-- 9105761054 either. A pit found empty still sends the team to the
+	-- other one (mode_roshan PitLocation).
+	if DotaTime() < 15 * 60 or J.CheckTimeOfDay() == 'day'
 	then
-		return J.Utils.DireRoshanLoc
-	else
 		return J.Utils.RadiantRoshanLoc
+	else
+		return J.Utils.DireRoshanLoc
 	end
 end
 

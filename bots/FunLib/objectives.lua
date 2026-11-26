@@ -1915,7 +1915,7 @@ function X.RememberEnemies()
 			local power, old = TeamPower({ e }, ours), enemySnap[e:GetPlayerID()]
 			local peak, peakT = power, now
 			if old and old.peak and old.peak > power and now - old.peakT < 120 then peak, peakT = old.peak, old.peakT end
-			enemySnap[id] = { power = power, hp = e:GetMaxHealth() + ShieldHP(e), peak = peak, peakT = peakT }
+			enemySnap[id] = { power = power, hp = e:GetMaxHealth() + ShieldHP(e), peak = peak, peakT = peakT, unit = e }
 		end
 	end
 end
@@ -2275,8 +2275,46 @@ function X.Watched(loc)
 	return r
 end
 
+-- The engine's own guess where a hero in the fog can be (Valve wiki,
+-- "Potential Locations"): from where it was last seen a flood fill through
+-- the passable map at its move speed, strong at first and fading as it
+-- spreads; seen ground is cleared. 0-255 for a circle, nil when unknown
+-- (never seen, or the call fails). Kept for a hero's handle from the last
+-- time we saw it (enemySnap[pid].unit). Our "1200 + 320 per second" circle
+-- went through trees and cliffs and never faded: 602 "pickoff risk" and 107
+-- "near camp unsafe" lines in 9105791662.
+X.POTENTIAL_MIN = 25
+function X.EnemyPotential(pid, loc, radius)
+	local snap = enemySnap[pid]
+	local u = snap and snap.unit
+	if not u or not GetUnitPotentialValue then return nil end
+	local ok, v = pcall(GetUnitPotentialValue, u, loc, radius or 900)
+	if ok and type(v) == 'number' then return v end
+	return nil
+end
+
+-- Once a minute: the old circle's answer next to the engine's, to tune
+-- X.POTENTIAL_MIN from the log.
+local potLogT = -math.huge
+local function PotentialLog(pid, loc, d, pot, reach)
+	if DotaTime() - potLogT < 60 then return end
+	potLogT = DotaTime()
+	local name = '?'
+	pcall(function() name = GetSelectedHeroName(pid) end)
+	print(string.format('[Diag] potential %s at (%d, %d): %s (seen %.0f s ago %d away, circle says %s)',
+		tostring(name), loc.x, loc.y, pot and tostring(pot) or 'n/a', d.time_since_seen, Dist(d.location, loc), reach and 'there' or 'not there'))
+end
+
 -- watched: our ward sees the spot (X.Watched), so only enemies seen in the
 -- last 6 s can be on their way there unseen (20 s otherwise).
+-- A fog hero the circle puts at loc: still there by the engine's map? (Kept
+-- when the engine has no answer.)
+function X.MayBeThere(pid, loc, radius, d)
+	local pot = X.EnemyPotential(pid, loc, math.min(1600, radius or 900))
+	PotentialLog(pid, loc, d, pot, true)
+	return pot == nil or pot >= X.POTENTIAL_MIN
+end
+
 function X.EnemiesInReach(loc, near, watched)
 	local n = 0
 	local fogFor = watched and 6 or 20
@@ -2286,7 +2324,8 @@ function X.EnemiesInReach(loc, near, watched)
 			local d = info and info[1]
 			if d and d.time_since_seen < 3 then
 				if Dist(d.location, loc) < near then n = n + 1 end
-			elseif d and d.time_since_seen <= fogFor and Dist(d.location, loc) <= 1200 + 320 * d.time_since_seen then
+			elseif d and d.time_since_seen <= fogFor and Dist(d.location, loc) <= 1200 + 320 * d.time_since_seen
+			and X.MayBeThere(pid, loc, near, d) then
 				n = n + 1
 			end
 		end
@@ -2319,7 +2358,8 @@ function X.PickoffRisk(bot, loc, ownSide)
 			local info = GetHeroLastSeenInfo(pid)
 			local d = info and info[1]
 			if d and ((d.time_since_seen < 3 and Dist(d.location, loc) < 1800)
-			or (d.time_since_seen <= (watched and 6 or 25) and Dist(d.location, loc) <= 1200 + 320 * d.time_since_seen)) then
+			or (d.time_since_seen <= (watched and 6 or 25) and Dist(d.location, loc) <= 1200 + 320 * d.time_since_seen
+				and X.MayBeThere(pid, loc, 1800, d))) then
 				killer = true
 			end
 		end

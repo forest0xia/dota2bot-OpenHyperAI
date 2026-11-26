@@ -28,7 +28,16 @@ local function MissingAndRecent(loc, radius)
 			local info = GetHeroLastSeenInfo(pid)
 			local d = info and info[1]
 			if not d or d.time_since_seen > 6 then missing = missing + 1 end
-			if d and d.time_since_seen < 8 and Dist(d.location, loc) < radius then recent = true end
+			if d and d.time_since_seen < 8 and Dist(d.location, loc) < radius then
+				-- In the fog for a few seconds: by the engine's map of where it
+				-- can be now (it walked away from the camp, or not).
+				local there = true
+				if d.time_since_seen >= 2 and Objectives and Objectives.MayBeThere then
+					local ok, r = pcall(Objectives.MayBeThere, pid, loc, radius, d)
+					if ok and r == false then there = false end
+				end
+				if there then recent = true end
+			end
 		end
 	end
 	return missing, recent
@@ -63,12 +72,12 @@ end
 -- observer ward watches has no hidden enemies: only the seen ones count.
 function X.IsSafe(bot, camp)
 	local loc = camp.location
-	local missing, recent = MissingAndRecent(loc, 1500)
-	if NearEnemyTower(loc, 1500) then return false, 'tower' end
 	if Objectives == nil then
 		local ok, O = pcall(require, GetScriptDirectory()..'/FunLib/objectives')
 		Objectives = ok and O or false
 	end
+	if NearEnemyTower(loc, 1500) then return false, 'tower' end
+	local missing, recent = MissingAndRecent(loc, 1500)
 	local ours = camp.team == GetTeam()
 	if recent then
 		local need = ours and 1.2 or 1.5

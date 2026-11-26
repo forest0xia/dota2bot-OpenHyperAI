@@ -386,7 +386,9 @@ function X.Update()
 			for _, dt in pairs(S.deadAt) do back = math.min(back, dt + 6 + 2.2 * lvl) end
 			S.finishUntil = back < math.huge and math.max(t + 25, back) or t + 25
 		end
+		local wasFinish = S.phase == 'finish'
 		SetPhase(S, 'finish', why)
+		if not wasFinish then X.RoshanAfterFight(S, t) end
 		return S
 	end
 	if S.phase == 'regroup' then
@@ -638,6 +640,8 @@ function X.AdjustPushDesire(bot, lane, desire)
 		desire = math.max(desire, 0.5)
 	end
 	if p == 'finish' then
+		-- Roshan first (X.RoshanAfterFight).
+		if X.RoshanNow(bot) then return math.min(desire, 0.3) end
 		-- Everyone to the lane with the most progress toward the ancient
 		-- (a hero that is nearly dead heals first); a hero more than 5000
 		-- from that lane's front keeps doing what it does (farming).
@@ -734,6 +738,59 @@ function X.HasPushAdvantage(enemyAlive, allyAlive, hpNeed)
 		return true, 'big lead ('..math.floor(nwDiff)..' networth), '..allyAlive..' vs '..enemyAlive
 	end
 	return false
+end
+
+-- Roshan after a won fight: the dead have time left, no Aegis on our side,
+-- Roshan up and the team can kill it, and the push would go into their
+-- high ground (a T3 or deeper) or the pit is nearer than the lane. Both
+-- teams stood at level 30 for 30 minutes without breaking a base and never
+-- took Roshan (9105791662). S.roshUntil: the push yields to the Roshan mode
+-- until then (AdjustPushDesire; mode_roshan reads TeamPlanState).
+local function TeamHasAegis()
+	for _, m in ipairs(Members()) do
+		if m:IsAlive() and m:FindItemSlot('item_aegis') >= 0 then return true end
+	end
+	return false
+end
+function X.RoshanAfterFight(S, t)
+	S.roshUntil = nil
+	if t < 15 * 60 or not (J.IsRoshanAlive and J.IsRoshanAlive()) or TeamHasAegis() then return end
+	local pit = J.GetCurrentRoshanLocation and J.GetCurrentRoshanLocation()
+	if RoshanBadPit and RoshanBadPit[GetTeam()] and t < RoshanBadPit[GetTeam()].untilT
+	and (RoshanBadPit[GetTeam()].loc - pit):Length2D() < 500 then
+		local r, d = J.Utils.RadiantRoshanLoc, J.Utils.DireRoshanLoc
+		pit = ((pit - r):Length2D() < (pit - d):Length2D()) and d or r
+	end
+	if not pit then return end
+	local alive = {}
+	local center = Vector(0, 0, 0)
+	for _, m in ipairs(Members()) do
+		if m:IsAlive() and J.GetHP(m) > 0.35 then table.insert(alive, m) center = center + m:GetLocation() end
+	end
+	if #alive < 3 then return end
+	center = center / #alive
+	if J.HasEnoughDPSForRoshan and not J.HasEnoughDPSForRoshan(alive) then return end
+	-- Time until the first dead enemy is back.
+	local back, lvl = math.huge, J.GetAverageLevel(true) or 10
+	for _, dt in pairs(S.deadAt or {}) do back = math.min(back, dt + 6 + 2.2 * lvl) end
+	if back == math.huge or back - t < 30 then return end
+	local lane = S.finishLane or X.FinishLane(true)
+	local highGround = lane and GetTower(GetOpposingTeam(), T1[lane]) == nil and GetTower(GetOpposingTeam(), T2[lane]) == nil
+	local laneDist = lane and Dist(center, GetLaneFrontLocation(GetTeam(), lane, 0)) or math.huge
+	local pitDist = Dist(center, pit)
+	if not highGround and pitDist > laneDist then return end
+	if pitDist > 7000 then return end
+	S.roshUntil = math.min(back, t + 75)
+	S.roshPit = pit
+	Log(string.format('Roshan after the fight: %d s until they are back, pit %d away (lane %d away%s)',
+		math.floor(back - t), pitDist, laneDist, highGround and ', their high ground next' or ''))
+end
+function X.RoshanNow(bot)
+	local S = TeamPlanState and TeamPlanState[GetTeam()]
+	if not S or not S.roshUntil or DotaTime() > S.roshUntil or S.phase ~= 'finish' then return false end
+	if J.IsRoshanAlive and not J.IsRoshanAlive() then S.roshUntil = nil return false end
+	if TeamHasAegis() then S.roshUntil = nil return false end
+	return bot:IsAlive() and J.GetHP(bot) > 0.3 and GetUnitToLocationDistance(bot, S.roshPit) < 7000
 end
 
 -- The lane to push after a won fight. `near`: the one whose next enemy

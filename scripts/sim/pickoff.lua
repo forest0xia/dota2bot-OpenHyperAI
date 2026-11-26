@@ -48,3 +48,18 @@ O.NotePushTP(b, 3)
 assert(O.CapPushOtherLane(b, 0.8, 2) == 0.3 and O.CapPushOtherLane(b, 0.8, 3) == 0.8, 'committed to the TP lane')
 SIM_T = SIM_T + 50 assert(O.CommittedLane(b) == nil, 'commitment ends')
 print('push tp ok')
+-- The engine's fog map: a hero the circle puts here but the map says left
+-- (potential under POTENTIAL_MIN) doesn't count; no answer keeps the circle.
+do
+	pos = 1 fight = 0.8 SIM_T = 1300
+	O._pickoffLogT = nil
+	assert(O.PickoffRisk(bot, loc), 'fog map: two may be there by the circle')
+	local pot = { [6] = 3 }
+	GetUnitPotentialValue = function(u, l, r) return pot[u.pid] end
+	O._enemySnap[6] = { unit = { pid = 6 }, power = 0, hp = 1 }
+	assert(not O.PickoffRisk(bot, loc), 'fog map: enemy 6 walked away by the engine map')
+	pot[6] = 200
+	assert(O.PickoffRisk(bot, loc), 'fog map: enemy 6 likely here')
+	GetUnitPotentialValue = nil
+	print('fog map ok')
+end
