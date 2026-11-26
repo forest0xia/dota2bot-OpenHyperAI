@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] ability_item_usage_generic start')
 local X = {}
 local bot = GetBot()
 local KillCombo = require(GetScriptDirectory()..'/FunLib/kill_combo')
@@ -8718,5 +8720,7 @@ X.AbilityLevelUpThink = AbilityLevelUpThink
 X.BuybackUsageThink = BuybackUsageThink
 X.AbilityUsageThink = AbilityUsageThink
 X.ItemUsageThink = ItemUsageThink
+print('[Load] ability_item_usage_generic end')
+
 
 return X

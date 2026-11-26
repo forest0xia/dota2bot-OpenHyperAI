@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_push_tower_bot_generic start')
 local Push = require( GetScriptDirectory()..'/FunLib/aba_push')
 local TeamPlan = require(GetScriptDirectory()..'/FunLib/team_plan')
 local Objectives = require(GetScriptDirectory()..'/FunLib/objectives')
@@ -27,3 +29,5 @@ end
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('push_tower_bot', GetDesire) end
 if Think then Think = __Prof.Wrap('push_tower_bot think', Think) end
+
+print('[Load] mode_push_tower_bot_generic end')

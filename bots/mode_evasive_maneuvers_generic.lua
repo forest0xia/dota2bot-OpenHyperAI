@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_evasive_maneuvers_generic start')
 -- Dodging skillshots and delayed area spells (FunLib/dodge.lua): this mode
 -- wins (0.99) only while an enemy hook/arrow/wave is about to pass through
 -- us or we stand in an enemy area spell; otherwise it wants nothing.
@@ -23,3 +25,5 @@ end
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('evasive_maneuvers', GetDesire) end
 if Think then Think = __Prof.Wrap('evasive_maneuvers think', Think) end
+
+print('[Load] mode_evasive_maneuvers_generic end')

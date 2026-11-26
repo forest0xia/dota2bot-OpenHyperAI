@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_secret_shop_generic start')
 local bot = GetBot();
 local botName = bot:GetUnitName();
 if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
@@ -186,3 +188,5 @@ end
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('secret_shop', GetDesire) end
 if Think then Think = __Prof.Wrap('secret_shop think', Think) end
+
+print('[Load] mode_secret_shop_generic end')

@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_ward_generic start')
 if GetBot():IsInvulnerable() or not GetBot():IsHero() or not string.find(GetBot():GetUnitName(), "hero") or  GetBot():IsIllusion() then
 	return
 end
@@ -347,3 +349,5 @@ end
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('ward', GetDesire) end
 if Think then Think = __Prof.Wrap('ward think', Think) end
+
+print('[Load] mode_ward_generic end')

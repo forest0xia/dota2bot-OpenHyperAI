@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_attack_generic start')
 local bot = GetBot()
 local botName = bot:GetUnitName()
 if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
@@ -19,3 +21,5 @@ if local_mode_attack_generic ~= nil then
 	function OnStart() return local_mode_attack_generic.OnStart() end
 	function OnEnd() return local_mode_attack_generic.OnEnd() end
 end
+
+print('[Load] mode_attack_generic end')

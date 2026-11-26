@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_watcher_generic start')
 -- Watchers (lanterns): the engine's own DOTA_BOT_MODE_WATCHER (no BOT_MODE_
 -- constant in Lua; "mode 28" in the mode report). Bots stood in it 40-50% of
 -- the time (Lion, Pugna), and cores walked to watchers between camps. This
@@ -71,3 +73,5 @@ end
 -- Per-mode timing (FunLib/prof).
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('watcher', GetDesire) end
+
+print('[Load] mode_watcher_generic end')

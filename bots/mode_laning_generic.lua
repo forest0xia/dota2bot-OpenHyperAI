@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_laning_generic start')
 local Utils = require( GetScriptDirectory()..'/FunLib/utils')
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
 local LanePlay = require(GetScriptDirectory()..'/FunLib/lane_play')
@@ -390,3 +392,5 @@ end
 -- Per-mode timing (FunLib/prof).
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('laning', GetDesire) end
+
+print('[Load] mode_laning_generic end')

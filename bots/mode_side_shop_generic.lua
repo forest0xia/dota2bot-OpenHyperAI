@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_side_shop_generic start')
 local X = {}
 
 local bot = GetBot()
@@ -556,4 +558,6 @@ end
 -- 2: expected vector but got float64" every frame, all heroes standing
 -- in mid from the horn (9106451475). The engine never runs this mode
 -- anyway.
+print('[Load] mode_side_shop_generic end')
+
 return X

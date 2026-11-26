@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_assemble_generic start')
 local bot = GetBot()
 if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not string.find(bot:GetUnitName(), "hero") or bot:IsIllusion() then return end
 
@@ -68,3 +70,5 @@ end
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('assemble', GetDesire) end
 if Think then Think = __Prof.Wrap('assemble think', Think) end
+
+print('[Load] mode_assemble_generic end')

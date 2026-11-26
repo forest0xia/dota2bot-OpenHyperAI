@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] item_purchase_generic start')
 local bot = GetBot()
 local botName = bot:GetUnitName()
 if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
@@ -1673,5 +1675,7 @@ function IsThereHealingInStash(unit)
 end
 
 X.ItemPurchaseThink = ItemPurchaseThink
+print('[Load] item_purchase_generic end')
+
 
 return X

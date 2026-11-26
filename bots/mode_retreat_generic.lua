@@ -1,3 +1,5 @@
+-- Load probe (which files stop at load: 20 'error in error handling' at every start).
+print('[Load] mode_retreat_generic start')
 local Objectives = require(GetScriptDirectory()..'/FunLib/objectives')
 local X = {}
 
@@ -953,6 +955,8 @@ end
 local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
 if GetDesire then GetDesire = __Prof.Wrap('retreat', GetDesire) end
 if Think then Think = __Prof.Wrap('retreat think', Think) end
+print('[Load] mode_retreat_generic end')
+
 
 
 return X
