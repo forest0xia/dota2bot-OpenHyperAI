@@ -1586,11 +1586,31 @@ local function DropIfIdle(bot)
 	return true
 end
 
+-- The threat checks below flip with every creep that dies or arrives:
+-- Night Stalker turned around in mid for 8 s, "laning>defend_bot>laning>
+-- defend_bot" (9106659545, 9:02). A defense that was on holds 4 s after
+-- the threat seems gone (not after a lost exchange or an idle drop).
+local function DefendHeld(bot, lane)
+	local h = bot._defHold
+	return h and h.lane == lane and DotaTime() < h.untilT
+end
 function X.DefendDesire(bot, lane)
-	if DropIfIdle(bot) then return 0 end
+	if DropIfIdle(bot) then bot._defHold = nil return 0 end
 	local a = X.Assignment(bot)
 	if a and a.kind == 'defend' and a.lane == lane then
-		if a.tier ~= 5 and X.LosingHere(bot) then return 0 end
+		if a.tier ~= 5 and X.LosingHere(bot) then bot._defHold = nil return 0 end
+		local r = X._DefendDesireRaw(bot, a)
+		if r > 0 then
+			bot._defHold = { lane = lane, untilT = DotaTime() + 4 }
+			return r
+		end
+		if DefendHeld(bot, lane) then return 0.88 end
+		return 0
+	end
+	return 0
+end
+function X._DefendDesireRaw(bot, a)
+	do
 		-- Nothing to defend there any more: no standing guard.
 		if a.tier ~= 5 and a.tower and not a.tower:IsNull() and not X.TowerThreatened(a.tower)
 		and #HeroesNear(GetOpposingTeam(), a.tower:GetLocation(), 1600) == 0 then return 0 end
@@ -1608,7 +1628,6 @@ function X.DefendDesire(bot, lane)
 		end
 		return 0.88
 	end
-	return 0
 end
 
 -- The exchange here (X.Combat) says get out: no objective keeps the bot in.
