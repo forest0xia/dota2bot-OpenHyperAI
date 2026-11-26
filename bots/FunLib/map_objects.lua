@@ -74,6 +74,14 @@ X.LANTERNS = {
 	Vector(7918, -1524), Vector(-6464, 6656), Vector(2718, -657), Vector(-3484, 34), Vector(1032, -4260),
 	Vector(6528, -6592), Vector(768, -7648), Vector(-671, 7130), Vector(-1527, 3926), Vector(-7808, 1056),
 }
+-- Watcher units found by the last map scan (0 in 9105761054, 9105791662
+-- and 9106279973: none to capture, whatever the static list says).
+function X.WatcherCount()
+	local S = MapObjectsState and MapObjectsState[GetTeam()]
+	local n = 0
+	for _, w in ipairs(S and S.watchers or {}) do if w and not w:IsNull() then n = n + 1 end end
+	return n
+end
 function X.NearLantern(loc, r)
 	for _, l in ipairs(X.LANTERNS) do
 		if (l - loc):Length2D() < (r or 800) then return true end

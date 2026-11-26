@@ -33,6 +33,10 @@ end
 function GetDesire()
 	if not bot:IsAlive() or bot:IsIllusion() then return BOT_MODE_DESIRE_NONE end
 	if J.GetPosition(bot) < 4 then return BOT_MODE_DESIRE_NONE end
+	-- Only where the map scan found watchers: none were found in the last
+	-- three games, and Shadow Shaman stood 6 s at the static spot by the
+	-- bounty rune after taking it (9106279973, 0:05-0:11).
+	if not MapObjects or not MapObjects.WatcherCount or MapObjects.WatcherCount() == 0 then return BOT_MODE_DESIRE_NONE end
 	if DotaTime() < 0 or Objectives.IsIdle(bot) or J.GetHP(bot) < 0.5 then return BOT_MODE_DESIRE_NONE end
 	local l, d = Closest()
 	if not l or d > REACH then return BOT_MODE_DESIRE_NONE end

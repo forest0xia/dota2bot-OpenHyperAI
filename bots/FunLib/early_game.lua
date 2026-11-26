@@ -373,6 +373,17 @@ function X.GetDesire(bot)
 	-- status that doesn't say "available" isn't proof it's gone: done only
 	-- once we stood on the spot and tried (Slark 199 and Nyx 99 from the
 	-- bounties left them at 0:03 and they lay there, bot vs bot 9104356633).
+	-- Taken: our gold jumped 25+ since we reached the spot (the bounty pays
+	-- the team) and the rune isn't up - go at once. Shadow Shaman took it at
+	-- 0:03 and stood to 0:05 for the "last look" (9106279973).
+	if GetUnitToLocationDistance(bot, loc) < 400 then
+		bot._runeGold0 = bot._runeGold0 or bot:GetGold()
+		if bot:GetGold() - bot._runeGold0 >= 25 and GetRuneStatus(rune) ~= RUNE_STATUS_AVAILABLE and #enemies == 0 then
+			bot._earlyDone = true
+			Log(bot, 'bounty taken, going to lane')
+			return nil
+		end
+	end
 	if GetRuneStatus(rune) == RUNE_STATUS_AVAILABLE or #enemies > 0 or t < 3 then return 0.9 end
 	if not bot._runeTried and t < 12 then return 0.9 end
 	-- Tried: a last look a moment later (the rune can appear a second late).

@@ -40,4 +40,23 @@ local dz = E.GetDesire(techies)
 print('Techies, Lifestealer on the bounty (x0.3): rune desire', dz)
 -- Before the horn the module keeps it (walks it to its tower); after, nil.
 assert(techies._earlyDone and techies._earlyGaveUp and (dz == nil or (DotaTime() < 0 and dz == 0.9)))
+-- Shadow Shaman on the bottom bounty at 0:03: the rune gone and our gold
+-- up 40 -> taken, to lane at once (it stood to 0:05 for the last look,
+-- 9106279973).
+do
+	SIM_T = 3
+	function GetUnitList(t) if t == UNIT_LIST_ENEMY_HEROES then return {} end return { ss } end
+	RUNE_STATUS_AVAILABLE, RUNE_STATUS_MISSING = 1, 2
+	function GetRuneStatus() return RUNE_STATUS_MISSING end
+	local gold = 600
+	ss = { IsIllusion = function() return false end, GetUnitName = function() return 'npc_dota_hero_shadow_shaman' end,
+		GetLocation = function() return Vector(600, -4650) end, GetGold = function() return gold end }
+	team = 3
+	E.GetDesire(ss)
+	assert(not ss._earlyDone, 'just there: not done')
+	gold = 640
+	local d2 = E.GetDesire(ss)
+	print('Shadow Shaman after the pickup at 0:03: desire', d2, 'done', ss._earlyDone)
+	assert(d2 == nil and ss._earlyDone)
+end
 print('early ok')
