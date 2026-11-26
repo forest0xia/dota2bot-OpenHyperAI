@@ -899,7 +899,31 @@ function X.Update()
 	local t = DotaTime()
 	if t < S.nextUpdate then return S end
 	S.nextUpdate = t + UPDATE_GAP
-	if t < 0 then return S end
+	-- Deaths before the horn: the score starts at 0:00 and its first count
+	-- took them as the start, so a rune fight death never showed (Disruptor,
+	-- first blood at -0:43 of 9106659545). Each one prints where and who
+	-- was around.
+	if t < 0 then
+		S.preDead = S.preDead or {}
+		for _, m in ipairs(Members()) do
+			local pid = m:GetPlayerID()
+			if not m:IsAlive() and not S.preDead[pid] then
+				S.preDead[pid] = true
+				local loc = m:GetLocation()
+				local near = {}
+				for _, e in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}) do
+					if J.IsValidHero(e) and Dist(e:GetLocation(), loc) < 1500 then table.insert(near, (string.gsub(e:GetUnitName(), 'npc_dota_hero_', ''))) end
+				end
+				local allies = {}
+				for _, a in ipairs(Members()) do
+					if a ~= m and a:IsAlive() and Dist(a:GetLocation(), loc) < 1500 then table.insert(allies, (string.gsub(a:GetUnitName(), 'npc_dota_hero_', ''))) end
+				end
+				print(string.format('[Score] %s died before the horn at (%d, %d) at %d s: enemies near %s, allies near %s',
+					m:GetUnitName(), loc.x, loc.y, t, #near > 0 and table.concat(near, ', ') or 'none seen', #allies > 0 and table.concat(allies, ', ') or 'none'))
+			end
+		end
+		return S
+	end
 	X.RememberEnemies()
 	pcall(TrackModes, S) -- diagnostics only
 	pcall(TrackSkills, S)
