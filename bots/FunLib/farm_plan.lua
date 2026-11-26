@@ -120,10 +120,17 @@ end
 -- or teleported away from the lane.
 local CAMP_DPS = { small = 45, medium = 75, large = 110, ancient = 190 }
 local CAMP_SPELL = { small = 0, medium = 60, large = 140, ancient = 300 }
+-- A stack of n more camps: (1 + n) camps' gold; the clear takes 0.8 of a
+-- camp's time per extra one (cleave and spells hit them all).
+local function StackMult(camp)
+	local n = X.Stacks and X.Stacks(camp) or 0
+	return 1 + n, 1 + 0.8 * n
+end
 function X.ClearTime(bot, camp)
 	local kind = camp.type or 'medium'
 	local dps = Dps(bot) * (1 + 0.15 * math.max(0, bot:GetLevel() - 6) / 6)
-	return (HP[kind] or 1500) / math.max(30, dps)
+	local _, clearMult = StackMult(camp)
+	return (HP[kind] or 1500) * clearMult / math.max(30, dps)
 end
 function X.CampCost(bot, camp)
 	local kind = camp.type or 'medium'
@@ -157,10 +164,12 @@ end
 function X.CampRate(bot, camp)
 	local kind = camp.type or 'medium'
 	local dps = Dps(bot) * (1 + 0.15 * math.max(0, bot:GetLevel() - 6) / 6) -- spells help as levels go up
+	local goldMult, clearMult = StackMult(camp)
 	local clear = (HP[kind] or 1500) / math.max(30, dps)
 	if kind == 'ancient' and (bot:GetLevel() < 12 or clear > 35 or J.GetHP(bot) < 0.7) then return 0 end
+	clear = clear * clearMult
 	local walk = GetUnitToLocationDistance(bot, camp.location) / math.max(250, bot:GetCurrentMovementSpeed())
-	local gold = (GOLD[kind] or 80) * (1 + DotaTime() / 60 / 60) -- bounty grows ~1 g/min
+	local gold = (GOLD[kind] or 80) * (1 + DotaTime() / 60 / 60) * goldMult -- bounty grows ~1 g/min
 	return gold / (walk + clear + 2)
 end
 
@@ -280,15 +289,30 @@ X.AllCamps = AllCamps
 -- Camps found empty this minute (they respawn on the minute): a bot standing
 -- at one with no neutrals around marks it. Shared by the team.
 local cleared = {}
+local stacks = {} -- [camp key] = stacks made (X.NoteStack below)
 local function CampKey(camp) return math.floor(camp.location.x)..':'..math.floor(camp.location.y) end
 local function Minute() return math.floor(DotaTime() / 60) end
 local function NoteEmpty(bot, camp)
 	if GetUnitToLocationDistance(bot, camp.location) < 400 then
 		local ok, n = pcall(function() return #bot:GetNearbyNeutralCreeps(700) end)
-		if ok and n == 0 then cleared[CampKey(camp)] = Minute() end
+		if ok and n == 0 then cleared[CampKey(camp)] = Minute() stacks[CampKey(camp)] = nil end
 	end
 end
 local function IsEmpty(camp) return cleared[CampKey(camp)] == Minute() end
+
+-- Stacks our supports made (team_plan StackThink notes each finished pull):
+-- a stacked camp is two or three camps' gold for one walk. 55 stacks by
+-- Dire and 39 by Radiant in 9105791662, and the farm valued them as
+-- single camps. Cleared when a bot finds the camp empty; up to 4.
+function X.NoteStack(camp)
+	if not (camp and camp.location) then return end
+	local k = CampKey(camp)
+	stacks[k] = math.min(4, (stacks[k] or 0) + 1)
+end
+function X.Stacks(camp)
+	if not (camp and camp.location) then return 0 end
+	return stacks[CampKey(camp)] or 0
+end
 X.IsEmpty = IsEmpty
 
 -- One farmer per camp: the bot that picked it holds it for 10 s, unless
@@ -340,7 +364,7 @@ function X.NextRate(bot, loc, except)
 		if camp and camp.location and camp ~= except and camp.team == GetTeam() and camp.type ~= 'ancient'
 		and Dist(camp.location, loc) < 1500 and not IsEmpty(camp) and not TakenByOther(bot, camp) and X.IsSafe(bot, camp) then
 			local kind = camp.type or 'medium'
-			local gold = (GOLD[kind] or 80) * (1 + DotaTime() / 3600)
+			local gold = (GOLD[kind] or 80) * (1 + DotaTime() / 3600) * StackMult(camp)
 			local r = gold / (Dist(camp.location, loc) / speed + X.ClearTime(bot, camp) + 2)
 			if r > best then best = r end
 		end
@@ -403,7 +427,8 @@ function X.BestCamp(bot, list, fallback)
 		Claim(bot, best.cattr)
 		if bot._farmCamp ~= best.idx then
 			bot._farmCamp = best.idx
-			print(string.format('[Farm] %s -> %s camp (%.1f gold/s)', bot:GetUnitName(), tostring(best.cattr.type), bestRate))
+			local n = X.Stacks(best.cattr)
+			print(string.format('[Farm] %s -> %s camp (%.1f gold/s%s)', bot:GetUnitName(), tostring(best.cattr.type), bestRate, n > 0 and string.format(', stacked x%d', n + 1) or ''))
 		end
 		return best
 	end

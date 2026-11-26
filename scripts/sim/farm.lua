@@ -146,3 +146,31 @@ do
 	assert(s3 == false and why3 == 'enemies missing' and s4 == true)
 end
 print('safety ok')
+-- Stacks: a camp our support stacked is worth more than a slightly nearer
+-- plain one (a triple large stack costs too much HP for this core) (55 Dire stacks in 9105791662 valued as single camps);
+-- found empty, it's a plain camp again.
+do
+	SIM_T = 25 * 60 + 5
+	require = function(p) if p:find('jmz_func') then return J end end
+	local F3 = dofile(BOTS..'/FunLib/farm_plan.lua')
+	GetTeamPlayers = function() return {} end
+	pos = 1 bot.loc = Vector(0, 0) hp = 1000 neutrals = { {} } creeps = {}
+	bot._farmCamp = nil
+	local near = { location = Vector(900, 0), team = 2, type = 'large' }
+	local stacked = { location = Vector(-1300, 0), team = 2, type = 'large' }
+	GetNeutralSpawners = function() return { near, stacked } end
+	local camps = { { idx = 21, cattr = near }, { idx = 22, cattr = stacked } }
+	bot.GetHealth = function() return 2600 end bot.GetMaxHealth = function() return 2600 end
+	bot.GetArmor = function() return 15 end
+	bot.GetAttackDamage = function() return 260 end -- a 25-minute core
+	local plain = F3.BestCamp(bot, camps, function() return nil end)
+	F3.NoteStack(stacked)
+	local withStack = F3.BestCamp(bot, camps, function() return nil end)
+	print('plain ->', plain and plain.idx, '| stacked x2 ->', withStack and withStack.idx, string.format('(%.1f vs %.1f gold/s)', F3.CampRate(bot, near), F3.CampRate(bot, stacked)))
+	assert(plain and plain.idx == 21 and withStack and withStack.idx == 22)
+	-- Cleared: the bot at it sees no neutrals.
+	bot.loc = Vector(-1300, 0) neutrals = {}
+	F3.BestCamp(bot, camps, function() return nil end)
+	assert(F3.Stacks(stacked) == 0, 'stack gone once the camp is found empty')
+end
+print('stacks ok')

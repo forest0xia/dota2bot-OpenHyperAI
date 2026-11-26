@@ -1228,6 +1228,8 @@ function X.StackThink(bot)
 		if sec >= 58.5 then
 			bot._stackDoneMinute = st.minute
 			bot._stack = nil
+			-- The farm values the stacked camp (FarmPlan.Stacks).
+			if FarmPlanLib and FarmPlanLib.NoteStack then FarmPlanLib.NoteStack(st.camp) end
 		end
 	end
 	return true

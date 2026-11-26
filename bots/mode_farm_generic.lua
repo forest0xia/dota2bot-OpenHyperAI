@@ -402,13 +402,11 @@ function GetDesireHelper()
 		end
 	
 	end
-	if allyKills > enemyKills + 20 and nAliveAllyCount >= 4
-	then return BOT_MODE_DESIRE_NONE; end
-
-	local nAlliesCount = J.GetAllyCount(bot,1400);
-	if nAlliesCount >= 4
-	   or (bot:GetLevel() >= 23 and nAlliesCount >= 3)
-	   or GetRoshanDesire() > BOT_MODE_DESIRE_VERYHIGH
+	-- No "20 kills ahead: no farm" and no "4 allies within 1400: no farm for
+	-- 3 s" any more: the team's calls take the cores when it has a plan
+	-- (0.85+), and the free time is farm (a winning team stood grouped
+	-- with nothing to push). Only the team's Roshan stops it here.
+	if GetRoshanDesire() > BOT_MODE_DESIRE_VERYHIGH
 	then
 		local nNeutrals = bot:GetNearbyNeutralCreeps( bot:GetAttackRange() ); 
 		if #nNeutrals == 0 
