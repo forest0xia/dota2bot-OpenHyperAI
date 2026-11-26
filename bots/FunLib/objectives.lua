@@ -1697,32 +1697,110 @@ end
 -- damage comes off the "all spells" figure. Troll ran far from Winter
 -- Wyvern and Dawnbreaker under his tower while all their spells were down
 -- ("they kill us in 1 s") and the wave died there without him.
-local enemyCasts = {} -- [unit][ability name] = { t, cd, dmg }
+local enemyCasts = {} -- [unit][ability name] = { t, cd, dmg, ult, item }
+-- Items worth knowing are down: their saves and initiations.
+local KEY_ITEMS = { item_black_king_bar = 'bkb', item_blink = 'blink', item_overwhelming_blink = 'blink',
+	item_swift_blink = 'blink', item_arcane_blink = 'blink', item_sphere = 'linken', item_aeon_disk = 'aeon',
+	item_glimmer_cape = 'save', item_force_staff = 'save', item_hurricane_pike = 'save', item_cyclone = 'save',
+	item_wind_waker = 'save', item_lotus_orb = 'save', item_refresher = 'refresher' }
+local function NoteCast(e, ab, t)
+	if not e or not ab then return end
+	local okN, name = pcall(function() return ab:GetName() end)
+	if not okN or not name then return end
+	local isItem = false
+	pcall(function() isItem = ab:IsItem() end)
+	if isItem and not KEY_ITEMS[name] then return end
+	local rec = enemyCasts[e] or {}
+	enemyCasts[e] = rec
+	local r = rec[name]
+	if r and t - r.t <= 1 then return end
+	local cd, dmg, ult = 0, 0, false
+	pcall(function() cd = ab:GetCooldown() or 0 end)
+	if not isItem then
+		pcall(function() dmg = ab:GetAbilityDamage() or 0 end)
+		if dmg <= 0 then
+			for _, k in ipairs({ 'damage', 'total_damage', 'base_damage', 'hero_damage', 'damage_per_second' }) do
+				local ok2, v = pcall(function() return ab:GetSpecialValueFloat(k) end)
+				if ok2 and v and v > 0 then dmg = v break end
+			end
+		end
+		-- An ultimate: trained from level 6 (3 levels).
+		pcall(function() ult = (ab:GetHeroLevelRequiredToUpgrade() or 1) >= 6 and (ab:GetMaxLevel() or 4) <= 3 end)
+	end
+	-- Refresher: everything it had is ready again.
+	if name == 'item_refresher' then
+		for k, v in pairs(rec) do if k ~= name then v.cd = 0 end end
+	end
+	rec[name] = { t = t, cd = cd, dmg = isItem and 0 or dmg, ult = ult, item = isItem and KEY_ITEMS[name] or nil }
+end
+
+-- The engine's cast callback sees every cast our team can see, instant ones
+-- and items too (polling GetCurrentActiveAbility catches only spells with a
+-- cast point). Installed once per enemy player; the first calls print
+-- their fields (the callback's table isn't documented).
+local castHooked, castLogN = {}, 0
+local function HookCasts()
+	if not InstallCastCallback then return end
+	for _, pid in pairs(GetTeamPlayers(GetOpposingTeam())) do
+		if not castHooked[pid] then
+			castHooked[pid] = true
+			pcall(InstallCastCallback, pid, function(c)
+				if type(c) ~= 'table' then return end
+				if castLogN < 3 then
+					castLogN = castLogN + 1
+					local keys = {}
+					for k, v in pairs(c) do table.insert(keys, tostring(k)..'='..type(v)) end
+					print('[Diag] cast callback: '..table.concat(keys, ' '))
+				end
+				local snaps = X._enemySnap
+				local u = c.unit or c.caster or (snaps and snaps[c.player_id or pid] and snaps[c.player_id or pid].unit)
+				pcall(NoteCast, u, c.ability, DotaTime())
+			end)
+		end
+	end
+end
+
 function X.NoteEnemyCasts()
 	local t = DotaTime()
+	HookCasts()
 	for _, e in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES)) do
 		if J.IsValidHero(e) and not e:IsIllusion() then
 			local ok, ab = pcall(function() return e:GetCurrentActiveAbility() end)
-			if ok and ab and not ab:IsNull() and not ab:IsItem() then
-				local name = ab:GetName()
-				local rec = enemyCasts[e] or {}
-				enemyCasts[e] = rec
-				local r = rec[name]
-				if not r or t - r.t > 1 then
-					local cd, dmg = 0, 0
-					pcall(function() cd = ab:GetCooldown() or 0 end)
-					pcall(function() dmg = ab:GetAbilityDamage() or 0 end)
-					if dmg <= 0 then
-						for _, k in ipairs({ 'damage', 'total_damage', 'base_damage', 'hero_damage', 'damage_per_second' }) do
-							local ok2, v = pcall(function() return ab:GetSpecialValueFloat(k) end)
-							if ok2 and v and v > 0 then dmg = v break end
-						end
-					end
-					rec[name] = { t = t, cd = cd, dmg = dmg }
-				end
+			if ok and ab and not ab:IsNull() then NoteCast(e, ab, t) end
+		end
+	end
+end
+
+-- Seconds left on what we saw an enemy use: kind 'ult' (its ultimate), or
+-- an item kind ('bkb', 'blink', 'save', ...). 0: ready or not seen.
+function X.EnemyDown(u, kind)
+	local rec = u and enemyCasts[u]
+	if not rec then return 0 end
+	local t, left = DotaTime(), 0
+	for _, r in pairs(rec) do
+		if r.cd > 0 and ((kind == 'ult' and r.ult) or (r.item == kind)) then
+			left = math.max(left, r.cd - (t - r.t))
+		end
+	end
+	return math.max(0, left)
+end
+
+-- Once a minute per team: what of theirs we know is down.
+local downLogT = -math.huge
+function X.EnemyCooldownLog()
+	if DotaTime() - downLogT < 60 then return end
+	downLogT = DotaTime()
+	local parts = {}
+	for u, _ in pairs(enemyCasts) do
+		local okN, name = pcall(function() return u:GetUnitName() end)
+		if okN and name then
+			for _, kind in ipairs({ 'ult', 'bkb', 'blink', 'save' }) do
+				local left = X.EnemyDown(u, kind)
+				if left > 0 then table.insert(parts, string.format('%s %s %d s', name:gsub('npc_dota_hero_', ''), kind, left)) end
 			end
 		end
 	end
+	if #parts > 0 then print('[Fight] team '..GetTeam()..' knows down: '..table.concat(parts, ', ')) end
 end
 
 -- Damage of the enemy's spells known to be on cooldown now.
@@ -1796,6 +1874,13 @@ local function Estimate(u, victim, secs, dtype)
 	pcall(function() spa = math.max(0.3, u:GetSecondsPerAttack() or 1.7) end)
 	local cap = atk * (math.floor(secs / spa) + 1) + 110 * u:GetLevel()
 	v = math.min(v, cap)
+	-- Its ultimate seen used and not a damage one (Chronosphere, Duel,
+	-- Black Hole's disable): its team's damage lands less freely, 85%.
+	if X.EnemyDown(u, 'ult') > 0 then
+		local rec, pure = enemyCasts[u], false
+		for _, r in pairs(rec or {}) do if r.ult and (r.dmg or 0) <= 0 then pure = true end end
+		if pure then v = v * 0.85 end
+	end
 	-- Never under what it was seen to deal (80%), cap or not.
 	local obs = ObservedDps(u) * secs * (J.IsInLaningPhase() and 0.5 or 0.8)
 	if obs > v then v = obs end
@@ -1819,10 +1904,15 @@ local function Burst(dealers, victim, secs, magicCut)
 end
 X._Burst = Burst
 
+-- An enemy disabler whose ultimate we saw used counts half: its other
+-- disable may still be up (Lion's Hex after Finger), its big one isn't.
 local function ReadyStuns(units)
 	local n = 0
 	for _, u in ipairs(units) do
-		if HeroRolesLib and HeroRolesLib.IsDisabler and HeroRolesLib.IsDisabler(u:GetUnitName()) and J.GetMP(u) > 0.2 then n = n + 1 end
+		if HeroRolesLib and HeroRolesLib.IsDisabler and HeroRolesLib.IsDisabler(u:GetUnitName()) and J.GetMP(u) > 0.2 then
+			local enemy = u.GetTeam and u:GetTeam() ~= GetTeam()
+			n = n + ((enemy and X.EnemyDown(u, 'ult') > 0) and 0.5 or 1)
+		end
 	end
 	return n
 end
@@ -2035,6 +2125,7 @@ end
 
 function X.Combat(bot)
 	X.NoteEnemyCasts()
+	pcall(X.EnemyCooldownLog)
 	pcall(X.NoteDamageTaken, bot)
 	if not bot:IsAlive() then return nil end
 	local myLoc = bot:GetLocation()
