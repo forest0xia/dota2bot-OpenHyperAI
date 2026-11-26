@@ -151,6 +151,49 @@ function GetUnitToUnitDistance(unit1, unit2)
 	return original_GetUnitToUnitDistance(unit1, unit2)
 end
 
+-- A no-target spell ordered on a location does nothing: Omniknight's
+-- Guardian Angel (no target, all allies in its radius) was cast that way
+-- and never once went off in 70 minutes (9106279973). Ordered on a
+-- location, such a spell is cast as a plain no-target one instead (once a
+-- line per spell name).
+local NO_TARGET_BIT, POINT_BIT = DOTA_ABILITY_BEHAVIOR_NO_TARGET or 4, DOTA_ABILITY_BEHAVIOR_POINT or 16
+local noTargetLogged = {}
+local function IsNoTargetOnly(hAbility)
+	if not hAbility or not bit then return false end
+	local ok, b = pcall(function() return hAbility:GetBehavior() end)
+	if not ok or type(b) ~= 'number' then return false end
+	if bit.band(b, NO_TARGET_BIT) == 0 or bit.band(b, POINT_BIT) ~= 0 then return false end
+	-- Not one that takes a point optionally or as a vector.
+	for _, f in ipairs({ DOTA_ABILITY_BEHAVIOR_OPTIONAL_POINT, DOTA_ABILITY_BEHAVIOR_VECTOR_TARGETING, DOTA_ABILITY_BEHAVIOR_OPTIONAL_UNIT_TARGET }) do
+		if f and bit.band(b, f) ~= 0 then return false end
+	end
+	return true
+end
+local function NoTargetLog(hAbility)
+	local ok, name = pcall(function() return hAbility:GetName() end)
+	name = ok and name or '?'
+	if not noTargetLogged[name] then
+		noTargetLogged[name] = true
+		print('[Diag] '..name..' is a no-target spell ordered on a location: cast without a target')
+	end
+end
+for _, pair in ipairs({
+	{ 'Action_UseAbilityOnLocation', 'Action_UseAbility' },
+	{ 'ActionQueue_UseAbilityOnLocation', 'ActionQueue_UseAbility' },
+	{ 'ActionPush_UseAbilityOnLocation', 'ActionPush_UseAbility' },
+}) do
+	local onLoc, plain = CDOTA_Bot_Script[pair[1]], CDOTA_Bot_Script[pair[2]]
+	if onLoc and plain then
+		CDOTA_Bot_Script[pair[1]] = function(self, hAbility, vLoc, ...)
+			if IsNoTargetOnly(hAbility) then
+				NoTargetLog(hAbility)
+				return plain(self, hAbility)
+			end
+			return onLoc(self, hAbility, vLoc, ...)
+		end
+	end
+end
+
 local originalWasRecentlyDamagedByAnyHero = CDOTA_Bot_Script.WasRecentlyDamagedByAnyHero
 function CDOTA_Bot_Script:WasRecentlyDamagedByAnyHero(fInterval)
     if not self:IsHero() then

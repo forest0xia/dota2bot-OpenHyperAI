@@ -450,8 +450,15 @@ local function TrackSkills(S)
 				if a and not a:IsNull() and a:GetLevel() > 0 and not a:IsPassive() and not a:IsHidden() then
 					local name = a:GetName()
 					local cd = a:GetCooldownTimeRemaining() or 0
-					if cd > (r.cd[name] or 0) + 0.5 then r.casts[name] = (r.casts[name] or 0) + 1 end
+					-- Charge spells (Shrapnel) have no cooldown while a charge is
+					-- left: a charge spent counts too ("shrapnel 0" all game in
+					-- 9106279973).
+					local ch = 0
+					pcall(function() ch = a:GetCurrentCharges() or 0 end)
+					r.ch = r.ch or {}
+					if cd > (r.cd[name] or 0) + 0.5 or (r.ch[name] and ch < r.ch[name]) then r.casts[name] = (r.casts[name] or 0) + 1 end
 					r.cd[name] = cd
+					r.ch[name] = ch
 					if onHero and a:IsFullyCastable() then
 						local range = a:GetCastRange() or 0
 						if range <= 0 then range = 600 end

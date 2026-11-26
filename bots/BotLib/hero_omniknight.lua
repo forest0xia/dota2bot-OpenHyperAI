@@ -229,7 +229,16 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		bot:ActionQueue_UseAbilityOnLocation( abilityR, castRTarget )
+		-- Guardian Angel is a no-target spell (all allies in its radius): cast
+		-- on a location it did nothing - 0 casts in 70 minutes of
+		-- 9106279973, "ready on a hero" all game.
+		local okB, behavior = pcall( function() return abilityR:GetBehavior() end )
+		local noTarget = okB and behavior and bit and bit.band( behavior, DOTA_ABILITY_BEHAVIOR_NO_TARGET or 4 ) ~= 0
+		if noTarget or not castRTarget then
+			bot:ActionQueue_UseAbility( abilityR )
+		else
+			bot:ActionQueue_UseAbilityOnLocation( abilityR, castRTarget )
+		end
 		return
 	end
 
