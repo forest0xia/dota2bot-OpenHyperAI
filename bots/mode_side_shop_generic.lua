@@ -318,6 +318,7 @@ local fNextMovementTime = 0
 local fStillAlive = 0
 local bTormentorAlive = false
 function X.Think()
+    if type(TormentorLocation) ~= 'userdata' and type(TormentorLocation) ~= 'table' then return end
     if J.CanNotUseAction(bot) then return end
     if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "side_shop") then return end
     if DotaTime() - bot.tormentor_kill_time <= nRestForSeconds then
@@ -547,7 +548,12 @@ end
 -- Tormentor" line due once a minute from 20:00 never came (9106279973).
 -- mode_outpost_generic loads this file as a library (TormentorAsLib) and
 -- runs the Tormentor through its own mode; on its own it stays a mode.
-local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
-if TormentorAsLib then return X end
-GetDesire = __Prof.Wrap('side_shop', X.GetDesire)
-Think = __Prof.Wrap('side_shop think', X.Think)
+-- No globals at all: loaded by dofile from the outpost mode, the chunk
+-- doesn't see the outpost file's variables, so a "loaded as a library"
+-- flag set there read nil here and GetDesire/Think became globals - every
+-- mode without its own Think (the attack mode of most heroes) ran the
+-- Tormentor Think with no location: "GetUnitToLocationDistance parameter
+-- 2: expected vector but got float64" every frame, all heroes standing
+-- in mid from the horn (9106451475). The engine never runs this mode
+-- anyway.
+return X

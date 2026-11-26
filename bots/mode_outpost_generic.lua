@@ -213,9 +213,7 @@ end
 -- The Tormentor rides on this mode (the engine skips the side shop mode
 -- it lived in): whichever wants more wins; its Think runs while it does.
 do
-	TormentorAsLib = true
 	local okT, Torm = pcall(dofile, GetScriptDirectory()..'/mode_side_shop_generic')
-	TormentorAsLib = nil
 	if okT and type(Torm) == 'table' and Torm.GetDesire and Torm.Think then
 		local OutpostGetDesire, OutpostThink = GetDesire, Think
 		local tormOn = false
