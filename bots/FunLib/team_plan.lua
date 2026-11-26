@@ -701,6 +701,11 @@ end
 
 function X.HasPushAdvantage(enemyAlive, allyAlive, hpNeed)
 	if allyAlive == 0 then return false end
+	-- No enemy alive: nobody can stop us, whatever our HP. It was checked
+	-- after the team's HP, and at 85:50 of 9106279973 Radiant left Dire's
+	-- throne at "advantage lost: 5 vs 0" (hurt from the fight); the creeps
+	-- finished it.
+	if enemyAlive == 0 then return true, 'no enemies alive' end
 	local hp, n = 0, 0
 	for _, m in ipairs(Members()) do
 		if m:IsAlive() then hp, n = hp + J.GetHP(m), n + 1 end

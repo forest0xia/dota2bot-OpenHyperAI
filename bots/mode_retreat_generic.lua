@@ -146,8 +146,24 @@ local function TallyWhy(res)
     end
 end
 
+-- All enemies dead, nothing hitting us, at their base: finish the throne
+-- (Gyrocopter at 5% teleported home from it with no enemy alive, 9106279973).
+local function FinishingTheBase()
+    for _, pid in pairs(GetTeamPlayers(GetOpposingTeam())) do
+        if IsHeroAlive(pid) then return false end
+    end
+    if bot:WasRecentlyDamagedByTower(2.0) or bot:WasRecentlyDamagedByCreep(1.5) then return false end
+    local anc = GetAncient(GetOpposingTeam())
+    return anc ~= nil and GetUnitToUnitDistance(bot, anc) < 3500
+end
 function GetDesire()
     rWhy = '?'
+    local okF, finishing = pcall(FinishingTheBase)
+    if okF and finishing then
+        RWhy('none: finishing their base')
+        pcall(TallyWhy, 0)
+        return BOT_MODE_DESIRE_NONE
+    end
     -- Hurt before the lane: fountain, then TP (Objectives.LaneReset).
     local okR, reset = pcall(Objectives.LaneReset, bot)
     if okR and reset then

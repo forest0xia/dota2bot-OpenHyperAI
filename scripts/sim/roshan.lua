@@ -70,4 +70,10 @@ roshAlive = false
 local now2 = P.RoshanNow(mates[2])
 print('roshan now', now1, 'after the kill', now2)
 assert(now1 and not now2)
+-- No enemy alive: an advantage whatever our HP (Radiant left Dire's throne
+-- at "advantage lost: 5 vs 0", 9106279973).
+J.GetAverageLevel = function() return 30 end
+local adv, why = P.HasPushAdvantage(0, 5, 0.95)
+print('5 vs 0 at 80% HP, 95% needed:', adv, why)
+assert(adv == true)
 print('roshan ok')
