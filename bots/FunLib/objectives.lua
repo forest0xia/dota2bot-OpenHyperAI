@@ -1790,10 +1790,17 @@ local KEY_ITEMS = { item_black_king_bar = 'bkb', item_blink = 'blink', item_over
 	item_swift_blink = 'blink', item_arcane_blink = 'blink', item_sphere = 'linken', item_aeon_disk = 'aeon',
 	item_glimmer_cape = 'save', item_force_staff = 'save', item_hurricane_pike = 'save', item_cyclone = 'save',
 	item_wind_waker = 'save', item_lotus_orb = 'save', item_refresher = 'refresher' }
-local function NoteCast(e, ab, t)
+-- Recent Sprouts (Nature's Prophet's tree ring): where and when, for the
+-- hero inside to cut its way out (X.SproutEscape).
+X.Sprouts = X.Sprouts or {}
+local function NoteCast(e, ab, t, loc)
 	if not e or not ab then return end
 	local okN, name = pcall(function() return ab:GetName() end)
 	if not okN or not name then return end
+	if name == 'furion_sprout' and loc then
+		table.insert(X.Sprouts, { loc = loc, t = t })
+		if #X.Sprouts > 8 then table.remove(X.Sprouts, 1) end
+	end
 	local isItem = false
 	pcall(function() isItem = ab:IsItem() end)
 	if isItem and not KEY_ITEMS[name] then return end
@@ -1841,7 +1848,7 @@ local function HookCasts()
 				end
 				local snaps = X._enemySnap
 				local u = c.unit or c.caster or (snaps and snaps[c.player_id or pid] and snaps[c.player_id or pid].unit)
-				pcall(NoteCast, u, c.ability, DotaTime())
+				pcall(NoteCast, u, c.ability, DotaTime(), c.location)
 			end)
 		end
 	end
@@ -1856,6 +1863,77 @@ function X.NoteEnemyCasts()
 			if ok and ab and not ab:IsNull() then NoteCast(e, ab, t) end
 		end
 	end
+end
+
+-- Inside a Sprout cast in the last 5 s (within 350 of its spot): cut a
+-- tree with Quelling Blade / Battle Fury, eat one with a Tango, or (Kez)
+-- pull out with Grappling Claw onto a tree outside the ring - the tree
+-- nearest our fountain's side. Returns true when it acted. (The Reddit note
+-- to Valve says GetNearbyTrees misses hero-made trees; a "[Fight] ... no
+-- tree" line once a game tells if it does.)
+local sproutNoTreeLogged = false
+function X.SproutEscape(bot)
+	local t = DotaTime()
+	local here = nil
+	for _, sp in ipairs(X.Sprouts) do
+		if t - sp.t < 5 and sp.loc and Dist(sp.loc, bot:GetLocation()) < 350 then here = sp end
+	end
+	if not here then return false end
+	if (bot._sproutCutT or -math.huge) >= here.t then return false end -- one cut per Sprout
+	local okT, trees = pcall(function() return bot:GetNearbyTrees(900) end)
+	if not okT or not trees or #trees == 0 then
+		if not sproutNoTreeLogged then
+			sproutNoTreeLogged = true
+			print('[Fight] '..bot:GetUnitName()..' in a Sprout: no tree from GetNearbyTrees')
+		end
+		return false
+	end
+	local home = J.GetTeamFountain()
+	local function TreeLoc(id) local ok, l = pcall(GetTreeLocation, id) return ok and l or nil end
+	-- Kez: Grappling Claw onto a tree 450-750 away, toward home.
+	local claw = bot:GetAbilityByName('kez_grappling_claw')
+	if claw and not claw:IsHidden() and claw:IsFullyCastable() then
+		local best, bs
+		for _, id in ipairs(trees) do
+			local l = TreeLoc(id)
+			if l then
+				local d = Dist(l, bot:GetLocation())
+				if d > 450 and d < 750 then
+					local sc = Dist(l, home)
+					if not bs or sc < bs then best, bs = id, sc end
+				end
+			end
+		end
+		if best then
+			bot._sproutCutT = t
+			print('[Fight] '..bot:GetUnitName()..' pulls out of a Sprout with Grappling Claw')
+			bot:Action_UseAbilityOnTree(claw, best)
+			return true
+		end
+	end
+	-- An item that cuts or eats a tree, on the ring tree closest to home.
+	local item
+	for _, n in ipairs({ 'item_quelling_blade', 'item_bfury', 'item_tango_single', 'item_tango' }) do
+		local slot = bot:FindItemSlot(n)
+		if slot >= 0 and slot <= 5 then
+			local it = bot:GetItemInSlot(slot)
+			if it and it:IsFullyCastable() then item = it break end
+		end
+	end
+	if not item then return false end
+	local best, bs
+	for _, id in ipairs(trees) do
+		local l = TreeLoc(id)
+		if l and Dist(l, bot:GetLocation()) < 350 then
+			local sc = Dist(l, home)
+			if not bs or sc < bs then best, bs = id, sc end
+		end
+	end
+	if not best then return false end
+	bot._sproutCutT = t
+	print('[Fight] '..bot:GetUnitName()..' cuts its way out of a Sprout with '..item:GetName())
+	bot:Action_UseAbilityOnTree(item, best)
+	return true
 end
 
 -- Seconds left on what we saw an enemy use: kind 'ult' (its ultimate), or

@@ -8664,6 +8664,11 @@ function AbilityUsageThink()
 			if okT and moved then return end
 		end
 	end
+	-- Inside a Nature's Prophet Sprout: cut or claw out (Objectives.SproutEscape).
+	if Objectives and Objectives.SproutEscape then
+		local okS, did = pcall(Objectives.SproutEscape, bot)
+		if okS and did then return end
+	end
 	if bot.lastAbilityFrameProcessTime == nil then bot.lastAbilityFrameProcessTime = DotaTime() end
 	if DotaTime() > 30 and (DotaTime() - bot.lastAbilityFrameProcessTime < (bot.frameProcessTime * (1 + Customize.ThinkLess))) and bot.isBear == nil then return end
 	bot.lastAbilityFrameProcessTime = DotaTime()

@@ -857,6 +857,41 @@ function X.CoreThink(bot)
 			if J.IsValid(c) and J.GetHP(c) < 0.5 and c:GetHealth() < dmg * 2 then soon = true end
 		end
 		local costly = J.GetHP(bot) < 0.75 or J.GetHP(bot) + 0.15 < J.GetHP(harasser)
+		-- Harassed again and again: off his sight on our high ground. A step
+		-- just out of range had the harasser follow and hit again - Kez in
+		-- mid stepped out of Nature's Prophet's range 6 times in 5 minutes at
+		-- 40-49% HP (9106490293). From the second step-out in 30 s, or under
+		-- 50% HP: to the first passable spot toward our tower one height
+		-- level above the harasser (no vision up a cliff), 5 s, then back
+		-- for the next creep.
+		if costly and not soon then
+			bot._harassSteps = bot._harassSteps or {}
+			local recent = 0
+			for _, st in ipairs(bot._harassSteps) do if t - st < 30 then recent = recent + 1 end end
+			if (recent >= 2 or J.GetHP(bot) < 0.5) and GetHeightLevel and t > (bot._hideUntil or -math.huge) + 6 then
+				local okH, hh = pcall(GetHeightLevel, harasser:GetLocation())
+				local home = GetLaneFrontLocation(GetTeam(), lane, -1600)
+				local dir = home - bot:GetLocation()
+				local len = math.max(1, dir:Length2D())
+				dir = dir / len
+				local spot
+				for d = 300, 1800, 150 do
+					local p = bot:GetLocation() + dir * d
+					local okP, pass = pcall(IsLocationPassable, p)
+					local okL, h = pcall(GetHeightLevel, p)
+					if okP and pass and okL and okH and h and hh and h > hh and not EnemyTowerNear(p, 900) then spot = p break end
+				end
+				if spot then
+					bot._hideUntil, bot._hideSpot = t + 5, spot
+					print(string.format('[Lane] %s hides on the high ground from %s (%d step-outs in 30 s, %d%% HP)',
+						bot:GetUnitName(), harasser:GetUnitName(), recent, J.GetHP(bot) * 100))
+				end
+			end
+		end
+		if (bot._hideUntil or -math.huge) > t and bot._hideSpot and not soon then
+			bot:Action_MoveToLocation(bot._hideSpot)
+			return
+		end
 		if costly and not soon then
 			local er = 600
 			pcall(function() er = harasser:GetAttackRange() end)
@@ -869,6 +904,11 @@ function X.CoreThink(bot)
 				end
 				local spot = harasser:GetLocation() + away:Normalized() * (er + 250)
 				if EnemyTowerNear(spot, 850) then spot = GetLaneFrontLocation(GetTeam(), lane, -1300) end
+				bot._harassSteps = bot._harassSteps or {}
+				if t - (bot._harassSteps[#bot._harassSteps] or -math.huge) > 3 then
+					table.insert(bot._harassSteps, t)
+					if #bot._harassSteps > 6 then table.remove(bot._harassSteps, 1) end
+				end
 				bot:Action_MoveToLocation(spot)
 				return
 			end

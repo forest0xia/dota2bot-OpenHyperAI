@@ -46,4 +46,22 @@ print('after refresher: chrono', O.EnemyDown(void, 'ult'), 'bkb', O.EnemyDown(vo
 assert(O.EnemyDown(void, 'ult') == 0 and O.EnemyDown(void, 'bkb') == 0)
 SIM_T = SIM_T + 200
 assert(O.EnemyDown(void, 'ult') == 0)
+-- Sprout: a hero inside one cuts the tree nearest home with Quelling Blade.
+do
+	local sprout = ability('furion_sprout', 11, 1, 4)
+	hook({ unit = void, ability = sprout, player_id = 7, location = Vector(100, 100) })
+	J.GetTeamFountain = function() return Vector(-7000, -7000) end
+	local trees = { [1] = Vector(300, 100), [2] = Vector(-50, -50), [3] = Vector(100, 350) }
+	function GetTreeLocation(id) return trees[id] end
+	local qb = { IsFullyCastable = function() return true end, GetName = function() return 'item_quelling_blade' end }
+	local kez = { loc = Vector(100, 100) }
+	function kez:GetLocation() return self.loc end function kez:GetUnitName() return 'npc_dota_hero_juggernaut' end
+	function kez:GetNearbyTrees() return { 1, 2, 3 } end function kez:GetAbilityByName() return nil end
+	function kez:FindItemSlot(n) return n == 'item_quelling_blade' and 0 or -1 end function kez:GetItemInSlot() return qb end
+	function kez:Action_UseAbilityOnTree(it, id) self.cut = id end
+	assert(O.SproutEscape(kez) and kez.cut == 2, 'cuts the tree toward home')
+	kez.cut = nil
+	assert(not O.SproutEscape(kez), 'one cut per Sprout')
+	print('sprout: cut tree', 2)
+end
 print('cooldowns ok')
