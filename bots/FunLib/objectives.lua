@@ -1604,6 +1604,7 @@ end
 -- (9106279973).
 local POINTLESS = { 'modifier_skeleton_king_reincarnation_scepter_active', 'modifier_abaddon_borrowed_time' }
 function X.Pointless(target)
+	if J.IsWraithKingWraith and J.IsWraithKingWraith(target) then return true end
 	for _, m in ipairs(POINTLESS) do
 		local ok, has = pcall(function() return target:HasModifier(m) end)
 		if ok and has then return true end

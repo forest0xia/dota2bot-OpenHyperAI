@@ -1196,7 +1196,48 @@ function J.WillMagicKillTarget( bot, npcTarget, dmg, nDelay )
 end
 
 
+-- Wraith King's wraith form: dead already, it ends in his death whatever
+-- is done to him. The scepter one is in enemy_is_immune; the one he takes
+-- without Reincarnation has another name (Riki chased the wraith at 3:10 of
+-- 9106490293): any WK modifier with "wraith" or "reincarnat" in it but a
+-- slow. The names seen on a low WK are printed once to learn them.
+local wkModLogged = false
+function J.IsWraithKingWraith( npcTarget )
+	local okN, name = pcall(function() return npcTarget:GetUnitName() end)
+	if not okN or name ~= 'npc_dota_hero_skeleton_king' then return false end
+	local okC, n = pcall(function() return npcTarget:NumModifiers() end)
+	if not okC or not n then return false end
+	local names = {}
+	local found = false
+	for i = 0, n - 1 do
+		local okM, m = pcall(function() return npcTarget:GetModifierName(i) end)
+		if okM and type(m) == 'string' then
+			table.insert(names, m)
+			local lm = string.lower(m)
+			-- Not the passive Reincarnation modifier he always has: "wraith",
+			-- or Reincarnation with "active"/"delay" in the name.
+			if string.find(lm, 'skeleton_king') and not string.find(lm, 'slow') and not string.find(lm, 'aura')
+			and (string.find(lm, 'wraith') or (string.find(lm, 'reincarnat') and (string.find(lm, 'active') or string.find(lm, 'delay')))) then
+				found = true
+			end
+		end
+	end
+	if not wkModLogged then
+		local okH, hp = pcall(function() return npcTarget:GetHealth() end)
+		if okH and hp and hp < 60 then
+			wkModLogged = true
+			print('[Diag] Wraith King at '..hp..' HP, modifiers: '..table.concat(names, ', '))
+		end
+	end
+	if not found then return false end
+	-- And at the wraith's HP (a few points): a false match can't make a full
+	-- HP Wraith King untouchable.
+	local okHP, frac = pcall(function() return npcTarget:GetHealth() / math.max(1, npcTarget:GetMaxHealth()) end)
+	return okHP and frac and frac < 0.1
+end
+
 function J.HasForbiddenModifier( npcTarget )
+	if J.IsWraithKingWraith( npcTarget ) then return true end
 
 	for _, mod in pairs( J.Buff['enemy_is_immune'] )
 	do
