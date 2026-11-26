@@ -165,11 +165,21 @@ function GetDesire()
 	-- 	return BOT_MODE_DESIRE_NONE
 	-- end
 
+	-- Hit by a hero lately: off the lane only in real danger (the exchange
+	-- says they kill us first or we must leave). "Hit in 5 s and not
+	-- WeAreStronger by heads" switched the laning mode off after any harass,
+	-- the retreat stayed on at desire 0 ("no retreat wanted (mode
+	-- lingers)" 31-54 s per core by 10:00) and Dire's cores lost every lane:
+	-- Juggernaut 2 last hits at 5:00, Templar Assassin standing 30% of the
+	-- first 5 minutes (9106931707). The step out of a harasser's range is
+	-- the laning Think's own (LanePlay).
 	if bot:WasRecentlyDamagedByAnyHero(5)
 	and #J.Utils.GetLastSeenEnemyIdsNearLocation(bot:GetLocation(), 800) > 0 then
+		local c = bot._combat
+		local danger = c and (c.retreat or (c.ttkThem and c.ttkThem <= 3))
 		local nLaneFrontLocation = GetLaneFrontLocation(GetTeam(), bot:GetAssignedLane(), 0)
 		local nDistFromLane = GetUnitToLocationDistance(bot, nLaneFrontLocation)
-		if not J.WeAreStronger(bot, 1200) or (nDistFromLane > 700 and J.GetHP(bot) < 0.7) then
+		if danger or (nDistFromLane > 1200 and J.GetHP(bot) < 0.5) then
 			return BOT_MODE_DESIRE_NONE
 		end
 	end
