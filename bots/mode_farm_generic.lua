@@ -471,13 +471,23 @@ function GetDesireHelper()
 	elseif pos == 2 then nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.5, 0.65)
 	elseif pos == 3 then nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.45, 0.6) end
 
+	-- The planner below (wave or camp by gold per second, safety, route) ran
+	-- only before 30:00 (IsLateGame), under a 6k networth lead and while
+	-- IsTimeToFarm (cores under level 20 / 16k...): after that the cores got
+	-- the fallback at the end, desire 0.25, and lost to every push and roam
+	-- - Spectre farmed 186-301 gold/min at 35-45 min in 9105791662, its
+	-- "wave 100%" a label left from 30:00. Now it runs for every core out of
+	-- the laning stage; a hero that "has its items" (not IsTimeToFarm) or a
+	-- late game farms at a lower cap (0.5), so the team's calls (0.85+) and
+	-- the default pushes and defenses take it, and the free time is farm.
+	local bTimeToFarm = J.Site.IsTimeToFarm(bot)
+	local bCoreFree = pos <= 3 and not J.IsInLaningPhase() and DotaTime() < 90 * 60
+	if not bTimeToFarm or J.IsLateGame() then nFarmCap = math.min(nFarmCap, 0.5) end
 	if GetGameMode() ~= GAMEMODE_MO
-	and J.Site.IsTimeToFarm(bot)
+	and (bTimeToFarm or bCoreFree)
 	and not J.IsDefending(bot)
 	and (bot:GetUnitName() ~= 'npc_dota_hero_lone_druid_bear' or (bot:HasScepter() and not J.IsValid(LoneDruid.hero)))
 	and (DotaTime() > 8 * 60 or bot:GetLevel() >= 8 or ( bot:GetAttackRange() < 220 and bot:GetLevel() >= 6 ))
-	and networthAdvantage < 6000
-	and not J.IsLateGame()
 	then
 		if J.GetDistanceFromEnemyFountain(bot) > 4000
 		then
@@ -503,8 +513,10 @@ function GetDesireHelper()
 			-- 9102024904, after 20:00 the cores farmed camps only, 280 g/min
 			-- (waves 800 g/min at 15:00), and ended 30:00 on 7.6k. The front
 			-- itself is checked for a pick-off below.
-			local bEarlyGame = (J.IsModeTurbo() and DotaTime() < 25 * 60 or DotaTime() < 40 * 60)
-				and bot:GetNetWorth() < 20000
+			-- Waves at any time and networth (they were off after 40:00 or 20k):
+			-- the gold-per-second comparison with the camps decides, and a
+			-- wave in their half is checked for a pick-off.
+			local bEarlyGame = true
 
 			if bEarlyGame then
 				-- The best wave by gold per second (walk + clear), our own lane
@@ -615,6 +627,7 @@ function GetDesireHelper()
 	end
 
 	if not J.IsInLaningPhase() and (bCore or J.IsLateGame() or bot:GetLevel() >= 18) then
+		bot._farmBranch = 'fallback'
 		hLaneCreepList = bot:GetNearbyLaneCreeps(1600, true)
 		if preferedCamp == nil then preferedCamp = FarmPlan.BestCamp(bot, availableCamp, J.Site.GetClosestNeutralSpwan) end
 		return Min(BOT_MODE_DESIRE_LOW, nFarmCap)
