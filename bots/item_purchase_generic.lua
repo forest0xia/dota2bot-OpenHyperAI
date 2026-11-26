@@ -1233,17 +1233,36 @@ function ItemPurchaseThink()
 	-- Late game with a full inventory: sell the cheapest filler item so the
 	-- next big item (or Moon Shard / Blessing) has room. Meta builds have no
 	-- sell list, so without this the inventory stayed full of wands/bracers.
+	-- What waits for a slot: the item being bought, or the dearest one in
+	-- the stash (bought with no room). The cap was 2200 whatever came next,
+	-- so a late core with nine big items never sold one: Troll held Dragon
+	-- Lance and older items with MKB and Scepter in the build at 70:00
+	-- (9106279973). Now the cheapest item cheaper than what waits can go.
+	local waitCost, waitName = 0, nil
+	if bot.currBuyingItemInPurchaseList ~= nil then
+		waitCost, waitName = GetItemCost(bot.currBuyingItemInPurchaseList) or 0, bot.currBuyingItemInPurchaseList
+	end
+	for slot = 9, 14 do
+		local st = bot:GetItemInSlot(slot)
+		if st ~= nil then
+			local c = GetItemCost(st:GetName()) or 0
+			if c > waitCost then waitCost, waitName = c, st:GetName() end
+		end
+	end
 	if botWorth > 14000 and currentTime > (bot._fillerSellT or -99) + 2
 	and (botDistanceFromFountain <= 400 or bot:DistanceFromSecretShop() <= 200)
 	and Item.GetEmptyInventoryAmount(bot) == 0
-	and (botGold >= 2000 or (bot.currBuyingItemInPurchaseList ~= nil and GetItemCost(bot.currBuyingItemInPurchaseList) >= 2000))
+	and (botGold >= 2000 or waitCost >= 2000)
 	then
 		bot._fillerSellT = currentTime
 		local tKeep = { item_tpscroll = true, item_ward_observer = true, item_ward_sentry = true, item_ward_dispenser = true,
 			item_dust = true, item_smoke_of_deceit = true, item_gem = true, item_rapier = true, item_aegis = true,
 			item_cheese = true, item_refresher_shard = true, item_moon_shard = true, item_aghanims_shard = true,
 			item_famango = true, item_great_famango = true, item_greater_famango = true }
-		local sellSlot, sellCost = nil, 2200
+		-- The cheapest of the nine slots goes; one over 2200 only when what
+		-- waits costs 1.15x it (Battle Fury 4100 for MKB 4975, not BKB for
+		-- a Scepter).
+		local sellSlot, sellCost = nil, math.max(2200, waitCost)
 		for slot = 0, 8 do
 			local it = bot:GetItemInSlot(slot)
 			if it ~= nil then
@@ -1251,15 +1270,24 @@ function ItemPurchaseThink()
 				local cost = GetItemCost(name)
 				local isBoots = string.find(name, 'boots') or string.find(name, 'treads') or string.find(name, 'greaves')
 				local needed = (bot.currBuyingRequiredCounts and bot.currBuyingRequiredCounts[name]) or _plannedComponent(name)
+				local dearOk = cost < 2200 or waitCost >= cost * 1.15
 				if not tKeep[name] and not isBoots and not needed and not string.find(name, 'token')
-				and cost > 0 and slot ~= 16 and cost < sellCost then -- (neutral items cost 0 and can't be sold)
+				and cost > 0 and cost < sellCost and dearOk then -- (neutral items cost 0 and can't be sold)
 					sellSlot, sellCost = slot, cost
 				end
 			end
 		end
 		if sellSlot ~= nil then
-			print('[Items] '..botName..' sells '..bot:GetItemInSlot(sellSlot):GetName()..' to make room')
+			print('[Items] '..botName..' sells '..bot:GetItemInSlot(sellSlot):GetName()..' to make room'..(waitName and (' for '..waitName) or ''))
 			bot:ActionImmediate_SellItem(bot:GetItemInSlot(sellSlot))
+		elseif DotaTime() - (bot._fullInvLogT or -math.huge) > 120 then
+			bot._fullInvLogT = DotaTime()
+			local held = {}
+			for i = 0, 16 do
+				local it = bot:GetItemInSlot(i)
+				if it then held[#held + 1] = i..':'..string.gsub(it:GetName(), 'item_', '') end
+			end
+			print('[Items] '..botName..' inventory full, nothing to sell for '..tostring(waitName)..' | holds '..table.concat(held, ' '))
 		end
 	end
 
