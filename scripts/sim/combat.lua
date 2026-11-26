@@ -308,3 +308,22 @@ do
 	me.dps = 250 me.GetAttackDamage = function() return 60 end
 end
 print('outmatched retreat ok')
+-- Under their tower: a weak hero we'd catch only slowly, next to its T1,
+-- is no dive (Abaddon died going for Luna under her T1 at "x9.11",
+-- 9106490293); the same hero out in the open is a go.
+do
+	SIM_T = SIM_T + 30
+	local towerLoc = Vector(1700, 0)
+	GetTower = function(team, id) if team == 3 and id == TOWER_MID_1 then return { GetLocation = function() return towerLoc end } end end
+	me.loc, me.hp = Vector(800, 0), 1400
+	local luna = hero('luna', 3, Vector(1000, 0), 800, 60)
+	enemies = { luna }
+	local cTower = O.Combat(me)
+	luna.loc = Vector(-3000, -3000) me.loc = Vector(-3200, -3000)
+	towerLoc = Vector(9000, 9000)
+	local cOpen = O.Combat(me)
+	print('weak hero by its tower: go', cTower.go, cTower.noDive, '| in the open: go', cOpen.go)
+	assert(not cTower.go and cTower.noDive and cOpen.go)
+	GetTower = function() return nil end
+end
+print('dive ok')

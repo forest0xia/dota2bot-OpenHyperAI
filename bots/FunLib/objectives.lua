@@ -2353,6 +2353,29 @@ function X.Combat(bot)
 	local teamWins = teamRatio >= 1.2
 	-- A tie goes to us: we strike first (finishing an almost dead hero).
 	c.go = J.GetHP(bot) > 0.3 and ((bestT <= 4 and bestT <= ttkThem) or (teamWins and bestT <= 6))
+	-- Under their tower: the tower counted only where the bot stands, not
+	-- where the target is, and the team ratio leaves it out. Abaddon at
+	-- level 1 went for Luna under her T1 at "team x9.11, we kill in 1.5 s"
+	-- and died 20 s later (9106490293, 0:40-1:00). A target within 850 of
+	-- their tower (we not there yet): their tower's hits go into the
+	-- exchange, and the dive needs a quick kill (2.5 s) with half our HP.
+	if c.go and best and not tower then
+		local tw = BuildingNear(GetOpposingTeam(), best:GetLocation(), 850)
+		if tw and (tw.tier or 1) <= 3 then
+			local towerDps = 110 + 2.5 * DotaTime() / 60
+			local ttkDive = TimeToKill(enemies, bot, 0, towerDps + (nearFountain and 900 or 0), bkb, ReadyStuns(enemies), share, ourStuns)
+			local quick = bestT <= 2.5 and hp > 0.5 and bestT < ttkDive
+			if not quick then
+				c.go = false
+				c.noDive = true
+				if DotaTime() - (bot._noDiveLogT or -math.huge) > 20 then
+					bot._noDiveLogT = DotaTime()
+					print(string.format('[Fight] %s: no dive on %s under their tower (we kill in %.1f s, they and the tower kill us in %.1f s)',
+						bot:GetUnitName(), best:GetUnitName(), bestT, ttkDive))
+				end
+			end
+		end
+	end
 	-- Also: hit by heroes we can't kill, dead within 8 s - nothing to stay for
 	-- (Vengeful kept hitting a tower under Keeper and Dragon Knight, 6 s).
 	local hitNow = false
@@ -2411,6 +2434,10 @@ function X.Combat(bot)
 	if bot:GetUnitName() == 'npc_dota_hero_medusa' and J.GetMP(bot) < 0.25 then
 		c.retreat, c.go = true, false
 	end
+	-- The tower dive check above holds over the group and "enemy close"
+	-- calls (they leave the tower out too); not in a last stand or while the
+	-- team pushes that tower (finish/siege).
+	if c.noDive and c.go and not c.lastStand and not (S and (S.phase == 'finish' or S.phase == 'siege')) then c.go = false end
 	return c
 end
 
