@@ -1559,11 +1559,12 @@ function ItemPurchaseThink()
 				-- needs 2 branches, not 1 (the owned branch used to satisfy it).
 				bot.currBuyingRequiredCounts = _fullBasicCounts(bot.currBuyingItemInPurchaseList)
 				_popIfNoLongerNeeded()
-				-- What it holds (slots 0-14), to see why a rebuild is needed: Vengeful
-				-- rebought a Buckler for Vladmir twice in 35 s, nothing in the log
-				-- said where the first went (9105606782).
+				-- What it holds (slots 0-16: 15 the TP, 16 the neutral item), to see
+				-- why a rebuild is needed: Vengeful rebought a Buckler for Vladmir
+				-- twice in 35 s, nothing in the log said where the first went
+				-- (9105606782).
 				local held = {}
-				for i = 0, 14 do
+				for i = 0, 16 do
 					local it = bot:GetItemInSlot(i)
 					if it then held[#held + 1] = i..':'..string.gsub(it:GetName(), 'item_', '') end
 				end

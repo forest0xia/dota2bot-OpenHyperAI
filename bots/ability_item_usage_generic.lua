@@ -8646,6 +8646,24 @@ function AbilityUsageThink()
 	if RefreshBotHandle() then return end
 	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
 	pcall(WatchChannel)
+	-- The dodge (mode_evasive_maneuvers wins at 0.99): the engine picked
+	-- the mode but never called its Lua Think - Dragon Knight stood 5 s "in
+	-- mode evasive" and not one "[Dodge]" line in three games. Moved from
+	-- here when that Think hasn't run (it marks bot._evasiveThinkT).
+	if bot:GetActiveMode() == BOT_MODE_EVASIVE_MANEUVERS and DotaTime() - (bot._evasiveThinkT or -math.huge) > 0.2 then
+		if not EvasiveDodge then
+			local okD, D = pcall(require, GetScriptDirectory()..'/FunLib/dodge')
+			EvasiveDodge = okD and D or false
+		end
+		if EvasiveDodge then
+			if not bot._evasiveFallbackLogged then
+				bot._evasiveFallbackLogged = true
+				print('[Diag] '..botName..': evasive mode Think not called by the engine, dodging from AbilityUsageThink')
+			end
+			local okT, moved = pcall(EvasiveDodge.Think, bot)
+			if okT and moved then return end
+		end
+	end
 	if bot.lastAbilityFrameProcessTime == nil then bot.lastAbilityFrameProcessTime = DotaTime() end
 	if DotaTime() > 30 and (DotaTime() - bot.lastAbilityFrameProcessTime < (bot.frameProcessTime * (1 + Customize.ThinkLess))) and bot.isBear == nil then return end
 	bot.lastAbilityFrameProcessTime = DotaTime()

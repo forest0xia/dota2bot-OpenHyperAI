@@ -14,6 +14,7 @@ function GetDesire()
 end
 
 function Think()
+	bot._evasiveThinkT = DotaTime()
 	if not Dodge then return end
 	pcall(Dodge.Think, bot)
 end

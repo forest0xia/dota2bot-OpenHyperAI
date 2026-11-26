@@ -723,6 +723,7 @@ ____exports.WisdomRunes = {
 ____exports.BuggyHeroesDueToValveTooLazy = {
     [HeroName.Muerta] = true,
     [HeroName.Marci] = true,
+    [HeroName.LoneDruid] = true,
     [HeroName.LoneDruidBear] = true,
     [HeroName.PrimalBeast] = true,
     [HeroName.DarkWillow] = true,
