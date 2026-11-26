@@ -644,7 +644,11 @@ function GetDesireHelper()
 				-- it wins at 0.1 only because the farm wants nothing, and the
 				-- farm wanted nothing because the bot was in the laning mode -
 				-- 19 of 33 late laning idles by 20:00 of 9106490293.
-				local laningLock = bot:GetActiveMode() == BOT_MODE_LANING and not J.IsInLaningPhase()
+				-- Nor any weak mode (under 0.3): Luna still had "mode not suitable
+				-- to farm" idles at 15-20 min of 9106787501 with a weak team_roam
+				-- or defend on.
+				local laningLock = (bot:GetActiveMode() == BOT_MODE_LANING and not J.IsInLaningPhase())
+					or (not J.IsInLaningPhase() and bot:GetActiveModeDesire() < 0.3)
 				if not J.Site.IsModeSuitableToFarm(bot) and not laningLock
 				then
 					return FarmNo('mode not suitable to farm');

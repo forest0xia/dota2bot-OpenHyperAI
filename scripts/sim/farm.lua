@@ -174,7 +174,7 @@ do
 	assert(F3.Stacks(stacked) == 0, 'stack gone once the camp is found empty')
 end
 print('stacks ok')
--- A lost lane: the jungle at 65% HP is fine (it has no lane to keep HP
+-- A lost lane: the jungle at 55% HP is fine (it has no lane to keep HP
 -- for); a small camp 4000 away isn't worth the walk (9106490293).
 do
 	SIM_T = 8 * 60
@@ -182,13 +182,13 @@ do
 	local F4 = dofile(BOTS..'/FunLib/farm_plan.lua')
 	J.GetMP = function() return 0.9 end
 	local camp = { location = Vector(800, 0), team = 2, type = 'medium' }
-	bot.GetHealth = function() return 1300 end bot.GetMaxHealth = function() return 2000 end
+	bot.GetHealth = function() return 1100 end bot.GetMaxHealth = function() return 2000 end
 	bot.GetAttackDamage = function() return 180 end
 	bot._lostLaneUntil = nil
 	local before = F4.CanAffordCamp(bot, camp)
 	bot._lostLaneUntil = SIM_T + 60
 	local after = F4.CanAffordCamp(bot, camp)
-	print('65% HP, medium camp: lane held', before, '| lane lost', after)
+	print('55% HP, medium camp: lane held', before, '| lane lost', after)
 	assert(not before and after)
 	bot._lostLaneUntil = nil
 	SIM_T = 20 * 60

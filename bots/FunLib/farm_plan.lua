@@ -126,15 +126,36 @@ local function StackMult(camp)
 	local n = X.Stacks and X.Stacks(camp) or 0
 	return 1 + n, 1 + 0.8 * n
 end
+-- Heroes and items that hit the whole camp at once (bounces, cleave,
+-- splash, burn): the single-target damage overstated their clear time, and
+-- with it the HP a camp costs - Luna at 100% HP had "no camp: HP short 6"
+-- at 15-20 min of 9106787501 (Moon Glaives hit every neutral).
+local AOE_FARMERS = { npc_dota_hero_luna = true, npc_dota_hero_medusa = true, npc_dota_hero_gyrocopter = true,
+	npc_dota_hero_sven = true, npc_dota_hero_magnataur = true, npc_dota_hero_kunkka = true,
+	npc_dota_hero_alchemist = true, npc_dota_hero_ember_spirit = true, npc_dota_hero_juggernaut = true,
+	npc_dota_hero_naga_siren = true, npc_dota_hero_phantom_lancer = true, npc_dota_hero_terrorblade = true,
+	npc_dota_hero_dragon_knight = true, npc_dota_hero_axe = true, npc_dota_hero_troll_warlord = true }
+local AOE_ITEMS = { 'item_bfury', 'item_radiance', 'item_maelstrom', 'item_mjollnir', 'item_gungir' }
+local function AoeFactor(bot)
+	local ok, name = pcall(function() return bot:GetUnitName() end)
+	if ok and AOE_FARMERS[name] then return 0.55 end
+	for _, it in ipairs(AOE_ITEMS) do
+		local okS, slot = pcall(function() return bot:FindItemSlot(it) end)
+		if okS and slot and slot >= 0 and slot <= 5 then return 0.6 end
+	end
+	return 1
+end
+X.AoeFactor = AoeFactor
 function X.ClearTime(bot, camp)
 	local kind = camp.type or 'medium'
 	local dps = Dps(bot) * (1 + 0.15 * math.max(0, bot:GetLevel() - 6) / 6)
 	local _, clearMult = StackMult(camp)
-	return (HP[kind] or 1500) * clearMult / math.max(30, dps)
+	return (HP[kind] or 1500) * clearMult * AoeFactor(bot) / math.max(30, dps)
 end
 function X.CampCost(bot, camp)
 	local kind = camp.type or 'medium'
-	local grow = 1 + DotaTime() / 60 / 40
+	-- Neutrals grow in steps over the game, not +50% damage by 20:00.
+	local grow = 1 + DotaTime() / 60 / 80
 	local armor = 0
 	pcall(function() armor = bot:GetArmor() or 0 end)
 	local phys = 1 - (0.06 * armor) / (1 + 0.06 * math.abs(armor))
@@ -173,7 +194,7 @@ function X.CampRate(bot, camp)
 	local goldMult, clearMult = StackMult(camp)
 	local clear = (HP[kind] or 1500) / math.max(30, dps)
 	if kind == 'ancient' and (bot:GetLevel() < 12 or clear > 35 or J.GetHP(bot) < 0.7) then return 0 end
-	clear = clear * clearMult
+	clear = clear * clearMult * AoeFactor(bot)
 	local walk = GetUnitToLocationDistance(bot, camp.location) / math.max(250, bot:GetCurrentMovementSpeed())
 	local gold = (GOLD[kind] or 80) * (1 + DotaTime() / 60 / 60) * goldMult -- bounty grows ~1 g/min
 	return gold / (walk + clear + 2)
