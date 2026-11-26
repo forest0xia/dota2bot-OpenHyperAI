@@ -1411,6 +1411,19 @@ function J.GetClosestTeamLane(unit)
 	return v_mid_lane
 end
 
+-- Is this bot the team's first bot? By player id: a handle from
+-- GetTeamMember may not be == to GetBot()'s: "first bot == bot" never
+-- held - the Roshan and Tormentor once-a-minute lines never came,
+-- and the Tormentor's team-healthy flag (set by the first bot) never set
+-- (9106490293).
+function J.IsFirstBotInTeam(bot)
+	local f = J.GetFirstBotInTeam()
+	if not f or not bot then return false end
+	local ok1, a = pcall(function() return f:GetPlayerID() end)
+	local ok2, b = pcall(function() return bot:GetPlayerID() end)
+	return ok1 and ok2 and a == b
+end
+
 function J.GetFirstBotInTeam()
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do

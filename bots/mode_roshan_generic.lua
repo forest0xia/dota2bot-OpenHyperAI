@@ -65,8 +65,15 @@ end
 -- (no Roshan kill in 9105761054, 9105791662, and the mode never came on in
 -- 9106279973). The engine's own team desire is in the line too.
 local roshNoT = -math.huge
+local roshProbe = false
 local function RoshNo(why)
-	if DotaTime() > 15 * 60 and DotaTime() - roshNoT > 60 and J.GetFirstBotInTeam() == bot then
+	-- Once per bot after 15:00: the check runs at all, and who is "first".
+	if DotaTime() > 15 * 60 and not roshProbe then
+		roshProbe = true
+		local f = J.GetFirstBotInTeam()
+		print('[Rosh] '..botName..' Roshan check runs (first bot '..tostring(f and f:GetUnitName())..', same: '..tostring(J.IsFirstBotInTeam(bot))..')')
+	end
+	if DotaTime() > 15 * 60 and DotaTime() - roshNoT > 60 and J.IsFirstBotInTeam(bot) then
 		roshNoT = DotaTime()
 		print(string.format('[Rosh] team %d no Roshan: %s (team desire %.2f)', GetTeam(), why, GetRoshanDesire()))
 	end

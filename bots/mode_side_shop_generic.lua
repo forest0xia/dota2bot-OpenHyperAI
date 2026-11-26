@@ -24,7 +24,7 @@ local bHumanInTeam = false
 -- (no team took one in 9105761054 or 9105791662 and the mode never came on).
 local noLogT = -math.huge
 function X.No(why)
-	if DotaTime() > 20 * 60 and DotaTime() - noLogT > 60 and J.GetFirstBotInTeam() == bot then
+	if DotaTime() > 20 * 60 and DotaTime() - noLogT > 60 and J.IsFirstBotInTeam(bot) then
 		noLogT = DotaTime()
 		print('[Torm] team '..GetTeam()..' no Tormentor: '..why..string.format(' (state %s, at (%d, %d))',
 			tostring(bot.tormentor_state), TormentorLocation and TormentorLocation.x or 0, TormentorLocation and TormentorLocation.y or 0))
@@ -271,7 +271,7 @@ function X.DesireHelper()
         or (bot.tormentor_kill_time > 0 and nAliveAlly >= 3 and J.GetAliveAllyCoreCount() >= 2)
         or (nAttackingTormentorCount >= 2 and nCoreCountInLoc >= 2)
     ) then
-        if bot.tormentor_state == true and bot.tormentor_team_healthy == false and bot == J.GetFirstBotInTeam() then
+        if bot.tormentor_state == true and bot.tormentor_team_healthy == false and J.IsFirstBotInTeam(bot) then
             if X.IsTeamHealthy() then
                 bot.tormentor_team_healthy = true
             end
@@ -381,7 +381,7 @@ function X.Think()
                         end
                     end
 
-                    if J.GetFirstBotInTeam() == bot and canDoTormentor and (DotaTime() > tormentorMessageTime + 15) then
+                    if J.IsFirstBotInTeam(bot) and canDoTormentor and (DotaTime() > tormentorMessageTime + 15) then
                         tormentorMessageTime = DotaTime()
                         bot:ActionImmediate_Chat(Localization.Get('can_try_tormentor'), false)
                         bot:ActionImmediate_Ping(c:GetLocation().x, c:GetLocation().y, true)
@@ -505,7 +505,7 @@ function X.IsGoodRighClickDamage()
     local totalAttackDamage = 0
     for _, damage in pairs(tTeamDamage) do totalAttackDamage = totalAttackDamage + damage end
 
-    if not J.IsDoingTormentor(bot) and J.GetFirstBotInTeam() == bot and bot.tormentor_state == true and DotaTime() - fThresholdChatTime < 30 and totalAttackDamage >= 400.0 then
+    if not J.IsDoingTormentor(bot) and J.IsFirstBotInTeam(bot) and bot.tormentor_state == true and DotaTime() - fThresholdChatTime < 30 and totalAttackDamage >= 400.0 then
         bot:ActionImmediate_Chat("Tormentor threshold met..", false)
         fThresholdChatTime = DotaTime()
     end
