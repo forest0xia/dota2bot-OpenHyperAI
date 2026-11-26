@@ -6056,7 +6056,21 @@ function J.GetCurrentRoshanLocation()
 	end
 end
 
+-- Where a bot saw the Tormentor (mode_side_shop notes it): our corner
+-- coordinates are 1600 off ryndrb's 7.41f ones, and the scout looked for it
+-- within 900 of ours. A sighting in the last 5 minutes near one of the two
+-- spots wins over the day/night guess.
+TormentorSeen = TormentorSeen or {}
+function J.NoteTormentor(loc)
+	if not loc then return end
+	TormentorSeen[GetTeam()] = { loc = loc, t = DotaTime() }
+end
 function J.GetTormentorLocation(team)
+	local seen = TormentorSeen[GetTeam()]
+	if seen and DotaTime() - seen.t < 300
+	and (J.GetDistance(seen.loc, RadiantTormentorLoc) < 3000 or J.GetDistance(seen.loc, DireTormentorLoc) < 3000) then
+		return seen.loc
+	end
 	-- 7.41: Tormentor's spawn preference switched (day/night swap)
 	if J.CheckTimeOfDay() == 'day'
 	then
@@ -6067,6 +6081,12 @@ function J.GetTormentorLocation(team)
 end
 
 function J.GetTormentorWaitingLocation(team)
+	-- Next to where it was seen, on our side.
+	local seen = TormentorSeen and TormentorSeen[GetTeam()]
+	if seen and DotaTime() - seen.t < 300 then
+		local dir = J.GetTeamFountain() - seen.loc
+		return seen.loc + dir / math.max(1, (dir.x ^ 2 + dir.y ^ 2) ^ 0.5) * 700
+	end
 	-- 7.41: Tormentor's spawn preference switched (day/night swap)
 	local timeOfday = J.CheckTimeOfDay()
 	if timeOfday == 'day' then

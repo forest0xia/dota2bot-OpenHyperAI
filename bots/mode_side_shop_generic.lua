@@ -20,7 +20,36 @@ local nCoreCountInLoc = 0
 local nSuppCountInLoc = 0
 local bHumanInTeam = false
 
+-- Why the team isn't doing the Tormentor: once a minute for the first bot
+-- (no team took one in 9105761054 or 9105791662 and the mode never came on).
+local noLogT = -math.huge
+function X.No(why)
+	if DotaTime() > 20 * 60 and DotaTime() - noLogT > 60 and J.GetFirstBotInTeam() == bot then
+		noLogT = DotaTime()
+		print('[Torm] team '..GetTeam()..' no Tormentor: '..why..string.format(' (state %s, at (%d, %d))',
+			tostring(bot.tormentor_state), TormentorLocation and TormentorLocation.x or 0, TormentorLocation and TormentorLocation.y or 0))
+	end
+	return BOT_MODE_DESIRE_NONE
+end
+
+-- Note the Tormentor wherever a bot sees it (J.GetTormentorLocation).
+local seenScanT = -math.huge
+local function ScanTormentor()
+	if DotaTime() - seenScanT < 1 then return end
+	seenScanT = DotaTime()
+	local ok, list = pcall(function() return bot:GetNearbyNeutralCreeps(1600) end)
+	for _, c in pairs(ok and list or {}) do
+		if J.IsValid(c) and string.find(c:GetUnitName(), 'miniboss') then
+			local first = not TormentorSeen or not TormentorSeen[GetTeam()]
+			J.NoteTormentor(c:GetLocation())
+			if first then print(string.format('[Torm] team %d sees the Tormentor at (%d, %d)', GetTeam(), c:GetLocation().x, c:GetLocation().y)) end
+			return
+		end
+	end
+end
+
 function GetDesire()
+	pcall(ScanTormentor)
 	-- local cacheKey = 'GetSideShopDesire'..tostring(bot:GetPlayerID())
 	-- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.6 * (1 + Customize.ThinkLess))
 	-- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
@@ -31,15 +60,15 @@ end
 function GetDesireHelper()
 	-- 如果在打高地 就别撤退去干别的
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
-		return BOT_MODE_DESIRE_NONE
+		return X.No('pushing their high ground')
 	end
 	local enemiesAtAncient = J.Utils.CountEnemyHeroesNear(GetAncient(GetTeam()):GetLocation(), 3200)
     if enemiesAtAncient >= 1 then
-        return BOT_MODE_DESIRE_NONE
+        return X.No('enemies at our ancient')
     end
     -- 核心已经很肥 不需要浪费时间去打tormentor
     if J.GetCoresAverageNetworth() >= 23000 then
-        return BOT_MODE_DESIRE_NONE
+        return X.No('cores average 23k+')
     end
 
     if DotaTime() > 300 and DotaTime() - bot.tormentor_kill_time <= nRestForSeconds then
@@ -49,7 +78,7 @@ function GetDesireHelper()
     J.Utils['GameStates'] = J.Utils['GameStates'] or {}
     J.Utils['GameStates']['defendPings'] = J.Utils['GameStates']['defendPings'] or { pingedTime = GameTime() }
     if GameTime() - J.Utils['GameStates']['defendPings'].pingedTime <= 5.0 then
-		return BOT_MODE_DESIRE_NONE
+		return X.No('defend ping')
 	end
 
     -- update vars for tormentor
@@ -69,10 +98,11 @@ function GetDesireHelper()
 
     local nAveCoreLevel = 0
     local nAveSuppLevel = 0
+    local nCoreN, nSuppN = 0, 0
 
     local nInRangeEnemy = J.GetLastSeenEnemiesNearLoc(bot:GetLocation(), 1200)
     if #nInRangeEnemy > 0 and not J.IsInLaningPhase() then
-        return 0
+        return X.No('enemies near')
     end
     local tAliveAllies = {}
     for i = 1, #GetTeamPlayers( GetTeam() ) do
@@ -131,19 +161,16 @@ function GetDesireHelper()
                 end
             end
 
-            -- get average levels
+            -- Average levels (sum here, divided below). "Every core 13+ and every
+            -- support 11+" (one under it zeroed the sum) opened only at 28-33
+            -- min in 9105791662, and the mode stops at 40: no Tormentor in
+            -- two games. Now the averages: cores 12+, supports 9+.
             if J.IsCore(member) then
-                if memberLevel < 13 then
-                    nAveCoreLevel = 0
-                else
-                    nAveCoreLevel = nAveCoreLevel + member:GetLevel()
-                end
+                nAveCoreLevel = nAveCoreLevel + memberLevel
+                nCoreN = nCoreN + 1
             else
-                if memberLevel < 11 then
-                    nAveSuppLevel = 0
-                else
-                    nAveSuppLevel = nAveSuppLevel + member:GetLevel()
-                end
+                nAveSuppLevel = nAveSuppLevel + memberLevel
+                nSuppN = nSuppN + 1
             end
 
             -- update tormentor state
@@ -166,8 +193,8 @@ function GetDesireHelper()
     end
 
     if #tAllyInTormentorLocation <= 1 and nHumanCountInLoc == 0
-    and DotaTime() > (J.IsModeTurbo() and (25 * 60) or (40 * 60)) then
-        return BOT_MODE_DESIRE_NONE
+    and DotaTime() > (J.IsModeTurbo() and (35 * 60) or (60 * 60)) then
+        return X.No('after 60:00 and nobody there')
     end
 
     local hEnemyAncient = GetAncient(GetOpposingTeam())
@@ -177,21 +204,23 @@ function GetDesireHelper()
         and J.GetEnemiesAroundAncient(bot, 4000) > 0
         or (J.IsDoingRoshan(bot) and bot:GetActiveModeDesire() >= BOT_MODE_DESIRE_HIGH)
     ) then
-        return BOT_MODE_DESIRE_NONE
+        return X.No('near their ancient or doing Roshan')
     end
 
     if #J.GetEnemiesNearLoc(GetAncient(GetTeam()):GetLocation(), 2000) >= 2
     or (GetTower(GetTeam(), TOWER_TOP_3) == nil or GetTower(GetTeam(), TOWER_MID_3) == nil or GetTower(GetTeam(), TOWER_BOT_3) == nil) -- stop when any these towers fall
     then
-        return BOT_MODE_DESIRE_NONE
+        return X.No('enemies at our ancient or a T3 lost')
     end
 
-    nAveCoreLevel = nAveCoreLevel / 3
-    nAveSuppLevel = nAveSuppLevel / 2
-
-    if nAveSuppLevel < 11 then
-        return BOT_MODE_DESIRE_NONE
+    nAveCoreLevel = nAveCoreLevel / math.max(1, nCoreN)
+    nAveSuppLevel = nAveSuppLevel / math.max(1, nSuppN)
+    -- The later checks compare with 13 / 11: map the averages onto them.
+    local bLevelsOk = nAveCoreLevel >= 12 and nAveSuppLevel >= 9
+    if not bLevelsOk then
+        return X.No(string.format('levels: cores %.1f (12 needed), supports %.1f (9 needed)', nAveCoreLevel, nAveSuppLevel))
     end
+    nAveCoreLevel, nAveSuppLevel = math.max(nAveCoreLevel, 13), math.max(nAveSuppLevel, 11)
 
     local bGoodRightClickDamage = X.IsGoodRighClickDamage()
 
@@ -249,7 +278,7 @@ function GetDesireHelper()
         end
 
         if bot.tormentor_team_healthy == false then
-            return BOT_MODE_DESIRE_NONE
+            return X.No('team not healthy')
         end
 
         canDoTormentor = true
@@ -258,7 +287,7 @@ function GetDesireHelper()
         and not bot:HasModifier('modifier_item_crimson_guard_extra')
         and J.IsTormentor(Tormentor)
         and J.GetHP(Tormentor) > 0.3 then
-            return BOT_MODE_DESIRE_NONE
+            return X.No('low HP vs Tormentor')
         end
 
         local nDesire = 0.9
@@ -282,7 +311,7 @@ function GetDesireHelper()
     end
 
     canDoTormentor = false
-    return BOT_MODE_DESIRE_NONE
+    return X.No(bot.tormentor_state and 'waiting for allies, levels or damage' or (DotaTime() < 20 * 60 and 'before 20:00' or 'not found yet / cooldown'))
 end
 
 local fNextMovementTime = 0
@@ -308,8 +337,8 @@ function Think()
 
     if bot.tormentor_state == true and not X.IsEnoughAllies(vWaitingLocation, 1600) then
         if X.GetClosestBot() == bot and DotaTime() > fStillAlive + 15.0 then
-            if GetUnitToLocationDistance(bot, TormentorLocation) <= 350 then
-                local nNeutralCreeps = bot:GetNearbyNeutralCreeps(900)
+            if GetUnitToLocationDistance(bot, TormentorLocation) <= 600 then
+                local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1600)
                 for i = #nNeutralCreeps, 1, -1 do
                     if J.IsValid(nNeutralCreeps[i]) and string.find(nNeutralCreeps[i]:GetUnitName(), 'miniboss') then
                         fStillAlive = DotaTime()
@@ -337,7 +366,7 @@ function Think()
             bot:Action_MoveToLocation(TormentorLocation)
             return
         else
-            local tCreeps = bot:GetNearbyNeutralCreeps(900)
+            local tCreeps = bot:GetNearbyNeutralCreeps(1600)
             for _, c in pairs(tCreeps) do
                 if J.IsValid(c) and string.find(c:GetUnitName(), 'miniboss') then
                     Tormentor = c
@@ -368,8 +397,8 @@ function X.IsTormentorAlive()
         for i = 1, #GetTeamPlayers( GetTeam() ) do
             local member = GetTeamMember(i)
             if member ~= nil and member:IsAlive() then
-                if GetUnitToLocationDistance(member, TormentorLocation) <= 350 then
-                    local nNeutralCreeps = member:GetNearbyNeutralCreeps(900)
+                if GetUnitToLocationDistance(member, TormentorLocation) <= 900 then
+                    local nNeutralCreeps = member:GetNearbyNeutralCreeps(1600)
                     for j = #nNeutralCreeps, 1, -1 do
                         if J.IsValid(nNeutralCreeps[j]) and string.find(nNeutralCreeps[j]:GetUnitName(), 'miniboss') then
                             return true
