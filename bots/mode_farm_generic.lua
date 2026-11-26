@@ -56,6 +56,15 @@ local runMode = false;
 
 if bot.farmLocation == nil then bot.farmLocation = bot:GetLocation() end
 
+-- Why the farm wants nothing (the last zero, with its time): the laning
+-- mode reports it when it wins after the laning stage with nothing to do
+-- (Troll and Pangolier stood 5 s in it at desire 0.10-0.11 at 31-35 min,
+-- 9106279973).
+local function FarmNo(why)
+	bot._farmNo, bot._farmNoT = why, DotaTime()
+	return BOT_MODE_DESIRE_NONE
+end
+
 function GetDesire()
 	if FarmPlan.NoteLife then pcall(FarmPlan.NoteLife, bot) end
 	-- Losing to the camp itself: out (ancients nearly killed Arc Warden).
@@ -120,7 +129,7 @@ function GetDesireHelper()
     J.Utils['GameStates'] = J.Utils['GameStates'] or {}
     J.Utils['GameStates']['defendPings'] = J.Utils['GameStates']['defendPings'] or { pingedTime = GameTime() }
     if GameTime() - J.Utils['GameStates']['defendPings'].pingedTime <= 5.0 then
-		return BOT_MODE_DESIRE_NONE
+		return FarmNo('defend ping')
 	end
 
 	if bot:IsAlive()
@@ -161,7 +170,7 @@ function GetDesireHelper()
 	if bot:WasRecentlyDamagedByAnyHero(4.0) then
 		local nearHero = #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) > 0
 		if (bot:WasRecentlyDamagedByAnyHero(1.5) and nearHero) or J.GetHP(bot) < 0.6 then
-			return BOT_MODE_DESIRE_NONE
+			return FarmNo('chased (hit by a hero, low or one near)')
 		end
 	end
 	if J.GetHP(bot) < 0.4 then
@@ -169,14 +178,14 @@ function GetDesireHelper()
 			if IsHeroAlive(pid) then
 				local info = GetHeroLastSeenInfo(pid)
 				local d = info and info[1]
-				if d and d.time_since_seen < 5 and GetUnitToLocationDistance(bot, d.location) < 2000 then return BOT_MODE_DESIRE_NONE end
+				if d and d.time_since_seen < 5 and GetUnitToLocationDistance(bot, d.location) < 2000 then return FarmNo('under 40% HP, an enemy seen near') end
 			end
 		end
 	end
 	-- Supports never farm camps: they push lanes, ward and fight (late game
 	-- too; they went to the jungle after 30:00 instead of pushing).
 	if J.GetPosition(bot) >= 4 then
-		return BOT_MODE_DESIRE_NONE
+		return FarmNo('support')
 	end
 
 	if not bInitDone
@@ -209,7 +218,7 @@ function GetDesireHelper()
 		or botActiveMode == BOT_MODE_RETREAT
 		or botActiveMode == BOT_MODE_OUTPOST) and botActiveModeDesire > 0.4)
     then
-        return BOT_MODE_DESIRE_NONE
+        return FarmNo('rune/shop/ward/retreat/outpost mode on')
     end
 
 	-- Expensive queries (only after early exits)
@@ -225,12 +234,17 @@ function GetDesireHelper()
     local nAliveEnemyCount = J.GetNumOfAliveHeroes(true)
 	local nAliveAllyCount  = J.GetNumOfAliveHeroes(false)
 
-	if (#nInRangeAlly_tormentor >= 2 and bot.tormentor_state == true)
-    or (#nInRangeAlly_roshan >= 2 and bRoshanAlive and bNotClone)
+	-- The team at Roshan or the Tormentor stops the farm of those near
+	-- (within 4000), not every core on the map (two allies passing the pit
+	-- switched everyone's farm off).
+	local nearPit = GetUnitToLocationDistance(bot, J.GetCurrentRoshanLocation()) < 4000
+	local nearTorm = GetUnitToLocationDistance(bot, vTormentorLocation) < 4000
+	if (#nInRangeAlly_tormentor >= 2 and bot.tormentor_state == true and nearTorm)
+    or (#nInRangeAlly_roshan >= 2 and bRoshanAlive and bNotClone and nearPit)
     or (nAliveEnemyCount <= 1 and nAliveAllyCount >= 2)
     or (J.DoesTeamHaveAegis() and J.IsLateGame() and nAliveAllyCount >= 4)
     then
-        return BOT_MODE_DESIRE_NONE
+        return FarmNo('team at Roshan/Tormentor, enemies dead or Aegis')
     end
 	
 	if teamPlayers == nil then teamPlayers = GetTeamPlayers(GetTeam()) end
@@ -242,7 +256,7 @@ function GetDesireHelper()
 	if X.IsUnitAroundLocation(GetAncient(GetTeam()):GetLocation(), 3000) 
 	-- and aliveAllyCount >= aliveEnemyCount
 	then
-		return BOT_MODE_DESIRE_NONE;
+		return FarmNo('enemies at our ancient');
 	end
 	
 	sec = math.floor(DotaTime()) % 60;
@@ -266,7 +280,7 @@ function GetDesireHelper()
 	if J.IsInLaningPhase() then
 		local camp = FarmPlan.BetweenWaves(bot, availableCamp)
 		if camp then preferedCamp = camp bot._farmBranch = 'between_waves' return 0.5 end
-		return BOT_MODE_DESIRE_NONE
+		return FarmNo('laning stage, no camp between waves')
 	end
 
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
@@ -275,13 +289,13 @@ function GetDesireHelper()
 		-- by heads and levels: farm on unless they can kill us within 4 s
 		-- and we don't kill first (WK stayed off his creeps next to a weak LC).
 		local c = Objectives.Combat(bot)
-		if c and c.retreat then return BOT_MODE_DESIRE_NONE end
-		if c and c.ttkThem <= 4 and c.ttkUs > c.ttkThem then return BOT_MODE_DESIRE_NONE end
-		if not c and not bWeAreStronger then return BOT_MODE_DESIRE_NONE end
+		if c and c.retreat then return FarmNo('fight check: retreat') end
+		if c and c.ttkThem <= 4 and c.ttkUs > c.ttkThem then return FarmNo('fight check: they kill us first') end
+		if not c and not bWeAreStronger then return FarmNo('enemies near, not stronger') end
 
 		for _, enemy in ipairs(nEnemyHeroes) do
 			if J.IsValidHero(enemy) and enemy:GetAttackTarget() == bot and J.GetHP(bot) < 0.5 then
-				return BOT_MODE_DESIRE_NONE
+				return FarmNo('an enemy hits us under 50%')
 			end
 		end
     end
@@ -302,7 +316,7 @@ function GetDesireHelper()
     if #nAllyHeroes_attacking > 0 then
         local nInRangeEnemy = J.GetEnemiesNearLoc(J.GetCenterOfUnits(nAllyHeroes_attacking), 1200)
         if #nAllyHeroes_attacking + 1 >= #nInRangeEnemy then
-            return BOT_MODE_DESIRE_NONE
+            return FarmNo('allies fighting near')
         end
     end
 
@@ -315,7 +329,7 @@ function GetDesireHelper()
                 if J.IsValidHero(enemy)
                 and (J.IsChasingTarget(enemy, bot) or enemy:GetAttackTarget() == member and J.GetHP(member) < 0.4)
                 then
-                    return BOT_MODE_DESIRE_NONE
+                    return FarmNo('an ally is chased near')
                 end
             end
 		end
@@ -324,7 +338,7 @@ function GetDesireHelper()
     local vTeamFightLocation = J.GetTeamFightLocation(bot)
     if vTeamFightLocation ~= nil and GetUnitToLocationDistance(bot, vTeamFightLocation) < 2500 then
         if bot:GetLevel() >= 18 or not J.IsCore(bot) then
-            return BOT_MODE_DESIRE_NONE
+            return FarmNo('team fight near')
         end
     end
 
@@ -370,7 +384,7 @@ function GetDesireHelper()
     end
 	
 	if J.DoesTeamHaveAegis() and nAliveAllyCount >= 4 then
-		return BOT_MODE_DESIRE_NONE;
+		return FarmNo('team has the Aegis');
 	end
 		
 	if DotaTime() > countTime + countCD
@@ -433,7 +447,7 @@ function GetDesireHelper()
 		end
 	end
 
-	if teamTime > DotaTime() - 3.0 then return BOT_MODE_DESIRE_NONE end
+	if teamTime > DotaTime() - 3.0 then return FarmNo('team time (defense/Roshan)') end
 
 	local aAliveCount = J.GetNumOfAliveHeroes(false)
     local eAliveCount = J.GetNumOfAliveHeroes(true)
@@ -446,7 +460,7 @@ function GetDesireHelper()
 	then
 		if (beHighFarmer or (beNormalFarmer and J.IsMidGame()) or J.IsLateGame() or bot:GetNetWorth() >= 15000) then
 			if bot:GetActiveMode() == BOT_MODE_ASSEMBLE then assembleTime = DotaTime() end
-			if DotaTime() - assembleTime < 15.0 then return BOT_MODE_DESIRE_NONE end
+			if DotaTime() - assembleTime < 15.0 then return FarmNo('assemble') end
 			-- No "allies together, so no farm": the team plan calls the cores
 			-- to a fight (finish/siege desires 0.85-0.95, hunts); otherwise
 			-- they farm (PA stood in a top camp 15:10-15:45 at "retreat 0.13"
@@ -615,13 +629,13 @@ function GetDesireHelper()
 				for _, ally in pairs(nCampAllies) do
 					if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion()
 					and J.IsFarming(ally) then
-						return BOT_MODE_DESIRE_NONE
+						return FarmNo('an ally farms that camp')
 					end
 				end
 
 				if not J.Site.IsModeSuitableToFarm(bot)
 				then
-					return BOT_MODE_DESIRE_NONE;
+					return FarmNo('mode not suitable to farm');
 				elseif bot:GetHealth() <= 200
 					then
 						teamTime = DotaTime();
@@ -645,7 +659,7 @@ function GetDesireHelper()
 		return Min(BOT_MODE_DESIRE_LOW, nFarmCap)
 	end
 
-	return BOT_MODE_DESIRE_NONE
+	return FarmNo('nothing: no wave, no camp')
 end
 
 

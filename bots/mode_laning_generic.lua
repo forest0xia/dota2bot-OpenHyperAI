@@ -184,6 +184,14 @@ function GetDesire()
 	-- enemy hero within 1600): the laning mode has nothing to do there, let
 	-- farming, pushing and the rest take over instead of standing by it.
 	if J.GetPosition(bot) <= 3 and currentTime > 8 * 60 and #bot:GetNearbyLaneCreeps(1500, true) == 0 and #nInRangeEnemy == 0 then
+		-- Winning at 0.1 means every other mode wants nothing: say why the
+		-- farm doesn't (FarmNo in mode_farm), once a minute.
+		if bot:GetActiveMode() == BOT_MODE_LANING and not J.IsInLaningPhase()
+		and currentTime - (bot._lateLaneLogT or -math.huge) > 60 then
+			bot._lateLaneLogT = currentTime
+			local why = bot._farmNo and (currentTime - (bot._farmNoT or 0) < 2) and bot._farmNo or 'farm wants it (lower than 0.1?)'
+			print('[Farm] '..botName..' idle in the laning mode after the laning stage: farm off ('..why..')')
+		end
 		return 0.1
 	end
 
