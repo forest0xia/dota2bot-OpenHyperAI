@@ -378,3 +378,7 @@ function AnnounceMessages()
 		end
 	end
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('laning', GetDesire) end

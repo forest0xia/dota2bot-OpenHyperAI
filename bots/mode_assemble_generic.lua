@@ -63,3 +63,8 @@ function Think()
 
 	bot:Action_MoveToLocation(assembleLoc)
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('assemble', GetDesire) end
+if Think then Think = __Prof.Wrap('assemble think', Think) end

@@ -512,3 +512,8 @@ function X.DidHumanPingedOrAtLocation()
 
     return false
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('side_shop', GetDesire) end
+if Think then Think = __Prof.Wrap('side_shop think', Think) end

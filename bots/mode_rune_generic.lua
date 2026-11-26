@@ -993,3 +993,8 @@ function X.GetShrineOfWisdomTeam()
 
 	return nil
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('rune', GetDesire) end
+if Think then Think = __Prof.Wrap('rune think', Think) end

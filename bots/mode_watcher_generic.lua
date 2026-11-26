@@ -63,3 +63,7 @@ function GetDesire()
 	end
 	return 0.3
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('watcher', GetDesire) end

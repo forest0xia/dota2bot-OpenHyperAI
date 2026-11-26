@@ -291,3 +291,8 @@ function GetDesireHelper()
 
     return BOT_ACTION_DESIRE_NONE
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('roshan', GetDesire) end
+if Think then Think = __Prof.Wrap('roshan think', Think) end

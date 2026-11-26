@@ -17,3 +17,8 @@ function Think()
 	if not Dodge then return end
 	pcall(Dodge.Think, bot)
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('evasive_maneuvers', GetDesire) end
+if Think then Think = __Prof.Wrap('evasive_maneuvers think', Think) end

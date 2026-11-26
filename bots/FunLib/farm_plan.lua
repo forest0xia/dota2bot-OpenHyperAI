@@ -70,7 +70,23 @@ end
 -- (9105791662). By strength instead: closed only where we don't win
 -- (FightAt below 1.2 with this hero there, 1.5 in their jungle). A camp our
 -- observer ward watches has no hidden enemies: only the seen ones count.
+-- Cached 0.5 s per bot and camp: BestCamp, NextRate and the far-camp log
+-- ask for every camp, several times a frame.
+local safeCache = setmetatable({}, { __mode = 'k' })
+local IsSafeRaw
 function X.IsSafe(bot, camp)
+	if not (bot and camp and camp.location) then return IsSafeRaw(bot, camp) end
+	local now = DotaTime()
+	local row = safeCache[bot]
+	if not row then row = {} safeCache[bot] = row end
+	local key = math.floor(camp.location.x)..':'..math.floor(camp.location.y)
+	local c = row[key]
+	if c and now - c.t < 0.5 and now >= c.t and not SIM_NO_CACHE then return c.safe, c.why end
+	local safe, why = IsSafeRaw(bot, camp)
+	row[key] = { t = now, safe = safe, why = why }
+	return safe, why
+end
+IsSafeRaw = function(bot, camp)
 	local loc = camp.location
 	if Objectives == nil then
 		local ok, O = pcall(require, GetScriptDirectory()..'/FunLib/objectives')

@@ -15,3 +15,8 @@ function Think()
 	if Objectives.DefendThink(bot, LANE_MID) then return end -- fight under the tower / hold behind it
 	Defend.DefendThink(bot, LANE_MID)
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('defend_tower_mid', GetDesire) end
+if Think then Think = __Prof.Wrap('defend_tower_mid think', Think) end

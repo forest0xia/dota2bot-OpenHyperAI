@@ -2035,3 +2035,8 @@ ConsiderHeroSpecificRoaming['npc_dota_hero_nevermore'] = function ()
 	end
 	return BOT_MODE_DESIRE_NONE
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('roam', GetDesire) end
+if Think then Think = __Prof.Wrap('roam think', Think) end

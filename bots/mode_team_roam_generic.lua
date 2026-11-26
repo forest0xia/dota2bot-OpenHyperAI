@@ -1715,4 +1715,10 @@ end
 X.GetDesire = GetDesire
 X.Think = Think
 
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('team_roam', GetDesire) end
+if Think then Think = __Prof.Wrap('team_roam think', Think) end
+
+
 return X

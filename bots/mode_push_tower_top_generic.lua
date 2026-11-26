@@ -22,3 +22,8 @@ function Think()
     if Objectives.RangedSiegeThink(bot) then return end -- ranged: hit the tower from full range
     Push.PushThink(bot, LANE_TOP)
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('push_tower_top', GetDesire) end
+if Think then Think = __Prof.Wrap('push_tower_top think', Think) end

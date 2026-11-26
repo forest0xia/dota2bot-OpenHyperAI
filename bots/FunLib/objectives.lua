@@ -1973,11 +1973,25 @@ X.ShieldHP = ShieldHP
 
 -- Team strength helpers: 4 s of ready damage per hero on the average
 -- enemy, and total HP (shields and extra lives included).
+-- One dealer's 4 s burst on one victim, cached 0.3 s: every FightAt of
+-- every mode and bot redid all 25 pairs of a 5 v 5 with ~6 engine damage
+-- estimates each ("GetDesire took 3 ms" 11528 times in 9105791662).
+local pairCache = setmetatable({}, { __mode = 'k' })
+local function PairBurst(d, v)
+	local now = DotaTime()
+	local row = pairCache[d]
+	if not row then row = setmetatable({}, { __mode = 'k' }) pairCache[d] = row end
+	local c = row[v]
+	if c and now - c.t < 0.3 and now >= c.t and not SIM_NO_CACHE then return c.val end
+	local val = Burst({ d }, v, 4, false)
+	row[v] = { t = now, val = val }
+	return val
+end
 local function TeamPower(dealers, victims)
 	local sum = 0
 	for _, d in ipairs(dealers) do
 		local per = 0
-		for _, v in ipairs(victims) do per = per + Burst({ d }, v, 4, false) end
+		for _, v in ipairs(victims) do per = per + PairBurst(d, v) end
 		sum = sum + per / math.max(1, #victims)
 	end
 	return sum
@@ -2034,7 +2048,34 @@ end
 -- we win). Enemies in the fog who may be there count too (Enigma and Rubick
 -- teleported one by one to push a T2 "at x99" with our heroes behind it in
 -- the fog). 99 with no enemy there and none unaccounted for.
+-- FightAt cached 0.2 s per spot (150 grid), joining heroes and flags: the
+-- farm checks it per camp, the pickoff and push checks per lane front,
+-- several times a frame for each bot.
+local fightCache = {}
+local fightPurgeT = -math.huge
+local function FightKey(loc, extra, allEnemies, halfEnemies)
+	local ids = {}
+	local extras = (type(extra) == 'table' and extra[1] ~= nil) and extra or (extra and { extra } or {})
+	for _, x in ipairs(extras) do
+		local ok, id = pcall(function() return x:GetPlayerID() end)
+		table.insert(ids, ok and tostring(id) or tostring(x))
+	end
+	table.sort(ids)
+	return math.floor(loc.x / 150)..':'..math.floor(loc.y / 150)..':'..table.concat(ids, ',')..':'..tostring(allEnemies)..tostring(halfEnemies)
+end
+local FightAtRaw
 function X.FightAt(loc, extra, allEnemies, halfEnemies)
+	if not loc then return FightAtRaw(loc, extra, allEnemies, halfEnemies) end
+	local now = DotaTime()
+	if now - fightPurgeT > 5 then fightCache, fightPurgeT = {}, now end
+	local key = FightKey(loc, extra, allEnemies, halfEnemies)
+	local c = fightCache[key]
+	if c and now - c.t < 0.2 and now >= c.t and not SIM_NO_CACHE then return c.r end
+	local r = FightAtRaw(loc, extra, allEnemies, halfEnemies)
+	fightCache[key] = { t = now, r = r }
+	return r
+end
+FightAtRaw = function(loc, extra, allEnemies, halfEnemies)
 	local allies = HeroesNear(GetTeam(), loc, 1500)
 	-- extra: one hero or a list of heroes joining.
 	local extras = (type(extra) == 'table' and extra[1] ~= nil) and extra or (extra and { extra } or {})

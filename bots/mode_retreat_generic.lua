@@ -856,4 +856,10 @@ function Think()
 	end
 end
 
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('retreat', GetDesire) end
+if Think then Think = __Prof.Wrap('retreat think', Think) end
+
+
 return X

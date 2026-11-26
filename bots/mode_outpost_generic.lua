@@ -209,3 +209,8 @@ function IsSuitableToCaptureOutpost()
 
 	return true
 end
+
+-- Per-mode timing (FunLib/prof).
+local __Prof = require(GetScriptDirectory()..'/FunLib/prof')
+if GetDesire then GetDesire = __Prof.Wrap('outpost', GetDesire) end
+if Think then Think = __Prof.Wrap('outpost think', Think) end

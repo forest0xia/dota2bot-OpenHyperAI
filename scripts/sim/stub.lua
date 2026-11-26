@@ -1,4 +1,7 @@
 -- Minimal Dota bot API stubs for offline simulations (luajit).
+-- The sims change the world without the clock moving: the 0.2-0.5 s caches
+-- (FightAt, pair burst, camp safety) are off here; perf.lua tests them.
+SIM_NO_CACHE = true
 local V = {} V.__index = V
 function Vector(x, y, z) return setmetatable({ x = x, y = y, z = z or 0 }, V) end
 V.__sub = function(a, b) return Vector(a.x - b.x, a.y - b.y) end
