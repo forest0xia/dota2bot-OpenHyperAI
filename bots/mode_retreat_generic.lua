@@ -182,7 +182,31 @@ function GetDesire()
     end
     local resOut = GetDesireOuter()
     pcall(TallyWhy, resOut)
+    bot._retreatDesireNow, bot._retreatDesireT = resOut, DotaTime()
     return resOut
+end
+
+-- The engine kept the retreat on while it wanted nothing: "no retreat
+-- wanted (mode lingers)" 37 s for Spectre, 41 s for Enigma by 10:00 of
+-- 9113222904, each a walk away from the lane. In the laning stage such a
+-- retreat plays the lane instead (LanePlay), out of it the normal step.
+local LanePlayLib
+local function LingerLane()
+    if (bot._retreatDesireNow or 1) > 0.05 or DotaTime() - (bot._retreatDesireT or -math.huge) > 1 then return false end
+    if not J.IsInLaningPhase() then return false end
+    if LanePlayLib == nil then
+        local ok, LP = pcall(require, GetScriptDirectory()..'/FunLib/lane_play')
+        LanePlayLib = ok and LP or false
+    end
+    if not LanePlayLib then return false end
+    if LanePlayLib.UseSupportThink and LanePlayLib.UseSupportThink(bot) then
+        LanePlayLib.SupportThink(bot)
+        return true
+    elseif LanePlayLib.UseCoreThink and LanePlayLib.UseCoreThink(bot) then
+        LanePlayLib.CoreThink(bot)
+        return true
+    end
+    return false
 end
 
 function GetDesireOuter()
@@ -950,6 +974,8 @@ function Think()
 	if J.CanNotUseAction(bot) then return end
 	local okR, did = pcall(Objectives.LaneResetThink, bot)
 	if okR and did then return end
+	local okL, laned = pcall(LingerLane)
+	if okL and laned then return end
 	local ok, loc = pcall(Objectives.RetreatStep, bot)
 	if ok and loc then
 		bot:Action_MoveToLocation(loc)
