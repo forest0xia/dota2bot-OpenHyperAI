@@ -309,8 +309,19 @@ function X.Update()
 	S.enemyAliveLast = enemyAlive
 	-- When each enemy died, for "how long until they're back".
 	S.deadAt = S.deadAt or {}
+	-- An enemy back well before its respawn: a buyback (the API won't say).
+	-- Radiant chased into Dire's base after the middle barracks with two of
+	-- five alive; Abaddon and PL bought back and the fight went -4.9k
+	-- (9099329871, 34:17-34:39).
+	local lvlNow = J.GetAverageLevel(true) or 10
 	for _, pid in pairs(GetTeamPlayers(GetOpposingTeam())) do
-		if IsHeroAlive(pid) then S.deadAt[pid] = nil elseif not S.deadAt[pid] then S.deadAt[pid] = t end
+		if IsHeroAlive(pid) then
+			if S.deadAt[pid] and t - S.deadAt[pid] < 6 + 2.2 * lvlNow - 8 and t > 15 * 60 then
+				S.buybackT = t
+				Log('enemy bought back ('..tostring(GetSelectedHeroName and GetSelectedHeroName(pid) or pid)..')')
+			end
+			S.deadAt[pid] = nil
+		elseif not S.deadAt[pid] then S.deadAt[pid] = t end
 	end
 
 	-- Push while we have the advantage (more heroes alive, or as many with a
@@ -357,10 +368,31 @@ function X.Update()
 		end
 		local holding = atBase or t < (S.finishUntil or -math.huge) and allyAlive >= enemyAlive
 			and (X.TeamHP() >= 0.2 or allyAlive - enemyAlive >= 2)
+		-- Enemies bought back and we aren't more: off the base before the
+		-- turn-around (the live count and the strength check above lag).
+		if S.buybackT and t - S.buybackT < 20 and allyAlive <= enemyAlive and not (atBase and allyAlive - enemyAlive >= 1) then
+			SetPhase(S, 'regroup', 'enemies bought back: '..allyAlive..' vs '..enemyAlive)
+			return S
+		end
 		if not advantage and not holding then
 			SetPhase(S, 'regroup', 'advantage lost: '..allyAlive..' vs '..enemyAlive)
 		end
 		return S
+	end
+	-- The Aegis is ours: their high ground now, not back to the farm.
+	local inRegroup = S.phase == 'regroup' and t - (S.phaseT or 0) < REGROUP_TIME
+	if not inRegroup and X.TeamHasAegis and X.TeamHasAegis() and t > 15 * 60 and allyAlive >= 3 and allyAlive >= enemyAlive then
+		S.finishLane = X.FinishLane(true)
+		S.finishUntil = t + 90
+		SetPhase(S, 'finish', 'we have the Aegis')
+		return S
+	end
+	-- Roshan on a lead: 4k+ ahead from 25:00 with four up and no Aegis -
+	-- in 4 of 11 lost November games the team led by 4-13k at 30:00 and the
+	-- enemy took Roshan at 36-46 min.
+	if t >= 25 * 60 and allyAlive >= 4 and allyAlive >= enemyAlive and NetworthDiff() >= 4000
+	and t > (S.roshLeadUntil or -math.huge) + 120 and X.RoshanOnLead then
+		X.RoshanOnLead(S, t)
 	end
 	-- A kill opens a push only with time to use it: the dead enemy has 20+ s
 	-- left (respawn ~6 + 2.2 x level). Radiant flipped finish/regroup every
@@ -790,8 +822,24 @@ function X.RoshanAfterFight(S, t)
 	Log(string.format('Roshan after the fight: %d s until they are back, pit %d away (lane %d away%s)',
 		math.floor(back - t), pitDist, laneDist, highGround and ', their high ground next' or ''))
 end
+X.TeamHasAegis = TeamHasAegis
+function X.RoshanOnLead(S, t)
+	if not (J.IsRoshanAlive and J.IsRoshanAlive()) or TeamHasAegis() then return end
+	local pit = J.GetCurrentRoshanLocation and J.GetCurrentRoshanLocation()
+	if not pit then return end
+	local alive = {}
+	for _, m in ipairs(Members()) do if m:IsAlive() and J.GetHP(m) > 0.5 then table.insert(alive, m) end end
+	if #alive < 4 or (J.HasEnoughDPSForRoshan and not J.HasEnoughDPSForRoshan(alive)) then return end
+	S.roshLeadUntil, S.roshPit = t + 75, pit
+	Log(string.format('Roshan on a %d networth lead', NetworthDiff()))
+end
 function X.RoshanNow(bot)
 	local S = TeamPlanState and TeamPlanState[GetTeam()]
+	if S and S.roshLeadUntil and DotaTime() < S.roshLeadUntil and S.roshPit then
+		if J.IsRoshanAlive and not J.IsRoshanAlive() then S.roshLeadUntil = nil return false end
+		if TeamHasAegis() then S.roshLeadUntil = nil return false end
+		return bot:IsAlive() and J.GetHP(bot) > 0.3 and GetUnitToLocationDistance(bot, S.roshPit) < 8000
+	end
 	if not S or not S.roshUntil or DotaTime() > S.roshUntil or S.phase ~= 'finish' then return false end
 	if J.IsRoshanAlive and not J.IsRoshanAlive() then S.roshUntil = nil return false end
 	if TeamHasAegis() then S.roshUntil = nil return false end

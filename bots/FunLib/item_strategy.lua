@@ -482,7 +482,47 @@ local function EvasionOnTheirSide(S)
 	return nil
 end
 
+-- Terrorblade's branches against the heroes that beat him, from the user's
+-- own games (wins / games with the item): PL - Maelstrom, S&Y (5/6),
+-- Mjollnir (5/8; Manta 2/7); Drow - Diffusal, S&Y, Assault (7/9); Axe -
+-- Diffusal, S&Y, Satanic (5/8), Disperser (3/5); PA and Riki - MKB before
+-- Skadi, Riki also Hurricane Pike. S&Y over Manta against area illusion
+-- clear (Axe, PL, Dark Seer, Earthshaker, Sven, Broodmother).
+local TB_BRANCHES = {
+	npc_dota_hero_phantom_lancer = { 'item_maelstrom', 'item_sange_and_yasha', 'item_mjollnir' },
+	npc_dota_hero_drow_ranger = { 'item_diffusal_blade', 'item_sange_and_yasha', 'item_assault' },
+	npc_dota_hero_axe = { 'item_diffusal_blade', 'item_sange_and_yasha', 'item_satanic', 'item_disperser' },
+	npc_dota_hero_phantom_assassin = { 'item_monkey_king_bar' },
+	npc_dota_hero_riki = { 'item_monkey_king_bar', 'item_hurricane_pike' },
+}
+local TB_AREA_CLEAR = { npc_dota_hero_axe = true, npc_dota_hero_phantom_lancer = true, npc_dota_hero_dark_seer = true,
+	npc_dota_hero_earthshaker = true, npc_dota_hero_sven = true, npc_dota_hero_broodmother = true }
+
 local RULES = {
+	-- Terrorblade: counter branches and S&Y over Manta (TB_BRANCHES).
+	{ name = 'tb_counters', minute = 8, again = true,
+	  when = function(S) return S.hero == 'npc_dota_hero_terrorblade' end,
+	  pick = function(S, bot, stack)
+		for _, e in ipairs(S.enemies) do
+			local branch = TB_BRANCHES[e]
+			if branch then
+				-- Pushed from the last one: each goes on top of the stack, so the
+				-- first of the branch ends up next.
+				for i = #branch, 1, -1 do
+					local item = branch[i]
+					if not OwnsOrPlans(bot, stack, item) then
+						return item, 'Terrorblade against '..string.gsub(e, 'npc_dota_hero_', '')
+					end
+				end
+			end
+		end
+		for _, e in ipairs(S.enemies) do
+			if TB_AREA_CLEAR[e] and not OwnsOrPlans(bot, stack, 'item_sange_and_yasha') and bot:FindItemSlot('item_manta') < 0 then
+				return 'item_sange_and_yasha', 'Terrorblade: S&Y over Manta against '..string.gsub(e, 'npc_dota_hero_', '')
+			end
+		end
+		return nil
+	  end },
 	-- True strike (MKB) against evasion / Radiance blind, physical cores.
 	{ name = 'anti_evasion', minute = 15, urgent = 'after_core',
 	  when = function(S)
@@ -695,7 +735,8 @@ function X.Think(bot, pos, stack)
 	for _, rule in ipairs(RULES) do
 		if not bot._itemRulesDone[rule.name] and S.minutes >= rule.minute and rule.when(S) then
 			local item, reason = rule.pick(S, bot, stack)
-			bot._itemRulesDone[rule.name] = true
+			-- A rule with several items (again) stays on until it has none left.
+			bot._itemRulesDone[rule.name] = not rule.again or item == nil
 			bot._itemTouched = bot._itemTouched or {}
 			-- Farm/fight-first decision on an item that is already next: keep it next.
 			if rule.protect and item and stack[#stack] == item then bot._itemProtected = item end
