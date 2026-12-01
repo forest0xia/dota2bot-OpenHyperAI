@@ -653,7 +653,7 @@ function GetDesireHelper()
 					or (not J.IsInLaningPhase() and bot:GetActiveModeDesire() < 0.3)
 				if not J.Site.IsModeSuitableToFarm(bot) and not laningLock
 				then
-					return FarmNo('mode not suitable to farm');
+					return FarmNo(string.format('mode not suitable to farm: mode %d at %.2f, level %d', bot:GetActiveMode(), bot:GetActiveModeDesire(), bot:GetLevel()));
 				elseif bot:GetHealth() <= 200
 					then
 						teamTime = DotaTime();
