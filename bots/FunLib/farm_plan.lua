@@ -357,6 +357,11 @@ local function TakenByOther(bot, camp)
 	if ok and same then return false end
 	return GetUnitToLocationDistance(c.bot, camp.location) < GetUnitToLocationDistance(bot, camp.location) + 300
 end
+-- Another hero's claim (an ally already farming that camp), so this bot's
+-- next BestCamp passes over it.
+function X.ClaimFor(other, camp)
+	if other and camp and camp.location then claims[CampKey(camp)] = { bot = other, t = DotaTime() } end
+end
 local function Claim(bot, camp)
 	claims[CampKey(camp)] = { bot = bot, t = DotaTime() }
 	-- The supports ward where the carry farms (team_plan CarryWardSpot).

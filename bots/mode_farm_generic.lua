@@ -634,10 +634,18 @@ function GetDesireHelper()
 
 			if preferedCamp ~= nil then
 				-- Don't farm a camp where an ally is already farming
+				-- An ally already farms it: the next camp, not no farm (10 of 52
+				-- late laning idles by 40:00 of 9113222904 were this).
 				local nCampAllies = J.GetAlliesNearLoc(preferedCamp.cattr.location, 800)
 				for _, ally in pairs(nCampAllies) do
 					if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion()
 					and J.IsFarming(ally) then
+						if FarmPlan.ClaimFor then FarmPlan.ClaimFor(ally, preferedCamp.cattr) end
+						local other = FarmPlan.BestCamp(bot, availableCamp, J.Site.GetClosestNeutralSpwan)
+						if other and other.cattr ~= preferedCamp.cattr then
+							preferedCamp = other
+							break
+						end
 						return FarmNo('an ally farms that camp')
 					end
 				end
