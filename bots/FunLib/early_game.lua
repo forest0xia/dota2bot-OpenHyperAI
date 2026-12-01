@@ -398,6 +398,21 @@ function X.Think(bot)
 	if X.GetDesire(bot) == nil then return false end
 	if J.CanNotUseAction(bot) then return true end
 	if bot._earlyDone then
+		-- Hit on the way: the walk to our tower ignored it - Grimstroke gave up
+		-- the bottom bounty at -0:36, walked on under Vengeful's and Ursa's
+		-- hits and died at -0:22 with Enigma next to him (9113222904). Hit
+		-- back when the exchange says we win (with the ally there), else the
+		-- retreat step that bends away from the attackers.
+		local enemiesHere = RealHeroesNear(bot:GetLocation(), 1200, true)
+		if #enemiesHere > 0 and bot:WasRecentlyDamagedByAnyHero(2.0) then
+			local okC, c = pcall(Objectives.Combat, bot)
+			if okC and c and c.go and J.IsValidHero(c.target) then
+				Fight(bot, c.target, 'hits back at')
+				return true
+			end
+			local okR, step = pcall(Objectives.RetreatStep, bot)
+			if okR and step then bot:Action_MoveToLocation(step) return true end
+		end
 		-- Before the horn, rune given up: to our tower, out of their reach.
 		local safe = SafePoint(bot)
 		if GetUnitToLocationDistance(bot, safe) > 300 then bot:Action_MoveToLocation(safe) end
