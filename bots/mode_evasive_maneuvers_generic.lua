@@ -19,12 +19,37 @@ local dodgeTargetLoc = nil
 local zoneHoldUntil = -90
 local zoneHoldLoc = nil
 
-local MAP_SAFE_BOUND = 7500
+local _cachedEvadeBounds = nil
+local function GetSafeEvadeBounds()
+	if _cachedEvadeBounds ~= nil then
+		return _cachedEvadeBounds
+	end
+	if type(GetWorldBounds) == 'function' then
+		local ok, b1, b2, b3, b4 = pcall(GetWorldBounds)
+		if ok then
+			local minX, minY, maxX, maxY
+			if type(b1) == 'table' then
+				minX, minY, maxX, maxY = b1[1], b1[2], b1[3], b1[4]
+			elseif type(b1) == 'number' and type(b2) == 'number' and type(b3) == 'number' and type(b4) == 'number' then
+				minX, minY, maxX, maxY = b1, b2, b3, b4
+			end
+			if type(minX) == 'number' and type(minY) == 'number'
+			and type(maxX) == 'number' and type(maxY) == 'number'
+			and maxX > minX + 4000 and maxY > minY + 4000 then
+				_cachedEvadeBounds = { minX + 64, minY + 64, maxX - 64, maxY - 64 }
+				return _cachedEvadeBounds
+			end
+		end
+	end
+	_cachedEvadeBounds = { -8450, -8450, 8450, 8450 }
+	return _cachedEvadeBounds
+end
 
 local function ClampToMap(v)
 	if v == nil then return nil end
-	local x = math.max(-MAP_SAFE_BOUND, math.min(MAP_SAFE_BOUND, v.x))
-	local y = math.max(-MAP_SAFE_BOUND, math.min(MAP_SAFE_BOUND, v.y))
+	local b = GetSafeEvadeBounds()
+	local x = math.max(b[1], math.min(b[3], v.x))
+	local y = math.max(b[2], math.min(b[4], v.y))
 	return Vector(x, y, v.z or 128)
 end
 

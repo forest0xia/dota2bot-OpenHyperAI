@@ -489,7 +489,10 @@ function S.UpdateTracker()
 	end
 	State.totalAllyNW = sumAlly
 	State.totalEnemyNW = sumEnemy
-	if now >= 60 and math.abs(sumAlly - sumEnemy) <= 4000 then
+	-- Only track mid-game stalemate clock after laning phase ends (12m normal / 6m Turbo),
+	-- so normal laning parity never falsely triggers a 14:00 "stalemate" Roshan with Lv 7 heroes.
+	local stalemateStart = turbo and (6 * 60) or (12 * 60)
+	if now >= stalemateStart and math.abs(sumAlly - sumEnemy) <= 4000 then
 		if State.stalemateSince == nil then
 			State.stalemateSince = now
 		end
@@ -1542,11 +1545,89 @@ local function CountAliveAlliesNearLoc(loc, radius)
 	return count
 end
 
+local ROSH_KILLER_HEROES = {
+	npc_dota_hero_ursa = true,
+	npc_dota_hero_templar_assassin = true,
+	npc_dota_hero_troll_warlord = true,
+	npc_dota_hero_huskar = true,
+	npc_dota_hero_lycan = true,
+	npc_dota_hero_nevermore = true,
+	npc_dota_hero_slardar = true,
+	npc_dota_hero_alchemist = true,
+	npc_dota_hero_meepo = true,
+	npc_dota_hero_lone_druid = true,
+}
+
+local function CountAliveOuterTowers(team)
+	local n = 0
+	for _, sl in ipairs({ TOWER_TOP_1, TOWER_TOP_2, TOWER_MID_1, TOWER_MID_2, TOWER_BOT_1, TOWER_BOT_2 }) do
+		if GetTower(team, sl) ~= nil then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+local function CanTeamTakeRoshanNow(now, isWindow)
+	local turbo = IsTurbo()
+	local totalPhysDps = 0
+	local totalLevel = 0
+	local aliveCount = 0
+	local hasRoshKiller = false
+	for _, ally in pairs(State.allies) do
+		if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() then
+			aliveCount = aliveCount + 1
+			local u = ally.unit
+			local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 60
+			local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.4
+			if spa <= 0.12 then spa = 1.4 end
+			totalPhysDps = totalPhysDps + (dmg / spa)
+			totalLevel = totalLevel + (ally.level or (u.GetLevel and u:GetLevel()) or 1)
+			local uName = u:GetUnitName()
+			if ROSH_KILLER_HEROES[uName] or J.HasItem(u, 'item_desolator') or J.HasItem(u, 'item_assault') or J.HasItem(u, 'item_solar_crest') then
+				hasRoshKiller = true
+			end
+		end
+	end
+	if aliveCount < 4 then return false end
+	local avgLevel = totalLevel / aliveCount
+
+	if isWindow then
+		-- 2+ enemies dead >30s: allow early Roshan once squad has real kill power (not Lv 7 paper lineup)
+		return avgLevel >= (turbo and 9.0 or 10.0) or totalPhysDps >= 330 or (hasRoshKiller and totalPhysDps >= 270)
+	end
+
+	-- Pure stalemate Roshan (5v5 enemies alive): require mid-game timing + real Roshan DPS + not clearly losing
+	local stalemateMinTime = turbo and (12 * 60) or (18 * 60)
+	if now < stalemateMinTime then
+		local earlyTime = turbo and (10.5 * 60) or (15 * 60)
+		if not (now >= earlyTime and hasRoshKiller and totalPhysDps >= 430 and avgLevel >= 10.5) then
+			return false
+		end
+	end
+	local minDps = hasRoshKiller and 330 or 390
+	if avgLevel < (turbo and 10.0 or 11.0) or totalPhysDps < minDps then
+		return false
+	end
+	local myTeam = GetTeam()
+	local enemyTeam = GetOpposingTeam()
+	local nwLead = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
+	if nwLead < -2500 then
+		return false
+	end
+	if CountAliveOuterTowers(myTeam) + 2 <= CountAliveOuterTowers(enemyTeam) then
+		return false
+	end
+	return true
+end
+
 -- Helper used by PushCampaign to hand off cleanly to Roshan right after a tower/barracks falls
 -- (or when no push is active and Roshan stalemate/window is ready).
 local function IsTeamRoshanReadyNow(now)
 	if not J.IsRoshanAlive() then return false end
 	if S.GetTormentorLockLevel() == "hard" then return false end
+	if now < (State.roshanAbortCooldownUntil or -100) then return false end
+	if (now % 300) >= 250 then return false end
 	local turbo = IsTurbo()
 	local minRoshTime = turbo and (10 * 60) or (14 * 60)
 	if now < minRoshTime then return false end
@@ -1568,6 +1649,7 @@ local function IsTeamRoshanReadyNow(now)
 	local isStalemate = State.stalemateSince ~= nil and (now - State.stalemateSince) >= stalemateNeeded
 	local isWindow = longDeadEnemies >= 2
 	if not (isStalemate or isWindow) then return false end
+	if not CanTeamTakeRoshanNow(now, isWindow) then return false end
 
 	local myTeam = GetTeam()
 	local ourAncient = GetAncient(myTeam)
@@ -3765,11 +3847,26 @@ function S.EvaluateRoshanDecision(bot)
 		elseif ancientUnderSiege then
 			shouldExit = true
 			exitReason = "ancient_siege"
-		elseif camp.stage == "attack" and (now - (camp.attackStartedAt or camp.startedAt)) >= 22.0 then
-			-- Abort if squad is getting battered inside the pit without making real progress on Roshan
+		elseif camp.stage == "attack" then
+			-- Track when the squad actually engages Roshan inside the pit (not walking time from enemy HG!)
 			local roshHpPct = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive())
 				and J.GetHP(State.roshanLiveUnit) or 1.0
-			if roshHpPct > 0.55 then
+			local alliesAtPit = 0
+			for _, ally in pairs(State.allies) do
+				if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, roshLoc) <= 750 then
+					alliesAtPit = alliesAtPit + 1
+				end
+			end
+			if camp.pitEngagedAt == nil and (roshHpPct < 0.99 or alliesAtPit >= 2) then
+				camp.pitEngagedAt = now
+			end
+			local pitCombatDur = camp.pitEngagedAt ~= nil and (now - camp.pitEngagedAt) or 0
+			local totalCampaignDur = now - (camp.startedAt or now)
+			if totalCampaignDur >= 105.0 and roshHpPct > 0.45 then
+				shouldExit = true
+				exitReason = "squad_battered"
+			elseif pitCombatDur >= 18.0 and roshHpPct > 0.55 then
+				-- Abort if squad is getting battered inside the pit without making real progress on Roshan
 				local pitCores, pitCoreHp, lowPitAllies, totalPitAllies = 0, 0, 0, 0
 				for _, ally in pairs(State.allies) do
 					if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, roshLoc) <= 1800 then
@@ -3784,7 +3881,7 @@ function S.EvaluateRoshanDecision(bot)
 				end
 				if (pitCores >= 1 and (pitCoreHp / pitCores) < 0.36)
 				or (totalPitAllies >= 2 and lowPitAllies >= 2)
-				or (now - (camp.attackStartedAt or camp.startedAt)) >= 75.0
+				or pitCombatDur >= 65.0
 				then
 					shouldExit = true
 					exitReason = "squad_battered"
@@ -3794,7 +3891,10 @@ function S.EvaluateRoshanDecision(bot)
 
 		if shouldExit then
 			if exitReason ~= "roshan_dead" then
-				State.roshanAbortCooldownUntil = now + (turbo and 75.0 or 120.0)
+				local abortCd = (exitReason == "squad_battered")
+					and (turbo and 95.0 or 180.0)
+					or (turbo and 75.0 or 120.0)
+				State.roshanAbortCooldownUntil = now + abortCd
 			end
 			State.roshanCampaign = nil
 			return { active = false, isSolo = false, phase = "exited", reason = exitReason, roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
@@ -3891,29 +3991,7 @@ function S.EvaluateRoshanDecision(bot)
 			teamTriggerReason = "rosh_post_hg"
 			State.postHGRoshanPendingUntil = -100
 		elseif not activePushInProgress and not roshOnCooldown and not nearPitRelocation and aliveAllies >= 5 and now >= minRoshTime and (isStalemate or isWindow) then
-			-- For pure stalemate Roshan (5v5 enemies alive), require viable team physical/tanking power
-			-- so squishy all-caster lineups don't get chewed down to 10% HP inside the pit and throw a lead!
-			local canTakeStalemateRosh = true
-			if not isWindow then
-				local totalPhysDps = 0
-				local meleeCount = 0
-				for _, ally in pairs(State.allies) do
-					if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() then
-						local u = ally.unit
-						local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 60
-						local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.4
-						if spa <= 0.12 then spa = 1.4 end
-						totalPhysDps = totalPhysDps + (dmg / spa)
-						if u.GetAttackRange and u:GetAttackRange() <= 350 then
-							meleeCount = meleeCount + 1
-						end
-					end
-				end
-				if totalPhysDps < 340 and meleeCount == 0 then
-					canTakeStalemateRosh = false
-				end
-			end
-			if canTakeStalemateRosh then
+			if CanTeamTakeRoshanNow(now, isWindow) then
 				teamTriggerReason = isWindow and "rosh_window" or "rosh_stalemate"
 			end
 		end
@@ -3922,12 +4000,12 @@ function S.EvaluateRoshanDecision(bot)
 			State.pushCampaign = nil
 			State.gankPlan = nil
 			local initHealFlags = {}
-			local healthyLocs = {}
+			local healthyAllies = {}
 			for pid, ally in pairs(State.allies) do
 				if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() and ally.loc ~= nil then
 					local needsRefill = CheckBotNeedsFountainRefill(ally.unit, initHealFlags, roshLoc, true)
 					if not needsRefill then
-						healthyLocs[#healthyLocs + 1] = ally.loc
+						healthyAllies[#healthyAllies + 1] = ally
 					end
 				end
 			end
@@ -3935,26 +4013,30 @@ function S.EvaluateRoshanDecision(bot)
 			-- Skip backward tower-gather when our healthy squad is ALREADY grouped together (especially right after
 			-- breaking High Ground `rosh_post_hg`!) — walking straight to Roshan is faster and saves TP + gather delay!
 			local skipGather = false
-			if #healthyLocs >= 3 then
+			if #healthyAllies >= 3 then
 				local cx, cy = 0, 0
-				for i = 1, #healthyLocs do
-					cx = cx + healthyLocs[i].x
-					cy = cy + healthyLocs[i].y
+				for i = 1, #healthyAllies do
+					cx = cx + healthyAllies[i].loc.x
+					cy = cy + healthyAllies[i].loc.y
 				end
-				cx = cx / #healthyLocs
-				cy = cy / #healthyLocs
+				cx = cx / #healthyAllies
+				cy = cy / #healthyAllies
 				local centroid = Vector(cx, cy, 0)
 				local groupedHealthy = 0
+				local groupedHealthyCores = 0
 				local sumDistRosh, sumDistStage = 0, 0
-				for i = 1, #healthyLocs do
-					if J.GetDistance(healthyLocs[i], centroid) <= 2800 then
+				for i = 1, #healthyAllies do
+					if J.GetDistance(healthyAllies[i].loc, centroid) <= 2800 then
 						groupedHealthy = groupedHealthy + 1
-						sumDistRosh = sumDistRosh + J.GetDistance(healthyLocs[i], roshLoc)
-						sumDistStage = sumDistStage + J.GetDistance(healthyLocs[i], stagingLoc)
+						if healthyAllies[i].pos ~= nil and healthyAllies[i].pos <= 3 then
+							groupedHealthyCores = groupedHealthyCores + 1
+						end
+						sumDistRosh = sumDistRosh + J.GetDistance(healthyAllies[i].loc, roshLoc)
+						sumDistStage = sumDistStage + J.GetDistance(healthyAllies[i].loc, stagingLoc)
 					end
 				end
 				local stageToRosh = J.GetDistance(stagingLoc, roshLoc)
-				if teamTriggerReason == "rosh_post_hg" and groupedHealthy >= 3 then
+				if teamTriggerReason == "rosh_post_hg" and (groupedHealthy >= 4 or (groupedHealthy >= 3 and groupedHealthyCores >= 2)) then
 					skipGather = true
 				elseif groupedHealthy >= 4 and (sumDistRosh / groupedHealthy) <= ((sumDistStage / groupedHealthy) + stageToRosh + 800) then
 					skipGather = true
@@ -3968,6 +4050,8 @@ function S.EvaluateRoshanDecision(bot)
 				reason = teamTriggerReason,
 				roshKilledAt = nil,
 				stage = initStage,
+				attackStartedAt = skipGather and now or nil,
+				pitEngagedAt = nil,
 				gatherStartedAt = now,
 				fullBotsAt = nil,
 				healFlags = initHealFlags,

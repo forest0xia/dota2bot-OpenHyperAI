@@ -368,11 +368,11 @@ function Think()
 	local function IsInsideRoshanPit(loc, refRoshLoc)
 		if loc == nil then return false end
 		if isTopPit then
-			return loc.x <= -2880 and loc.x >= -3540 and loc.y >= 2090 and loc.y <= 2720
-				and J.GetDistance(loc, refRoshLoc) <= 350
+			return loc.x <= -2800 and loc.x >= -3540 and loc.y >= 2020 and loc.y <= 2740
+				and J.GetDistance(loc, refRoshLoc) <= 400
 		else
-			return loc.x >= 2560 and loc.x <= 3240 and loc.y <= -2540 and loc.y >= -3160
-				and J.GetDistance(loc, refRoshLoc) <= 350
+			return loc.x >= 2480 and loc.x <= 3260 and loc.y <= -2440 and loc.y >= -3180
+				and J.GetDistance(loc, refRoshLoc) <= 400
 		end
 	end
 
@@ -422,8 +422,9 @@ function Think()
 		-- MUST enter the pit to share Roshan tanking so squishy ranged cores (SF/Sniper/Bex) don't get bashed to 10% HP!
 		local isRangedCasterSupport = (not dec.isSolo) and (not isMeleeHero) and (myPos >= 4) and (not J.IsCore(bot)) and (myPhysDps < 95.0)
 			and (not J.HasItem(bot, 'item_desolator')) and (not J.HasItem(bot, 'item_assault'))
-		local roshLowFinish = J.GetHP(rosh) < 0.18
-		local shouldEnterPit = (not isRangedCasterSupport) or (alliesInPit == 0) or (healthyInPit == 0 and J.GetHP(bot) >= 0.65) or roshLowFinish
+		local roshLowFinish = J.GetHP(rosh) < 0.15
+		-- Ranged low-DPS caster supports NEVER solo-enter to face-tank Roshan before cores arrive or during Reincarnation
+		local shouldEnterPit = (not isRangedCasterSupport) or roshLowFinish
 
 		-- Low-DPS ranged caster support when a healthy core/tanker is already inside pit: hold river watch perch!
 		if not shouldEnterPit then
@@ -511,8 +512,10 @@ function Think()
 			return
 		end
 		local alliesNearPit = J.GetAlliesNearLoc(roshLoc, 1000)
+		local alliesApproaching = J.GetAlliesNearLoc(roshLoc, 3400)
 		local roshDamaged = J.GetHP(rosh) < 0.98
-		if not dec.isSolo and #alliesNearPit < 2 and myPos >= 4 and not roshDamaged then
+		-- Don't let a lone early arriver face-tank full-HP Roshan 1v1 while teammates are right behind them
+		if not dec.isSolo and #alliesNearPit < 2 and not roshDamaged and (myPos >= 4 or #alliesApproaching >= 2) then
 			if GetUnitToLocationDistance(bot, pitWatchLoc) > 220 then
 				bot:Action_MoveToLocation(pitWatchLoc)
 			end

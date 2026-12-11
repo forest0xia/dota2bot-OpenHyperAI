@@ -102,12 +102,21 @@ end
 
 local originalWasRecentlyDamagedByAnyHero = CDOTA_Bot_Script.WasRecentlyDamagedByAnyHero
 function CDOTA_Bot_Script:WasRecentlyDamagedByAnyHero(fInterval)
-    if not self:IsHero() then
-		-- print("WasRecentlyDamagedByAnyHero has been called on non hero")
-		-- print("Stack Trace:", debug.traceback())
-		return nil
+    if self == nil or self:IsNull() or not self:IsHero() or self:GetTeam() ~= GetTeam() then
+		return false
 	end
     return originalWasRecentlyDamagedByAnyHero(self, fInterval)
+end
+
+local originalWasRecentlyDamagedByHero = CDOTA_Bot_Script.WasRecentlyDamagedByHero
+function CDOTA_Bot_Script:WasRecentlyDamagedByHero(hHero, fInterval)
+    if self == nil or self:IsNull() or not self:IsHero() or self:GetTeam() ~= GetTeam() then
+		return false
+	end
+    if hHero == nil or hHero:IsNull() then
+		return false
+	end
+    return originalWasRecentlyDamagedByHero(self, hHero, fInterval)
 end
 
 local originalGetNearbyTowers = CDOTA_Bot_Script.GetNearbyTowers
@@ -396,11 +405,41 @@ local function IsUnitCommandRestricted(unit)
 	return false
 end
 
+local _cachedMapBounds = nil
+local function GetSafeMapBounds()
+	if _cachedMapBounds ~= nil then
+		return _cachedMapBounds
+	end
+	if type(GetWorldBounds) == 'function' then
+		local ok, b1, b2, b3, b4 = pcall(GetWorldBounds)
+		if ok then
+			local minX, minY, maxX, maxY
+			if type(b1) == 'table' then
+				minX, minY, maxX, maxY = b1[1], b1[2], b1[3], b1[4]
+			elseif type(b1) == 'number' and type(b2) == 'number' and type(b3) == 'number' and type(b4) == 'number' then
+				minX, minY, maxX, maxY = b1, b2, b3, b4
+			end
+			if type(minX) == 'number' and type(minY) == 'number'
+			and type(maxX) == 'number' and type(maxY) == 'number'
+			and maxX > minX + 4000 and maxY > minY + 4000 then
+				-- Keep 16u safety margin inside real engine world bounds so order 45 never fires
+				-- while preserving Wisdom Shrines (±8167), outer camps (±8430), and outer ward spots (±8433).
+				_cachedMapBounds = { minX + 16, minY + 16, maxX - 16, maxY - 16 }
+				return _cachedMapBounds
+			end
+		end
+	end
+	-- Patch 7.33-7.42 expanded map fallback
+	_cachedMapBounds = { -8550, -8550, 8550, 8550 }
+	return _cachedMapBounds
+end
+
 local function ClampLocToMap(vLocation)
 	if vLocation == nil then return nil end
+	local b = GetSafeMapBounds()
 	local x, y = vLocation.x, vLocation.y
-	if x > 7800 or x < -7800 or y > 7800 or y < -7800 then
-		return Vector(math.max(-7800, math.min(7800, x)), math.max(-7800, math.min(7800, y)), vLocation.z or 128)
+	if x > b[3] or x < b[1] or y > b[4] or y < b[2] then
+		return Vector(math.max(b[1], math.min(b[3], x)), math.max(b[2], math.min(b[4], y)), vLocation.z or 128)
 	end
 	return vLocation
 end
