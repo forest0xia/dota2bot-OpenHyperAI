@@ -98,7 +98,18 @@ function J.IsCommandRestricted( bot )
 	return bot:HasModifier('modifier_axe_berserkers_call')
 		or bot:HasModifier('modifier_bex_engorge_victim')
 		or bot:HasModifier('modifier_bex_madness_debuff')
+		or bot:HasModifier('modifier_bex_madness_debuff_attack_logic')
 		or bot:HasModifier('modifier_bex_howling_mass_transform')
+		or bot:HasModifier('modifier_bex_howling_mass_ejection_knockback')
+		or bot:HasModifier('modifier_bex_howling_mass_force_ult_death_anim')
+		or bot:HasModifier('modifier_bex_eldritch_grasp_pull')
+		or bot:HasModifier('modifier_juggernaut_omnislash')
+		or bot:HasModifier('modifier_juggernaut_omnislash_invulnerability')
+		or bot:HasModifier('modifier_faceless_void_time_walk')
+		or bot:HasModifier('modifier_storm_spirit_ball_lightning')
+		or bot:HasModifier('modifier_ember_spirit_sleight_of_fist_caster')
+		or bot:HasModifier('modifier_morphling_waveform')
+		or bot:HasModifier('modifier_void_spirit_astral_step_caster')
 		or bot:HasModifier('modifier_legion_commander_duel')
 		or bot:HasModifier('modifier_winter_wyvern_winters_curse')
 		or bot:HasModifier('modifier_huskar_life_break_charge')
@@ -1527,12 +1538,14 @@ function J.IsInTeamFight( bot, nRadius )
 end
 
 function J.GetItem(itemName)
+	local bot = GetBot()
 	for i = 0, 5
     do
-		local item = GetBot():GetItemInSlot(i)
+		local item = bot:GetItemInSlot(i)
 
 		if  item ~= nil
         and item:GetName() == itemName
+        and not J.IsItemInBackpackCooldown(bot, item)
         then
 			return item
 		end
@@ -1550,6 +1563,7 @@ function J.GetItem2(bot, sItemName)
 		if item ~= nil
 		then
 			if string.find(item:GetName(), sItemName)
+			and not J.IsItemInBackpackCooldown(bot, item)
 			then
 				return item
 			end

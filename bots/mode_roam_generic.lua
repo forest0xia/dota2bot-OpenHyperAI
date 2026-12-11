@@ -1318,6 +1318,9 @@ function GetMortimerKissesTarget()
 	return nil
 end
 
+local fSeduceHoldUntil = -90
+local fSpreadHoldUntil = -90
+
 function ConsiderUseTango()
 	if bot:HasModifier('modifier_tango_heal') then return BOT_ACTION_DESIRE_NONE, nil end
 
@@ -1326,7 +1329,10 @@ function ConsiderUseTango()
 	if tangoSlot < 0 then
 		tangoSlot = J.FindItemSlotNotInNonbackpack(bot, "item_tango_single")
 	end
+	local tangoItem = tangoSlot >= 0 and bot:GetItemInSlot(tangoSlot) or nil
 	if tangoSlot >= 0
+	and tangoItem ~= nil
+	and not J.IsItemInBackpackCooldown(bot, tangoItem)
 	and bot:OriginalGetMaxHealth() - bot:OriginalGetHealth() > 250
 	and J.GetHP(bot) < 0.6
 	and not J.IsAttacking(bot)
@@ -1453,8 +1459,11 @@ function ConsiderGeneralRoamingInConditions()
 	-- 	bot:SetTarget( botTarget )
 	-- end
 
-	if bot:HasModifier("modifier_item_mask_of_madness_berserk") then
-		if J.IsValid(botTarget) and J.GetHP(bot) > 0.3 then
+	if bot:HasModifier("modifier_item_mask_of_madness_berserk")
+	and not J.IsPushing(bot)
+	and not J.IsDefending(bot)
+	and not J.IsRetreating(bot) then
+		if J.IsValidHero(botTarget) and J.GetHP(bot) > 0.3 then
 			return BOT_ACTION_DESIRE_ABSOLUTE
 		end
 	end
@@ -1575,11 +1584,21 @@ function ConsiderGeneralRoamingInConditions()
 		
 	-- end
 
-	-- 目前可能会导致bot往敌方队伍里走或者浪费时间乱走被团灭
-	local isBotTryingHardToAttack = J.IsAttacking(bot) or (bot:GetActiveMode() == BOT_MODE_ATTACK and bot:GetActiveModeDesire() > 0.7)
-	ShouldBotsSpreadOut = not isBotTryingHardToAttack and J.Utils.ShouldBotsSpreadOut(bot, 450)
-	if ShouldBotsSpreadOut then
+	-- Avoid hijacking active tower pushes / attack intervals with 0.91 spread-out oscillation
+	local now = DotaTime()
+	local isBotTryingHardToAttack = J.IsAttacking(bot)
+		or (bot:GetActiveMode() == BOT_MODE_ATTACK and bot:GetActiveModeDesire() > 0.7)
+		or (J.IsPushing(bot) and #(nInRangeEnemy or {}) == 0)
+	local rawSpread = (not isBotTryingHardToAttack) and (#(nInRangeEnemy or {}) >= 1) and J.Utils.ShouldBotsSpreadOut(bot, 450)
+	if rawSpread then
+		fSpreadHoldUntil = now + 0.75
+		ShouldBotsSpreadOut = true
 		return 0.91
+	elseif bot:GetActiveMode() == BOT_MODE_ROAM and now < fSpreadHoldUntil and #(nInRangeEnemy or {}) >= 1 then
+		ShouldBotsSpreadOut = true
+		return 0.91
+	else
+		ShouldBotsSpreadOut = false
 	end
 
 	if J.IsInLaningPhase() then
@@ -1587,7 +1606,7 @@ function ConsiderGeneralRoamingInConditions()
 		-- 状态不好 回泉水补给
 		if not bot:WasRecentlyDamagedByAnyHero(1.5)
 		and not J.HasHealingItem(bot)
-		and not botName == 'npc_dota_hero_huskar'
+		and botName ~= 'npc_dota_hero_huskar'
 		and (
 			(shouldGoBackToFountain and not IsInHealthyState())
 			or (J.GetHP(bot) < 0.22 or (J.GetHP(bot) < 0.3 and J.GetMP(bot) < 0.22))
@@ -1640,7 +1659,7 @@ function ConsiderGeneralRoamingInConditions()
 				end
 				if J.GetHP(bot) < 0.8
 				and ((J.IsValid(enemy) and GetUnitToUnitDistance(enemy, bot) < 1200) or (DotaTime() - cachedTombstoneZombieSlowState < 3))
-				and J.IsValidHero(nInRangeEnemy[1]) and J.GetHP(nInRangeEnemy) > 0.35 then
+				and J.IsValidHero(nInRangeEnemy[1]) and J.GetHP(nInRangeEnemy[1]) > 0.35 then
 					return BOT_ACTION_DESIRE_VERYHIGH * 1.2
 				end
 			end
@@ -1684,12 +1703,13 @@ function ConsiderGeneralRoamingInConditions()
 			end
 		end
 
-		-- 尝试勾引
+		-- 尝试勾引 (include BOT_MODE_ROAM self-exemption + hysteresis so desire doesn't self-cancel every 0.25s!)
 		if #nInRangeEnemy >= 1
 		and #allyTowers >= 1
 		and GetUnitToUnitDistance(allyTowers[1], bot) < 1600
-		and bot:GetActiveModeDesire() < 0.9
+		and (bot:GetActiveMode() == BOT_MODE_ROAM or bot:GetActiveModeDesire() < 0.85)
 		and #nInRangeAlly <= #nInRangeEnemy then
+			local foundSeduce = false
 			for _, enemy in pairs(nInRangeEnemy) do
 				if J.Utils.IsValidHero(enemy) then
 					if enemy:IsFacingLocation(bot:GetLocation(), 45)
@@ -1698,15 +1718,23 @@ function ConsiderGeneralRoamingInConditions()
 					and bot:WasRecentlyDamagedByAnyHero(5)
 					and J.GetHP(bot) < 0.75 and J.GetHP(bot) > 0.3 -- don't block real retreat action
 					then
-						trySeduce = true
-						return BOT_ACTION_DESIRE_VERYHIGH
+						foundSeduce = true
+						break
 					end
 				end
+			end
+			if foundSeduce then
+				fSeduceHoldUntil = now + 0.90
+				trySeduce = true
+				return 0.86
+			elseif bot:GetActiveMode() == BOT_MODE_ROAM and now < fSeduceHoldUntil and J.GetHP(bot) > 0.3 then
+				trySeduce = true
+				return 0.84
 			end
 		end
 	end
 
-	if bot:WasRecentlyDamagedByTower(0.2) then
+	if not J.CanNotUseAction(bot) and bot:WasRecentlyDamagedByTower(0.2) then
 		if #nInCloseRangeAlly >= 2 and J.GetHP(nInCloseRangeAlly[2]) > J.GetHP(bot) then
 			bot:Action_AttackUnit(nInCloseRangeAlly[2], true)
 		else

@@ -332,7 +332,7 @@ end
 local function GetReadyBlink()
 	local blinkNames = { 'item_arcane_blink', 'item_overwhelming_blink', 'item_swift_blink', 'item_blink' }
 	for _, name in ipairs( blinkNames ) do
-		local item = J.GetItem( name )
+		local item = J.IsItemAvailable( name )
 		if item ~= nil and item:IsFullyCastable() then
 			local range = ( name == 'item_arcane_blink' ) and 1400 or 1200
 			return item, range

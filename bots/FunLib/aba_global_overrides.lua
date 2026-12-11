@@ -357,6 +357,54 @@ local function IsItemOnBackpackCooldown(unit, hItem)
 	return false
 end
 
+local COMMAND_RESTRICTED_MODIFIERS = {
+	'modifier_axe_berserkers_call',
+	'modifier_bex_engorge_victim',
+	'modifier_bex_madness_debuff',
+	'modifier_bex_madness_debuff_attack_logic',
+	'modifier_bex_howling_mass_transform',
+	'modifier_bex_howling_mass_ejection_knockback',
+	'modifier_bex_howling_mass_force_ult_death_anim',
+	'modifier_bex_eldritch_grasp_pull',
+	'modifier_juggernaut_omnislash',
+	'modifier_juggernaut_omnislash_invulnerability',
+	'modifier_faceless_void_time_walk',
+	'modifier_storm_spirit_ball_lightning',
+	'modifier_ember_spirit_sleight_of_fist_caster',
+	'modifier_morphling_waveform',
+	'modifier_void_spirit_astral_step_caster',
+	'modifier_legion_commander_duel',
+	'modifier_winter_wyvern_winters_curse',
+	'modifier_huskar_life_break_charge',
+	'modifier_spirit_breaker_charge_of_darkness',
+	'modifier_lich_sinister_gaze',
+	'modifier_dark_willow_debuff_fear',
+	'modifier_lone_druid_savage_roar',
+	'modifier_terrorblade_fear',
+	'modifier_muerta_dead_shot_fear',
+	'modifier_queenofpain_sonic_wave_fear',
+	'modifier_pudge_meat_hook',
+}
+
+local function IsUnitCommandRestricted(unit)
+	if unit == nil or unit:IsNull() then return true end
+	for i = 1, #COMMAND_RESTRICTED_MODIFIERS do
+		if unit:HasModifier(COMMAND_RESTRICTED_MODIFIERS[i]) then
+			return true
+		end
+	end
+	return false
+end
+
+local function ClampLocToMap(vLocation)
+	if vLocation == nil then return nil end
+	local x, y = vLocation.x, vLocation.y
+	if x > 7800 or x < -7800 or y > 7800 or y < -7800 then
+		return Vector(math.max(-7800, math.min(7800, x)), math.max(-7800, math.min(7800, y)), vLocation.z or 128)
+	end
+	return vLocation
+end
+
 local function IsAbilityAnItem(hAbility)
 	if hAbility == nil or hAbility:IsNull() then return false end
 	local name = hAbility:GetName()
@@ -370,7 +418,15 @@ local function CanUnitCastAbilitySafe(unit, hAbility)
 	if hAbility == nil or hAbility:IsNull() or hAbility:IsHidden() then
 		return false
 	end
+	local abName = hAbility:GetName()
+	-- Lifestealer Consume is UNRESTRICTED | IMMEDIATE and legally castable while infested
+	if abName ~= 'life_stealer_consume' and IsUnitCommandRestricted(unit) then
+		return false
+	end
 	if IsAbilityAnItem(hAbility) then
+		if hAbility.IsActivated and not hAbility:IsActivated() then
+			return false
+		end
 		if not IsItemInActiveSlot(unit, hAbility) then
 			return false
 		end
@@ -448,7 +504,7 @@ if originalAction_UseAbilityOnLocation then
 		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
 			return nil
 		end
-		return originalAction_UseAbilityOnLocation(self, hAbility, vLocation)
+		return originalAction_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
 	end
 end
 
@@ -458,7 +514,7 @@ if originalActionQueue_UseAbilityOnLocation then
 		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
 			return nil
 		end
-		return originalActionQueue_UseAbilityOnLocation(self, hAbility, vLocation)
+		return originalActionQueue_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
 	end
 end
 
@@ -482,10 +538,40 @@ if originalActionQueue_UseAbilityOnTree then
 	end
 end
 
+local originalActionPush_UseAbilityOnEntity = CDOTA_Bot_Script.ActionPush_UseAbilityOnEntity
+if originalActionPush_UseAbilityOnEntity then
+	function CDOTA_Bot_Script:ActionPush_UseAbilityOnEntity(hAbility, hTarget)
+		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
+			return nil
+		end
+		return originalActionPush_UseAbilityOnEntity(self, hAbility, hTarget)
+	end
+end
+
+local originalActionPush_UseAbilityOnLocation = CDOTA_Bot_Script.ActionPush_UseAbilityOnLocation
+if originalActionPush_UseAbilityOnLocation then
+	function CDOTA_Bot_Script:ActionPush_UseAbilityOnLocation(hAbility, vLocation)
+		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
+			return nil
+		end
+		return originalActionPush_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
+	end
+end
+
+local originalActionPush_UseAbilityOnTree = CDOTA_Bot_Script.ActionPush_UseAbilityOnTree
+if originalActionPush_UseAbilityOnTree then
+	function CDOTA_Bot_Script:ActionPush_UseAbilityOnTree(hAbility, nTree)
+		if not CanUnitCastAbilitySafe(self, hAbility) or nTree == nil then
+			return nil
+		end
+		return originalActionPush_UseAbilityOnTree(self, hAbility, nTree)
+	end
+end
+
 local originalAction_PickUpItem = CDOTA_Bot_Script.Action_PickUpItem
 if originalAction_PickUpItem then
 	function CDOTA_Bot_Script:Action_PickUpItem(hItem)
-		if self == nil or self:IsNull() or not self:IsAlive() or hItem == nil or hItem:IsNull() then
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hItem == nil or hItem:IsNull() then
 			return nil
 		end
 		local hasRoom = false
@@ -510,27 +596,47 @@ end
 local originalAction_DropItem = CDOTA_Bot_Script.Action_DropItem
 if originalAction_DropItem then
 	function CDOTA_Bot_Script:Action_DropItem(hItem, vLocation)
-		if self == nil or self:IsNull() or not self:IsAlive() or hItem == nil or hItem:IsNull() or vLocation == nil then
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hItem == nil or hItem:IsNull() or vLocation == nil then
 			return nil
 		end
-		return originalAction_DropItem(self, hItem, vLocation)
+		return originalAction_DropItem(self, hItem, ClampLocToMap(vLocation))
 	end
 end
 
 local originalAction_MoveToLocation = CDOTA_Bot_Script.Action_MoveToLocation
 if originalAction_MoveToLocation then
 	function CDOTA_Bot_Script:Action_MoveToLocation(vLocation)
-		if self == nil or self:IsNull() or not self:IsAlive() or vLocation == nil then
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
 			return nil
 		end
-		return originalAction_MoveToLocation(self, vLocation)
+		return originalAction_MoveToLocation(self, ClampLocToMap(vLocation))
+	end
+end
+
+local originalAction_MoveDirectly = CDOTA_Bot_Script.Action_MoveDirectly
+if originalAction_MoveDirectly then
+	function CDOTA_Bot_Script:Action_MoveDirectly(vLocation)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		return originalAction_MoveDirectly(self, ClampLocToMap(vLocation))
+	end
+end
+
+local originalAction_PickUpRune = CDOTA_Bot_Script.Action_PickUpRune
+if originalAction_PickUpRune then
+	function CDOTA_Bot_Script:Action_PickUpRune(nRune)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) then
+			return nil
+		end
+		return originalAction_PickUpRune(self, nRune)
 	end
 end
 
 local originalAction_AttackUnit = CDOTA_Bot_Script.Action_AttackUnit
 if originalAction_AttackUnit then
 	function CDOTA_Bot_Script:Action_AttackUnit(hUnit, bOnce)
-		if self == nil or self:IsNull() or not self:IsAlive() or hUnit == nil or hUnit:IsNull() or not hUnit:IsAlive() then
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hUnit == nil or hUnit:IsNull() or not hUnit:IsAlive() then
 			return nil
 		end
 		return originalAction_AttackUnit(self, hUnit, bOnce)
@@ -540,10 +646,10 @@ end
 local originalAction_AttackMove = CDOTA_Bot_Script.Action_AttackMove
 if originalAction_AttackMove then
 	function CDOTA_Bot_Script:Action_AttackMove(vLocation)
-		if self == nil or self:IsNull() or not self:IsAlive() or vLocation == nil then
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
 			return nil
 		end
-		return originalAction_AttackMove(self, vLocation)
+		return originalAction_AttackMove(self, ClampLocToMap(vLocation))
 	end
 end
 

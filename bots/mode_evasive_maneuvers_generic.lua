@@ -16,6 +16,17 @@ local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 
 local evadeType = -1 -- 0 = rupture, 1 = aoe zone, 2 = linear projectile
 local dodgeTargetLoc = nil
+local zoneHoldUntil = -90
+local zoneHoldLoc = nil
+
+local MAP_SAFE_BOUND = 7500
+
+local function ClampToMap(v)
+	if v == nil then return nil end
+	local x = math.max(-MAP_SAFE_BOUND, math.min(MAP_SAFE_BOUND, v.x))
+	local y = math.max(-MAP_SAFE_BOUND, math.min(MAP_SAFE_BOUND, v.y))
+	return Vector(x, y, v.z or 128)
+end
 
 local ANGLES_RAD = {
 	0,
@@ -55,10 +66,10 @@ local function FindSafeExitFromZone(botLoc, center, radius)
 	for _, stepDist in ipairs({ 600, 450, 320 }) do
 		for _, ang in ipairs(ANGLES_RAD) do
 			local rx, ry = Rotate2D(dx, dy, ang)
-			local cand = Vector(botLoc.x + rx * stepDist, botLoc.y + ry * stepDist, botLoc.z)
+			local cand = ClampToMap(Vector(botLoc.x + rx * stepDist, botLoc.y + ry * stepDist, botLoc.z))
 			if IsLocationPassable(cand) then
 				local dCenter = J.GetDistance(cand, center)
-				if dCenter > radius + 60 then
+				if dCenter > radius + 140 then
 					local enemiesNear = #J.GetEnemiesNearLoc(cand, 700)
 					local fountainBonus = fountain ~= nil and (-J.GetDistance(cand, fountain) / 12000) or 0
 					local score = dCenter - enemiesNear * 450 + fountainBonus * 100
@@ -71,7 +82,7 @@ local function FindSafeExitFromZone(botLoc, center, radius)
 		end
 		if bestPt ~= nil then return bestPt end
 	end
-	return J.VectorAway(botLoc, center, math.max(400, radius + 120))
+	return ClampToMap(J.VectorAway(botLoc, center, math.max(400, radius + 140)))
 end
 
 local function EvaluateLinearProjectileDodge(botLoc)
@@ -104,14 +115,14 @@ local function EvaluateLinearProjectileDodge(botLoc)
 								local sign = (perp >= 0) and 1 or -1
 								local nx, ny = -uy * sign, ux * sign
 								for _, step in ipairs({ 320, 480, 620 }) do
-									local cand = Vector(botLoc.x + nx * step, botLoc.y + ny * step, botLoc.z)
+									local cand = ClampToMap(Vector(botLoc.x + nx * step, botLoc.y + ny * step, botLoc.z))
 									if IsLocationPassable(cand) then
 										return 0.88, cand
 									end
 								end
 								-- Fallback opposite side if blocked by cliff/trees
 								for _, step in ipairs({ 320, 480 }) do
-									local cand = Vector(botLoc.x - nx * step, botLoc.y - ny * step, botLoc.z)
+									local cand = ClampToMap(Vector(botLoc.x - nx * step, botLoc.y - ny * step, botLoc.z))
 									if IsLocationPassable(cand) then
 										return 0.84, cand
 									end
@@ -148,24 +159,48 @@ function GetDesire()
 		end
 	end
 
-	-- 2. evadeType = 1: Active Avoidance Zones (Sunstrike, Black Hole, Chronosphere, Macropyre, etc.)
+	-- 2. evadeType = 1: Active Avoidance Zones (Sunstrike, Black Hole, Chronosphere, Macropyre, Shrapnel, etc.)
+	-- Apply entry/exit hysteresis so bots step cleanly 180u outside AOE rims instead of oscillating 3u across the edge!
+	local now = DotaTime()
+	local wasEvadingZone = (bot:GetActiveMode() == BOT_MODE_EVASIVE_MANEUVERS and evadeType == 1)
+	local insideAnyZone = false
 	if GetAvoidanceZones ~= nil then
 		for _, zone in pairs(GetAvoidanceZones() or {}) do
 			if zone ~= nil and zone.location ~= nil and (zone.radius or 0) > 0 then
 				local isEnemyZone = (zone.caster == nil) or zone.caster:IsNull() or (zone.caster.GetTeam ~= nil and zone.caster:GetTeam() ~= bot:GetTeam())
 				if isEnemyZone then
 					local d = GetUnitToLocationDistance(bot, zone.location)
-					if d <= zone.radius + 75 then
+					local triggerDist = wasEvadingZone and (zone.radius + 185) or (zone.radius + 45)
+					if d <= triggerDist then
+						insideAnyZone = true
 						local zDesire = 0.89
 						if zDesire > bestDesire then
 							bestDesire = zDesire
 							evadeType = 1
-							dodgeTargetLoc = FindSafeExitFromZone(botLoc, zone.location, zone.radius)
+							-- Keep the committed exit point steady while stepping out of the same zone
+							if wasEvadingZone and zoneHoldLoc ~= nil and J.GetDistance(zoneHoldLoc, zone.location) > zone.radius + 120
+							and J.GetDistance(botLoc, zoneHoldLoc) > 90 then
+								dodgeTargetLoc = zoneHoldLoc
+							else
+								dodgeTargetLoc = FindSafeExitFromZone(botLoc, zone.location, zone.radius)
+								zoneHoldLoc = dodgeTargetLoc
+							end
+							zoneHoldUntil = now + 0.85
 						end
 					end
 				end
 			end
 		end
+	end
+	if not insideAnyZone and wasEvadingZone and zoneHoldLoc ~= nil and now < zoneHoldUntil and J.GetDistance(botLoc, zoneHoldLoc) > 100 then
+		if 0.87 > bestDesire then
+			bestDesire = 0.87
+			evadeType = 1
+			dodgeTargetLoc = zoneHoldLoc
+		end
+	elseif not insideAnyZone then
+		zoneHoldLoc = nil
+		zoneHoldUntil = -90
 	end
 
 	-- 3. evadeType = 2: Incoming enemy linear skillshot projectiles (Hook, Arrow, Powershot, Wave, etc.)
@@ -185,6 +220,8 @@ end
 function OnEnd()
 	evadeType = -1
 	dodgeTargetLoc = nil
+	zoneHoldLoc = nil
+	zoneHoldUntil = -90
 end
 
 function Think()

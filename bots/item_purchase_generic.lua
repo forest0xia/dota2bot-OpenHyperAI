@@ -42,7 +42,9 @@ local UNSELLABLE_ITEMS = {
 	item_recipe_fallen_sky = true,
 	item_recipe_trident = true,
 	item_ward_observer = true,
+	item_ward_sentry = true,
 	item_ward_dispenser = true,
+	item_dormant_curio = true,
 }
 
 local MAIN_ONLY_PICKUP_ITEMS = {
