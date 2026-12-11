@@ -644,7 +644,7 @@ local function CourierUsageComplement()
 	local protectCourierCD = 5.0
 	--------* * * * * * * ----------------* * * * * * * ----------------* * * * * * * --------
 
-	if nCourierState == COURIER_STATE_DEAD then return	end
+	if npcCourier == nil or npcCourier:IsNull() or not npcCourier:IsAlive() or nCourierState == COURIER_STATE_DEAD then return end
 
 	if X.IsCourierTargetedByUnit( npcCourier )
 	then
@@ -1089,13 +1089,23 @@ local lastDeleteTime = -90
 function X.SetStashItemTimeUpdate()
 
 	local currentTime = DotaTime()
+	local inShop = bot:DistanceFromFountain() == 0 or bot:DistanceFromSecretShop() == 0
 
 	for i = 6, 8
 	do
 		local hItem = bot:GetItemInSlot( i )
 		if hItem ~= nil
 		then
-			fLastStashItemTimeList[hItem:GetName()] = currentTime
+			local iName = hItem:GetName()
+			fLastStashItemTimeList[iName] = currentTime
+			if not inShop then
+				bot._bpItemReadyAt = bot._bpItemReadyAt or {}
+				bot._bpNameReadyAt = bot._bpNameReadyAt or {}
+				bot._bpItemReadyAt[hItem] = currentTime + 6.25
+				if iName ~= nil then
+					bot._bpNameReadyAt[iName] = currentTime + 6.25
+				end
+			end
 		end
 	end
 
@@ -1117,8 +1127,18 @@ end
 
 function X.IsItemInStash( sItemName )
 
+	if bot:DistanceFromFountain() == 0 or bot:DistanceFromSecretShop() == 0 then
+		return false
+	end
+
 	if fLastStashItemTimeList[sItemName] ~= nil
-		and DotaTime() < fLastStashItemTimeList[sItemName] + 6.05
+		and DotaTime() < fLastStashItemTimeList[sItemName] + 6.25
+	then
+		return true
+	end
+
+	if bot._bpNameReadyAt ~= nil and bot._bpNameReadyAt[sItemName] ~= nil
+		and DotaTime() < bot._bpNameReadyAt[sItemName]
 	then
 		return true
 	end

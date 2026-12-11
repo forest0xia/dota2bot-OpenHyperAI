@@ -131,7 +131,9 @@ local function FreeSlotForPickup(prio)
 		local it = bot:GetItemInSlot(slot)
 		if it ~= nil then
 			local n = it:GetName()
-			if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' then
+			local isBoots = (string.find(n, 'boots') ~= nil or n == 'item_power_treads'
+				or n == 'item_guardian_greaves' or n == 'item_berserkers_sabatons')
+			if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' and not isBoots then
 				local cost = GetItemCost(n) or 99999
 				if cost < cheapestCost then
 					cheapestCost = cost

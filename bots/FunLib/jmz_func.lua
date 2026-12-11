@@ -899,6 +899,25 @@ function J.CanCastAbilityOnTarget( npcTarget, bIgnoreMagicImmune )
 
 end
 
+function J.IsItemInBackpackCooldown( bot, hItem )
+	if bot == nil or bot:IsNull() or hItem == nil or hItem:IsNull() then return false end
+	local name = hItem:GetName()
+	if name == 'item_horn_of_battle_greater' then return false end
+	if (bot.DistanceFromFountain and bot:DistanceFromFountain() == 0)
+		or (bot.DistanceFromSecretShop and bot:DistanceFromSecretShop() == 0)
+	then
+		return false
+	end
+	local now = DotaTime()
+	if bot._bpItemReadyAt and bot._bpItemReadyAt[hItem] ~= nil and now < bot._bpItemReadyAt[hItem] then
+		return true
+	end
+	if bot._bpNameReadyAt and name ~= nil and bot._bpNameReadyAt[name] ~= nil and now < bot._bpNameReadyAt[name] then
+		return true
+	end
+	return false
+end
+
 function J.CanCastAbility(ability)
 	if ability == nil
 	or ability:IsNull()
@@ -909,6 +928,13 @@ function J.CanCastAbility(ability)
 	or not ability:IsActivated()
 	then
 		return false
+	end
+	local abName = ability:GetName()
+	if abName ~= nil and string.sub(abName, 1, 5) == 'item_' then
+		local b = GetBot()
+		if b ~= nil and not b:IsNull() and J.IsItemInBackpackCooldown(b, ability) then
+			return false
+		end
 	end
 
 	return true
@@ -1795,7 +1821,10 @@ function J.GetComboItem( bot, sItemName )
 
 	if Slot >= 0 and Slot <= 5
 	then
-		return bot:GetItemInSlot( Slot )
+		local hItem = bot:GetItemInSlot( Slot )
+		if hItem ~= nil and not J.IsItemInBackpackCooldown( bot, hItem ) then
+			return hItem
+		end
 	end
 
 end
@@ -1825,7 +1854,10 @@ function J.IsItemAvailable( sItemName )
 
 	if slot >= 0 and slot <= 5
 	then
-		return bot:GetItemInSlot( slot )
+		local hItem = bot:GetItemInSlot( slot )
+		if hItem ~= nil and not J.IsItemInBackpackCooldown( bot, hItem ) then
+			return hItem
+		end
 	end
 
 end
@@ -4827,12 +4859,12 @@ function J.GetEstimatedNetWorth(unit)
 	local assists = (pid ~= nil and GetHeroAssists) and (GetHeroAssists(pid) or 0) or 0
 
 	if invCost > 0 then
-		local unspentEst = math.min(1400, 300 + level * 40)
-		local lowFloor = 400 + level * 150 + kills * 200 + assists * 80
+		local unspentEst = math.min(600, 150 + level * 20)
+		local lowFloor = 300 + level * 140 + kills * 180 + assists * 70
 		return math.max(invCost + unspentEst, lowFloor)
 	end
 
-	return math.max(600, 600 + level * 450 + kills * 260 + assists * 110)
+	return math.max(600, 450 + level * 320 + kills * 200 + assists * 80)
 end
 
 -- Dark Willow Shadow Realm attack discipline:

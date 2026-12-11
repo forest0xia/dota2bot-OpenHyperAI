@@ -158,7 +158,7 @@ function X.SkillsComplement()
     end
 
     SearingArrowsDesire, SearingArrowsTarget = X.ConsiderSearingArrows()
-    if SearingArrowsDesire > 0
+    if SearingArrowsDesire > 0 and J.IsValid(SearingArrowsTarget) and not SearingArrowsTarget:IsAttackImmune()
     then
         bot:Action_UseAbilityOnEntity(SearingArrows, SearingArrowsTarget)
         return

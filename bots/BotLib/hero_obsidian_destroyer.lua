@@ -122,7 +122,7 @@ function X.SkillsComplement()
     end
 
     ArcaneOrbDesire, ArcaneOrbTarget = X.ConsiderArcaneOrb()
-    if ArcaneOrbDesire > 0
+    if ArcaneOrbDesire > 0 and J.IsValid(ArcaneOrbTarget) and not ArcaneOrbTarget:IsAttackImmune()
     then
         bot:Action_UseAbilityOnEntity(ArcaneOrb, ArcaneOrbTarget)
         return

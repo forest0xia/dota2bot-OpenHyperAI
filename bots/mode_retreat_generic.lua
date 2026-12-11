@@ -131,10 +131,10 @@ function GetDesire()
     local now = DotaTime()
     if bot:IsAlive() and J.IsInLaningPhase() and bot:DistanceFromFountain() > 1400 then
         if res >= 0.55 then
-            fLaneRetreatHoldUntil = now + 0.85
-            fLaneRetreatHoldDesire = math.min(res, 0.68)
+            fLaneRetreatHoldUntil = now + 1.10
+            fLaneRetreatHoldDesire = math.min(res, 0.74)
         elseif bot:GetActiveMode() == BOT_MODE_RETREAT and now < fLaneRetreatHoldUntil then
-            res = math.max(res, fLaneRetreatHoldDesire * 0.90)
+            res = math.max(res, fLaneRetreatHoldDesire * 0.95)
         end
     else
         fLaneRetreatHoldUntil = -90

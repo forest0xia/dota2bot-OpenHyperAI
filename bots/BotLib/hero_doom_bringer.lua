@@ -151,7 +151,7 @@ function X.SkillsComplement()
     end
 
     InfernalBladeDesire, InfernalBladeTarget = X.ConsiderInfernalBlade()
-    if InfernalBladeDesire > 0
+    if InfernalBladeDesire > 0 and J.IsValid(InfernalBladeTarget) and not InfernalBladeTarget:IsAttackImmune()
     then
         bot:Action_UseAbilityOnEntity(InfernalBlade, InfernalBladeTarget)
         return

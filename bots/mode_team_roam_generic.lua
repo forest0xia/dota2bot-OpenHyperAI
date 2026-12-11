@@ -1798,18 +1798,25 @@ function ItemOpsThink()
             return
         end
         local itemName = PickedItem.item:GetName()
-        -- Main-inventory-only / Roshan drops require an empty main slot (0..5)
-        local mainOnly = (itemName == 'item_aegis' or itemName == 'item_rapier' or itemName == 'item_gem'
-            or itemName == 'item_roshans_banner' or itemName == 'item_cheese' or itemName == 'item_refresher_shard')
-        local hasSpace = false
-        if mainOnly then
-            for slot = 0, 5 do
-                if bot:GetItemInSlot(slot) == nil then hasSpace = true; break end
-            end
-        else
-            hasSpace = (J.Item.GetEmptyInventoryAmount(bot) > 0)
+        -- Dota 2 Action_PickUpItem requires an empty main inventory slot (0..5) when non-stackable;
+        -- swapping a cheap item into an empty backpack slot needs 1 tick before calling Action_PickUpItem!
+        local hasMainSpace = false
+        for slot = 0, 5 do
+            if bot:GetItemInSlot(slot) == nil then hasMainSpace = true; break end
         end
-        if hasSpace then
+        if not hasMainSpace then
+            local isHighPrio = (itemName == 'item_aegis' or itemName == 'item_rapier' or itemName == 'item_gem'
+                or itemName == 'item_roshans_banner' or itemName == 'item_cheese' or itemName == 'item_refresher_shard')
+            if isHighPrio then
+                local emptyBack = J.Item.GetEmptyBackpackSlot(bot)
+                local lessValItem = J.Item.GetMainInvLessValItemSlot(bot)
+                if emptyBack ~= -1 and lessValItem ~= -1 then
+                    bot:ActionImmediate_SwapItems(emptyBack, lessValItem)
+                end
+            end
+            return
+        end
+        if hasMainSpace then
             if tryPickCount >= 3 and not Utils.SetContains(ignorePickupList, itemName) then
                 tryPickCount = 0
                 Utils.AddToSet(ignorePickupList, itemName)

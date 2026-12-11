@@ -100,6 +100,7 @@ local State = {
 	tormentorUnit = nil,
 	tormentorLastScan = -100,
 	tormentorLockActive = false,      -- tracks whether lock was active last tick (enables hysteresis + cooldown on drop!)
+	tormentorDropCooldownUntil = -100,-- cooldown after dropping an active soft lock so NW/push jitter never ping-pongs team!
 	tormentorLastClockCorner = nil,   -- tracks 5-min day/night corner flips so living Tormentor relocations reset override
 	tormentorEstShield = nil,         -- live estimated remaining shield (npc_dota_miniboss StatusHealth=1, GetHP stays 1.0!)
 	tormentorLastShieldTick = nil,
@@ -412,7 +413,10 @@ function S.UpdateTracker()
 		local level = GetHeroLevel(pid) or 1
 		local reviveTime = TrackRespawn(pid, alive, level, nil)
 		local prev = State.enemies[pid]
-		local lastSeenNW = prev and prev.lastSeenNW or (900 + level * 650)
+		local kills = (GetHeroKills and GetHeroKills(pid)) or 0
+		local assists = (GetHeroAssists and GetHeroAssists(pid)) or 0
+		local fallbackBase = 450 + level * 320 + kills * 200 + assists * 80
+		local lastSeenNW = (prev and prev.lastSeenNW and prev.lastSeenNW > 0) and prev.lastSeenNW or fallbackBase
 		local lastNWTime = prev and prev.lastNWTime or now
 		local nw = lastSeenNW
 
@@ -430,16 +434,12 @@ function S.UpdateTracker()
 			end
 			hp = J.GetHP(vis)
 		else
-			-- Non-compounding fog growth estimate from lastSeenNW (anchored by scoreboard KDA + level, capped at 90s drift)
+			-- Non-compounding fog growth estimate from lastSeenNW without overwriting real observed NW with inflated floors
 			local dtFog = math.max(0, now - lastNWTime)
-			local kills = (GetHeroKills and GetHeroKills(pid)) or 0
-			local assists = (GetHeroAssists and GetHeroAssists(pid)) or 0
-			local baseline = 600 + level * 520 + kills * 240 + assists * 100
-			if lastSeenNW < baseline then lastSeenNW = baseline end
 			local fogBonus = 0
 			if alive and dtFog > 5 then
-				local gps = turbo and 12 or 6
-				fogBonus = math.min(dtFog, 90) * gps
+				local gps = turbo and 8 or 4
+				fogBonus = math.min(dtFog, 60) * gps
 			end
 			nw = lastSeenNW + fogBonus
 			if alive and dtFog > 8 then
@@ -3205,7 +3205,7 @@ function S.GetTormentorLockLevel()
 	local respawnInterval = turbo and (5 * 60) or (10 * 60)
 	local nextSpawn = (State.tormentorKilledCount == 0) and firstSpawn or (State.tormentorLastKillTime + respawnInterval)
 
-	if now < nextSpawn - 60.0 or now < (State.tormentorUnkillableUntil or -100) then
+	if now < nextSpawn - 60.0 or now < (State.tormentorUnkillableUntil or -100) or now < (State.tormentorDropCooldownUntil or -100) then
 		State.tormentorLockActive = false
 		return "none"
 	end
@@ -3226,6 +3226,9 @@ function S.GetTormentorLockLevel()
 	-- Never pull 5 heroes off an active High-Ground (T3+) push campaign for a non-hard Tormentor!
 	local pCamp = State.pushCampaign
 	if not eligibleForHard and pCamp ~= nil and pCamp.active and (pCamp.targetTier or 0) >= 3 then
+		if wasLocked then
+			State.tormentorDropCooldownUntil = now + (turbo and 35.0 or 60.0)
+		end
 		State.tormentorLockActive = false
 		return "none"
 	end
@@ -3268,9 +3271,30 @@ function S.GetTormentorLockLevel()
 		State.tormentorLockActive = true
 		return "hard"
 	end
-	-- Subsequent (or late-game >25m) Tormentors: ONLY gather when team does NOT have a strong economic lead
+	-- Subsequent (or late-game >25m) Tormentors: ONLY gather when team does NOT have a strong economic lead.
+	-- Apply strong entry/exit hysteresis + drop cooldown so fog NW updates never ping-pong 5 heroes across the map!
 	local totalLead = State.totalAllyNW - State.totalEnemyNW
-	if totalLead < 4000 then
+	if wasLocked then
+		if State.tormentorStage == "attack" or totalLead < 5500 then
+			State.tormentorLockActive = true
+			return "soft"
+		end
+		State.tormentorDropCooldownUntil = now + (turbo and 35.0 or 60.0)
+		State.tormentorLockActive = false
+		return "none"
+	end
+
+	local myTeam = GetTeam()
+	local ourAnc = GetAncient(myTeam)
+	local baseThreat = J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+		or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1)
+	local activeDefenders = 0
+	for _, dInfo in pairs(State.assignedDefenders or {}) do
+		if dInfo ~= nil and now < (dInfo.untilTime or -100) then
+			activeDefenders = activeDefenders + 1
+		end
+	end
+	if not baseThreat and activeDefenders < 2 and totalLead < 3500 then
 		State.tormentorLockActive = true
 		return "soft"
 	end

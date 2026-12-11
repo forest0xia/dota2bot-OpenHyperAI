@@ -179,7 +179,7 @@ function X.SkillsComplement()
     end
 
     WalrusPunchDesire, WalrusPunchTarget = X.ConsiderWalrusPunch()
-    if WalrusPunchDesire > 0
+    if WalrusPunchDesire > 0 and J.IsValid(WalrusPunchTarget) and not WalrusPunchTarget:IsAttackImmune()
     then
         bot:Action_UseAbilityOnEntity(WalrusPunch, WalrusPunchTarget)
         return

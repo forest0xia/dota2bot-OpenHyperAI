@@ -29,6 +29,82 @@ function GetDesire()
 	-- J.Utils.SetCachedVars(cacheKey, res)
 	return RemapValClamped(J.GetHP(bot) * res, 0, 1, BOT_MODE_DESIRE_NONE, res)
 end
+local function IsItemInMainSlots(hItem)
+	if hItem == nil or hItem:IsNull() then return false end
+	for i = 0, 5 do
+		if bot:GetItemInSlot(i) == hItem then return true end
+	end
+	return false
+end
+
+local function FindWardInSlots(names)
+	-- Prefer main slots (0..5) first, then backpack (6..8) so supports still ward after stashing wards!
+	for i = 0, 8 do
+		local hItem = bot:GetItemInSlot(i)
+		if hItem ~= nil then
+			local sItemName = hItem:GetName()
+			for _, targetName in ipairs(names) do
+				if sItemName == targetName then
+					return hItem, i
+				end
+			end
+		end
+	end
+	return nil, -1
+end
+
+local function IsWardPlanable(hItem)
+	return hItem ~= nil and not hItem:IsNull() and not hItem:IsHidden() and hItem:IsFullyCastable()
+end
+
+local function TryMoveWardToMain(hItem)
+	if hItem == nil or hItem:IsNull() then return false end
+	local wardSlot = -1
+	for i = 0, 8 do
+		if bot:GetItemInSlot(i) == hItem then
+			wardSlot = i
+			break
+		end
+	end
+	if wardSlot >= 0 and wardSlot <= 5 then
+		return true
+	end
+	if wardSlot < 6 or wardSlot > 8 then
+		return false
+	end
+	local targetMain = nil
+	for ms = 0, 5 do
+		if bot:GetItemInSlot(ms) == nil then
+			targetMain = ms
+			break
+		end
+	end
+	if targetMain == nil then
+		local minCost = 999999
+		for ms = 0, 5 do
+			local it = bot:GetItemInSlot(ms)
+			if it ~= nil then
+				local n = it:GetName()
+				if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem'
+				and not string.find(n, 'boots') and n ~= 'item_power_treads' and n ~= 'item_guardian_greaves' then
+					local c = GetItemCost(n) or 99999
+					if c < minCost then
+						minCost = c
+						targetMain = ms
+					end
+				end
+			end
+		end
+	end
+	if targetMain ~= nil then
+		bot:ActionImmediate_SwapItems(wardSlot, targetMain)
+		if bot:DistanceFromFountain() > 0 and bot:DistanceFromSecretShop() > 0 then
+			bot._wardSwapReadyAt = DotaTime() + 6.25
+		end
+	end
+	return false
+end
+
 function GetDesireHelper()
     ObserverWard = nil
     SentryWard = nil
@@ -57,19 +133,10 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_NONE
 	end
 
-    for i = 0, 5 do
-        local hItem = bot:GetItemInSlot(i)
-        if hItem then
-            local sItemName = hItem:GetName()
-            if sItemName == 'item_ward_observer' or sItemName == 'item_ward_dispenser' then
-                ObserverWard = hItem
-				break
-            end
-        end
-    end
+    ObserverWard = FindWardInSlots({ 'item_ward_observer', 'item_ward_dispenser' })
 
     -- Observer: posture-aware scoring (offensive -> enemy jungle/push vision; defensive -> own jungle + enemy jungle gank entries)
-    if J.CanCastAbility(ObserverWard) then
+    if IsWardPlanable(ObserverWard) then
         local hAvailabeObserverWardSpots = W.GetAvailabeObserverWardSpots(bot)
         local teamObj = Strategy.GetTeamObjective()
         local myAnc = GetAncient(GetTeam())
@@ -124,19 +191,10 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_NONE
 	end
 
-	for i = 0, 5 do
-        local hItem = bot:GetItemInSlot(i)
-        if hItem then
-            local sItemName = hItem:GetName()
-            if sItemName == 'item_ward_sentry' or sItemName == 'item_ward_dispenser' then
-                SentryWard = hItem
-				break
-            end
-        end
-    end
+	SentryWard = FindWardInSlots({ 'item_ward_sentry', 'item_ward_dispenser' })
 
     -- Sentry
-    if J.CanCastAbility(SentryWard) then
+    if IsWardPlanable(SentryWard) then
         local hPossibleSentryWardSpots = W.GetPossibleSentryWardSpots(bot)
         hTargetSpot = W.GetClosestSentryWardSpot(bot, hPossibleSentryWardSpots)
 		if hTargetSpot and (not X.IsEnemyCloserToWardLocation(hTargetSpot.location) or J.IsRealInvisible(bot)) then
@@ -151,22 +209,15 @@ function GetDesireHelper()
 	return BOT_MODE_DESIRE_NONE
 end
 
-local function IsItemInMainSlots(hItem)
-	if hItem == nil or hItem:IsNull() then return false end
-	for i = 0, 5 do
-		if bot:GetItemInSlot(i) == hItem then return true end
-	end
-	return false
-end
-
 function Think()
 	if J.CanNotUseActionExceptQueue(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "ward") then return end
 	if hTargetSpot then
 		local wardSwapReady = DotaTime() >= (bot._wardSwapReadyAt or 0)
-		if ObserverWard and IsItemInMainSlots(ObserverWard) and J.CanCastAbility(ObserverWard) then
+		if ObserverWard and IsWardPlanable(ObserverWard) then
+			local inMain = TryMoveWardToMain(ObserverWard)
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nObserverWardCastRange then
-				if not wardSwapReady then return end
+				if not inMain or not wardSwapReady or not J.CanCastAbility(ObserverWard) then return end
 				if ObserverWard:GetName() == 'item_ward_observer' then
 					bot:Action_UseAbilityOnLocation(ObserverWard, hTargetSpot.location)
 				else
@@ -187,9 +238,10 @@ function Think()
 			end
 		end
 
-		if SentryWard and IsItemInMainSlots(SentryWard) and J.CanCastAbility(SentryWard) then
+		if SentryWard and IsWardPlanable(SentryWard) then
+			local inMain = TryMoveWardToMain(SentryWard)
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nSentryWardCastRange then
-				if not wardSwapReady then return end
+				if not inMain or not wardSwapReady or not J.CanCastAbility(SentryWard) then return end
 				local fLength = 0
 				if W.IsOtherWardClose(hTargetSpot.location, 'npc_dota_observer_wards', 300, true, false) then
 					fLength = 30

@@ -63,7 +63,7 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_quelling_blade",
 	"item_gauntlets",
 	"item_magic_stick",
-	"item_branches",
+	"item_double_branches",
 
 	"item_magic_wand",
 	"item_bracer",
