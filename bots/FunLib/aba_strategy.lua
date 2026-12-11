@@ -1368,7 +1368,7 @@ function S.GetTeamObjective()
 		}
 	-- 2. Tormentor commitment (0 deviators)
 	elseif S.GetTormentorLockLevel() ~= "none" then
-		local tLoc = State.tormentorLastLiveLoc or (J.IsDayTime() and TORMENTOR_DAY_LOC or TORMENTOR_NIGHT_LOC)
+		local tLoc = State.tormentorLastLiveLoc or J.GetTormentorLocation(myTeam)
 		obj = {
 			active = true,
 			posture = posture,
@@ -3207,8 +3207,27 @@ function S.GetTormentorLockLevel()
 		return "none"
 	end
 
-	-- Unified team killability gate with entry/exit hysteresis + mandatory 60s cooldown on drop!
 	local wasLocked = (State.tormentorLockActive == true)
+	-- Do not START a new Tormentor gather within 55s of the 5-minute day/night Tormentor teleport
+	-- (prevents marching 5 heroes to Top-Left at 49:20 only for Tormentor to teleport Bot-Right at 50:00!)
+	if not wasLocked and now >= firstSpawn and (now % 300) >= 245 then
+		State.tormentorLockActive = false
+		return "none"
+	end
+
+	-- First-Tormentor "hard" lock is ONLY valid during the early/mid first-spawn window (<=25m normal, <=13m turbo).
+	-- If the enemy quietly took the 15:00 Tormentor without our vision, NEVER hard-lock our team off a 48m HG push!
+	local firstHardCutoff = turbo and (13 * 60) or (25 * 60)
+	local eligibleForHard = (State.tormentorKilledCount == 0 and now <= firstHardCutoff)
+
+	-- Never pull 5 heroes off an active High-Ground (T3+) push campaign for a non-hard Tormentor!
+	local pCamp = State.pushCampaign
+	if not eligibleForHard and pCamp ~= nil and pCamp.active and (pCamp.targetTier or 0) >= 3 then
+		State.tormentorLockActive = false
+		return "none"
+	end
+
+	-- Unified team killability gate with entry/exit hysteresis + mandatory cooldown on drop!
 	local teamReady = EvaluateTeamTormentorReadiness(math.max(now, nextSpawn), turbo, wasLocked)
 	if not teamReady then
 		local stats = GetTormentorStatsAtTime(math.max(now, nextSpawn), turbo)
@@ -3216,8 +3235,8 @@ function S.GetTormentorLockLevel()
 			and State.tormentorEstShield ~= nil and State.tormentorEstShield < stats.shieldMax * 0.80)
 		if not torDamaged then
 			if wasLocked then
-				-- Dropped out of an active Tormentor attempt -> enforce 60s cooldown so we NEVER ping-pong!
-				State.tormentorUnkillableUntil = now + 60.0
+				-- Dropped out of an active Tormentor attempt -> enforce longer cooldown so we NEVER ping-pong!
+				State.tormentorUnkillableUntil = now + (turbo and 75.0 or 120.0)
 			end
 			State.tormentorLockActive = false
 			State.tormentorWindowOpenedAt = nil
@@ -3238,11 +3257,11 @@ function S.GetTormentorLockLevel()
 		return "none"
 	end
 
-	if State.tormentorKilledCount == 0 then
+	if eligibleForHard then
 		State.tormentorLockActive = true
 		return "hard"
 	end
-	-- Subsequent Tormentors: ONLY gather when team does NOT have an economic lead
+	-- Subsequent (or late-game >25m) Tormentors: ONLY gather when team does NOT have a strong economic lead
 	local totalLead = State.totalAllyNW - State.totalEnemyNW
 	if totalLead < 4000 then
 		State.tormentorLockActive = true
@@ -3692,9 +3711,37 @@ function S.EvaluateRoshanDecision(bot)
 		elseif ancientUnderSiege then
 			shouldExit = true
 			exitReason = "ancient_siege"
+		elseif camp.stage == "attack" and (now - (camp.attackStartedAt or camp.startedAt)) >= 22.0 then
+			-- Abort if squad is getting battered inside the pit without making real progress on Roshan
+			local roshHpPct = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive())
+				and J.GetHP(State.roshanLiveUnit) or 1.0
+			if roshHpPct > 0.55 then
+				local pitCores, pitCoreHp, lowPitAllies, totalPitAllies = 0, 0, 0, 0
+				for _, ally in pairs(State.allies) do
+					if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, roshLoc) <= 1800 then
+						totalPitAllies = totalPitAllies + 1
+						local hp = ally.hp or 1.0
+						if hp < 0.35 then lowPitAllies = lowPitAllies + 1 end
+						if ally.pos ~= nil and ally.pos <= 3 then
+							pitCores = pitCores + 1
+							pitCoreHp = pitCoreHp + hp
+						end
+					end
+				end
+				if (pitCores >= 1 and (pitCoreHp / pitCores) < 0.36)
+				or (totalPitAllies >= 2 and lowPitAllies >= 2)
+				or (now - (camp.attackStartedAt or camp.startedAt)) >= 75.0
+				then
+					shouldExit = true
+					exitReason = "squad_battered"
+				end
+			end
 		end
 
 		if shouldExit then
+			if exitReason ~= "roshan_dead" then
+				State.roshanAbortCooldownUntil = now + (turbo and 75.0 or 120.0)
+			end
 			State.roshanCampaign = nil
 			return { active = false, isSolo = false, phase = "exited", reason = exitReason, roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
 		end
@@ -3727,6 +3774,7 @@ function S.EvaluateRoshanDecision(bot)
 			local gatherTimeout = ((now - (camp.gatherStartedAt or camp.startedAt)) >= 35.0 and gatheredAllies >= 3)
 			if fullTeamReady or botsReadyAfterGrace or gatherTimeout or (roshDamaged and gatheredAllies >= 3) then
 				camp.stage = "attack"
+				camp.attackStartedAt = now
 			end
 		end
 
@@ -3779,15 +3827,41 @@ function S.EvaluateRoshanDecision(bot)
 	local isPostHG = (now <= (State.postHGRoshanPendingUntil or -100))
 
 	if roshAlive and baseSafe then
+		local roshOnCooldown = (now < (State.roshanAbortCooldownUntil or -100))
+		local nearPitRelocation = ((now % 300) >= 250)
 		local teamTriggerReason = nil
 		if humanPingedRosh and aliveAllies >= 4 then
 			teamTriggerReason = "rosh_human_ping"
-		elseif isPostHG and aliveAllies >= 4 then
+		elseif isPostHG and aliveAllies >= 4 and not roshOnCooldown then
 			-- Immediately take Roshan right after breaking High Ground (T3 + both Barracks) before 2nd HG!
 			teamTriggerReason = "rosh_post_hg"
 			State.postHGRoshanPendingUntil = -100
-		elseif not activePushInProgress and aliveAllies >= 5 and now >= minRoshTime and (isStalemate or isWindow) then
-			teamTriggerReason = isWindow and "rosh_window" or "rosh_stalemate"
+		elseif not activePushInProgress and not roshOnCooldown and not nearPitRelocation and aliveAllies >= 5 and now >= minRoshTime and (isStalemate or isWindow) then
+			-- For pure stalemate Roshan (5v5 enemies alive), require viable team physical/tanking power
+			-- so squishy all-caster lineups don't get chewed down to 10% HP inside the pit and throw a lead!
+			local canTakeStalemateRosh = true
+			if not isWindow then
+				local totalPhysDps = 0
+				local meleeCount = 0
+				for _, ally in pairs(State.allies) do
+					if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() then
+						local u = ally.unit
+						local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 60
+						local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.4
+						if spa <= 0.12 then spa = 1.4 end
+						totalPhysDps = totalPhysDps + (dmg / spa)
+						if u.GetAttackRange and u:GetAttackRange() <= 350 then
+							meleeCount = meleeCount + 1
+						end
+					end
+				end
+				if totalPhysDps < 340 and meleeCount == 0 then
+					canTakeStalemateRosh = false
+				end
+			end
+			if canTakeStalemateRosh then
+				teamTriggerReason = isWindow and "rosh_window" or "rosh_stalemate"
+			end
 		end
 
 		if teamTriggerReason ~= nil then

@@ -85,7 +85,10 @@ sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_priest_outfit",
+	"item_blood_grenade",
+	"item_tango",
+	"item_double_branches",
+	"item_magic_wand",
 	"item_tranquil_boots",
 	"item_solar_crest",
 	"item_glimmer_cape",

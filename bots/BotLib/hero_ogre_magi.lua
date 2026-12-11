@@ -1148,7 +1148,7 @@ function X.ConsiderFireShield()
 				end
 
 				if enemyTarget:IsHero()
-				and not enemyTarget:IsIllusion()
+				and not J.IsSuspiciousIllusion(enemyTarget)
 				then
 					return BOT_ACTION_DESIRE_HIGH, enemyTarget, "AS-保护队友:"..J.Chat.GetNormName(enemyTarget)
 				end

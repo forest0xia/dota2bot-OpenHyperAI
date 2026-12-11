@@ -11,6 +11,70 @@ local CounterItems = require( GetScriptDirectory()..'/FunLib/aba_counter_items')
 
 local X = {}
 
+-- Guard against Dota 2 invalid order (70) "Item cannot be sold" & (68) "Can't pick up item, no room in inventory"
+local UNSELLABLE_ITEMS = {
+	item_aegis = true,
+	item_rapier = true,
+	item_gem = true,
+	item_cheese = true,
+	item_refresher_shard = true,
+	item_roshans_banner = true,
+	item_moon_shard = true,
+	item_tpscroll = true,
+	item_tango_single = true,
+	item_famango = true,
+	item_great_famango = true,
+	item_greater_famango = true,
+	item_grisgris = true,
+	item_foragers_kit = true,
+	item_foragers_health = true,
+	item_foragers_mana = true,
+	item_foragers_stats = true,
+	item_tier1_token = true,
+	item_tier2_token = true,
+	item_tier3_token = true,
+	item_tier4_token = true,
+	item_tier5_token = true,
+}
+
+local MAIN_ONLY_PICKUP_ITEMS = {
+	item_aegis = true,
+	item_rapier = true,
+	item_gem = true,
+}
+
+local function HasEmptyMainSlot(hBot)
+	for slot = 0, 5 do
+		if hBot:GetItemInSlot(slot) == nil then
+			return true
+		end
+	end
+	return false
+end
+
+local function CanSafelySellItem(hBot, hItem)
+	if hBot == nil or hItem == nil or hItem:IsNull() then return false end
+	if GetGameMode() ~= 23 and hBot:DistanceFromFountain() > 220 and hBot:DistanceFromSecretShop() > 220 then
+		return false
+	end
+	local name = hItem:GetName()
+	if name == nil or UNSELLABLE_ITEMS[name] then return false end
+	if string.find(name, 'token') or string.find(name, 'famango') or string.find(name, 'foragers') or string.find(name, 'enhancement_') then
+		return false
+	end
+	local cost = GetItemCost(name) or 0
+	if cost <= 0 then return false end
+	return true
+end
+
+local function SafeSellItem(hBot, hItem)
+	if CanSafelySellItem(hBot, hItem) then
+		hBot:ActionImmediate_SellItem(hItem)
+		return true
+	end
+	return false
+end
+
 if bot:IsInvulnerable()
 	or not bot:IsHero()
 	or bot:IsIllusion()
@@ -761,18 +825,23 @@ function ItemPurchaseThink()
 		end
 	end
 
-	-- try to recover own dropped items (excluding tEarlyConsumableItem so bots don't re-loot intentionally discarded early items)
+	-- try to recover own dropped items (excluding early consumables & intentionally dropped lotuses, and require free inventory space!)
 	local dropped = GetDroppedItemList()
 	for _, d in pairs(dropped) do
-		if d ~= nil and d.owner == bot and d.item ~= nil
-		and not string.find(d.item:GetName(), 'token')
-		and not Utils.HasValue(Item['tEarlyConsumableItem'], d.item:GetName()) then
-			local dist = GetUnitToLocationDistance(bot, d.location)
-			if dist > 200 and dist < 1000 then
-				bot:Action_MoveToLocation(d.location)
-			elseif dist <= 100 then
-				bot:Action_PickUpItem(d.item)
-				return
+		if d ~= nil and d.owner == bot and d.item ~= nil and not d.item:IsNull() then
+			local dName = d.item:GetName()
+			local hasRoom = MAIN_ONLY_PICKUP_ITEMS[dName] and HasEmptyMainSlot(bot) or (Item.GetEmptyInventoryAmount(bot) > 0)
+			if hasRoom
+			and not string.find(dName, 'token')
+			and not string.find(dName, 'famango')
+			and not Utils.HasValue(Item['tEarlyConsumableItem'], dName) then
+				local dist = GetUnitToLocationDistance(bot, d.location)
+				if dist > 200 and dist < 1000 then
+					bot:Action_MoveToLocation(d.location)
+				elseif dist <= 100 then
+					bot:Action_PickUpItem(d.item)
+					return
+				end
 			end
 		end
 	end
@@ -1205,7 +1274,7 @@ function ItemPurchaseThink()
 
 		if slotToSell ~= nil
 		then
-			bot:ActionImmediate_SellItem( bot:GetItemInSlot( slotToSell ) )
+			SafeSellItem( bot, bot:GetItemInSlot( slotToSell ) )
 		end
 
 		bot.fullInvCheck = currentTime
@@ -1226,7 +1295,7 @@ function ItemPurchaseThink()
 
 		if botWorth > 23000 then
 			if Item.HasItem( bot, "item_hand_of_midas" ) then
-				bot:ActionImmediate_SellItem(bot:GetItemInSlot(bot:FindItemSlot('item_hand_of_midas')))
+				SafeSellItem( bot, bot:GetItemInSlot(bot:FindItemSlot('item_hand_of_midas')) )
 			end
 		end
 
@@ -1238,7 +1307,7 @@ function ItemPurchaseThink()
 				local bootsSlot = bot:FindItemSlot( Item['tEarlyBoots'][i] )
 				if bootsSlot >= 0
 				then
-					bot:ActionImmediate_SellItem( bot:GetItemInSlot( bootsSlot ) )
+					SafeSellItem( bot, bot:GetItemInSlot( bootsSlot ) )
 				end
 			end
 		end
@@ -1247,7 +1316,7 @@ function ItemPurchaseThink()
 	if Item.HasItem(bot, 'item_mask_of_madness')
 	and Item.HasItem(bot, 'item_satanic')
 	then
-		bot:ActionImmediate_SellItem(bot:GetItemInSlot(bot:FindItemSlot('item_mask_of_madness')))
+		SafeSellItem( bot, bot:GetItemInSlot(bot:FindItemSlot('item_mask_of_madness')) )
 	end
 
 	-- Cores drop normal/great lotuses after 30min to free up slots for real items.
@@ -1427,7 +1496,7 @@ function SetPairedItems(itemList)
 		local nOldSlot = bot:FindItemSlot( itemList[i] )
 		if nNewSlot >= 0 and nOldSlot >= 0
 		then
-			bot:ActionImmediate_SellItem( bot:GetItemInSlot( nOldSlot ) )
+			SafeSellItem( bot, bot:GetItemInSlot( nOldSlot ) )
 		end
 	end
 end

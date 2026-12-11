@@ -99,7 +99,9 @@ sRoleItemsBuyList['pos_3'] = {
 
 -- [Improvement #10] Pos 4 item build: rod_of_atos early for root -> hook setup
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
+	"item_blood_grenade",
+	"item_tango",
+	"item_double_branches",
 	"item_tranquil_boots",
 	"item_magic_wand",
 	"item_rod_of_atos",--

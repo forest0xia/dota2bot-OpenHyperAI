@@ -348,15 +348,18 @@ function Think()
 		return dmg / spa
 	end
 
-	local function CountAlliesInsidePit(refRoshLoc)
-		local cnt = 0
+	local function CountHealthyAlliesInsidePit(refRoshLoc)
+		local total, healthy = 0, 0
 		for i = 1, 5 do
 			local m = GetTeamMember(i)
 			if m ~= nil and not m:IsNull() and m:IsAlive() and not m:IsIllusion() and IsInsideRoshanPit(m:GetLocation(), refRoshLoc) then
-				cnt = cnt + 1
+				total = total + 1
+				if J.GetHP(m) >= 0.45 then
+					healthy = healthy + 1
+				end
 			end
 		end
-		return cnt
+		return total, healthy
 	end
 
 	-- Move toward active Roshan pit when far away (also snaps back immediately if pushed past 1600u leash!)
@@ -373,13 +376,16 @@ function Think()
 		local rLoc = rosh:GetLocation()
 		local myPos = J.GetPosition(bot)
 		local myPhysDps = GetHeroPhysicalRoshDPS(bot)
-		local alliesInPit = CountAlliesInsidePit(rLoc)
-		local isCasterSupport = (not dec.isSolo) and (myPos >= 4) and (not J.IsCore(bot)) and (myPhysDps < 95.0)
+		local isMeleeHero = (bot:GetAttackRange() <= 350)
+		local alliesInPit, healthyInPit = CountHealthyAlliesInsidePit(rLoc)
+		-- Only RANGED low-DPS caster supports hold river watch outside; melee supports (Omniknight/Clock/ET/Undying)
+		-- MUST enter the pit to share Roshan tanking so squishy ranged cores (SF/Sniper/Bex) don't get bashed to 10% HP!
+		local isRangedCasterSupport = (not dec.isSolo) and (not isMeleeHero) and (myPos >= 4) and (not J.IsCore(bot)) and (myPhysDps < 95.0)
 			and (not J.HasItem(bot, 'item_desolator')) and (not J.HasItem(bot, 'item_assault'))
 		local roshLowFinish = J.GetHP(rosh) < 0.18
-		local shouldEnterPit = (not isCasterSupport) or (alliesInPit == 0) or roshLowFinish
+		local shouldEnterPit = (not isRangedCasterSupport) or (alliesInPit == 0) or (healthyInPit == 0 and J.GetHP(bot) >= 0.65) or roshLowFinish
 
-		-- Low-DPS caster support when core/tanker is already inside pit: hold river watch perch for vision & support spells!
+		-- Low-DPS ranged caster support when a healthy core/tanker is already inside pit: hold river watch perch!
 		if not shouldEnterPit then
 			bot._ursaPrechargingRosh = false
 			-- Keep target cleared from outside-pit auto-attack so engine never locks us into futile outside-pit attacks

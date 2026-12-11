@@ -1495,7 +1495,9 @@ function J.GetItem(itemName)
 end
 
 function J.GetItem2(bot, sItemName)
-	for i = 0, 16
+	-- Only check usable slots (main 0..5, TP 15, neutral 16); never return backpack (6..8) or stash (9..14) items!
+	local usableSlots = { 0, 1, 2, 3, 4, 5, 15, 16 }
+	for _, i in ipairs(usableSlots)
 	do
 		local item = bot:GetItemInSlot(i)
 		if item ~= nil

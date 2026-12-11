@@ -1792,13 +1792,29 @@ end
 
 function ItemOpsThink()
     if PickedItem ~= nil then
-        if J.Item.GetEmptyInventoryAmount(bot) > 0 and not PickedItem.item:IsNull() then
-            local itemName = PickedItem.item:GetName()
-            if tryPickCount >= 3 and not Utils.SetContains(itemName) then
-                tryPickCount = 0
-                Utils.AddToSet(ignorePickupList, PickedItem.item)
+        if PickedItem.item == nil or PickedItem.item:IsNull() then
+            PickedItem = nil
+            return
+        end
+        local itemName = PickedItem.item:GetName()
+        -- Main-inventory-only drops (Aegis / Rapier / Gem) cannot go into backpack slots 6-8
+        local mainOnly = (itemName == 'item_aegis' or itemName == 'item_rapier' or itemName == 'item_gem')
+        local hasSpace = false
+        if mainOnly then
+            for slot = 0, 5 do
+                if bot:GetItemInSlot(slot) == nil then hasSpace = true; break end
             end
-            if not Utils.SetContains(itemName) and not Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
+        else
+            hasSpace = (J.Item.GetEmptyInventoryAmount(bot) > 0)
+        end
+        if hasSpace then
+            if tryPickCount >= 3 and not Utils.SetContains(ignorePickupList, itemName) then
+                tryPickCount = 0
+                Utils.AddToSet(ignorePickupList, itemName)
+            end
+            if not Utils.SetContains(ignorePickupList, itemName)
+            and not string.find(itemName, 'famango')
+            and not Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
                 if itemName == 'item_aegis' or itemName == 'item_cheese' then
                     if J.GetPosition(bot) <= 3 and not J.HasItem(bot, 'item_aegis') then
                         GoPickUpItem(PickedItem)

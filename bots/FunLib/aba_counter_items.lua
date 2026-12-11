@@ -487,7 +487,7 @@ function CI.AnalyzeEnemyLineup()
 	-- Live scan visible enemy heroes for Glimmer Cape / Ghost / Aeon / Eul / Orchid (mid-game counter adaptation!)
 	local liveEnemies = GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}
 	for _, e in pairs(liveEnemies) do
-		if e ~= nil and not e:IsNull() and e:IsHero() and not e:IsIllusion() then
+		if e ~= nil and not e:IsNull() and e:IsHero() and not J.IsSuspiciousIllusion(e) then
 			if Item.HasItem(e, "item_glimmer_cape") then
 				profile.liveGlimmerCount = profile.liveGlimmerCount + 1
 				profile.glimmerSaveCount = profile.glimmerSaveCount + 1
