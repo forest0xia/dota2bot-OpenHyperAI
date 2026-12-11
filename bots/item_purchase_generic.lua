@@ -41,6 +41,9 @@ local MAIN_ONLY_PICKUP_ITEMS = {
 	item_aegis = true,
 	item_rapier = true,
 	item_gem = true,
+	item_roshans_banner = true,
+	item_cheese = true,
+	item_refresher_shard = true,
 }
 
 local function HasEmptyMainSlot(hBot)
@@ -596,8 +599,9 @@ function ItemPurchaseThink()
 			local item = bot:GetItemInSlot(entry.slot)
 			if item ~= nil then
 				if string.find(entry.name, 'recipe') or entry.cost < 1000 then
-					bot:ActionImmediate_SellItem(item)
-					print("[ARDM] Sold: "..entry.name.." (cost: "..entry.cost..")")
+					if SafeSellItem(bot, item) then
+						print("[ARDM] Sold: "..entry.name.." (cost: "..entry.cost..")")
+					end
 				end
 			end
 		end
@@ -613,9 +617,10 @@ function ItemPurchaseThink()
 				if nFreeSlots >= MIN_FREE_SLOTS then break end
 				local item = bot:GetItemInSlot(entry.slot)
 				if item ~= nil then
-					bot:ActionImmediate_SellItem(item)
-					print("[ARDM] Sold (full inv): "..entry.name.." (cost: "..entry.cost..")")
-					nFreeSlots = nFreeSlots + 1
+					if SafeSellItem(bot, item) then
+						print("[ARDM] Sold (full inv): "..entry.name.." (cost: "..entry.cost..")")
+						nFreeSlots = nFreeSlots + 1
+					end
 				end
 			end
 		end

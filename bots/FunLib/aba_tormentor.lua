@@ -227,6 +227,16 @@ function T.Think(bot)
 	-- 5. Marching in / waiting outside Radiance aura (1200u) if live pit squad cannot safely burst Tormentor!
 	if dec.exitAura or not dec.canAttack then
 		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
+		-- Closest healthy ally MUST peek within 650u of pitLoc once spawn passes even when exitAura is true,
+		-- otherwise all 5 bots hold at 1160u outside 950u scan/vision range and never detect an already-killed empty pad!
+		if dec.pastSpawn and dec.tormentorUnit == nil and IsClosestAliveBotTo(bot, pitLoc) and J.GetHP(bot) >= 0.45 then
+			if distToPit > 620 then
+				bot:Action_MoveToLocation(J.VectorTowards(pitLoc, bot:GetLocation(), 520))
+			end
+			-- Hold peek vision (~520-620u) for 1.5s until MonitorTormentorLifecycle spots Tormentor or confirms empty pad!
+			return true
+		end
+
 		-- If live DPS/HP check says current pit squad CANNOT kill Tormentor without dying to Reflect+Radiance,
 		-- IMMEDIATELY exit The Shining's 1000u Radiance aura (step to 1160u — outside 1000u aura, inside 1800u regroup count!)
 		if dec.exitAura then

@@ -118,11 +118,28 @@ end
 
 -- === existing functions, now reusing context ===
 
+local fLaneRetreatHoldUntil = -90
+local fLaneRetreatHoldDesire = 0
+
 function GetDesire()
     -- local cacheKey = 'GetRetreatDesire'..tostring(bot:GetPlayerID())
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
     local res = GetDesireHelper()
+    -- Laning-phase retreat hysteresis: prevent 0.25s LANING <-> RETREAT ping-pong when stepping 1 unit
+    -- back drops creep/hero aggro immediately, causing the bot to jitter back into lane on the next frame!
+    local now = DotaTime()
+    if bot:IsAlive() and J.IsInLaningPhase() and bot:DistanceFromFountain() > 1400 then
+        if res >= 0.55 then
+            fLaneRetreatHoldUntil = now + 0.85
+            fLaneRetreatHoldDesire = math.min(res, 0.68)
+        elseif bot:GetActiveMode() == BOT_MODE_RETREAT and now < fLaneRetreatHoldUntil then
+            res = math.max(res, fLaneRetreatHoldDesire * 0.90)
+        end
+    else
+        fLaneRetreatHoldUntil = -90
+        fLaneRetreatHoldDesire = 0
+    end
     -- During 1st Tormentor hard lock, don't let low-mana / stash-item retreat hijack healthy bots
     -- (<50% HP heal-at-fountain is already handled cleanly inside mode_side_shop_generic!)
     if Strategy.GetTormentorLockLevel() == "hard"

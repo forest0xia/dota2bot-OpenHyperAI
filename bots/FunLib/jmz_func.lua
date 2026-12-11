@@ -1921,6 +1921,7 @@ function J.IsWillBeCastUnitTargetSpell( bot, nRadius )
 	for _, npcEnemy in pairs( enemyList )
 	do
 		if npcEnemy ~= nil and npcEnemy:IsAlive()
+			and npcEnemy:IsHero() and not J.IsRoshan(npcEnemy) and not J.IsTormentor(npcEnemy)
 			and ( npcEnemy:IsCastingAbility() or npcEnemy:IsUsingAbility() )
 			and npcEnemy:IsFacingLocation( bot:GetLocation(), 20 )
 		then
@@ -1963,6 +1964,7 @@ function J.IsWillBeCastPointSpell( bot, nRadius )
 	for _, npcEnemy in pairs( enemyList )
 	do
 		if npcEnemy ~= nil and npcEnemy:IsAlive()
+			and npcEnemy:IsHero() and not J.IsRoshan(npcEnemy) and not J.IsTormentor(npcEnemy)
 			and ( npcEnemy:IsCastingAbility() or npcEnemy:IsUsingAbility() )
 			and npcEnemy:IsFacingLocation( bot:GetLocation(), 50 )
 		then
@@ -4142,7 +4144,8 @@ end
 
 function J.IsCastingUltimateAbility( bot )
 
-	if bot:CanBeSeen() and (bot:IsCastingAbility() or bot:IsUsingAbility())
+	if bot ~= nil and not bot:IsNull() and bot:IsHero() and not J.IsRoshan(bot) and not J.IsTormentor(bot)
+		and bot:CanBeSeen() and (bot:IsCastingAbility() or bot:IsUsingAbility())
 	then
 		local nAbility = bot:GetCurrentActiveAbility()
 		if nAbility ~= nil
@@ -5695,6 +5698,7 @@ function J.DidEnemyCastAbility()
 	for _, npcEnemy in pairs(nEnemyHeroes)
 	do
 		if npcEnemy ~= nil and npcEnemy:IsAlive()
+		and npcEnemy:IsHero() and not J.IsRoshan(npcEnemy) and not J.IsTormentor(npcEnemy)
 		and npcEnemy:IsFacingLocation(bot:GetLocation(), 30)
 		and (npcEnemy:IsCastingAbility() or npcEnemy:IsUsingAbility())
 		then

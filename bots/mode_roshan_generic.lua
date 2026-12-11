@@ -53,40 +53,38 @@ local function FindLiveRoshan(roshLoc)
 end
 
 local function EnsureMainSlotForRoshDrop(itemName)
-	local needMainSlot = (itemName == 'item_aegis')
-	local maxSlot = needMainSlot and 5 or 8
-	for slot = 0, maxSlot do
+	-- Require an empty main inventory slot (0..5) for all Roshan drops (Aegis / Banner / Cheese / Refresher Shard)
+	-- so bots never trigger invalid order 68 when main slots 0..5 are full and backpack 6..8 has space.
+	for slot = 0, 5 do
 		if bot:GetItemInSlot(slot) == nil then
 			return true
 		end
 	end
-	if needMainSlot then
-		local freeBack = nil
-		for slot = 6, 8 do
-			if bot:GetItemInSlot(slot) == nil then
-				freeBack = slot
-				break
-			end
+	local freeBack = nil
+	for slot = 6, 8 do
+		if bot:GetItemInSlot(slot) == nil then
+			freeBack = slot
+			break
 		end
-		if freeBack ~= nil then
-			local cheapestSlot, cheapestCost = nil, 999999
-			for slot = 0, 5 do
-				local it = bot:GetItemInSlot(slot)
-				if it ~= nil then
-					local n = it:GetName()
-					if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' then
-						local cost = GetItemCost(n) or 99999
-						if cost < cheapestCost then
-							cheapestCost = cost
-							cheapestSlot = slot
-						end
+	end
+	if freeBack ~= nil then
+		local cheapestSlot, cheapestCost = nil, 999999
+		for slot = 0, 5 do
+			local it = bot:GetItemInSlot(slot)
+			if it ~= nil then
+				local n = it:GetName()
+				if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' and n ~= 'item_roshans_banner' then
+					local cost = GetItemCost(n) or 99999
+					if cost < cheapestCost then
+						cheapestCost = cost
+						cheapestSlot = slot
 					end
 				end
 			end
-			if cheapestSlot ~= nil then
-				bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
-				return false
-			end
+		end
+		if cheapestSlot ~= nil then
+			bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
+			return false
 		end
 	end
 	return false
@@ -271,7 +269,7 @@ function Think()
 	-- 1. Priority pickup: Aegis / Cheese / Refresher Shard / Roshan's Banner
 	if distToPit <= 1300 then
 		for _, drop in pairs(GetDroppedItemList() or {}) do
-			if drop ~= nil and drop.item ~= nil and drop.location ~= nil then
+			if drop ~= nil and drop.item ~= nil and not drop.item:IsNull() and drop.location ~= nil then
 				local iName = drop.item:GetName()
 				if (iName == 'item_aegis' or iName == 'item_cheese' or iName == 'item_refresher_shard' or iName == 'item_roshans_banner')
 				and J.GetDistance(drop.location, roshLoc) <= 1200 then

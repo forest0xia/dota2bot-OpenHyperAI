@@ -3013,6 +3013,9 @@ function S.RecordTormentorKilled(killTime, killedHereLoc)
 	State.tormentorStage = "gather"
 	State.tormentorGatherStartedAt = nil
 	State.tormentorFullBotsAt = nil
+	State.tormentorAttackEnteredAt = nil
+	State.tormentorRegroupStallAt = nil
+	State.tormentorFailCount = 0
 	State.tormentorWindowOpenedAt = nil
 	State.tormentorEmptyPitSightSince = nil
 	State.tormentorEnemySeenAtPitAt = -999
@@ -3215,10 +3218,10 @@ function S.GetTormentorLockLevel()
 		return "none"
 	end
 
-	-- First-Tormentor "hard" lock is ONLY valid during the early/mid first-spawn window (<=25m normal, <=13m turbo).
-	-- If the enemy quietly took the 15:00 Tormentor without our vision, NEVER hard-lock our team off a 48m HG push!
+	-- First-Tormentor "hard" lock is ONLY valid during the early/mid first-spawn window (<=25m normal, <=13m turbo)
+	-- and before 2 failed kill attempts (prevents underpowered lineups from hard-locking 10+ min on Tormentor!).
 	local firstHardCutoff = turbo and (13 * 60) or (25 * 60)
-	local eligibleForHard = (State.tormentorKilledCount == 0 and now <= firstHardCutoff)
+	local eligibleForHard = (State.tormentorKilledCount == 0 and now <= firstHardCutoff and (State.tormentorFailCount or 0) < 2)
 
 	-- Never pull 5 heroes off an active High-Ground (T3+) push campaign for a non-hard Tormentor!
 	local pCamp = State.pushCampaign
@@ -3235,14 +3238,18 @@ function S.GetTormentorLockLevel()
 			and State.tormentorEstShield ~= nil and State.tormentorEstShield < stats.shieldMax * 0.80)
 		if not torDamaged then
 			if wasLocked then
-				-- Dropped out of an active Tormentor attempt -> enforce longer cooldown so we NEVER ping-pong!
-				State.tormentorUnkillableUntil = now + (turbo and 75.0 or 120.0)
+				-- Dropped out of an active Tormentor attempt -> enforce longer cooldown & track fail count so we NEVER loop!
+				State.tormentorFailCount = (State.tormentorFailCount or 0) + 1
+				local cd = (State.tormentorFailCount >= 2) and (turbo and 150.0 or 270.0) or (turbo and 100.0 or 180.0)
+				State.tormentorUnkillableUntil = now + cd
 			end
 			State.tormentorLockActive = false
 			State.tormentorWindowOpenedAt = nil
 			State.tormentorStage = "gather"
 			State.tormentorGatherStartedAt = nil
 			State.tormentorFullBotsAt = nil
+			State.tormentorAttackEnteredAt = nil
+			State.tormentorRegroupStallAt = nil
 			State.tormentorEstShield = nil
 			return "none"
 		end
@@ -3286,6 +3293,8 @@ function S.EvaluateTormentorDecision(bot)
 		State.tormentorStage = "gather"
 		State.tormentorGatherStartedAt = nil
 		State.tormentorFullBotsAt = nil
+		State.tormentorAttackEnteredAt = nil
+		State.tormentorRegroupStallAt = nil
 
 		-- Post-kill Alleviation healing zone (7.42: 900u radius, 15s duration):
 		-- Stay inside the free healing aura for a few seconds after killing Tormentor instead of walking home injured!
@@ -3489,39 +3498,59 @@ function S.EvaluateTormentorDecision(bot)
 			local gatherTimeout = (now >= nextSpawn + 10.0 and State.tormentorGatherStartedAt ~= nil and (now - State.tormentorGatherStartedAt) >= 40.0 and gatheredAllies >= minSquadNeeded)
 			if fullTeamReady or botsReadyAfterGrace or gatherTimeout or (alreadyDamaged and gatheredAllies >= minSquadNeeded) then
 				State.tormentorStage = "attack"
+				State.tormentorAttackEnteredAt = now
 			end
 		end
 	else
+		if State.tormentorAttackEnteredAt == nil then
+			State.tormentorAttackEnteredAt = now
+		end
 		-- If squad got wiped/scattered at a contested pit, fall back to "gather" at nearest tower instead of feeding 1-by-1!
 		if alliesAtPit <= 1 and enemiesAtPit >= 2 and not alreadyDamaged and aliveAllies >= 2 then
 			State.tormentorStage = "gather"
 			State.tormentorGatherStartedAt = now
 			State.tormentorFullBotsAt = nil
+			State.tormentorAttackEnteredAt = nil
 		end
 	end
 
 	local inAttackPhase = (State.tormentorStage == "attack")
 	local isEngagingPit = inAttackPhase and (now >= nextSpawn) and (liveUnit ~= nil) and (alliesAtPit >= 3)
-	local pitCanKill, pitHealthyCount = EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, isEngagingPit)
+	local pitCanKill, pitHealthyCount, _, remShieldVal, shieldMaxVal = EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, isEngagingPit)
 	local canAttack = inAttackPhase and (now >= nextSpawn) and (pitCanKill or (alreadyDamaged and pitHealthyCount >= 4))
-	-- If ALL alive bots are already assembled within 1800u of pit and STILL cannot pass the killability check
-	-- for >18s (e.g. missing human DPS or team underpowered), release cleanly for 90s instead of stalling!
-	if inAttackPhase and (now >= nextSpawn) and (not canAttack) and pitHealthyCount >= math.max(3, aliveBots) then
+	-- Stall / battered-squad / sustained-fight timeout:
+	-- 1) If allies are at pit past spawn and STILL cannot safely attack for >=20s (even after taking reflect damage!),
+	--    do NOT sit outside the aura for 60s waiting to passively regen while Tormentor full-regens its shield!
+	-- 2) If attack phase past spawn exceeds 65s with Tormentor still >35% shield (or unspotted), abort cleanly!
+	local abortReason = nil
+	if inAttackPhase and (now >= nextSpawn) and (not canAttack) and alliesAtPit >= 2 then
 		if State.tormentorRegroupStallAt == nil then
 			State.tormentorRegroupStallAt = now
-		elseif (now - State.tormentorRegroupStallAt) >= 18.0 then
-			State.tormentorUnkillableUntil = now + 90.0
-			State.tormentorLockActive = false
-			State.tormentorWindowOpenedAt = nil
-			State.tormentorStage = "gather"
-			State.tormentorGatherStartedAt = nil
-			State.tormentorFullBotsAt = nil
-			State.tormentorRegroupStallAt = nil
-			State.tormentorEstShield = nil
-			return { active = false, lockLevel = "none", phase = "abort_too_weak", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = pitHealthyCount }
+		elseif (now - State.tormentorRegroupStallAt) >= 20.0 then
+			abortReason = "abort_too_weak"
 		end
 	else
 		State.tormentorRegroupStallAt = nil
+	end
+	if abortReason == nil and inAttackPhase and (now >= nextSpawn) and State.tormentorAttackEnteredAt ~= nil then
+		local engagedElapsed = now - math.max(nextSpawn, State.tormentorAttackEnteredAt)
+		if engagedElapsed >= 65.0 and (liveUnit == nil or (remShieldVal or 9999) > (shieldMaxVal or 2500) * 0.35) then
+			abortReason = "abort_timeout"
+		end
+	end
+	if abortReason ~= nil then
+		State.tormentorFailCount = (State.tormentorFailCount or 0) + 1
+		local cd = (State.tormentorFailCount >= 2) and (turbo and 150.0 or 270.0) or (turbo and 100.0 or 180.0)
+		State.tormentorUnkillableUntil = now + cd
+		State.tormentorLockActive = false
+		State.tormentorWindowOpenedAt = nil
+		State.tormentorStage = "gather"
+		State.tormentorGatherStartedAt = nil
+		State.tormentorFullBotsAt = nil
+		State.tormentorAttackEnteredAt = nil
+		State.tormentorRegroupStallAt = nil
+		State.tormentorEstShield = nil
+		return { active = false, lockLevel = "none", phase = abortReason, desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, pastSpawn = (now >= nextSpawn + 3.0), alliesReady = pitHealthyCount }
 	end
 	-- If we are in attack phase past spawn and bots are at the pit, but LIVE DPS/HP cannot burst Tormentor
 	-- without wiping to Reflect + Radiance -> STOP attacking & exit the 1200u Radiance aura to wait for full squad!
@@ -3545,6 +3574,7 @@ function S.EvaluateTormentorDecision(bot)
 		respawnedTP = respawnedTP,
 		holdOutside = false,
 		exitAura = exitAura,
+		pastSpawn = (now >= nextSpawn + 3.0),
 		desire = desire,
 	}
 end

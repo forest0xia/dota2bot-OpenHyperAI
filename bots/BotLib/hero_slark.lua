@@ -612,6 +612,7 @@ function X.IsEnemyCastAbility()
 	for _, npcEnemy in pairs( enemyList )
 	do
 		if npcEnemy ~= nil and npcEnemy:IsAlive()
+			and npcEnemy:IsHero() and not J.IsRoshan(npcEnemy) and not J.IsTormentor(npcEnemy)
 			and ( npcEnemy:IsCastingAbility() or npcEnemy:IsUsingAbility() )
 			and npcEnemy:IsFacingLocation( bot:GetLocation(), 30 )
 		then

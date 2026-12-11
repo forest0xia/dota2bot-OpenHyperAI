@@ -1798,8 +1798,9 @@ function ItemOpsThink()
             return
         end
         local itemName = PickedItem.item:GetName()
-        -- Main-inventory-only drops (Aegis / Rapier / Gem) cannot go into backpack slots 6-8
-        local mainOnly = (itemName == 'item_aegis' or itemName == 'item_rapier' or itemName == 'item_gem')
+        -- Main-inventory-only / Roshan drops require an empty main slot (0..5)
+        local mainOnly = (itemName == 'item_aegis' or itemName == 'item_rapier' or itemName == 'item_gem'
+            or itemName == 'item_roshans_banner' or itemName == 'item_cheese' or itemName == 'item_refresher_shard')
         local hasSpace = false
         if mainOnly then
             for slot = 0, 5 do
@@ -1829,10 +1830,26 @@ function ItemOpsThink()
 end
 
 function GoPickUpItem(goPickItem)
+    if goPickItem == nil or goPickItem.item == nil or goPickItem.item:IsNull() then
+        PickedItem = nil
+        return
+    end
     local distance = GetUnitToLocationDistance(bot, goPickItem.location)
     if distance > 200 and distance < 2000 then
         bot:Action_MoveToLocation(goPickItem.location)
     elseif distance <= 100 then
+        -- Verify dropped physical item still exists in world (avoids invalid order 9 when already picked up!)
+        local stillOnGround = false
+        for _, d in pairs(GetDroppedItemList() or {}) do
+            if d ~= nil and d.item == goPickItem.item then
+                stillOnGround = true
+                break
+            end
+        end
+        if not stillOnGround then
+            PickedItem = nil
+            return
+        end
         tryPickCount = tryPickCount + 1
         bot:Action_PickUpItem(goPickItem.item)
         return
@@ -1992,9 +2009,14 @@ function TrySellOrDropItem()
 				local itemSlot = bot:FindItemSlot( itemName )
 				if itemSlot >= 6 and itemSlot <= 8
 				then
+					local hItem = bot:GetItemInSlot( itemSlot )
 					local distance = bot:DistanceFromFountain()
-					if distance <= 300 then
-						bot:ActionImmediate_SellItem( bot:GetItemInSlot( itemSlot ))
+					if hItem ~= nil and not hItem:IsNull() and distance <= 220
+					and (GetItemCost(itemName) or 0) > 0
+					and itemName ~= 'item_tango_single' and itemName ~= 'item_tpscroll'
+					and not string.find(itemName, 'famango') and not string.find(itemName, 'foragers')
+					and not string.find(itemName, 'token') and itemName ~= 'item_grisgris' then
+						bot:ActionImmediate_SellItem( hItem )
 					end
 				end
 			end
