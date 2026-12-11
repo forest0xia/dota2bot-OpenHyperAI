@@ -474,7 +474,14 @@ function ____exports.GetFurthestBuildingOnLaneHelper(lane)
     local team = nTeam
     local b
     local function hpMul(u, lo, hi, mlo, mhi)
-        local nHealth = u:GetHealth() / u:GetMaxHealth()
+        if not u:CanBeSeen() then
+            return mhi
+        end
+        local maxHp = u:GetMaxHealth()
+        if maxHp <= 0 then
+            return mhi
+        end
+        local nHealth = u:GetHealth() / maxHp
         return RemapValClamped(
             nHealth,
             lo,
@@ -1404,7 +1411,18 @@ function ____exports.DefendThink(bot, lane)
         local enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam)
         local nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1600)
         if enemyAtHG >= 1 and #nearEdgeEnemies > 0 then
-            bot:Action_AttackMove(nearEdgeEnemies[1]:GetLocation())
+            local moveTarget = nil
+            for ____, enemyId in ipairs(nearEdgeEnemies) do
+                local info = GetHeroLastSeenInfo(enemyId)
+                if info and info[1] and info[1].location then
+                    moveTarget = info[1].location
+                    break
+                end
+            end
+            bot:Action_AttackMove(moveTarget or add(
+                edgeInside,
+                jmz.RandomForwardVector(140)
+            ))
         else
             local attackMoveLoc = add(
                 edgeInside,

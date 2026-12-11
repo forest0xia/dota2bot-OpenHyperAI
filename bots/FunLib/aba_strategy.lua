@@ -1059,7 +1059,7 @@ local function EvaluateEnemyRespawnDisband(lane, tier, now)
 	local allRazed = S.AreAllLanesRazed()
 	local enemyTeam = GetOpposingTeam()
 	local enemyAncient = GetAncient(enemyTeam)
-	if allRazed and enemyAncient ~= nil and enemyAncient:GetMaxHealth() > 0 then
+	if allRazed and enemyAncient ~= nil and enemyAncient:CanBeSeen() and enemyAncient:GetMaxHealth() > 0 then
 		if enemyAncient:GetHealth() / enemyAncient:GetMaxHealth() < 0.25 then
 			return false
 		end
@@ -1154,7 +1154,7 @@ local function EvaluateEnemyRespawnDisband(lane, tier, now)
 
 	-- Allow 3-4s to finish a nearly-dead building (<16% HP) if no HV enemy is alive yet and respawn > 4s away
 	local objBuilding = GetLaneObjectiveBuilding(lane, tier)
-	if objBuilding ~= nil and objBuilding:GetMaxHealth() > 0 then
+	if objBuilding ~= nil and objBuilding:CanBeSeen() and objBuilding:GetMaxHealth() > 0 then
 		if (objBuilding:GetHealth() / objBuilding:GetMaxHealth()) < 0.16 and aliveHV == 0 and minHVRevive > 4.0 then
 			return false
 		end
@@ -2979,7 +2979,7 @@ local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, al
 	end
 
 	local remShield = State.tormentorEstShield or stats.shieldMax
-	if liveUnit ~= nil and J.IsValid(liveUnit) and liveUnit:IsAlive() then
+	if liveUnit ~= nil and J.IsValid(liveUnit) and liveUnit:IsAlive() and liveUnit:CanBeSeen() then
 		local mh = liveUnit:GetMaxHealth() or 1
 		if mh > 100 then
 			remShield = liveUnit:GetHealth() or remShield
@@ -4038,7 +4038,7 @@ function S.EstimateCampClearTime(bot, creeps)
 	local minHp = 999999
 
 	for _, c in pairs(creeps) do
-		if J.IsValid(c) and c:IsAlive() and J.CanBeAttacked(c)
+		if J.IsValid(c) and c:IsAlive() and c:CanBeSeen() and J.CanBeAttacked(c)
 		and c:GetTeam() == TEAM_NEUTRAL
 		and not J.IsRoshan(c) and not J.IsTormentor(c) then
 			valid[#valid + 1] = c
@@ -4115,7 +4115,7 @@ function S.FindFastOpportunisticNeutralTarget(bot, maxRange, maxClearSec)
 	local anchor = nil
 	local bestDist = 99999
 	for _, c in pairs(neutrals) do
-		if J.IsValid(c) and c:IsAlive() and J.CanBeAttacked(c)
+		if J.IsValid(c) and c:IsAlive() and c:CanBeSeen() and J.CanBeAttacked(c)
 		and c:GetTeam() == TEAM_NEUTRAL
 		and not J.IsRoshan(c) and not J.IsTormentor(c) then
 			local blockedByAlly = false

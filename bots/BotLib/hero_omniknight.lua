@@ -222,7 +222,12 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		bot:ActionQueue_UseAbilityOnLocation( abilityR, castRTarget )
+		local rBeh = abilityR:GetBehavior()
+		if type(rBeh) == "number" and bit.band( rBeh, ABILITY_BEHAVIOR_POINT ) ~= 0 and castRTarget ~= nil then
+			bot:ActionQueue_UseAbilityOnLocation( abilityR, castRTarget )
+		else
+			bot:ActionQueue_UseAbility( abilityR )
+		end
 		return
 	end
 

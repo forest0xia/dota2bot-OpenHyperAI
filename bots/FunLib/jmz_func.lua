@@ -490,6 +490,7 @@ end
 
 function J.GetAlliesNearLoc( vLoc, nRadius )
 	local allies = {}
+	if vLoc == nil or nRadius == nil then return allies end
 	-- local cacheKey = 'GetAlliesNearLoc'..tostring(nRadius) ..tostring(J.ToNearest500(vLoc.x))..'-'..tostring(J.ToNearest500(vLoc.y))
 	-- local cache = J.Utils.GetCachedVars(cacheKey, 0.5)
 	-- if cache ~= nil then return cache end
@@ -517,6 +518,7 @@ function J.GetEnemiesNearLoc(vLoc, nRadius)
 	-- if cache ~= nil then return cache end
 
 	local enemies = {}
+	if vLoc == nil or nRadius == nil then return enemies end
 	for _, enemyHero in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES))
 	do
 		if J.IsValidHero(enemyHero)
@@ -540,6 +542,7 @@ function J.GetAnyEnemiesNearLoc(vLoc, nRadius)
 	-- if cache ~= nil then return cache end
 
 	local enemies = {}
+	if vLoc == nil or nRadius == nil then return enemies end
 	for _, enemyHero in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES))
 	do
 		if J.IsValidHero(enemyHero)
@@ -3733,13 +3736,18 @@ end
 
 
 function J.GetHP( unit )
+	if unit == nil or unit:IsNull() then return 0 end
+	local myTeam = GetTeam()
+	if unit:GetTeam() ~= myTeam and not unit:CanBeSeen() then
+		return 1.0
+	end
 	local nCurHealth = unit:GetHealth()
     local nMaxHealth = unit:GetMaxHealth()
-	if GetTeam() == unit:GetTeam() then
+	if myTeam == unit:GetTeam() then
 		nCurHealth = unit:OriginalGetHealth()
 		nMaxHealth = unit:OriginalGetMaxHealth()
 	end
-	if nCurHealth <= 0 then return 0 end
+	if nCurHealth <= 0 or nMaxHealth <= 0 then return 0 end
 	return nCurHealth / nMaxHealth
 end
 

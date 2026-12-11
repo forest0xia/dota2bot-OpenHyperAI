@@ -46,6 +46,8 @@ local lastCheckBotToDropTime = 0
 local IsAvoidingAbilityZone = false
 
 local hTargetCreep = nil
+local hTargetCreepLockUntil = -90
+local fLastHitCooldownUntil = -90
 
 -- Target stickiness + desire clamp
 local TARGET_LOCK_SEC = 1.2
@@ -285,9 +287,36 @@ function GetDesireHelper()
         return RemapValClamped(J.GetHP(bot), 0, 0.6, BOT_MODE_DESIRE_NONE, 0.98)
     end
 
-	hTargetCreep = X.GetLastHitCreep()
-	if J.IsValid(hTargetCreep) and J.CanBeAttacked(hTargetCreep) then
+	local now = DotaTime()
+	-- Hysteresis for last-hit creep lock: avoid 0.3s LANING <-> TEAM_ROAM oscillation that cancels attack animations
+	if J.IsValid(hTargetCreep)
+	and hTargetCreep:IsAlive()
+	and J.CanBeAttacked(hTargetCreep)
+	and now < hTargetCreepLockUntil
+	and not J.IsRetreating(bot)
+	and not J.IsPushing(bot)
+	and not J.IsDefending(bot)
+	and not J.IsInTeamFight(bot, 1200)
+	and J.IsInRange(bot, hTargetCreep, bot:GetAttackRange() + 320)
+	and hTargetCreep:GetHealth() <= bot:GetAttackDamage() * 1.55
+	then
 		return J.IsInLaningPhase() and 0.92 or 0.52
+	elseif hTargetCreep ~= nil then
+		hTargetCreep = nil
+		fLastHitCooldownUntil = now + 0.45
+	end
+
+	if now >= fLastHitCooldownUntil then
+		hTargetCreep = X.GetLastHitCreep()
+		if J.IsValid(hTargetCreep) and J.CanBeAttacked(hTargetCreep) then
+			-- If already in LANING and actively attacking this exact creep, don't force a mode flip
+			if bot:GetActiveMode() == BOT_MODE_LANING and bot:GetAttackTarget() == hTargetCreep then
+				hTargetCreep = nil
+			else
+				hTargetCreepLockUntil = now + 0.70
+				return J.IsInLaningPhase() and 0.92 or 0.52
+			end
+		end
 	end
 
     if not bot:IsAlive() or bot:GetCurrentActionType() == BOT_ACTION_TYPE_DELAY then

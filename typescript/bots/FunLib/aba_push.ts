@@ -1412,6 +1412,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const finishingLowBuilding =
         hgTarget !== null &&
         safeBuildingHit &&
+        hgTarget.CanBeSeen() &&
         hgTarget.GetMaxHealth() > 0 &&
         hgTarget.GetHealth() / hgTarget.GetMaxHealth() < 0.16;
     // Undefended non-tower building (e.g. exposed Barracks after T3 fell, backdoor off, no enemy tower nearby):

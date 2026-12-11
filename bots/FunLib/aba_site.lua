@@ -389,7 +389,71 @@ ____exports.GetCampStackTime = function(camp)
     return 56
 end
 ____exports.IsEnemyCamp = function(camp)
-    return camp.team ~= GetTeam()
+    if not camp then
+        return false
+    end
+    local ____camp_cattr_0
+    if camp.cattr then
+        ____camp_cattr_0 = camp.cattr.team
+    else
+        ____camp_cattr_0 = camp.team
+    end
+    local campTeam = ____camp_cattr_0
+    return campTeam ~= GetTeam()
+end
+____exports.IsCampDangerous = function(bot, camp)
+    if not bot or not camp then
+        return false
+    end
+    local attr = camp.cattr or camp
+    local loc = attr.location
+    if not loc then
+        return false
+    end
+    local myTeam = GetTeam()
+    local enemyTeam = GetOpposingTeam()
+    local towerIds = {
+        Tower.Top1,
+        Tower.Top2,
+        Tower.Top3,
+        Tower.Mid1,
+        Tower.Mid2,
+        Tower.Mid3,
+        Tower.Bot1,
+        Tower.Bot2,
+        Tower.Bot3
+    }
+    for ____, tid in ipairs(towerIds) do
+        local t = GetTower(enemyTeam, tid)
+        if t and not t:IsNull() and t:IsAlive() and GetUnitToLocationDistance(t, loc) <= 1050 then
+            return true
+        end
+    end
+    local allyCount = 0
+    for ____, pid in ipairs(GetTeamPlayers(myTeam)) do
+        local ally = GetTeamMember(pid)
+        if ally and not ally:IsNull() and ally:IsAlive() and GetUnitToLocationDistance(ally, loc) <= 1300 then
+            allyCount = allyCount + 1
+        end
+    end
+    local enemyCount = 0
+    for ____, pid in ipairs(GetTeamPlayers(enemyTeam)) do
+        if IsHeroAlive(pid) then
+            local info = GetHeroLastSeenInfo(pid)
+            if info and info[1] and info[1].location and info[1].time_since_seen < 6 then
+                if GetLocationToLocationDistance(loc, info[1].location) <= 1300 then
+                    enemyCount = enemyCount + 1
+                end
+            end
+        end
+    end
+    if enemyCount > 0 and enemyCount >= allyCount then
+        return true
+    end
+    if ____exports.IsEnemyCamp(camp) and DotaTime() < (IsModeTurbo() and 8 * 60 or 14 * 60) and allyCount <= 1 then
+        return true
+    end
+    return false
 end
 ____exports.IsAncientCamp = function(camp)
     return camp.type == "ancient"

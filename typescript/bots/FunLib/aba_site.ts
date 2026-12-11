@@ -298,7 +298,69 @@ export const GetCampStackTime = function (camp: any): number {
     return 56;
 };
 export const IsEnemyCamp = function (camp: any): boolean {
-    return camp.team !== GetTeam();
+    if (!camp) return false;
+    const campTeam = camp.cattr ? camp.cattr.team : camp.team;
+    return campTeam !== GetTeam();
+};
+
+export const IsCampDangerous = function (bot: Unit, camp: any): boolean {
+    if (!bot || !camp) return false;
+    const attr = camp.cattr || camp;
+    const loc: Vector | undefined = attr.location;
+    if (!loc) return false;
+
+    const myTeam = GetTeam();
+    const enemyTeam = GetOpposingTeam();
+
+    // Never repick into a camp right next to a standing enemy tower
+    const towerIds = [
+        Tower.Top1,
+        Tower.Top2,
+        Tower.Top3,
+        Tower.Mid1,
+        Tower.Mid2,
+        Tower.Mid3,
+        Tower.Bot1,
+        Tower.Bot2,
+        Tower.Bot3,
+    ];
+    for (const tid of towerIds) {
+        const t = GetTower(enemyTeam, tid);
+        if (t && !t.IsNull() && t.IsAlive() && GetUnitToLocationDistance(t, loc) <= 1050) {
+            return true;
+        }
+    }
+
+    // Count nearby allies vs visible/recently-seen enemies around this camp
+    let allyCount = 0;
+    for (const pid of GetTeamPlayers(myTeam)) {
+        const ally = GetTeamMember(pid);
+        if (ally && !ally.IsNull() && ally.IsAlive() && GetUnitToLocationDistance(ally, loc) <= 1300) {
+            allyCount += 1;
+        }
+    }
+
+    let enemyCount = 0;
+    for (const pid of GetTeamPlayers(enemyTeam)) {
+        if (IsHeroAlive(pid)) {
+            const info = GetHeroLastSeenInfo(pid);
+            if (info && info[0] && info[0].location && info[0].time_since_seen < 6.0) {
+                if (GetLocationToLocationDistance(loc, info[0].location) <= 1300) {
+                    enemyCount += 1;
+                }
+            }
+        }
+    }
+    if (enemyCount > 0 && enemyCount >= allyCount) {
+        return true;
+    }
+
+    // Early game: avoid switching into deep enemy-side jungle camps
+    if (IsEnemyCamp(camp) && DotaTime() < (IsModeTurbo() ? 8 * 60 : 14 * 60) && allyCount <= 1) {
+        return true;
+    }
+
+    return false;
 };
 
 export const IsAncientCamp = function (camp: any): boolean {

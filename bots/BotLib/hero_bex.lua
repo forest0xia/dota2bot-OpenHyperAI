@@ -244,14 +244,16 @@ end
 
 X['sBuyList'] = sRoleItemsBuyList[sRole] or sRoleItemsBuyList['pos_4']
 
+-- Paired { triggerItem, itemToSell } format required by item_purchase_generic.lua
 X['sSellList'] = {
-	"item_blood_grenade",
-	"item_null_talisman",
-	"item_wind_lace",
-	"item_magic_wand",
-	"item_consecrated_wraps",
-	"item_arcane_boots",
-	"item_aether_lens",
+	"item_blink", "item_blood_grenade",
+	"item_shivas_guard", "item_null_talisman",
+	"item_shivas_guard", "item_wind_lace",
+	"item_black_king_bar", "item_magic_wand",
+	"item_ultimate_scepter", "item_magic_wand",
+	"item_sheepstick", "item_consecrated_wraps",
+	"item_sheepstick", "item_aether_lens",
+	"item_travel_boots_2", "item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then
@@ -513,9 +515,14 @@ function X.SkillsComplement()
 
 	local shriekDesire, shriekLoc = X.ConsiderShriekCone()
 	if shriekDesire > 0 and shriekLoc ~= nil then
-		J.SetQueuePtToINT( bot, false )
-		bot:ActionQueue_UseAbilityOnLocation( Shriek, shriekLoc )
-		return
+		-- Guard against R transform cast-point race: never queue POINT Shriek if R is winding up or Shriek already flipped to NO_TARGET
+		local sBeh = Shriek ~= nil and Shriek:GetBehavior() or 0
+		local isNoTargetShriek = ( type(sBeh) == "number" and bit.band( sBeh, ABILITY_BEHAVIOR_NO_TARGET ) ~= 0 )
+		if ( HowlingMass == nil or not HowlingMass:IsInAbilityPhase() ) and not isNoTargetShriek then
+			J.SetQueuePtToINT( bot, false )
+			bot:ActionQueue_UseAbilityOnLocation( Shriek, shriekLoc )
+			return
+		end
 	end
 end
 

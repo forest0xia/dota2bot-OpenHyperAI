@@ -36,7 +36,7 @@ declare function GetTeamFountain(): Vector;
 
 declare function GetMostDefendLaneDesire(): LuaMultiReturn<[Lane, number]>;
 
-declare function GetLastSeenEnemiesNearLoc(location: Vector, radius: number): Unit[];
+declare function GetLastSeenEnemiesNearLoc(location: Vector, radius: number): number[];
 
 declare function AdjustLocationWithOffsetTowardsFountain(vector: Vector, distance: number): Vector;
 

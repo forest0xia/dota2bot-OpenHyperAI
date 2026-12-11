@@ -39,7 +39,7 @@ interface DefendBotState {
     defendLoc: Vector;
     weAreStronger: boolean;
     nInRangeAlly: Unit[];
-    nInRangeEnemy: Unit[];
+    nInRangeEnemy: number[];
     distanceToLane: Record<Lane, number>;
 }
 function getDefendState(bot: Unit): DefendBotState {
@@ -364,7 +364,10 @@ export function GetFurthestBuildingOnLaneHelper(lane: Lane): [Unit | any, number
     let b: Unit | null;
 
     function hpMul(u: Unit, lo: number, hi: number, mlo: number, mhi: number) {
-        const nHealth = u.GetHealth() / u.GetMaxHealth();
+        if (!u.CanBeSeen()) return mhi;
+        const maxHp = u.GetMaxHealth();
+        if (maxHp <= 0) return mhi;
+        const nHealth = u.GetHealth() / maxHp;
         return RemapValClamped(nHealth, lo, hi, mlo, mhi);
     }
 
@@ -960,7 +963,7 @@ export function DefendThink(bot: Unit, lane: Lane) {
     // a small don't-walk-through-fire guard - use cached enemies when possible
     const botLocation = bot.GetLocation();
     const pathCacheKey = `pathEnemies_${bot.GetPlayerID()}_${Math.floor(now * 2)}`; // 500ms cache
-    let pathEnemies: Unit[];
+    let pathEnemies: number[];
     if (!(bot as any)[pathCacheKey]) {
         pathEnemies = jmz.GetLastSeenEnemiesNearLoc(botLocation, 1600);
         (bot as any)[pathCacheKey] = pathEnemies;
@@ -1091,7 +1094,15 @@ export function DefendThink(bot: Unit, lane: Lane) {
         const enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam);
         const nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1600);
         if (enemyAtHG >= 1 && nearEdgeEnemies.length > 0) {
-            bot.Action_AttackMove(nearEdgeEnemies[0].GetLocation());
+            let moveTarget: Vector | null = null;
+            for (const enemyId of nearEdgeEnemies) {
+                const info = GetHeroLastSeenInfo(enemyId);
+                if (info && info[0] && info[0].location) {
+                    moveTarget = info[0].location;
+                    break;
+                }
+            }
+            bot.Action_AttackMove(moveTarget || add(edgeInside, jmz.RandomForwardVector(140)));
         } else {
             // Stand directly behind our threatened T3/Barracks (250u toward Ancient) — never turtle back at T4!
             const attackMoveLoc = add(edgeInside, jmz.RandomForwardVector(140));

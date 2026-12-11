@@ -83,17 +83,59 @@ local function IsMidRuneOwnershipActive(nRune)
 	return DotaTime() >= 90 and J.IsInLaningPhase()
 end
 
+-- Valve server.dll Action_PickUpRune guard:
+-- Bot VM Lua Action_PickUpRune(nRune) reads legacy GameRules->m_hPowerupRune (+0x1d00, single handle shared by
+-- BOTH river spots) and m_hBountyRune_1/2 (+0x1d08/+0x1d0c), whereas GetRuneStatus reads teamData.runeInfo[].
+-- Opening 0:00 river bounties, dual 2:00/4:00 water runes, and stacked jungle bounties can leave the legacy handle
+-- NULL while GetRuneStatus stays RUNE_STATUS_AVAILABLE, causing bots to freeze IDLE for minutes.
+-- Share an unpickable-rune blacklist per team until the next spawn cycle so nobody freezes on a broken handle.
+local function GetRuneBlacklistTable()
+	if J.Role._unpickableRuneUntil == nil then
+		J.Role._unpickableRuneUntil = {}
+	end
+	return J.Role._unpickableRuneUntil
+end
+
+local function IsRuneBlacklisted(nRune)
+	return DotaTime() < (GetRuneBlacklistTable()[nRune] or -100)
+end
+
+local function MarkRuneUnpickable(nRune)
+	local dt = DotaTime()
+	local unlockAt
+	if nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2 then
+		if dt < 110 then
+			-- 0:00 opening river bounty is not stored in legacy m_hPowerupRune; unlock right before 2:00 water rune
+			unlockAt = 116
+		else
+			local nextEven = (math.floor(dt / 120) + 1) * 120
+			unlockAt = math.max(dt + 25, nextEven - 4)
+		end
+	else
+		-- Bounty runes spawn every 3 minutes (180s)
+		local nextBounty = (math.floor(dt / 180) + 1) * 180
+		unlockAt = math.max(dt + 35, nextBounty + 2)
+	end
+	GetRuneBlacklistTable()[nRune] = unlockAt
+end
+
+local function IsNearRuneRespawnWindow(nRune)
+	local dt = DotaTime()
+	if dt < 0 then return true end
+	local m = math.floor(dt / 60)
+	local s = dt % 60
+	if nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2 then
+		return (m % 2 == 1 and s >= 52) or (m % 2 == 0 and s <= 3)
+	else
+		return (m % 3 == 2 and s >= 52) or (m % 3 == 0 and s <= 3)
+	end
+end
+
 --------------------------------------------------------------------
 -- GetDesire  (reference structure, with local additions)
 --------------------------------------------------------------------
 function GetDesire()
 	X.InitRune()
-
-	if (DotaTime() > 2 * 60 and DotaTime() < 6 * 60
-		and GetRuneStatus(RUNE_POWERUP_2) ~= RUNE_STATUS_AVAILABLE
-		and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(RUNE_POWERUP_2)) < 80) then
-		return BOT_MODE_DESIRE_NONE
-	end
 
 	bBottle = bot:FindItemSlot('item_bottle') >= 0
 	botHP = J.GetHP(bot)
@@ -211,10 +253,26 @@ function GetDesire()
 		end
 
 		if rune.location ~= -1 then
+			if IsRuneBlacklisted(rune.location) then
+				activeSubMode = "none"
+				return BOT_MODE_DESIRE_NONE
+			end
+
 			rune.type = GetRuneType(rune.location)
 			rune.status = GetRuneStatus(rune.location)
 			local isOpeningBounty = IsOpeningBountyWindow(rune.location)
 			local postMidEra = IsPostMidRuneCutoff()
+
+			-- Already standing on the rune spot while it is NOT available (and not about to spawn):
+			-- leave immediately instead of idling on RUNE_STATUS_UNKNOWN / RUNE_STATUS_MISSING!
+			if DotaTime() >= 2
+			and rune.status ~= RUNE_STATUS_AVAILABLE
+			and rune.distance < 240
+			and not IsNearRuneRespawnWindow(rune.location)
+			then
+				activeSubMode = "none"
+				return BOT_MODE_DESIRE_NONE
+			end
 
 			-- During an active team push campaign, ONLY grab an already-spawned Power Rune right along the path (<=900u)!
 			if joiningPush then
@@ -293,15 +351,17 @@ function GetDesire()
 						return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, 3500)
 					end
 				elseif rune.status == RUNE_STATUS_UNKNOWN
+					and rune.distance >= 240
 					and rune.distance <= nProximityRadius * 1.5
-					and DotaTime() > 3 * 60 + 50
-					and ((minute % 4 == 0) or (minute % 4 == 3) and second > 45)
+					and DotaTime() > 2 * 60 + 50
+					and ((minute % 3 == 0 and second <= 45) or (minute % 3 == 2 and second > 48))
 				then
 					return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius)
 				elseif rune.status == RUNE_STATUS_MISSING
+					and rune.distance >= 240
 					and rune.distance <= nProximityRadius * 1.5
-					and DotaTime() > 3 * 60 + 50
-					and ((minute % 4 == 3) or second > 52)
+					and DotaTime() > 2 * 60 + 50
+					and (minute % 3 == 2 and second > 52)
 				then
 					return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius * 2.5)
 				end
@@ -326,7 +386,7 @@ function GetDesire()
 					else
 						return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius * 2.5)
 					end
-				elseif rune.status == RUNE_STATUS_UNKNOWN and DotaTime() > 113 then
+				elseif rune.status == RUNE_STATUS_UNKNOWN and rune.distance >= 240 and DotaTime() > 113 then
 					if bBottle or (not J.IsEarlyGame() and botPos <= 3) then
 						return X.GetScaledDesire(BOT_MODE_DESIRE_HIGH, rune.distance, nProximityRadius * 2.5)
 					else
@@ -334,7 +394,7 @@ function GetDesire()
 					end
 				elseif rune.status == RUNE_STATUS_MISSING and DotaTime() > 60 and (minute % 2 == 1 and second > 53) then
 					return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius)
-				elseif rune.status == RUNE_STATUS_UNKNOWN and X.IsTeamMustSaveRune(rune.location) and DotaTime() > 113 and rune.distance <= nProximityRadius * 2 then
+				elseif rune.status == RUNE_STATUS_UNKNOWN and rune.distance >= 240 and X.IsTeamMustSaveRune(rune.location) and DotaTime() > 113 and rune.distance <= nProximityRadius * 2 then
 					return X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius * 2)
 				end
 			end
@@ -361,6 +421,7 @@ end
 function OnEnd()
 	Bottle = nil
 	activeSubMode = "none"
+	bot._pickupRuneStart = nil
 	Lotus.OnEnd(bot)
 end
 
@@ -374,10 +435,30 @@ function Think()
 		return
 	end
 
-	if J.CanNotUseActionExceptQueue(bot)
-	or bot:GetCurrentActionType() == BOT_ACTION_TYPE_PICK_UP_RUNE
-	then
+	if J.CanNotUseActionExceptQueue(bot) then
 		return
+	end
+
+	if bot:GetCurrentActionType() == BOT_ACTION_TYPE_PICK_UP_RUNE then
+		local now = DotaTime()
+		if bot._pickupRuneStart == nil then
+			bot._pickupRuneStart = now
+		end
+		-- Guard against Valve's single m_hPowerupRune handle dragging bots all the way across the river
+		local targetRune = bot.rune and bot.rune.normal and bot.rune.normal.location or -1
+		local driftedTooFar = (targetRune ~= -1 and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(targetRune)) > 2000)
+		if now - bot._pickupRuneStart > 6.5 or driftedTooFar then
+			bot:Action_ClearActions(false)
+			if targetRune ~= -1 then
+				MarkRuneUnpickable(targetRune)
+			end
+			bot._pickupRuneStart = nil
+			bot._runeTryRune = nil
+			bot._runeTryStart = nil
+		end
+		return
+	else
+		bot._pickupRuneStart = nil
 	end
 
 	-- Lotus Pool capture (active when Lotus.GetDesire won)
@@ -497,7 +578,10 @@ function Think()
 		local vRuneLocation = GetRuneSpawnLocation(rune.location)
 
 		if rune.status == RUNE_STATUS_AVAILABLE then
-			if Bottle and J.CanCastAbility(Bottle) and rune.distance < 1200 then
+			local now = DotaTime()
+			local liveDist = GetUnitToLocationDistance(bot, vRuneLocation)
+
+			if Bottle and J.CanCastAbility(Bottle) and liveDist < 1200 then
 				local nCharges = Bottle:GetCurrentCharges()
 				if nCharges > 0 and (botHP ~= 1 or botMP ~= 1) then
 					bot:Action_UseAbility(Bottle)
@@ -505,7 +589,25 @@ function Think()
 				end
 			end
 
-			if rune.distance > 50 then
+			-- Track arrival & pickup attempt timeout: if Action_PickUpRune silently fails (NULL legacy handle
+			-- in server.dll for 0:00 river bounties, dual water runes, or stacked jungle bounties), blacklist
+			-- this rune for the team until the next spawn cycle instead of freezing IDLE for minutes!
+			if liveDist <= 165 then
+				if bot._runeTryRune ~= rune.location or bot._runeTryStart == nil or (now - (bot._runeTryLast or 0)) > 4.0 then
+					bot._runeTryRune = rune.location
+					bot._runeTryStart = now
+				end
+				bot._runeTryLast = now
+				local failTimeout = IsOpeningBountyWindow(rune.location) and 2.0 or 3.0
+				if now - bot._runeTryStart >= failTimeout then
+					MarkRuneUnpickable(rune.location)
+					bot._runeTryRune = nil
+					bot._runeTryStart = nil
+					return
+				end
+			end
+
+			if liveDist > 120 then
 				for _, enemyHero in pairs(nInRangeEnemy) do
 					if J.IsValidHero(enemyHero)
 					and (1.5 * bot:GetEstimatedDamageToTarget(false, bot, 5.0, DAMAGE_TYPE_ALL) > enemyHero:GetEstimatedDamageToTarget(true, bot, 5.0, DAMAGE_TYPE_ALL))
@@ -623,6 +725,7 @@ function X.GetBestRune()
 		local vRuneLocation = GetRuneSpawnLocation(rune)
 
 		if X.IsTheClosestAlly(bot, vRuneLocation, rune)
+		and not IsRuneBlacklisted(rune)
 		and not X.IsPingedByHumanPlayer(vRuneLocation, math.huge)
 		and not IsHumanClaimingRune(rune)
 		and not X.IsMissing(rune)

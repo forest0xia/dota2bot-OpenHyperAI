@@ -1460,7 +1460,7 @@ function ____exports.PushThink(bot, lane)
     end
     local hasMeleeTankForTarget = ____temp_13
     local safeBuildingHit = hasMeleeTankForTarget and not anyTowerTargetingBot or canTankCurrentTower
-    local finishingLowBuilding = hgTarget ~= nil and safeBuildingHit and hgTarget:GetMaxHealth() > 0 and hgTarget:GetHealth() / hgTarget:GetMaxHealth() < 0.16
+    local finishingLowBuilding = hgTarget ~= nil and safeBuildingHit and hgTarget:CanBeSeen() and hgTarget:GetMaxHealth() > 0 and hgTarget:GetHealth() / hgTarget:GetMaxHealth() < 0.16
     local canHitUndefendedBuilding = hgTarget ~= nil and not targetIsTower and not ____exports.HasBackdoorProtect(hgTarget) and #nEnemyTowers == 0
     local engageTankingRange = laneTier <= 2 and 1500 or botAttackRange + 550
     local canContinueBuildingAttack = hasValidCreepWave or canTankCurrentTower or finishingLowBuilding or canHitUndefendedBuilding or safeBuildingHit and hgTarget ~= nil and jmz.IsInRange(bot, hgTarget, engageTankingRange)
