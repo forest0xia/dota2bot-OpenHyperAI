@@ -1538,4 +1538,19 @@ ____exports.ConsiderIsTimeToFarm.npc_dota_hero_ringmaster = function()
     end
     return false
 end
+____exports.ConsiderIsTimeToFarm.npc_dota_hero_bex = function()
+    local bot = GetBot()
+    local botNetWorth = bot:GetNetWorth()
+    local pos = ____exports.GetPosition(bot)
+    if pos >= 4 then
+        return botNetWorth < 8000
+    end
+    if not HasItem(bot, "item_blink") and botNetWorth < 7500 then
+        return true
+    end
+    if not HasItem(bot, "item_shivas_guard") and botNetWorth < 16000 then
+        return true
+    end
+    return false
+end
 return ____exports

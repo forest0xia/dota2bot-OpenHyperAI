@@ -167,6 +167,25 @@ function Generic.GetDesire()
 		end
 	end
 
+	-- Bex & Bogg: keep attack mode locked while Engorging (carry victims to team!), Howling Mass rolling, or cone Shrieking
+	if botName == 'npc_dota_hero_bex' then
+		if bot:HasModifier('modifier_bex_engorge') then
+			return GetActualDesire(0.94)
+		elseif bot:HasModifier('modifier_bex_howling_mass') and botHP > 0.32 then
+			for _, enemy in ipairs(nEnemyHeroes) do
+				if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) and J.IsInRange(bot, enemy, 1100) then
+					return GetActualDesire(0.90)
+				end
+			end
+		elseif bot:HasModifier('modifier_bex_shriek') and botHP > 0.30 then
+			for _, enemy in ipairs(nEnemyHeroes) do
+				if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) and J.IsInRange(bot, enemy, 1150) then
+					return GetActualDesire(0.86)
+				end
+			end
+		end
+	end
+
 	-- Counterattack enemy heroes attacking this bot within 1200u, gated by real combat power & anti-tower-dive!
 	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
 	for _, enemy in ipairs(nEnemyHeroes) do
@@ -236,12 +255,46 @@ function Generic.Think()
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 	local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 
+	-- Bex & Bogg Engorge delivery: while enemies are swallowed (2.0s), roll straight toward
+	-- nearest allied hero or allied tower so disgorged victims land directly in front of our team!
+	if botName == 'npc_dota_hero_bex' and bot:HasModifier('modifier_bex_engorge') then
+		local bestDeliveryLoc = nil
+		local bestAllyDist = 1e9
+		local nAllyHeroesNear = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE) or {}
+		for _, ally in ipairs(nAllyHeroesNear) do
+			if ally ~= bot and J.IsValidHero(ally) and not J.IsSuspiciousIllusion(ally) then
+				local d = GetUnitToUnitDistance(bot, ally)
+				if d < bestAllyDist then
+					bestAllyDist = d
+					bestDeliveryLoc = ally:GetLocation()
+				end
+			end
+		end
+		if bestDeliveryLoc == nil then
+			local nAllyTowers = bot:GetNearbyTowers(1600, false) or {}
+			for _, tw in ipairs(nAllyTowers) do
+				if J.IsValidBuilding(tw) then
+					bestDeliveryLoc = tw:GetLocation()
+					break
+				end
+			end
+		end
+		if bestDeliveryLoc == nil then
+			bestDeliveryLoc = GetAncient(GetTeam()):GetLocation()
+		end
+		bot:Action_MoveToLocation(bestDeliveryLoc)
+		return
+	end
+
 	-- Check ALL nearby enemy towers for aggro (prevents T4 double-tower dive deaths;
 	-- after 20m / Turbo 14m, high-armor/Heart heroes losing <2%/s HP with >50% HP & creeps present can tank!;
-	-- Dark Willow in Shadow Realm is untargetable by towers!)
+	-- Dark Willow in Shadow Realm is untargetable by towers; Bex in Howling Mass has a 600-1800 all-dmg barrier!)
 	local dwUntargetable = (botName == 'npc_dota_hero_dark_willow'
 		and bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
 		and J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff') > 0.75)
+		or (botName == 'npc_dota_hero_bex'
+		and bot:HasModifier('modifier_bex_howling_mass')
+		and botHP > 0.45)
 	if not dwUntargetable then
 		for _, tw in ipairs(nEnemyTowers or {}) do
 			if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, tw) then
@@ -298,6 +351,18 @@ function Generic.Think()
 		if J.ShouldDarkWillowHoldShadowRealmAttack(bot, __target) then
 			bot:Action_MoveToLocation(__target:GetExtrapolatedLocation(0.25))
 			return
+		end
+		-- Bex & Bogg Howling Mass / Cone Shriek: Bex is DISARMED during both modifiers.
+		-- Roll right on top of enemies during Howling Mass (250u chew + 350u Engorge + 550u radial Shriek),
+		-- and issue move-toward target during cone Shriek to smoothly steer the cone (70 deg/s, never cancels).
+		if botName == 'npc_dota_hero_bex' then
+			if bot:HasModifier('modifier_bex_howling_mass') then
+				bot:Action_MoveToLocation(__target:GetExtrapolatedLocation(0.25))
+				return
+			elseif bot:HasModifier('modifier_bex_shriek') then
+				bot:Action_MoveToLocation(__target:GetLocation())
+				return
+			end
 		end
 		local dist = GetUnitToUnitDistance(bot, __target)
 		if dist <= botAttackRange then

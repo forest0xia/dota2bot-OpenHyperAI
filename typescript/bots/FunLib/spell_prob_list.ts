@@ -114,6 +114,13 @@ const SpellList: { [key: string]: number } = {
     undying_bite: 0.5,
     weaver_time_lapse_ally: 0.6,
 
+    bex_cosmic_horrors: 0.5,
+    bex_eldritch_grasp: 0.4,
+    bex_shriek: 0.4,
+    bex_howling_mass: 0.1,
+    bex_engorge: 0.2,
+    bex_tendril: 0.3,
+
     rubick_empty1: 1,
     rubick_empty2: 1,
 };

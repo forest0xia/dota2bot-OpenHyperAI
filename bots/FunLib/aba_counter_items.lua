@@ -97,6 +97,7 @@ local HARD_DISABLE_WEIGHT = {
 	npc_dota_hero_silencer           = 1.0,
 	npc_dota_hero_skywrath_mage      = 0.7,
 	npc_dota_hero_ringmaster         = 1.1,
+	npc_dota_hero_bex                = 1.2,
 	-- Soft / conditional silence or slow (low BKB pressure alone)
 	npc_dota_hero_drow_ranger        = 0.4,
 	npc_dota_hero_death_prophet      = 0.6,
@@ -144,6 +145,7 @@ local MAGIC_BURST_HEROES = {
 	npc_dota_hero_nyx_assassin       = true,
 	npc_dota_hero_techies            = true,
 	npc_dota_hero_snapfire           = true,
+	npc_dota_hero_bex                = true,
 }
 
 local PHYS_CARRY_HEROES = {
@@ -349,6 +351,7 @@ local HIGH_VALUE_AGHS_HEROES = {
 	npc_dota_hero_primal_beast       = 2.5,
 	npc_dota_hero_hoodwink           = 2.3,
 	npc_dota_hero_snapfire           = 2.3,
+	npc_dota_hero_bex                = 2.5,
 }
 
 -- Early / starter / boots / non-major items to skip over when finding major item slot positions

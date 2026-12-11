@@ -153,6 +153,10 @@ function GetDesireHelper()
         and bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
         and J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff') > 0.75
         and (bot:HasModifier('modifier_dark_willow_bedlam') or (bot:HasScepter() and J.GetHP(bot) > 0.35)))
+    or (bot:GetUnitName() == 'npc_dota_hero_bex'
+        and bot:HasModifier('modifier_bex_howling_mass')
+        and J.GetModifierTime(bot, 'modifier_bex_howling_mass') > 2.0
+        and J.GetHP(bot) > 0.35)
     then
         return BOT_MODE_DESIRE_NONE
     end

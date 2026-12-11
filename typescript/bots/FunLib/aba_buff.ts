@@ -41,6 +41,7 @@ export const hero_is_taunted = [
     "modifier_legion_commander_duel",
     "modifier_winter_wyvern_winters_curse",
     "modifier_winter_wyvern_winters_curse_aura",
+    "modifier_bex_madness_debuff",
 ];
 
 export const hero_is_healing = [
@@ -51,4 +52,9 @@ export const hero_is_healing = [
     "modifier_bottle_regeneration",
 ];
 
-export const hero_not_invisible = ["modifier_item_dustofappearance", "modifier_sniper_assassinate", "modifier_bounty_hunter_track"];
+export const hero_not_invisible = [
+    "modifier_item_dustofappearance",
+    "modifier_sniper_assassinate",
+    "modifier_bounty_hunter_track",
+    "modifier_bex_eldritch_grasp_latch",
+];

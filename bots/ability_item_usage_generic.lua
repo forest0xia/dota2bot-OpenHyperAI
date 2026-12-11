@@ -1562,6 +1562,8 @@ X.ConsiderItemDesire["item_blink"] = function( hItem )
 
 	if bot:IsRooted()
 	or bot:HasModifier('modifier_nyx_assassin_vendetta')
+	or bot:HasModifier('modifier_bex_engorge')
+	or bot:HasModifier('modifier_bex_shriek')
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end

@@ -128,4 +128,5 @@ export enum HeroName {
     Zeus = "npc_dota_hero_zuus",
     Kez = "npc_dota_hero_kez",
     Largo = "npc_dota_hero_largo",
+    Bex = "npc_dota_hero_bex",
 }

@@ -362,6 +362,24 @@ function Generic.Think()
 		botTarget.id = __target:GetPlayerID()
 		bot:SetTarget(__target)
 
+		-- Bex & Bogg: DISARMED while rolling (Howling Mass), engorging, or cone shrieking
+		if botName == 'npc_dota_hero_bex' then
+			if bot:HasModifier('modifier_bex_engorge') then
+				local nAlliesNear = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE) or {}
+				for _, ally in ipairs(nAlliesNear) do
+					if ally ~= bot and J.IsValidHero(ally) and not J.IsSuspiciousIllusion(ally) then
+						bot:Action_MoveToLocation(ally:GetLocation())
+						return
+					end
+				end
+				bot:Action_MoveToLocation(GetAncient(GetTeam()):GetLocation())
+				return
+			elseif bot:HasModifier('modifier_bex_howling_mass') or bot:HasModifier('modifier_bex_shriek') then
+				bot:Action_MoveToLocation(__target:GetLocation())
+				return
+			end
+		end
+
 		-- Melee vs ranged positioning
 		if botAttackRange < 330 and botName ~= 'npc_dota_hero_templar_assassin' then
 			if dist < botAttackRange then

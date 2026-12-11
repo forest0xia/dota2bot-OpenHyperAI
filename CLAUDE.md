@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is **dota2bot-OpenHyperAI** -- Lua/TypeScript bot scripts for Dota 2 custom lobbies, supporting **Patch 7.42** and **127 heroes**.
+This is **dota2bot-OpenHyperAI** -- Lua/TypeScript bot scripts for Dota 2 custom lobbies, supporting **Patch 7.42a** and **128 heroes**.
 
 ## Key Documentation
 

@@ -483,6 +483,7 @@ Chat['tHeroNameList'] = {
 	['npc_dota_hero_primal_beast'] = {sNormName='兽', sShortName='beast', sCnName='獸', sEnName='Primal Beast'},
 	['npc_dota_hero_ringmaster'] = {sNormName='百戏大王', sShortName='ringmaster', sCnName='百戏大王', sEnName='Ring Master'},
 	['npc_dota_hero_kez'] = {sNormName='凯', sShortName='kez', sCnName='凯', sEnName='Kez'},
+	['npc_dota_hero_bex'] = {sNormName='贝格至友', sShortName='bex', sCnName='贝格至友', sEnName='Bex & Bogg'},
 }
 
 local sChineseItemNameIndexList = {}

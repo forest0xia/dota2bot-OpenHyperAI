@@ -212,6 +212,7 @@ export const ImportantSpells: Record<string, string[]> = {
     [HeroName.Warlock]: ["warlock_fatal_bonds", "warlock_golem"],
     [HeroName.WitchDoctor]: ["witch_doctor_voodoo_switcheroo", "witch_doctor_death_ward"],
     [HeroName.Zeus]: ["zuus_thundergods_wrath"],
+    [HeroName.Bex]: ["bex_howling_mass"],
 
     // Universal
     [HeroName.Abaddon]: ["abaddon_borrowed_time"],

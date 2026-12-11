@@ -132,6 +132,7 @@ const HeroPositions: HeroPositionMap = {
     [HeroName.Zeus]: [25, 60, 15, 40, 20],
     [HeroName.Kez]: [50, 40, 5, 0, 0],
     [HeroName.Largo]: [0, 5, 0, 40, 40],
+    [HeroName.Bex]: [0, 25, 45, 70, 65],
 };
 
 export function GetHeroPositions(): HeroPositionMap {

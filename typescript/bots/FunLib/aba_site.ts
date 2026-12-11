@@ -1882,3 +1882,24 @@ ConsiderIsTimeToFarm["npc_dota_hero_ringmaster"] = function () {
 
     return false;
 };
+
+// Bex & Bogg
+ConsiderIsTimeToFarm["npc_dota_hero_bex"] = function () {
+    const bot = GetBot();
+    const botNetWorth = bot.GetNetWorth();
+    const pos = GetPosition(bot);
+
+    if (pos >= 4) {
+        return botNetWorth < 8000;
+    }
+
+    if (!HasItem(bot, "item_blink") && botNetWorth < 7500) {
+        return true;
+    }
+
+    if (!HasItem(bot, "item_shivas_guard") && botNetWorth < 16000) {
+        return true;
+    }
+
+    return false;
+};

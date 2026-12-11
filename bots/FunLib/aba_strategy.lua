@@ -3957,6 +3957,8 @@ local ACTIVE_AOE_FARM_ABILITIES = {
 	"slardar_slithereen_crush",
 	"dragon_knight_breathe_fire",
 	"jakiro_dual_breath",
+	"bex_cosmic_horrors",
+	"bex_shriek",
 }
 
 local function HeroHasTrainedAny(bot, abilityNames)

@@ -181,3 +181,20 @@ Verified against Patch 7.42 `server.dll`:
    - `CDOTA_BotAction_UseAbility::OnStart` (`0x18248db80`) only aborts on `MUTED / SILENCED / STUNNED / NIGHTMARED`, emits `OrderType = 8` (`CAST_NO_TARGET`), and `DOTA_ExecuteOrders` (`0x1820d6520`) explicitly exempts `DOTA_ABILITY_BEHAVIOR_UNRESTRICTED` (`0x100000`) from `MODIFIER_STATE_COMMAND_RESTRICTED` (`0x100000`). Because `life_stealer_consume` also carries `DOTA_ABILITY_BEHAVIOR_IMMEDIATE` (`0x800`), `CastAbilityNoTarget` (`0x18262fae0`) invokes `CastAbilityImmediately` (`0x18262f910`) → `Consume::OnSpellStart` (`0x1811556b0`) immediately.
 3. **Lua Pitfall (`ability_item_usage_generic.lua`)**:
    - The generic `if bot:IsInvulnerable() ... then return end` guard at the top of `AbilityUsageThink()` completely blocked `X.ConsiderConsume()` on `bot`, trapping Lifestealer permanently inside allied heroes until host death. Exempting `npc_dota_hero_life_stealer` while `bot:HasModifier('modifier_life_stealer_infest')` (and driving exit conditions from objective world state rather than frozen `mode_*_generic` modes) resolves the stuck-inside-Infest bug for all host types.
+
+---
+
+## 7. Bex & Bogg (`npc_dota_hero_bex`, Patch 7.42a) Engine Contracts
+
+Verified directly against Patch 7.42a `pak01_dir.vpk` and `server.dll` (`HeroID = 150`, `HeroOrderID = 128`):
+
+- **`bex_shriek` dynamic `GetBehavior()` flip (`CDOTA_Ability_Bex_Shriek` @ `0x181be0920`)**:
+  - Outside `modifier_bex_howling_mass`: KV behavior is `POINT | AOE | DONT_RESUME_MOVEMENT | DONT_RESUME_ATTACK` (NOT `CHANNELLED` — `bot:IsChanneling()` returns `false`!). Must cast with `Action_UseAbilityOnLocation`. Applies `modifier_bex_shriek` (`MODIFIER_STATE_DISARMED` + horizontal motion lock) and swaps with `bex_shriek_stop`. Move orders rotate the cone smoothly at `70 deg/s` via `OnOrder` without cancelling; only `bex_shriek_stop` (or stun/silence) cancels early.
+  - Inside `modifier_bex_howling_mass`: `GetBehavior()` dynamically returns `0x02040024` (`NO_TARGET | AOE | DONT_RESUME_MOVEMENT | DONT_RESUME_ATTACK`)! Must cast with `Action_UseAbility(Shriek)` (calling `Action_UseAbilityOnLocation` fails!). Applies `modifier_bex_shriek_radial` (550u 360° AoE) with zero movement/cast restriction.
+- **`bex_howling_mass` & `bex_engorge` (`CDOTA_Modifier_Bex_HowlingMass` @ `0x181bd4f70`, `0x181bd3e40`)**:
+  - `modifier_bex_howling_mass` sets `CheckState` bitmask `0x00000008_08000002`: `MODIFIER_STATE_DISARMED` (bit 1), `MODIFIER_STATE_NO_UNIT_COLLISION` (bit 27), and `MODIFIER_STATE_FLYING_FOR_PATHING_PURPOSES_ONLY` (bit 35). Because Bex is disarmed, `mode_attack_generic.lua` must move directly on top of targets (`Action_MoveToLocation`) rather than calling `Action_AttackUnit`.
+  - Swallowed enemies carry **`modifier_bex_engorge_victim`** (runtime C++ name — tooltip strings mistakenly reference `modifier_bex_howling_mass_victim`), while Bex carries **`modifier_bex_engorge`**. Moving `> 425` units in `0.05s` (`break_distance = 425`) ejects victims early — **never cast Blink Dagger while `modifier_bex_engorge` is active**.
+- **`bex_eldritch_grasp` cast filter (`0x181be0c80`)**:
+  - Rejects couriers (`#dota_hud_error_cant_cast_on_courier`) and units already carrying `modifier_bex_eldritch_grasp` (`dota_hud_error_eldritch_grasp_already_applied`). Instant `0.0s` cast point; valid anchors include self, allied heroes, allied towers, `npc_dota_bex_cosmic_horror`, `npc_dota_bex_cosmic_horror_lesser`, and `npc_dota_bex_tendril`.
+- **`bex_madness` stack tracking (`CDOTA_Modifier_Bex_Madness_Tracker` @ `0x181bd7030`)**:
+  - Accumulated Madness (`1..99`) is readable via `unit:GetModifierStackCount(unit:GetModifierByName('modifier_bex_madness_tracker'))`; triggered forced friendly-fire state (`2.5s`, `+1.0s` Lv25 left talent) is `modifier_bex_madness_debuff` (strong-dispellable only).

@@ -133,6 +133,7 @@ export const hero_name_table: Record<HeroKey, HeroInfo> = {
     npc_dota_hero_wisp: { urlName: "io", visibleName: "Io" },
     npc_dota_hero_witch_doctor: { urlName: "witch-doctor", visibleName: "Witch Doctor" },
     npc_dota_hero_zuus: { urlName: "zeus", visibleName: "Zeus" },
+    npc_dota_hero_bex: { urlName: "bex", visibleName: "Bex & Bogg" },
 };
 
 // Neutral items / Enhancements
