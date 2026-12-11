@@ -377,7 +377,7 @@ function X.GetLastHitCreep()
 	for _, creep in pairs(nEnemyCreeps) do
 		if J.IsValid(creep)
 		and J.CanBeAttacked(creep)
-		and not creep:IsNeutralUnitType()
+		and creep:GetTeam() ~= TEAM_NEUTRAL
 		and J.IsInRange(bot, creep, bot:GetAttackRange() + 300)
 		and not J.IsRoshan(creep)
 		and not J.IsTormentor(creep)
