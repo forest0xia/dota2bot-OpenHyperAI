@@ -35,6 +35,14 @@ local UNSELLABLE_ITEMS = {
 	item_tier3_token = true,
 	item_tier4_token = true,
 	item_tier5_token = true,
+	item_revenants_brooch = true,
+	item_medallion_of_courage = true,
+	item_ultimate_scepter_roshan = true,
+	item_aghanims_shard_roshan = true,
+	item_recipe_fallen_sky = true,
+	item_recipe_trident = true,
+	item_ward_observer = true,
+	item_ward_dispenser = true,
 }
 
 local MAIN_ONLY_PICKUP_ITEMS = {
@@ -56,8 +64,9 @@ local function HasEmptyMainSlot(hBot)
 end
 
 local function CanSafelySellItem(hBot, hItem)
-	if hBot == nil or hItem == nil or hItem:IsNull() then return false end
-	if GetGameMode() ~= 23 and hBot:DistanceFromFountain() > 220 and hBot:DistanceFromSecretShop() > 220 then
+	if hBot == nil or hItem == nil or hItem:IsNull() or not hBot:IsAlive() then return false end
+	-- Exact shop trigger: DistanceFromFountain()/DistanceFromSecretShop() == 0 inside shop zone (>0 rejects with order 70)
+	if GetGameMode() ~= 23 and hBot:DistanceFromFountain() > 0 and hBot:DistanceFromSecretShop() > 0 then
 		return false
 	end
 	local name = hItem:GetName()
@@ -1215,6 +1224,7 @@ function ItemPurchaseThink()
 							if mainItem == nil then
 								bot:ActionImmediate_SwapItems(wardSlot, mainSlot)
 								bot._lastWardSwapTime = currentTime
+								bot._wardSwapReadyAt = (botDistanceFromFountain > 0 and bot:DistanceFromSecretShop() > 0) and (currentTime + 6.1) or 0
 								break
 							end
 						end

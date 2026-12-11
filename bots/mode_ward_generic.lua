@@ -163,8 +163,10 @@ function Think()
 	if J.CanNotUseActionExceptQueue(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "ward") then return end
 	if hTargetSpot then
+		local wardSwapReady = DotaTime() >= (bot._wardSwapReadyAt or 0)
 		if ObserverWard and IsItemInMainSlots(ObserverWard) and J.CanCastAbility(ObserverWard) then
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nObserverWardCastRange then
+				if not wardSwapReady then return end
 				if ObserverWard:GetName() == 'item_ward_observer' then
 					bot:Action_UseAbilityOnLocation(ObserverWard, hTargetSpot.location)
 				else
@@ -187,6 +189,7 @@ function Think()
 
 		if SentryWard and IsItemInMainSlots(SentryWard) and J.CanCastAbility(SentryWard) then
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nSentryWardCastRange then
+				if not wardSwapReady then return end
 				local fLength = 0
 				if W.IsOtherWardClose(hTargetSpot.location, 'npc_dota_observer_wards', 300, true, false) then
 					fLength = 30

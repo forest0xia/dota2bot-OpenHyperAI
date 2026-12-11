@@ -2010,8 +2010,7 @@ function TrySellOrDropItem()
 				if itemSlot >= 6 and itemSlot <= 8
 				then
 					local hItem = bot:GetItemInSlot( itemSlot )
-					local distance = bot:DistanceFromFountain()
-					if hItem ~= nil and not hItem:IsNull() and distance <= 220
+					if bot:IsAlive() and hItem ~= nil and not hItem:IsNull() and bot:DistanceFromFountain() == 0
 					and (GetItemCost(itemName) or 0) > 0
 					and itemName ~= 'item_tango_single' and itemName ~= 'item_tpscroll'
 					and not string.find(itemName, 'famango') and not string.find(itemName, 'foragers')

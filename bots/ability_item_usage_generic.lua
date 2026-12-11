@@ -978,6 +978,7 @@ local function ItemUsageComplement()
 		or bot:IsInvulnerable()
 		or bot:IsUsingAbility()
 		or bot:IsCastingAbility()
+		or J.IsCommandRestricted( bot )
 		or bot:NumQueuedActions() > 0
 		or bot:HasModifier( 'modifier_teleporting' )
 		or bot:HasModifier( 'modifier_doom_bringer_doom' )
