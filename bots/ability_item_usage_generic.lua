@@ -698,6 +698,8 @@ local function CourierUsageComplement()
 					or ( bot.currBuyingBasicItemList ~= nil and #bot.currBuyingBasicItemList == 0 and bot.currBuyingItemInPurchaseList ~= 'item_travel_boots' ) )
 			and ( nCourierState == COURIER_STATE_AT_BASE
 					or ( nCourierState == COURIER_STATE_IDLE and npcCourier:DistanceFromFountain() < 800 ) )
+			and currentTime > nCourierLastActionTime + useCourierCD
+			and J.Item.GetEmptyInventoryAmount( npcCourier ) > 0
 		then
 			local nMSlot = X.GetNumStashItem( bot )
 			if nMSlot > 0

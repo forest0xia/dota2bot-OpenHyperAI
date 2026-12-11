@@ -118,27 +118,36 @@ end
 
 -- === existing functions, now reusing context ===
 
-local fLaneRetreatHoldUntil = -90
-local fLaneRetreatHoldDesire = 0
+local fRetreatHoldUntil = -90
+local fRetreatHoldDesire = 0
 
 function GetDesire()
     -- local cacheKey = 'GetRetreatDesire'..tostring(bot:GetPlayerID())
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
     local res = GetDesireHelper()
-    -- Laning-phase retreat hysteresis: prevent 0.25s LANING <-> RETREAT ping-pong when stepping 1 unit
-    -- back drops creep/hero aggro immediately, causing the bot to jitter back into lane on the next frame!
+    -- Retreat hysteresis (laning + mid/late): prevent 0.25-0.6s RETREAT <-> LANING/PUSH/DEFEND ping-pong
+    -- when stepping 80u back crosses the unseen-enemy or aggro boundary and causes a sudden desire cliff.
     local now = DotaTime()
-    if bot:IsAlive() and J.IsInLaningPhase() and bot:DistanceFromFountain() > 1400 then
-        if res >= 0.55 then
-            fLaneRetreatHoldUntil = now + 1.10
-            fLaneRetreatHoldDesire = math.min(res, 0.74)
-        elseif bot:GetActiveMode() == BOT_MODE_RETREAT and now < fLaneRetreatHoldUntil then
-            res = math.max(res, fLaneRetreatHoldDesire * 0.95)
+    if bot:IsAlive() and bot:DistanceFromFountain() > 1400 and not bot:HasModifier('modifier_fountain_aura_buff') then
+        if J.IsInLaningPhase() then
+            if res >= 0.55 then
+                fRetreatHoldUntil = now + 1.10
+                fRetreatHoldDesire = math.min(res, 0.74)
+            elseif bot:GetActiveMode() == BOT_MODE_RETREAT and now < fRetreatHoldUntil then
+                res = math.max(res, fRetreatHoldDesire * 0.95)
+            end
+        else
+            if res >= 0.50 then
+                fRetreatHoldUntil = now + 0.95
+                fRetreatHoldDesire = math.min(res, 0.78)
+            elseif bot:GetActiveMode() == BOT_MODE_RETREAT and now < fRetreatHoldUntil then
+                res = math.max(res, fRetreatHoldDesire * 0.92)
+            end
         end
     else
-        fLaneRetreatHoldUntil = -90
-        fLaneRetreatHoldDesire = 0
+        fRetreatHoldUntil = -90
+        fRetreatHoldDesire = 0
     end
     -- During 1st Tormentor hard lock, don't let low-mana / stash-item retreat hijack healthy bots
     -- (<50% HP heal-at-fountain is already handled cleanly inside mode_side_shop_generic!)
@@ -367,7 +376,10 @@ function GetDesireHelper()
     local nAllyNearbyCount  = #nAllyHeroes
 
     local unseenCount = 0
-    local unseenScanRadius = J.IsPushing(bot) and 2200 or 2600
+    -- Spatial hysteresis band: enter retreat at 2000u (pushing) / 2300u (normal),
+    -- exit retreat only after pulling back past 2800u so bots never ping-pong 80u across the circle edge!
+    local unseenScanRadius = (botActiveMode == BOT_MODE_RETREAT) and 2800
+        or (J.IsPushing(bot) and 2000 or 2300)
     for _, id in pairs(GetTeamPlayers(GetOpposingTeam())) do
         if IsHeroAlive(id) then
             local info = GetHeroLastSeenInfo(id)

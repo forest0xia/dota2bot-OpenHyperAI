@@ -306,23 +306,6 @@ function CDOTA_Bot_Script:GetUnitName()
 	return uName
 end
 
-local STACKABLE_PICKUP_ITEMS = {
-	item_tango = true,
-	item_clarity = true,
-	item_flask = true,
-	item_enchanted_mango = true,
-	item_dust = true,
-	item_smoke_of_deceit = true,
-	item_ward_observer = true,
-	item_ward_sentry = true,
-	item_ward_dispenser = true,
-	item_blood_grenade = true,
-	item_famango = true,
-	item_great_famango = true,
-	item_greater_famango = true,
-	item_tpscroll = true,
-}
-
 local function IsUnitInShop(unit)
 	if unit == nil or unit:IsNull() then return false end
 	return (unit.DistanceFromFountain and unit:DistanceFromFountain() == 0)
@@ -613,14 +596,11 @@ if originalAction_PickUpItem then
 		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hItem == nil or hItem:IsNull() then
 			return nil
 		end
+		-- Require a genuinely empty main slot (0..5); relying on stackable overlap fails on capped stacks
+		-- (e.g. 2/2 blood_grenade, 3/3 famango) or non-owned tangoes and emits invalid order 68.
 		local hasRoom = false
-		local iName = hItem:GetName()
 		for slot = 0, 5 do
-			local cur = self:GetItemInSlot(slot)
-			if cur == nil then
-				hasRoom = true
-				break
-			elseif STACKABLE_PICKUP_ITEMS[iName] and cur:GetName() == iName then
+			if self:GetItemInSlot(slot) == nil then
 				hasRoom = true
 				break
 			end
