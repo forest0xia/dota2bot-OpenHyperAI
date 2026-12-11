@@ -30,6 +30,8 @@ function GetDesire()
 	return RemapValClamped(J.GetHP(bot) * res, 0, 1, BOT_MODE_DESIRE_NONE, res)
 end
 function GetDesireHelper()
+    ObserverWard = nil
+    SentryWard = nil
     if not X.IsSuitableToWard() then
         return BOT_MODE_DESIRE_NONE
     end
@@ -149,11 +151,19 @@ function GetDesireHelper()
 	return BOT_MODE_DESIRE_NONE
 end
 
+local function IsItemInMainSlots(hItem)
+	if hItem == nil or hItem:IsNull() then return false end
+	for i = 0, 5 do
+		if bot:GetItemInSlot(i) == hItem then return true end
+	end
+	return false
+end
+
 function Think()
 	if J.CanNotUseActionExceptQueue(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "ward") then return end
 	if hTargetSpot then
-		if ObserverWard and J.CanCastAbility(ObserverWard) then
+		if ObserverWard and IsItemInMainSlots(ObserverWard) and J.CanCastAbility(ObserverWard) then
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nObserverWardCastRange then
 				if ObserverWard:GetName() == 'item_ward_observer' then
 					bot:Action_UseAbilityOnLocation(ObserverWard, hTargetSpot.location)
@@ -175,7 +185,7 @@ function Think()
 			end
 		end
 
-		if SentryWard and J.CanCastAbility(SentryWard) then
+		if SentryWard and IsItemInMainSlots(SentryWard) and J.CanCastAbility(SentryWard) then
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nSentryWardCastRange then
 				local fLength = 0
 				if W.IsOtherWardClose(hTargetSpot.location, 'npc_dota_observer_wards', 300, true, false) then

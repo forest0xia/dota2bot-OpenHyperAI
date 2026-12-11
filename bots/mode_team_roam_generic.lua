@@ -347,7 +347,8 @@ function GetDesireHelper()
     and bot:GetActiveMode() ~= BOT_MODE_WARD
     and bot:GetActiveMode() ~= BOT_MODE_ATTACK
     and bot:GetActiveMode() ~= BOT_MODE_DEFEND_ALLY
-    and bot:GetActiveMode() ~= BOT_MODE_ROAM then
+    and bot:GetActiveMode() ~= BOT_MODE_ROAM
+    and bot:GetActiveMode() ~= BOT_MODE_TEAM_ROAM then
         return BOT_ACTION_DESIRE_NONE
     elseif #nearbyAllies >= #nearbyEnemies then
         if IsHeroCore then
@@ -455,7 +456,7 @@ function ConsiderHelpAlly()
     if  nClosestAlly ~= nil
     and J.GetHP(bot) >= J.GetHP(nClosestAlly)
     and (not J.IsCore(bot) or (J.IsCore(bot) and (not J.IsInLaningPhase() or J.IsInRange(bot, nClosestAlly, 1600))))
-    and not J.IsGoingOnSomeone(bot)
+    and (bot:GetActiveMode() == BOT_MODE_TEAM_ROAM or not J.IsGoingOnSomeone(bot))
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestAlly:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestAlly:GetLocation(), 1600)
@@ -1550,7 +1551,7 @@ function X.ConsiderHelpWhenCoreIsTargeted()
     if  nClosestCore ~= nil
     and J.GetHP(nClosestCore) > 0.2
     and (not J.IsCore(bot) or bot.isBear or (J.IsCore(bot) and (not J.IsInLaningPhase() or J.IsInRange(bot, nClosestCore, 1600))))
-    and not J.IsGoingOnSomeone(bot)
+    and (bot:GetActiveMode() == BOT_MODE_TEAM_ROAM or not J.IsGoingOnSomeone(bot))
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestCore:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestCore:GetLocation(), 1600)

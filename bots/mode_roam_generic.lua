@@ -68,7 +68,7 @@ function GetDesireHelper()
 	shouldTempRetreat = false
 	activeGankOrder = nil
 	activeStackPull = false
-	TPScroll = J.Utils.GetItemFromFullInventory(bot, 'item_tpscroll')
+	TPScroll = J.GetItem2(bot, 'item_tpscroll')
 	botTarget = J.GetProperTarget(bot)
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
 	nInRangeAlly = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)

@@ -142,14 +142,16 @@ local function FreeSlotForPickup(prio)
 	end
 	if freeBack ~= nil and cheapestSlot ~= nil then
 		bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
-		return true
+		-- Wait 1 tick for the swap to vacate main slot 0..5 before issuing Action_PickUpItem
+		return false
 	end
 	-- For Priority 3 (Aegis/Rapier/Banner/Refresher Shard), drop cheapest cheap item (< 500g) if totally full
 	if prio >= 3 and cheapestSlot ~= nil and cheapestCost <= 500 then
 		local it = bot:GetItemInSlot(cheapestSlot)
 		if it ~= nil then
 			bot:Action_DropItem(it, bot:GetLocation())
-			return true
+			-- Wait for drop action to complete before calling Action_PickUpItem (avoids order 68!)
+			return false
 		end
 	end
 	return false

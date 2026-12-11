@@ -850,7 +850,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     if (!shouldDef) {
         const dist = ds.distanceToLane[lane];
-        const tp = jmz.Utils.GetItemFromFullInventory(bot, "item_tpscroll");
+        const tp = jmz.GetItem2(bot, "item_tpscroll");
         const nearEnemiesAtBuilding = jmz.GetLastSeenEnemiesNearLoc(furthestBuilding.GetLocation(), 1200);
         if (
             (!jmz.CanCastAbility(tp) && dist && dist > 4000 && nearEnemiesAtBuilding.length === 0 && !creepsNearBuilding) ||
@@ -901,7 +901,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // TP/distance sanity
     {
-        const tp = jmz.Utils.GetItemFromFullInventory(bot, "item_tpscroll");
+        const tp = jmz.GetItem2(bot, "item_tpscroll");
         const dist = ds.distanceToLane[lane];
         if (!jmz.CanCastAbility(tp) && dist && dist > 4000) {
             const nearEnemies = jmz.GetLastSeenEnemiesNearLoc(furthestBuilding.GetLocation(), 1200);

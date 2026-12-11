@@ -2393,13 +2393,13 @@ X.ConsiderItemDesire["item_flask"] = function( hItem )
 end
 
 -- Healing Lotus helper (item_famango / item_great_famango / item_greater_famango)
--- All three restore HP+mana and can target allies. Differ by thresholds and priority.
--- Thresholds use REMAINING ratios (0.0-1.0) not absolute missing values, because
--- a hero at 30% HP is critical regardless of their max HP pool.
+-- Dota 2 Bot API: Healing Lotus is NO_TARGET self-consume (Action_UseAbilityOnEntity on another hero
+-- fails with invalid order 48: "ability cannot target 'others'", because giving to allies uses GIVE_ITEM).
+-- Thresholds use REMAINING ratios (0.0-1.0) not absolute missing values.
 local function ConsiderHealingLotus(hItem, sLabel, nSelfHPRatio, nSelfMPRatio, nAllyHPRatio, nFountainDist, bCoresDrop, bEmergency, bPrioritizeCores)
 	if bot:DistanceFromFountain() < nFountainDist then return BOT_ACTION_DESIRE_NONE end
 
-	local sCastType = 'unit'
+	local sCastType = 'none'
 	local nInRangeEnmyList = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
 	local botHP = J.GetHP(bot)
 	local botMP = bot:GetMaxMana() > 0 and (bot:GetMana() / bot:GetMaxMana()) or 1
@@ -2409,13 +2409,15 @@ local function ConsiderHealingLotus(hItem, sLabel, nSelfHPRatio, nSelfMPRatio, n
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	-- Emergency self-use in combat (greater lotus only)
+	-- Emergency self-use in combat (greater lotus, or critical HP on any lotus)
 	if bEmergency then
 		if botHP < 0.35 or (botHP < 0.5 and botMP < 0.3) then
 			if J.IsRetreating(bot) or J.IsGoingOnSomeone(bot) or #nInRangeEnmyList >= 1 then
 				return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Emergency self ('..sLabel..')'
 			end
 		end
+	elseif botHP < 0.25 and (J.IsRetreating(bot) or #nInRangeEnmyList >= 1) then
+		return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Low-HP self ('..sLabel..')'
 	end
 
 	-- Use on self when safe and HP or mana is below threshold
@@ -2426,34 +2428,6 @@ local function ConsiderHealingLotus(hItem, sLabel, nSelfHPRatio, nSelfMPRatio, n
 		and not bot:HasModifier("modifier_filler_heal")
 	then
 		return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Self heal ('..sLabel..')'
-	end
-
-	-- Use on nearby ally who is low on HP
-	local hAllyList = J.GetAlliesNearLoc(bot:GetLocation(), 700)
-	local hBestAlly = nil
-	local nBestScore = 0
-	for _, npcAlly in pairs(hAllyList) do
-		if J.IsValid(npcAlly) and npcAlly ~= bot
-			and not npcAlly:IsIllusion()
-			and not npcAlly:HasModifier("modifier_flask_healing")
-			and not npcAlly:HasModifier("modifier_filler_heal")
-			and (bEmergency or not npcAlly:WasRecentlyDamagedByAnyHero(3.0))
-		then
-			local nAllyHP = npcAlly:GetHealth() / npcAlly:GetMaxHealth()
-			local nAllyMP = npcAlly:GetMaxMana() > 0 and (npcAlly:GetMana() / npcAlly:GetMaxMana()) or 1
-			if nAllyHP < nAllyHPRatio or nAllyMP < nAllyHPRatio then
-				-- Score: lower HP = higher priority. Cores get bonus.
-				local nScore = (1 - nAllyHP) + (1 - nAllyMP) * 0.5
-				if bPrioritizeCores and J.IsCore(npcAlly) then nScore = nScore * 1.5 end
-				if nScore > nBestScore then
-					hBestAlly = npcAlly
-					nBestScore = nScore
-				end
-			end
-		end
-	end
-	if hBestAlly ~= nil and (bEmergency or #nInRangeEnmyList == 0) then
-		return BOT_ACTION_DESIRE_HIGH, hBestAlly, sCastType, 'Heal ally ('..sLabel..'): '..J.Chat.GetNormName(hBestAlly)
 	end
 
 	return BOT_ACTION_DESIRE_NONE

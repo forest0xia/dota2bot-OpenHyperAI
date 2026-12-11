@@ -1236,29 +1236,49 @@ export function PushThink(bot: Unit, lane: Lane): void {
     };
 
     // 5.0) Immediate exit from enemy base when switching from a razed HG lane to an outer T1/T2 lane!
-    // Prevents lingering at enemy Mid Rax / T4s after Mid is razed and team switches to Bot T2.
-    if (laneTier <= 2 && hEnemyAncient !== null && botState.distanceToAncient < 3800) {
+    // Only trigger when genuinely inside enemy high ground (<2350u from enemy Ancient; outer T2 corridors
+    // between Top/Mid/Bot pass ~3000-3800u from Ancient and MUST NOT bounce across a 3800u circle!).
+    if (laneTier <= 2 && hEnemyAncient !== null && botState.distanceToAncient < 2350) {
         clearPushFocusHero();
-        const exitPt = jmz.VectorTowards(botLocation, ourAncLoc, 900);
-        bot.Action_MoveToLocation(GetUnitToLocationDistance(bot, safeHoldLoc) < 3500 ? safeHoldLoc : exitPt);
+        const holdDistToEnemyAnc = jmz.GetDistance(safeHoldLoc, hEnemyAncient.GetLocation());
+        if (holdDistToEnemyAnc > botState.distanceToAncient + 350) {
+            bot.Action_MoveToLocation(safeHoldLoc);
+        } else {
+            const exitPt = jmz.VectorTowards(botLocation, ourAncLoc, 900);
+            bot.Action_MoveToLocation(exitPt);
+        }
         return;
     }
 
     // 5.1) Strict T4 No-Go Zone while laneTier <= 3 (unless all 3 lanes razed or enemy wiped with T4 exposed):
-    // Prevents diving past T3/Barracks into enemy T4 double-tower range!
+    // Prevents diving past T3/Barracks into enemy T4 double-tower range, WITHOUT blocking melee heroes
+    // from hitting standing Mid/Top/Bot Barracks (Mid Rax is ~1318u, Top/Bot Rax ~1697-1790u from Ancient!).
     const allowBaseDive = allRazed || (gameState.aliveEnemyCount === 0 && Strategy.IsLaneRazed(lane));
     if (!allowBaseDive && laneTier <= 3 && hEnemyAncient !== null) {
         const enemyT4A = GetTower(gameState.enemyTeam, Tower.Base1);
         const enemyT4B = GetTower(gameState.enemyTeam, Tower.Base2);
+        const t4TargetingBot =
+            (enemyT4A !== null && enemyT4A.GetAttackTarget() === bot) ||
+            (enemyT4B !== null && enemyT4B.GetAttackTarget() === bot);
+        const inT4Radius =
+            (enemyT4A !== null && GetUnitToUnitDistance(bot, enemyT4A) <= 840) ||
+            (enemyT4B !== null && GetUnitToUnitDistance(bot, enemyT4B) <= 840);
+        const curObjDistToAnc =
+            currentObj !== null ? GetUnitToUnitDistance(currentObj, hEnemyAncient) : Number.POSITIVE_INFINITY;
+        const pastCurrentObj = currentObj === null || botState.distanceToAncient < curObjDistToAnc - 160;
         const tooCloseT4 =
-            (enemyT4A !== null && GetUnitToUnitDistance(bot, enemyT4A) <= 920) ||
-            (enemyT4B !== null && GetUnitToUnitDistance(bot, enemyT4B) <= 920) ||
-            botState.distanceToAncient < 2050;
+            t4TargetingBot ||
+            (inT4Radius && pastCurrentObj) ||
+            botState.distanceToAncient < 1000;
         if (tooCloseT4) {
             clearPushFocusHero();
-            const safeBack = currentObj
-                ? jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, 500)
-                : jmz.VectorTowards(botLocation, ourAncLoc, 900);
+            const candBack = currentObj
+                ? jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, 380)
+                : jmz.VectorTowards(botLocation, ourAncLoc, 700);
+            const candSafeFromT4 =
+                (enemyT4A === null || jmz.GetDistance(candBack, enemyT4A.GetLocation()) > 900) &&
+                (enemyT4B === null || jmz.GetDistance(candBack, enemyT4B.GetLocation()) > 900);
+            const safeBack = candSafeFromT4 ? candBack : jmz.VectorTowards(botLocation, ourAncLoc, 700);
             bot.Action_MoveToLocation(safeBack);
             return;
         }

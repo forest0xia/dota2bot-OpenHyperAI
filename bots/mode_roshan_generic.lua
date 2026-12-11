@@ -52,6 +52,46 @@ local function FindLiveRoshan(roshLoc)
 	return nil
 end
 
+local function EnsureMainSlotForRoshDrop(itemName)
+	local needMainSlot = (itemName == 'item_aegis')
+	local maxSlot = needMainSlot and 5 or 8
+	for slot = 0, maxSlot do
+		if bot:GetItemInSlot(slot) == nil then
+			return true
+		end
+	end
+	if needMainSlot then
+		local freeBack = nil
+		for slot = 6, 8 do
+			if bot:GetItemInSlot(slot) == nil then
+				freeBack = slot
+				break
+			end
+		end
+		if freeBack ~= nil then
+			local cheapestSlot, cheapestCost = nil, 999999
+			for slot = 0, 5 do
+				local it = bot:GetItemInSlot(slot)
+				if it ~= nil then
+					local n = it:GetName()
+					if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' then
+						local cost = GetItemCost(n) or 99999
+						if cost < cheapestCost then
+							cheapestCost = cost
+							cheapestSlot = slot
+						end
+					end
+				end
+			end
+			if cheapestSlot ~= nil then
+				bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
+				return false
+			end
+		end
+	end
+	return false
+end
+
 local function ShouldBotPickUpRoshDrop(itemName, dropLoc)
 	if not HasAnyFreeSlot(bot) then return false end
 	if itemName ~= 'item_aegis' then
@@ -241,7 +281,7 @@ function Think()
 						ClearEnemyHeroTarget()
 						if GetUnitToLocationDistance(bot, drop.location) > 200 then
 							bot:Action_MoveToLocation(drop.location)
-						else
+						elseif EnsureMainSlotForRoshDrop(iName) then
 							bot:Action_PickUpItem(drop.item)
 						end
 						return

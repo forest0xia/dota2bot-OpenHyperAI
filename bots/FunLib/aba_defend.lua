@@ -1088,7 +1088,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     )
     if not shouldDef then
         local dist = ds.distanceToLane[lane]
-        local tp = jmz.Utils.GetItemFromFullInventory(bot, "item_tpscroll")
+        local tp = jmz.GetItem2(bot, "item_tpscroll")
         local nearEnemiesAtBuilding = jmz.GetLastSeenEnemiesNearLoc(
             furthestBuilding:GetLocation(),
             1200
@@ -1145,7 +1145,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         nDefendDesire = nDefendDesire * 0.4
     end
     do
-        local tp = jmz.Utils.GetItemFromFullInventory(bot, "item_tpscroll")
+        local tp = jmz.GetItem2(bot, "item_tpscroll")
         local dist = ds.distanceToLane[lane]
         if not jmz.CanCastAbility(tp) and dist and dist > 4000 then
             local nearEnemies = jmz.GetLastSeenEnemiesNearLoc(
