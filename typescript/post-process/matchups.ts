@@ -1,4 +1,7 @@
 // matchups.ts
+// NOTE: Dotabuff currently returns HTTP 403 (Cloudflare anti-bot protection) to automated scrapers.
+// Use `npm run sync-opendota` (typescript/post-process/sync-opendota.ts) to update matchups_data.lua,
+// aba_matchups.ts, aba_hero_pos_weights.ts, and aba_draft_meta.ts via the official OpenDota public API.
 import fs from "node:fs";
 import path from "node:path";
 import puppeteer, { Browser } from "puppeteer";

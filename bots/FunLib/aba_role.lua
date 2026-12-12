@@ -8,6 +8,8 @@ local Team = ____dota.Team
 local ____utils = require(GetScriptDirectory().."/FunLib/utils")
 local NumHumanBotPlayersInTeam = ____utils.NumHumanBotPlayersInTeam
 local HeroRolesMap = require(GetScriptDirectory().."/FunLib/aba_hero_roles_map")
+local ____aba_hero_pos_weights = require(GetScriptDirectory().."/FunLib/aba_hero_pos_weights")
+local HeroPosWeights = ____aba_hero_pos_weights.HeroPositions
 local ____enemy_role_estimation = require(GetScriptDirectory().."/FunLib/enemy_role_estimation")
 local GetEnemyPosition = ____enemy_role_estimation.GetEnemyPosition
 ____exports.RoleAssignment = {TEAM_RADIANT = {
@@ -80,15 +82,31 @@ ____exports.IsMelee = function(attackRange)
     return attackRange <= 326
 end
 ____exports.CanBeOfflaner = function(hero)
+    local w = HeroPosWeights[hero]
+    if w ~= nil then
+        return (w[3] or 0) >= 15
+    end
     return ____exports.IsInitiator(hero) and ____exports.IsDurable(hero)
 end
 ____exports.CanBeMidlaner = function(hero)
+    local w = HeroPosWeights[hero]
+    if w ~= nil then
+        return (w[2] or 0) >= 15
+    end
     return HeroRolesMap.IsCarry(hero)
 end
 ____exports.CanBeSafeLaneCarry = function(hero)
+    local w = HeroPosWeights[hero]
+    if w ~= nil then
+        return (w[1] or 0) >= 15
+    end
     return HeroRolesMap.IsCarry(hero)
 end
 ____exports.CanBeSupport = function(hero)
+    local w = HeroPosWeights[hero]
+    if w ~= nil then
+        return (w[4] or 0) + (w[5] or 0) >= 25
+    end
     return HeroRolesMap.IsSupport(hero)
 end
 ____exports.GetCurrentSuitableRole = function(bot, hero)
@@ -106,6 +124,23 @@ ____exports.GetCurrentSuitableRole = function(bot, hero)
     end
 end
 ____exports.GetBestEffortSuitableRole = function(hero)
+    local w = HeroPosWeights[hero]
+    if w ~= nil then
+        local bestPos = 3
+        local bestW = -1
+        do
+            local p = 1
+            while p <= 5 do
+                local pw = w[p] or 0
+                if pw > bestW then
+                    bestW = pw
+                    bestPos = p
+                end
+                p = p + 1
+            end
+        end
+        return bestPos
+    end
     if ____exports.CanBeSupport(hero) then
         return 4
     elseif ____exports.CanBeMidlaner(hero) then
@@ -305,6 +340,21 @@ ____exports.GetPositionForCM = function(bot)
             return role
         end
         return 3
+    end
+    local pid = bot:GetPlayerID()
+    if pid ~= nil and ____exports.HeroPositions[pid] ~= nil then
+        return ____exports.HeroPositions[pid]
+    end
+    local teamPlayers = GetTeamPlayers(GetTeam())
+    local teamName = GetTeam() == Team.Radiant and "TEAM_RADIANT" or "TEAM_DIRE"
+    do
+        local i = 0
+        while i < #teamPlayers do
+            if teamPlayers[i + 1] == pid and ____exports.RoleAssignment[teamName][i + 1] ~= nil then
+                return ____exports.RoleAssignment[teamName][i + 1]
+            end
+            i = i + 1
+        end
     end
     local lane = bot:GetAssignedLane()
     local heroName = bot:GetUnitName()

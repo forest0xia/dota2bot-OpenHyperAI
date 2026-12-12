@@ -1118,7 +1118,7 @@ ____exports.HeroRolesMap = {
         nuker = 0,
         support = 2,
         pusher = 0,
-        ranged = 0,
+        ranged = 1,
         healer = 0
     },
     [HeroName.Rubick] = {
@@ -1599,7 +1599,7 @@ ____exports.HeroRolesMap = {
         nuker = 0,
         support = 1,
         pusher = 0,
-        ranged = 0,
+        ranged = 1,
         healer = 1
     },
     [HeroName.WitchDoctor] = {
@@ -1640,6 +1640,19 @@ ____exports.HeroRolesMap = {
         pusher = 0,
         ranged = 0,
         healer = 0
+    },
+    [HeroName.Largo] = {
+        carry = 0,
+        disabler = 2,
+        durable = 3,
+        escape = 0,
+        initiator = 2,
+        jungler = 0,
+        nuker = 1,
+        support = 2,
+        pusher = 0,
+        ranged = 0,
+        healer = 2
     },
     [HeroName.Bex] = {
         carry = 0,

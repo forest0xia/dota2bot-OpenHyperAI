@@ -712,8 +712,7 @@ function CDOTA_Bot_Script:GetAssignedLane()
 	and self ~= nil and not self:IsNull()
 	and self:IsHero() and not self:IsIllusion()
 	and self:GetTeam() == GetTeam()
-	and GetGameMode() ~= GAMEMODE_MO and GetGameMode() ~= GAMEMODE_1V1MID
-	and GetGameMode() ~= GAMEMODE_CM and GetGameMode() ~= GAMEMODE_REVERSE_CM then
+	and GetGameMode() ~= GAMEMODE_MO and GetGameMode() ~= GAMEMODE_1V1MID then
 		inAssignedLaneOverride = true
 		if cachedRoleModule == nil then
 			local ok, mod = pcall(require, GetScriptDirectory() .. '/FunLib/aba_role')

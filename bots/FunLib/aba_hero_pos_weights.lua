@@ -2,905 +2,905 @@
 local ____exports = {}
 local ____heroes = require(GetScriptDirectory().."/ts_libs/dota/heroes")
 local HeroName = ____heroes.HeroName
-local HeroPositions = {
+____exports.HeroPositions = {
     [HeroName.Abaddon] = {
-        25,
-        5,
-        30,
-        20,
-        50
+        51,
+        0,
+        33,
+        4,
+        12
     },
     [HeroName.Underlord] = {
-        5,
-        20,
-        80,
-        5,
+        2,
+        1,
+        95,
+        2,
         0
     },
     [HeroName.Alchemist] = {
-        50,
-        30,
-        15,
-        5,
-        0
+        67,
+        8,
+        7,
+        9,
+        9
     },
     [HeroName.AncientApparition] = {
-        5,
-        25,
-        10,
-        30,
-        50
+        0,
+        0,
+        0,
+        14,
+        86
     },
     [HeroName.Antimage] = {
-        90,
-        5,
+        92,
+        2,
         5,
         0,
-        0
+        1
     },
     [HeroName.ArcWarden] = {
-        30,
-        60,
-        5,
+        9,
+        86,
+        0,
         5,
         0
     },
     [HeroName.Axe] = {
-        30,
-        5,
-        80,
-        5,
-        0
+        0,
+        1,
+        90,
+        6,
+        3
     },
     [HeroName.Bane] = {
         0,
-        20,
-        10,
-        30,
-        40
+        1,
+        0,
+        22,
+        77
     },
     [HeroName.Batrider] = {
-        5,
-        60,
-        30,
-        5,
-        0
+        3,
+        17,
+        37,
+        31,
+        12
     },
     [HeroName.Beastmaster] = {
-        5,
-        35,
-        65,
-        35,
+        13,
+        28,
+        58,
+        1,
         0
     },
     [HeroName.Bloodseeker] = {
-        45,
-        40,
-        35,
-        0,
-        0
+        86,
+        2,
+        10,
+        1,
+        1
     },
     [HeroName.BountyHunter] = {
-        0,
-        45,
-        30,
-        50,
-        35
+        1,
+        4,
+        5,
+        83,
+        7
     },
     [HeroName.Brewmaster] = {
-        5,
-        15,
-        85,
-        5,
-        0
+        3,
+        1,
+        93,
+        2,
+        1
     },
     [HeroName.Bristleback] = {
-        30,
-        40,
-        60,
-        0,
+        13,
+        3,
+        82,
+        2,
         0
     },
     [HeroName.Broodmother] = {
-        15,
-        60,
-        30,
-        5,
-        0
-    },
-    [HeroName.Centaur] = {
-        5,
-        5,
-        85,
-        5,
-        0
-    },
-    [HeroName.ChaosKnight] = {
-        55,
-        40,
+        49,
+        26,
         25,
         0,
         0
     },
+    [HeroName.Centaur] = {
+        0,
+        2,
+        94,
+        4,
+        0
+    },
+    [HeroName.ChaosKnight] = {
+        44,
+        1,
+        48,
+        5,
+        2
+    },
     [HeroName.Chen] = {
         0,
-        5,
-        10,
-        15,
-        20
+        0,
+        2,
+        19,
+        79
     },
     [HeroName.Clinkz] = {
-        40,
-        45,
-        5,
-        10,
-        0
+        89,
+        8,
+        1,
+        1,
+        1
     },
     [HeroName.CrystalMaiden] = {
         0,
+        0,
+        0,
         5,
-        10,
-        30,
-        55
+        95
     },
     [HeroName.DarkSeer] = {
-        5,
-        5,
-        80,
-        10,
+        0,
+        1,
+        97,
+        2,
         0
     },
     [HeroName.DarkWillow] = {
         0,
-        20,
-        10,
-        30,
-        25
+        0,
+        1,
+        87,
+        12
     },
     [HeroName.Dawnbreaker] = {
-        5,
-        20,
-        75,
-        10,
-        0
+        2,
+        2,
+        91,
+        3,
+        2
     },
     [HeroName.Dazzle] = {
         0,
-        45,
-        10,
-        30,
-        55
+        3,
+        7,
+        11,
+        79
     },
     [HeroName.DeathProphet] = {
-        5,
-        60,
-        40,
-        5,
-        0
+        2,
+        50,
+        39,
+        3,
+        6
     },
     [HeroName.Disruptor] = {
         0,
-        5,
-        10,
-        30,
-        55
+        0,
+        0,
+        17,
+        83
     },
     [HeroName.Doom] = {
-        15,
-        25,
-        85,
-        5,
+        18,
+        1,
+        80,
+        1,
         0
     },
     [HeroName.DragonKnight] = {
-        55,
-        70,
         35,
-        10,
+        42,
+        23,
+        0,
         0
     },
     [HeroName.DrowRanger] = {
-        70,
-        35,
-        5,
+        98,
+        1,
         0,
-        0
+        0,
+        1
     },
     [HeroName.EarthSpirit] = {
         0,
-        5,
-        30,
         70,
-        15
+        5,
+        21,
+        4
     },
     [HeroName.Earthshaker] = {
-        0,
-        5,
-        35,
-        70,
-        15
+        1,
+        58,
+        24,
+        15,
+        2
     },
     [HeroName.ElderTitan] = {
-        0,
         5,
-        20,
-        30,
-        15
+        2,
+        12,
+        12,
+        69
     },
     [HeroName.EmberSpirit] = {
-        15,
-        70,
-        15,
-        0,
+        2,
+        96,
+        1,
+        1,
         0
     },
     [HeroName.Enchantress] = {
         0,
-        5,
-        20,
-        35,
-        50
+        0,
+        1,
+        18,
+        81
     },
     [HeroName.Enigma] = {
-        0,
-        35,
-        65,
-        30,
-        0
+        1,
+        5,
+        83,
+        7,
+        4
     },
     [HeroName.FacelessVoid] = {
-        60,
-        0,
-        25,
-        5,
-        0
+        83,
+        2,
+        6,
+        6,
+        3
     },
     [HeroName.NaturesProphet] = {
-        75,
-        25,
-        80,
-        60,
-        0
+        38,
+        24,
+        12,
+        14,
+        12
     },
     [HeroName.Grimstroke] = {
         0,
-        5,
-        10,
-        35,
-        50
+        1,
+        1,
+        62,
+        36
     },
     [HeroName.Gyrocopter] = {
-        60,
-        5,
-        25,
-        20,
-        10
+        90,
+        0,
+        1,
+        6,
+        3
     },
     [HeroName.Hoodwink] = {
         0,
-        5,
-        10,
-        25,
-        20
+        0,
+        1,
+        83,
+        16
     },
     [HeroName.Huskar] = {
-        35,
-        50,
-        35,
-        0,
-        0
+        11,
+        71,
+        13,
+        3,
+        2
     },
     [HeroName.Invoker] = {
-        30,
-        70,
-        10,
-        30,
-        0
+        1,
+        93,
+        0,
+        4,
+        2
     },
     [HeroName.Jakiro] = {
-        0,
-        35,
-        30,
-        60,
-        65
+        1,
+        1,
+        1,
+        18,
+        79
     },
     [HeroName.Juggernaut] = {
-        80,
-        15,
-        15,
+        100,
+        0,
+        0,
         0,
         0
     },
     [HeroName.KeeperOfTheLight] = {
         0,
-        15,
-        10,
-        25,
-        25
+        40,
+        2,
+        52,
+        6
     },
     [HeroName.Kunkka] = {
-        35,
-        85,
-        35,
-        5,
+        10,
+        52,
+        37,
+        1,
         0
     },
     [HeroName.LegionCommander] = {
-        5,
-        35,
-        65,
-        5,
+        3,
+        2,
+        88,
+        7,
         0
     },
     [HeroName.Leshrac] = {
-        15,
-        30,
-        25,
-        25,
-        20
+        4,
+        85,
+        3,
+        6,
+        2
     },
     [HeroName.Lich] = {
-        10,
-        35,
-        20,
-        80,
-        80
+        0,
+        0,
+        0,
+        11,
+        89
     },
     [HeroName.Lifestealer] = {
-        20,
+        98,
         0,
-        20,
+        1,
         0,
-        0
+        1
     },
     [HeroName.Lina] = {
-        75,
-        70,
-        5,
-        66,
-        30
+        12,
+        85,
+        0,
+        2,
+        1
     },
     [HeroName.Lion] = {
-        30,
-        45,
-        10,
-        30,
-        45
+        0,
+        2,
+        1,
+        70,
+        27
     },
     [HeroName.LoneDruid] = {
-        20,
-        25,
-        15,
-        0,
-        0
+        83,
+        7,
+        7,
+        1,
+        2
     },
     [HeroName.Luna] = {
-        70,
-        5,
-        15,
+        100,
+        0,
+        0,
         0,
         0
     },
     [HeroName.Lycan] = {
-        45,
-        45,
-        45,
-        5,
+        8,
+        7,
+        85,
+        0,
         0
     },
     [HeroName.Magnus] = {
         5,
-        15,
-        85,
-        5,
-        0
+        21,
+        56,
+        14,
+        4
     },
     [HeroName.Marci] = {
-        0,
-        5,
-        20,
-        20,
-        15
+        14,
+        6,
+        18,
+        39,
+        23
     },
     [HeroName.Mars] = {
-        5,
-        55,
-        55,
+        1,
+        3,
+        91,
         5,
         0
     },
     [HeroName.Medusa] = {
-        50,
-        65,
-        5,
+        98,
+        0,
+        2,
         0,
         0
     },
     [HeroName.Meepo] = {
-        20,
-        20,
+        39,
+        56,
         5,
         0,
         0
     },
     [HeroName.Mirana] = {
-        10,
-        65,
-        10,
-        65,
-        20
+        3,
+        4,
+        1,
+        43,
+        49
     },
     [HeroName.MonkeyKing] = {
-        50,
-        35,
-        45,
-        0,
-        0
+        57,
+        34,
+        3,
+        5,
+        1
     },
     [HeroName.Morphling] = {
-        20,
-        15,
-        5,
+        89,
+        10,
         0,
-        0
+        0,
+        1
     },
     [HeroName.Muerta] = {
-        35,
-        5,
-        5,
-        15,
-        5
+        63,
+        6,
+        1,
+        28,
+        2
     },
     [HeroName.NagaSiren] = {
         45,
-        25,
-        20,
-        10,
-        0
+        1,
+        2,
+        7,
+        45
     },
     [HeroName.Necrophos] = {
-        5,
-        60,
-        30,
-        5,
+        32,
+        40,
+        27,
+        1,
         0
     },
     [HeroName.ShadowFiend] = {
-        45,
-        80,
-        5,
+        52,
+        48,
+        0,
         0,
         0
     },
     [HeroName.NightStalker] = {
-        25,
-        35,
-        55,
-        25,
-        0
+        2,
+        6,
+        85,
+        6,
+        1
     },
     [HeroName.NyxAssassin] = {
         0,
-        5,
-        40,
-        65,
-        20
+        4,
+        3,
+        85,
+        8
     },
     [HeroName.Ringmaster] = {
-        5,
-        20,
-        5,
-        50,
-        20
+        0,
+        0,
+        0,
+        55,
+        45
     },
     [HeroName.OutworldDestroyer] = {
-        5,
+        9,
         90,
-        5,
         0,
+        1,
         0
     },
     [HeroName.OgreMagi] = {
-        20,
-        55,
-        40,
-        40,
-        45
+        1,
+        1,
+        7,
+        11,
+        80
     },
     [HeroName.Omniknight] = {
-        40,
+        14,
+        9,
+        52,
         5,
-        50,
-        30,
-        55
+        20
     },
     [HeroName.Oracle] = {
         0,
-        35,
-        10,
-        30,
-        45
+        2,
+        0,
+        14,
+        84
     },
     [HeroName.Pangolier] = {
-        5,
-        25,
-        15,
-        5,
+        0,
+        60,
+        39,
+        1,
         0
     },
     [HeroName.PhantomAssassin] = {
-        70,
-        25,
-        5,
+        99,
         0,
-        0
+        0,
+        0,
+        1
     },
     [HeroName.PhantomLancer] = {
-        50,
-        45,
-        5,
+        99,
         0,
-        0
+        0,
+        0,
+        1
     },
     [HeroName.Phoenix] = {
         0,
-        35,
-        30,
-        65,
-        20
+        4,
+        18,
+        21,
+        57
     },
     [HeroName.PrimalBeast] = {
-        5,
-        5,
-        25,
-        5,
+        0,
+        35,
+        62,
+        3,
         0
     },
     [HeroName.Puck] = {
-        5,
-        70,
-        25,
-        10,
-        10
+        0,
+        100,
+        0,
+        0,
+        0
     },
     [HeroName.Pudge] = {
-        5,
-        35,
-        50,
-        25,
-        5
+        6,
+        13,
+        29,
+        34,
+        18
     },
     [HeroName.Pugna] = {
         0,
+        5,
+        2,
         35,
-        20,
-        65,
-        20
+        58
     },
     [HeroName.QueenOfPain] = {
-        25,
-        50,
-        25,
-        20,
-        0
-    },
-    [HeroName.Clockwerk] = {
-        5,
-        5,
-        55,
-        35,
-        10
-    },
-    [HeroName.Razor] = {
-        5,
+        6,
         85,
         5,
-        5,
-        0
+        2,
+        2
+    },
+    [HeroName.Clockwerk] = {
+        0,
+        0,
+        2,
+        47,
+        51
+    },
+    [HeroName.Razor] = {
+        42,
+        17,
+        37,
+        2,
+        2
     },
     [HeroName.Riki] = {
-        55,
-        10,
-        20,
+        30,
+        45,
+        7,
         15,
-        10
+        3
     },
     [HeroName.Rubick] = {
         0,
-        35,
-        20,
-        40,
-        45
+        11,
+        3,
+        74,
+        12
     },
     [HeroName.SandKing] = {
-        5,
-        35,
-        65,
-        25,
+        0,
+        70,
+        29,
+        1,
         0
     },
     [HeroName.ShadowDeamon] = {
         0,
-        15,
-        10,
-        30,
-        55
+        0,
+        1,
+        71,
+        28
     },
     [HeroName.ShadowShaman] = {
         0,
-        20,
-        20,
-        45,
-        55
+        0,
+        0,
+        59,
+        41
     },
     [HeroName.Timbersaw] = {
-        5,
-        25,
-        65,
-        5,
+        2,
+        16,
+        80,
+        2,
         0
     },
     [HeroName.Silencer] = {
-        10,
-        55,
-        10,
-        30,
-        35
+        1,
+        1,
+        1,
+        32,
+        65
     },
     [HeroName.WraithKing] = {
-        50,
-        5,
-        45,
+        52,
         0,
-        0
+        46,
+        1,
+        1
     },
     [HeroName.SkywrathMage] = {
         0,
-        45,
-        10,
-        65,
-        20
+        6,
+        2,
+        81,
+        11
     },
     [HeroName.Slardar] = {
-        35,
-        5,
-        55,
+        1,
+        25,
+        69,
         5,
         0
     },
     [HeroName.Slark] = {
-        90,
-        5,
-        5,
-        0,
-        0
+        76,
+        12,
+        2,
+        8,
+        2
     },
     [HeroName.Snapfire] = {
-        20,
-        35,
-        30,
-        60,
-        15
+        0,
+        16,
+        7,
+        52,
+        25
     },
     [HeroName.Sniper] = {
-        70,
-        65,
-        5,
-        0,
-        0
+        19,
+        76,
+        1,
+        3,
+        1
     },
     [HeroName.Spectre] = {
-        70,
-        5,
-        5,
-        0,
-        0
+        94,
+        1,
+        2,
+        1,
+        2
     },
     [HeroName.SpiritBreaker] = {
-        0,
-        5,
-        20,
-        20,
-        15
+        1,
+        2,
+        16,
+        61,
+        20
     },
     [HeroName.StormSpirit] = {
-        25,
-        30,
-        5,
+        3,
+        97,
+        0,
         0,
         0
     },
     [HeroName.Sven] = {
-        60,
-        5,
-        35,
+        98,
         0,
-        0
+        1,
+        0,
+        1
     },
     [HeroName.Techies] = {
-        10,
-        35,
-        20,
-        40,
-        15
+        0,
+        2,
+        3,
+        61,
+        34
     },
     [HeroName.TemplarAssassin] = {
-        5,
-        90,
-        5,
+        84,
+        16,
+        0,
         0,
         0
     },
     [HeroName.Terrorblade] = {
-        90,
-        5,
-        5,
+        96,
         0,
+        3,
+        1,
         0
     },
     [HeroName.Tidehunter] = {
-        25,
-        25,
-        45,
-        5,
+        1,
+        1,
+        94,
+        4,
         0
     },
     [HeroName.Tinker] = {
         5,
-        15,
-        5,
-        20,
-        0
+        78,
+        3,
+        4,
+        10
     },
     [HeroName.Tiny] = {
+        36,
+        33,
         5,
-        25,
-        65,
-        5,
-        0
+        23,
+        3
     },
     [HeroName.TreantProtector] = {
         0,
-        5,
-        10,
-        30,
-        55
+        0,
+        2,
+        12,
+        86
     },
     [HeroName.TrollWarlord] = {
-        90,
-        5,
-        25,
+        98,
+        1,
         0,
-        0
+        0,
+        1
     },
     [HeroName.Tusk] = {
         0,
-        20,
-        35,
-        40,
-        15
+        1,
+        1,
+        54,
+        44
     },
     [HeroName.Undying] = {
-        0,
-        5,
+        3,
+        1,
         30,
-        30,
-        55
+        9,
+        57
     },
     [HeroName.Ursa] = {
-        50,
-        25,
-        25,
+        99,
+        0,
+        1,
         0,
         0
     },
     [HeroName.VengefulSpirit] = {
-        0,
-        5,
-        10,
-        30,
-        55
+        11,
+        3,
+        8,
+        36,
+        42
     },
     [HeroName.Venomancer] = {
-        35,
-        55,
-        45,
-        35,
-        30
+        3,
+        3,
+        9,
+        23,
+        62
     },
     [HeroName.Viper] = {
-        45,
-        65,
-        45,
-        5,
-        0
+        11,
+        61,
+        26,
+        1,
+        1
     },
     [HeroName.Visage] = {
-        5,
+        9,
         15,
-        25,
-        5,
-        0
+        58,
+        10,
+        8
     },
     [HeroName.VoidSpirit] = {
-        15,
-        30,
-        15,
-        0,
+        4,
+        90,
+        3,
+        3,
         0
     },
     [HeroName.Warlock] = {
         0,
-        35,
         0,
-        70,
-        70
+        0,
+        10,
+        90
     },
     [HeroName.Weaver] = {
-        35,
-        15,
-        10,
-        45,
-        15
+        65,
+        1,
+        4,
+        23,
+        7
     },
     [HeroName.Windrunner] = {
-        5,
-        45,
-        45,
-        5,
-        0
+        29,
+        8,
+        10,
+        49,
+        4
     },
     [HeroName.WinterWyvern] = {
         0,
-        35,
-        10,
-        20,
-        25
+        1,
+        1,
+        13,
+        85
     },
     [HeroName.IO] = {
-        0,
-        5,
-        10,
-        25,
-        20
+        14,
+        11,
+        2,
+        31,
+        42
     },
     [HeroName.WitchDoctor] = {
         0,
-        5,
-        10,
-        35,
-        55
+        0,
+        0,
+        13,
+        87
     },
     [HeroName.Zeus] = {
-        25,
-        60,
-        15,
-        40,
-        20
+        1,
+        34,
+        5,
+        44,
+        16
     },
     [HeroName.Kez] = {
-        50,
-        40,
-        5,
+        78,
+        21,
+        1,
         0,
         0
     },
     [HeroName.Largo] = {
-        0,
-        5,
-        0,
-        40,
-        40
+        1,
+        6,
+        67,
+        13,
+        13
     },
     [HeroName.Bex] = {
         0,
-        25,
-        45,
-        70,
-        65
+        12,
+        23,
+        35,
+        30
     }
 }
 function ____exports.GetHeroPositions()
-    return HeroPositions
+    return ____exports.HeroPositions
 end
 return ____exports

@@ -5,7 +5,7 @@
     "noImplicitSelf": true,
     "tstlVerbose": true,
     "luaLibImport": "inline",
-    "noResolvePaths": ["bots/FunLib/jmz_func", "../FunLib/jmz_func", "bots/FunLib/aba_strategy", "../FunLib/aba_strategy"],
+    "noResolvePaths": ["bots/FunLib/jmz_func", "../FunLib/jmz_func", "bots/FunLib/aba_strategy", "../FunLib/aba_strategy", "bots/FretBots/matchups_data"],
   },
   "compilerOptions": {
     "baseUrl": "./typescript",

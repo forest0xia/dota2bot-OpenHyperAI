@@ -1,6 +1,7 @@
 import { GameMode, GameState, Lane, Team, Unit } from "bots/ts_libs/dota";
 import { NumHumanBotPlayersInTeam } from "bots/FunLib/utils";
 import * as HeroRolesMap from "bots/FunLib/aba_hero_roles_map";
+import { HeroPositions as HeroPosWeights } from "bots/FunLib/aba_hero_pos_weights";
 import { GetEnemyPosition } from "bots/FunLib/enemy_role_estimation";
 import { HeroName } from "bots/ts_libs/dota/heroes";
 
@@ -47,23 +48,39 @@ export const IsMelee = function (attackRange: number) {
     return attackRange <= 326;
 };
 
-// OFFLANER
+// OFFLANER (pos 3 >= 15% from real 7.42 pro data, fallback to role tags)
 export const CanBeOfflaner = function (hero: HeroName) {
+    const w = HeroPosWeights[hero];
+    if (w != null) {
+        return (w[2] || 0) >= 15;
+    }
     return IsInitiator(hero) && IsDurable(hero);
 };
 
-// MIDLANER
+// MIDLANER (pos 2 >= 15% from real 7.42 pro data, fallback to role tags)
 export const CanBeMidlaner = function (hero: HeroName) {
+    const w = HeroPosWeights[hero];
+    if (w != null) {
+        return (w[1] || 0) >= 15;
+    }
     return HeroRolesMap.IsCarry(hero);
 };
 
-// SAFELANER
+// SAFELANER (pos 1 >= 15% from real 7.42 pro data, fallback to role tags)
 export const CanBeSafeLaneCarry = function (hero: HeroName) {
+    const w = HeroPosWeights[hero];
+    if (w != null) {
+        return (w[0] || 0) >= 15;
+    }
     return HeroRolesMap.IsCarry(hero);
 };
 
-// SUPPORT
+// SUPPORT (pos 4 + pos 5 >= 25% from real 7.42 pro data, fallback to role tags)
 export const CanBeSupport = function (hero: HeroName) {
+    const w = HeroPosWeights[hero];
+    if (w != null) {
+        return (w[3] || 0) + (w[4] || 0) >= 25;
+    }
     return HeroRolesMap.IsSupport(hero);
 };
 
@@ -84,6 +101,19 @@ export const GetCurrentSuitableRole = function (bot: Unit, hero: HeroName) {
 
 // best guess for e.g. enemy heroes
 export const GetBestEffortSuitableRole = function (hero: HeroName) {
+    const w = HeroPosWeights[hero];
+    if (w != null) {
+        let bestPos = 3;
+        let bestW = -1;
+        for (let p = 1; p <= 5; p++) {
+            const pw = w[p - 1] || 0;
+            if (pw > bestW) {
+                bestW = pw;
+                bestPos = p;
+            }
+        }
+        return bestPos;
+    }
     if (CanBeSupport(hero)) {
         return 4;
     } else if (CanBeMidlaner(hero)) {
@@ -286,6 +316,19 @@ export const GetPositionForCM = function (bot: Unit) {
         // print("[WARNING] Cannot determine the role of an enemy bot. Return default pos as 3");
         // print("Stack Trace:", debug.traceback());
         return 3;
+    }
+
+    const pid = bot.GetPlayerID();
+    if (pid != null && HeroPositions[pid] != null) {
+        return HeroPositions[pid];
+    }
+
+    const teamPlayers = GetTeamPlayers(GetTeam());
+    const teamName = GetTeam() === Team.Radiant ? "TEAM_RADIANT" : "TEAM_DIRE";
+    for (let i = 0; i < teamPlayers.length; i++) {
+        if (teamPlayers[i] === pid && RoleAssignment[teamName][i] != null) {
+            return RoleAssignment[teamName][i];
+        }
     }
 
     const lane = bot.GetAssignedLane();

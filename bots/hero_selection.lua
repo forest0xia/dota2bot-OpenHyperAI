@@ -74,9 +74,10 @@ GAMEMODE_TURBO = 23
 --==============================================================================
 
 -- Upper bound threshold for considering a hero a good fit for a position
-local ROLE_WEIGHT_THRESHOLD = 50
+-- (HeroPositionMap stores real 7.42 pro Pos 1-5 percentage shares summing to 100)
+local ROLE_WEIGHT_THRESHOLD = 28
 -- Only pick top-k by role weight when building the pool
-local ROLE_LIST_TOP_K_LIMIT = 35
+local ROLE_LIST_TOP_K_LIMIT = 40
 
 -- Default weak-hero cap per-team (can override via Customize.Weak_Hero_Cap)
 local DEFAULT_WEAK_HERO_CAP = 1
@@ -177,10 +178,10 @@ end
 -- Build a weighted/screened list for a position, then cut to top-k
 local function GetPositionedPool(heroPosMap, position)
     local heroList = {}
-	-- Pick from weighted options for the pos first.
+	-- Pick from weighted options for the pos first (real Pos 1-5 % shares sum to 100).
     for heroName, roleWeights in pairs(heroPosMap) do
-        local weight = roleWeights[position]
-        if weight > RandomInt(5, ROLE_WEIGHT_THRESHOLD) then
+        local weight = roleWeights[position] or 0
+        if weight >= 10 and weight > RandomInt(6, ROLE_WEIGHT_THRESHOLD) then
 			if not Utils.HasValue(WeakHeroes, heroName) or RandomInt(1, 10) > 7 then
 				table.insert(heroList, {name = heroName, weight = weight})
 			end
@@ -192,11 +193,14 @@ local function GetPositionedPool(heroPosMap, position)
     for _, hero in ipairs(heroList) do
 		local name = hero.name
 		if countDurableHeroes[position] == nil then countDurableHeroes[position] = 0 end
-		if (position == 1 and ShouldPickDurableOrOtherCores(name, position, 6))
+		-- Heroes with strong real pro weight (>=25%) in this position always pass; flex heroes use role-tag sanity checks
+		local strongMetaFit = hero.weight >= 25
+		if strongMetaFit
+		or (position == 1 and ShouldPickDurableOrOtherCores(name, position, 6))
 		or (position == 2 and ShouldPickDurableOrOtherCores(name, position, 6))
-		or (position == 3 and (not Role.IsRanged(name) or hero.weight > 50) and ShouldPickDurableOrOtherInitiator(name, position, 6))
-		or (position == 4 and Role.IsSupport(name) and ShouldPickDurableOrOtherSupports(name, position, 4))
-		or (position == 5 and Role.IsSupport(name) and (Role.IsRanged(name) or hero.weight >= 60) and (Role.IsDisabler(name) or Role.IsHealer(name) or Role.IsInitiator(name)))
+		or (position == 3 and (not Role.IsRanged(name) or hero.weight >= 20) and ShouldPickDurableOrOtherInitiator(name, position, 6))
+		or (position == 4 and (Role.IsSupport(name) or hero.weight >= 18) and ShouldPickDurableOrOtherSupports(name, position, 4))
+		or (position == 5 and (Role.IsSupport(name) or hero.weight >= 18) and (Role.IsRanged(name) or hero.weight >= 20))
 		then
 			table.insert(sortedHeroNames, name)
 			countDurableHeroes[position] = countDurableHeroes[position] + 1
@@ -620,29 +624,38 @@ local function ScoreCandidatesForTeam(team, rolePool, enemyNames, posIndex)
 				end
 			end
 
-			-- 2. Synergy bonus: reward heroes that synergize with already-picked allies
+			-- 2. Synergy bonus/penalty: reward heroes that synergize with already-picked allies
 			if HeroMatchups and #allyNames > 0 then
 				for _, ally in ipairs(allyNames) do
 					if ally ~= cand then
-						if HeroMatchups.IsSynergy and HeroMatchups.IsSynergy(cand, ally) then
-							score = score + 1.5  -- bonus for synergy match
+						if HeroMatchups.GetSynergyScore then
+							local syn = HeroMatchups.GetSynergyScore(cand, ally) or 0
+							if syn > 0 then
+								score = score + (syn ^ 0.85) * 0.75
+							elseif syn < 0 then
+								score = score - (math.abs(syn) ^ 0.85) * 0.75
+							end
 						end
-						if HeroMatchups.IsCounter and HeroMatchups.IsCounter(ally, cand) then
-							score = score - 0.5  -- small penalty if ally is countered by us (bad pairing)
+						if HeroMatchups.IsSynergy and HeroMatchups.IsSynergy(cand, ally) then
+							score = score + 0.5  -- bonus for top-10 synergy match
 						end
 					end
 				end
 			end
 
-			-- 3. Role weight multiplier: heroes that fit the position better score higher
+			-- 3. Role weight bonus (sign-safe additive log curve so negative counter scores aren't inverted!)
 			if posIndex and HeroPositionMap[cand] then
-				local posWeight = HeroPositionMap[cand][posIndex] or 50
-				score = score * (posWeight / 100)
+				local posWeight = HeroPositionMap[cand][posIndex] or 20
+				score = score + math.log(posWeight + 1) * 0.45
 			end
 
-			-- 4. Weak hero penalty
+			-- 4. Weak hero penalty (sign-safe: always penalizes weak heroes even when score <= 0)
 			if Utils.HasValue(WeakHeroes, cand) then
-				score = score * weakPenalty
+				if score > 0 then
+					score = score * weakPenalty
+				else
+					score = score - (1.0 - weakPenalty) * 2.5
+				end
 			end
 
 			table.insert(list, { name = cand, score = score })
@@ -858,6 +871,7 @@ local function handleCommand(inputStr, PlayerID, bTeamOnly)
 							else
 								AlignLanesBasedOnRoles(sTeamNameLocal)
 							end
+							userSwitchedRole = true
 							print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..PlayerID..', idx: '..playerIndex..', new role: '..Role.RoleAssignment[sTeamNameLocal][playerIndex])
 							print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..id..', idx: '..index..', new role: '..Role.RoleAssignment[sTeamNameLocal][index])
 						else
@@ -914,6 +928,7 @@ local function handleCommand(inputStr, PlayerID, bTeamOnly)
 						else
 							AlignLanesBasedOnRoles(sTeamNameLocal)
 						end
+						userSwitchedRole = true
 						print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..targetPid..', idx: '..playerIndex..', new role: '..Role.RoleAssignment[sTeamNameLocal][playerIndex])
 						print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..id..', idx: '..index..', new role: '..Role.RoleAssignment[sTeamNameLocal][index])
 						break;
@@ -973,7 +988,7 @@ end
 
 function Think()
 	if GetGameMode() == GAMEMODE_CM or GetGameMode() == GAMEMODE_REVERSE_CM then
-		CaptainMode.CaptainModeLogic(SupportedHeroes);
+		CaptainMode.CaptainModeLogic(SupportedHeroes, sBanList);
 		CaptainMode.AddToList();
 	elseif GetGameMode() == GAMEMODE_1V1MID then
 		OneVsOneLogic()
@@ -1070,12 +1085,13 @@ function UpdateLaneAssignments()
 		return OneVoneLaneAssignment
 	end
 
-	if GetGameMode() == GAMEMODE_CM or GetGameMode() == GAMEMODE_REVERSE_CM then
-		tLaneAssignList[team] = CaptainMode.CMLaneAssignment(Role.RoleAssignment, userSwitchedRole)
-	end
-
 	if GetGameState() == GAME_STATE_HERO_SELECTION or GetGameState() == GAME_STATE_STRATEGY_TIME or GetGameState() == GAME_STATE_PRE_GAME then
 		InstallChatCallback(function (attr) SelectHeroChatCallback(attr.player_id, attr.string, attr.team_only); end);
+	end
+
+	if GetGameMode() == GAMEMODE_CM or GetGameMode() == GAMEMODE_REVERSE_CM then
+		tLaneAssignList[team] = CaptainMode.CMLaneAssignment(Role.RoleAssignment, userSwitchedRole)
+		return tLaneAssignList[team]
 	end
 
 	CorrectPotentialLaneAssignment()
