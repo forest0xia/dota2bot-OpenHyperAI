@@ -61,8 +61,72 @@ let actedInState = false;
 let lastAttemptHero = "";
 let lastAttemptTime = -999;
 
+// Human captain / hero-claim grace-window wall-clock tracking (immune to GetCMPhaseTimeRemaining() == 0 during CM_CAPTAINPICK)
+const HUMAN_CAPTAIN_GRACE_SEC = 6.5;
+const BOT_CAPTAIN_DELAY_SEC = 0.5;
+let captainPickEnteredAt = -1;
+let claimPhaseEnteredAt = -1;
+
+// Per-match Captain Personality (prevents deterministic overfitting across matches while keeping sharp counter-BP)
+type DraftArchetype = "TEAMFIGHT" | "TEMPO_PUSH" | "PICKOFF_GANK" | "FOUR_PROTECT_ONE" | "BALANCED_FLEX";
+const ALL_ARCHETYPES: DraftArchetype[] = ["TEAMFIGHT", "TEMPO_PUSH", "PICKOFF_GANK", "FOUR_PROTECT_ONE", "BALANCED_FLEX"];
+let personalityInitialized = false;
+let draftArchetype: DraftArchetype = "BALANCED_FLEX";
+let captainComfort: { [hero: string]: number } = {};
+let banFearJitter: { [hero: string]: number } = {};
+let reverseJitter: { [hero: string]: number } = {};
+
 // Reverse CM grief theme chosen once per draft ("ALL_POS5" or "ALL_POS1")
 let reverseTheme: "ALL_POS5" | "ALL_POS1" | null = null;
+
+function GetNow(): number {
+    if (RealTime != null) {
+        return RealTime();
+    }
+    return GameTime();
+}
+
+function InitDraftPersonalityOnce(heroes: HeroName[]) {
+    if (personalityInitialized || heroes.length === 0) {
+        return;
+    }
+    personalityInitialized = true;
+    draftArchetype = ALL_ARCHETYPES[RandomInt(1, ALL_ARCHETYPES.length) - 1];
+    captainComfort = {};
+    banFearJitter = {};
+    reverseJitter = {};
+    for (const h of heroes) {
+        // Real human captains have match-day hero comfort pools & respect-ban preferences
+        let comfort = RandomFloat(-2.0, 2.4);
+        // ~15% signature comfort heroes per captain per match
+        if (RandomInt(1, 100) <= 15) {
+            comfort = comfort + RandomFloat(1.0, 2.2);
+        }
+        captainComfort[h] = comfort;
+        banFearJitter[h] = RandomFloat(-1.4, 2.0);
+        reverseJitter[h] = RandomFloat(-2.6, 2.6);
+    }
+    print(`[CM] Draft personality initialized: archetype=${draftArchetype}`);
+}
+
+function EvaluateArchetypeBonus(hero: string, openPositions: number[]): number {
+    const r = HeroRolesMap[hero];
+    if (draftArchetype === "BALANCED_FLEX") {
+        return CountOpenFlexiblePositions(hero, openPositions) >= 2 ? 1.3 : 0;
+    }
+    if (r == null) return 0;
+    if (draftArchetype === "TEAMFIGHT") {
+        return r.initiator * 0.6 + r.disabler * 0.45 + r.nuker * 0.25;
+    }
+    if (draftArchetype === "TEMPO_PUSH") {
+        return r.pusher * 0.85 + r.durable * 0.4 + r.healer * 0.55;
+    }
+    if (draftArchetype === "PICKOFF_GANK") {
+        return r.nuker * 0.55 + r.escape * 0.55 + r.disabler * 0.4;
+    }
+    // FOUR_PROTECT_ONE
+    return r.carry * 0.55 + r.healer * 0.75 + r.support * 0.35;
+}
 
 // Cache last solved hero-set signature so CMLaneAssignment doesn't recompute redundantly every frame
 let lastLaneSignature: { [team: string]: string } = {
@@ -133,8 +197,9 @@ function GetMetaBanScore(hero: string): number {
 function GetMetaPickScore(hero: string): number {
     const meta = DraftMeta[hero];
     if (meta == null) return 0;
-    const wrPart = Clamp((meta.winrate - 50.0) * 0.28, -1.4, 1.8);
-    const proPart = Math.min(1.0, Math.log(1 + meta.proContest) * 0.16);
+    // Keep static patch-meta nudge gentle so matchups, synergies, and match archetype drive variety
+    const wrPart = Clamp((meta.winrate - 50.0) * 0.16, -0.9, 1.1);
+    const proPart = Math.min(0.65, Math.log(1 + meta.proContest) * 0.1);
     return wrPart + proPart;
 }
 
@@ -345,34 +410,35 @@ function EvaluateCompBalance(allyDrafted: string[], cand: string): number {
     return bonus;
 }
 
-function WeightedPickTop(scored: ScoredCandidate[], maxCount: number, scoreWindow: number, weights: number[]): ScoredCandidate {
-    const pool: ScoredCandidate[] = [];
+// True Boltzmann softmax sampling over Top-K candidates:
+// Never collapses to deterministic 100% argmax when #1 leads by 1.5 pts, while strongly preferring top counters/synergies.
+function SoftmaxPickTop(scored: ScoredCandidate[], topK: number, temperature: number): ScoredCandidate {
+    const limit = Math.min(topK, scored.length);
+    if (limit <= 1) {
+        return scored[0];
+    }
+
     const bestScore = scored[0].score;
-    const limit = Math.min(maxCount, scored.length);
-    for (let i = 0; i < limit; i++) {
-        if (i === 0 || bestScore - scored[i].score <= scoreWindow) {
-            pool.push(scored[i]);
-        }
-    }
-
-    if (pool.length === 1) {
-        return pool[0];
-    }
-
+    const temp = Math.max(0.25, temperature);
+    const expWeights: number[] = [];
     let totalW = 0;
-    for (let i = 0; i < pool.length; i++) {
-        totalW = totalW + (weights[i] != null ? weights[i] : 5);
+
+    for (let i = 0; i < limit; i++) {
+        const diff = scored[i].score - bestScore;
+        const w = Math.exp(Clamp(diff / temp, -12, 0));
+        expWeights.push(w);
+        totalW = totalW + w;
     }
 
     const roll = RandomFloat(0, totalW);
     let acc = 0;
-    for (let i = 0; i < pool.length; i++) {
-        acc = acc + (weights[i] != null ? weights[i] : 5);
+    for (let i = 0; i < limit; i++) {
+        acc = acc + expWeights[i];
         if (roll <= acc) {
-            return pool[i];
+            return scored[i];
         }
     }
-    return pool[0];
+    return scored[0];
 }
 
 // =========================================================================
@@ -389,32 +455,15 @@ function ChooseNormalCMBan(available: HeroName[], allyDrafted: HeroName[], enemy
 
     const totalDrafted = allyDrafted.length + enemyDrafted.length;
 
-    // Phase 1 Bans (before any hero is picked): ban high-meta 7.42a threats with realistic variety
+    // Phase 1 Bans (before any hero is picked): ban high-meta 7.42a threats + captain respect-ban variety
     if (totalDrafted === 0) {
         const metaScored: ScoredCandidate[] = [];
         for (const h of available) {
-            const ms = GetMetaBanScore(h);
+            const ms = GetMetaBanScore(h) + (banFearJitter[h] || 0);
             metaScored.push({ hero: h, score: ms, pos: 0, posWeight: 0, reason: "phase1_meta" });
         }
         metaScored.sort((a, b) => b.score - a.score);
-
-        // Weighted random over Top 20 meta heroes using score^2 so strong meta bans dominate with healthy variety
-        const topK = Math.min(20, metaScored.length);
-        let totalW = 0;
-        for (let i = 0; i < topK; i++) {
-            const s = Math.max(0.2, metaScored[i].score);
-            totalW = totalW + s * s;
-        }
-        const roll = RandomFloat(0, totalW);
-        let acc = 0;
-        for (let i = 0; i < topK; i++) {
-            const s = Math.max(0.2, metaScored[i].score);
-            acc = acc + s * s;
-            if (roll <= acc) {
-                return metaScored[i];
-            }
-        }
-        return metaScored[0];
+        return SoftmaxPickTop(metaScored, 32, 2.0);
     }
 
     // Phase 2 & 3 Bans: reactive real-human bans targeting enemy open roles, countering our draft, and breaking enemy synergies
@@ -476,8 +525,8 @@ function ChooseNormalCMBan(available: HeroName[], allyDrafted: HeroName[], enemy
         }
         const selfDenyPenalty = maxAllyOpenFit >= 40 && threatToAlly < 2.0 ? -0.55 : 0;
 
-        // 5. Meta tie-breaker
-        const metaTie = GetMetaBanScore(b) * 0.22;
+        // 5. Meta tie-breaker + captain respect-ban jitter
+        const metaTie = GetMetaBanScore(b) * 0.18 + (banFearJitter[b] || 0) * 0.65;
 
         const total = (threatToAlly * 1.15 + enemySyn * 0.95) * feasibilityMult + metaTie + selfDenyPenalty;
         scored.push({
@@ -490,7 +539,7 @@ function ChooseNormalCMBan(available: HeroName[], allyDrafted: HeroName[], enemy
     }
 
     scored.sort((a, b) => b.score - a.score);
-    return WeightedPickTop(scored, 3, 1.1, [60, 28, 12]);
+    return SoftmaxPickTop(scored, 8, 2.1);
 }
 
 function ChooseNormalCMPick(available: HeroName[], allyDrafted: HeroName[], enemyDrafted: HeroName[]): ScoredCandidate {
@@ -613,8 +662,10 @@ function ChooseNormalCMPick(available: HeroName[], allyDrafted: HeroName[], enem
             // 4. Team functional composition balance (disables, frontline, push, melee/ranged)
             const compScore = EvaluateCompBalance(allyDrafted, c);
 
-            // 5. 7.42a Meta strength
+            // 5. 7.42a Meta strength + Match Archetype & Captain Comfort Pool (prevents identical lineups across matches)
             const metaScore = GetMetaPickScore(c);
+            const archScore = EvaluateArchetypeBonus(c, baseAllySol.openPositions);
+            const comfortScore = captainComfort[c] || 0;
 
             const total =
                 counterScore * counterWeight +
@@ -622,14 +673,16 @@ function ChooseNormalCMPick(available: HeroName[], allyDrafted: HeroName[], enem
                 posFitScore +
                 phaseBonus +
                 compScore +
-                metaScore;
+                metaScore +
+                archScore +
+                comfortScore;
 
             list.push({
                 hero: c,
                 score: total,
                 pos: assignedPos,
                 posWeight: assignedPosW,
-                reason: `pos=${assignedPos}(${assignedPosW}%) ctr=${math.floor(counterScore * 10) / 10} syn=${math.floor(synScore * 10) / 10} comp=${math.floor(compScore * 10) / 10}`,
+                reason: `pos=${assignedPos}(${assignedPosW}%) ctr=${math.floor(counterScore * 10) / 10} syn=${math.floor(synScore * 10) / 10} arch=${draftArchetype}`,
             });
         }
         return list;
@@ -647,7 +700,9 @@ function ChooseNormalCMPick(available: HeroName[], allyDrafted: HeroName[], enem
     }
 
     scored.sort((a, b) => b.score - a.score);
-    return WeightedPickTop(scored, 4, 1.25, [50, 28, 15, 7]);
+    const pickTopK = pickNumForUs >= 4 ? 7 : 10;
+    const pickTemp = pickNumForUs >= 4 ? 1.9 : 2.5;
+    return SoftmaxPickTop(scored, pickTopK, pickTemp);
 }
 
 // =========================================================================
@@ -797,7 +852,8 @@ function ChooseReverseCMPick(available: HeroName[], myPlayDraft: HeroName[], ene
             if (IsSynergy(c, e)) antiSynScore = antiSynScore - 0.5;
         }
 
-        const total = themeScore + counteredScore * 1.75 + antiSynScore * 0.9;
+        const jitter = reverseJitter[c] || 0;
+        const total = themeScore + counteredScore * 1.75 + antiSynScore * 0.9 + jitter;
         const pos = theme === "ALL_POS5" ? 5 : 1;
         scored.push({
             hero: c,
@@ -809,7 +865,7 @@ function ChooseReverseCMPick(available: HeroName[], myPlayDraft: HeroName[], ene
     }
 
     scored.sort((a, b) => b.score - a.score);
-    return WeightedPickTop(scored, 3, 1.15, [55, 30, 15]);
+    return SoftmaxPickTop(scored, 10, 2.4);
 }
 
 function ChooseReverseCMBan(available: HeroName[], myPlayDraft: HeroName[], enemyPlayDraft: HeroName[]): ScoredCandidate {
@@ -866,7 +922,7 @@ function ChooseReverseCMBan(available: HeroName[], myPlayDraft: HeroName[], enem
             }
         }
 
-        const total = trapScore + vulnerabilityScore * 1.2 + preserveWeaponPenalty;
+        const total = trapScore + vulnerabilityScore * 1.2 + preserveWeaponPenalty + (banFearJitter[b] || 0) * 0.8;
         scored.push({
             hero: b,
             score: total,
@@ -877,7 +933,7 @@ function ChooseReverseCMBan(available: HeroName[], myPlayDraft: HeroName[], enem
     }
 
     scored.sort((a, b) => b.score - a.score);
-    return WeightedPickTop(scored, 5, 1.3, [40, 25, 18, 10, 7]);
+    return SoftmaxPickTop(scored, 10, 2.2);
 }
 
 // =========================================================================
@@ -908,12 +964,22 @@ export function PickCaptain() {
     if (GetCMCaptain() !== -1) {
         return;
     }
-    // If there's a human player on our team, give them until 2s remaining to claim captain before bot steps in
+
+    const now = GetNow();
+    if (captainPickEnteredAt < 0) {
+        captainPickEnteredAt = now;
+    }
+    const elapsed = now - captainPickEnteredAt;
+
+    // IMPORTANT: During HEROPICK_STATE_CM_CAPTAINPICK, GetCMPhaseTimeRemaining() can return 0.0
+    // before the Ban/Pick phase timer starts! Always use real wall-clock elapsed time to give
+    // human players a full 6.5s window to click "Become Captain" before a bot steps in.
     const hasHuman = IsHumanPlayerExist();
-    if (!hasHuman || GetCMPhaseTimeRemaining() <= 2.0) {
+    const waitSec = hasHuman ? HUMAN_CAPTAIN_GRACE_SEC : BOT_CAPTAIN_DELAY_SEC;
+    if (elapsed >= waitSec) {
         const CaptBot = GetFirstBot();
         if (CaptBot != null) {
-            print("[CM] Setting bot captain PID: " + tostring(CaptBot));
+            print(`[CM] Setting bot captain PID: ${tostring(CaptBot)} (human=${tostring(hasHuman)}, waited=${math.floor(elapsed * 10) / 10}s)`);
             SetCMCaptain(CaptBot);
         }
     }
@@ -945,7 +1011,7 @@ function ExecuteBan() {
     CMBanHero(choice.hero);
     actedInState = true;
     lastAttemptHero = choice.hero;
-    lastAttemptTime = GameTime();
+    lastAttemptTime = GetNow();
 }
 
 function ExecutePick() {
@@ -981,7 +1047,7 @@ function ExecutePick() {
     CMPickHero(choice.hero);
     actedInState = true;
     lastAttemptHero = choice.hero;
-    lastAttemptTime = GameTime();
+    lastAttemptTime = GetNow();
 }
 
 function WasHumansDonePicking(): boolean {
@@ -1001,7 +1067,17 @@ function SelectsHero() {
     if (allHeroesClaimed) {
         return;
     }
-    if (!WasHumansDonePicking() && GetCMPhaseTimeRemaining() >= 1.0) {
+
+    const now = GetNow();
+    if (claimPhaseEnteredAt < 0) {
+        claimPhaseEnteredAt = now;
+    }
+    const claimElapsed = now - claimPhaseEnteredAt;
+    const rem = GetCMPhaseTimeRemaining();
+
+    // Give human players time to pick their hero from the drafted pool; guard against rem == 0 glitches early in phase
+    const timerNearlyExpired = (rem > 0 && rem < 1.5) || claimElapsed >= 25.0;
+    if (!WasHumansDonePicking() && !timerNearlyExpired) {
         return;
     }
 
@@ -1045,6 +1121,7 @@ function SelectsHero() {
 
 export function CaptainModeLogic(SupportedHeroes: HeroName[], extraBans?: string[]) {
     allBotHeroes = SupportedHeroes;
+    InitDraftPersonalityOnce(SupportedHeroes);
 
     // Sync optional external bans (!ban chat commands or Customize.Ban)
     externalBanSet = {};
@@ -1088,27 +1165,28 @@ export function CaptainModeLogic(SupportedHeroes: HeroName[], extraBans?: string
     }
 
     // Track state transition & human-like thinking delay
+    const now = GetNow();
     if (state !== trackedState) {
         trackedState = state;
-        stateEnteredAt = GameTime();
+        stateEnteredAt = now;
         phaseActDelay = RandomFloat(1.0, 2.2);
         actedInState = false;
         lastAttemptHero = "";
         lastAttemptTime = -999;
     }
 
-    const elapsed = GameTime() - stateEnteredAt;
+    const elapsed = now - stateEnteredAt;
     const timeRemaining = GetCMPhaseTimeRemaining();
 
     if (!actedInState) {
-        if (elapsed >= phaseActDelay || timeRemaining <= 4.0) {
+        if (elapsed >= phaseActDelay || (timeRemaining > 0 && timeRemaining <= 4.0)) {
             if (isBanState) {
                 ExecuteBan();
             } else {
                 ExecutePick();
             }
         }
-    } else if (GameTime() - lastAttemptTime >= 2.5) {
+    } else if (now - lastAttemptTime >= 2.5) {
         // Engine rejected our previous hero in this exact state (e.g., Valve disabled hero in CM hotfix)
         if (lastAttemptHero !== "") {
             print(`[CM] Engine rejected ${lastAttemptHero} in state ${state}; blacklisting for this draft and retrying.`);

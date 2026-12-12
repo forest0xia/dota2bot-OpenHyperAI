@@ -28,6 +28,8 @@ declare global {
 
     function GameTime(): number;
 
+    function RealTime(): number;
+
     function IsLocationPassable(loc: Vector): boolean;
 
     function IsPlayerBot(playerId: number): boolean;

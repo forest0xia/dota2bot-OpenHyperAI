@@ -13,6 +13,7 @@ local function __TS__ArraySort(self, compareFn)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
+local GetPosWeights, GetPosWeight, CountOpenFlexiblePositions
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local GameMode = ____dota.GameMode
 local GameState = ____dota.GameState
@@ -31,6 +32,33 @@ local GetSynergyScore = ____aba_matchups.GetSynergyScore
 local IsCounter = ____aba_matchups.IsCounter
 local IsSynergy = ____aba_matchups.IsSynergy
 local RoleModule = require(GetScriptDirectory().."/FunLib/aba_role")
+function GetPosWeights(hero)
+    local w = HeroPositions[hero]
+    if w ~= nil then
+        return w
+    end
+    return {
+        20,
+        20,
+        20,
+        20,
+        20
+    }
+end
+function GetPosWeight(hero, pos)
+    local w = GetPosWeights(hero)
+    local v = w[pos]
+    return v ~= nil and v or 0
+end
+function CountOpenFlexiblePositions(hero, openPositions)
+    local cnt = 0
+    for ____, pos in ipairs(openPositions) do
+        if GetPosWeight(hero, pos) >= 15 then
+            cnt = cnt + 1
+        end
+    end
+    return cnt
+end
 local MatchupsData = require(GetScriptDirectory().."/FretBots/matchups_data")
 ____exports.PairsHeroNameNRole = {TEAM_RADIANT = {}, TEAM_DIRE = {}}
 local HeroLanes = {TEAM_RADIANT = {
@@ -57,7 +85,68 @@ local phaseActDelay = 1.2
 local actedInState = false
 local lastAttemptHero = ""
 local lastAttemptTime = -999
+local HUMAN_CAPTAIN_GRACE_SEC = 6.5
+local BOT_CAPTAIN_DELAY_SEC = 0.5
+local captainPickEnteredAt = -1
+local claimPhaseEnteredAt = -1
+local ALL_ARCHETYPES = {
+    "TEAMFIGHT",
+    "TEMPO_PUSH",
+    "PICKOFF_GANK",
+    "FOUR_PROTECT_ONE",
+    "BALANCED_FLEX"
+}
+local personalityInitialized = false
+local draftArchetype = "BALANCED_FLEX"
+local captainComfort = {}
+local banFearJitter = {}
+local reverseJitter = {}
 local reverseTheme = nil
+local function GetNow()
+    if RealTime ~= nil then
+        return RealTime()
+    end
+    return GameTime()
+end
+local function InitDraftPersonalityOnce(heroes)
+    if personalityInitialized or #heroes == 0 then
+        return
+    end
+    personalityInitialized = true
+    draftArchetype = ALL_ARCHETYPES[RandomInt(1, #ALL_ARCHETYPES)]
+    captainComfort = {}
+    banFearJitter = {}
+    reverseJitter = {}
+    for ____, h in ipairs(heroes) do
+        local comfort = RandomFloat(-2, 2.4)
+        if RandomInt(1, 100) <= 15 then
+            comfort = comfort + RandomFloat(1, 2.2)
+        end
+        captainComfort[h] = comfort
+        banFearJitter[h] = RandomFloat(-1.4, 2)
+        reverseJitter[h] = RandomFloat(-2.6, 2.6)
+    end
+    print("[CM] Draft personality initialized: archetype=" .. draftArchetype)
+end
+local function EvaluateArchetypeBonus(hero, openPositions)
+    local r = HeroRolesMap[hero]
+    if draftArchetype == "BALANCED_FLEX" then
+        return CountOpenFlexiblePositions(hero, openPositions) >= 2 and 1.3 or 0
+    end
+    if r == nil then
+        return 0
+    end
+    if draftArchetype == "TEAMFIGHT" then
+        return r.initiator * 0.6 + r.disabler * 0.45 + r.nuker * 0.25
+    end
+    if draftArchetype == "TEMPO_PUSH" then
+        return r.pusher * 0.85 + r.durable * 0.4 + r.healer * 0.55
+    end
+    if draftArchetype == "PICKOFF_GANK" then
+        return r.nuker * 0.55 + r.escape * 0.55 + r.disabler * 0.4
+    end
+    return r.carry * 0.55 + r.healer * 0.75 + r.support * 0.35
+end
 local lastLaneSignature = {TEAM_RADIANT = "", TEAM_DIRE = ""}
 local function GetTeamName(team)
     return team == Team.Radiant and "TEAM_RADIANT" or "TEAM_DIRE"
@@ -99,24 +188,6 @@ local function DampenSigned(x)
     local mag = math.abs(x) ^ 0.85
     return x > 0 and mag or -mag
 end
-local function GetPosWeights(hero)
-    local w = HeroPositions[hero]
-    if w ~= nil then
-        return w
-    end
-    return {
-        20,
-        20,
-        20,
-        20,
-        20
-    }
-end
-local function GetPosWeight(hero, pos)
-    local w = GetPosWeights(hero)
-    local v = w[pos]
-    return v ~= nil and v or 0
-end
 local function GetEnemyAdvantage(cand, enemy)
     local ____temp_0
     if MatchupsData ~= nil then
@@ -146,10 +217,10 @@ local function GetMetaPickScore(hero)
     if meta == nil then
         return 0
     end
-    local wrPart = Clamp((meta.winrate - 50) * 0.28, -1.4, 1.8)
+    local wrPart = Clamp((meta.winrate - 50) * 0.16, -0.9, 1.1)
     local proPart = math.min(
-        1,
-        math.log(1 + meta.proContest) * 0.16
+        0.65,
+        math.log(1 + meta.proContest) * 0.1
     )
     return wrPart + proPart
 end
@@ -297,15 +368,6 @@ function ____exports.SolveBestPositions(heroes)
     end
     return {assignment = assignment, usedPositions = usedPositions, openPositions = openPositions, totalScore = bestScore}
 end
-local function CountOpenFlexiblePositions(hero, openPositions)
-    local cnt = 0
-    for ____, pos in ipairs(openPositions) do
-        if GetPosWeight(hero, pos) >= 15 then
-            cnt = cnt + 1
-        end
-    end
-    return cnt
-end
 local function EvaluateCompBalance(allyDrafted, cand)
     local r = HeroRolesMap[cand]
     if r == nil then
@@ -370,27 +432,22 @@ local function EvaluateCompBalance(allyDrafted, cand)
     end
     return bonus
 end
-local function WeightedPickTop(scored, maxCount, scoreWindow, weights)
-    local pool = {}
+local function SoftmaxPickTop(scored, topK, temperature)
+    local limit = math.min(topK, #scored)
+    if limit <= 1 then
+        return scored[1]
+    end
     local bestScore = scored[1].score
-    local limit = math.min(maxCount, #scored)
-    do
-        local i = 0
-        while i < limit do
-            if i == 0 or bestScore - scored[i + 1].score <= scoreWindow then
-                pool[#pool + 1] = scored[i + 1]
-            end
-            i = i + 1
-        end
-    end
-    if #pool == 1 then
-        return pool[1]
-    end
+    local temp = math.max(0.25, temperature)
+    local expWeights = {}
     local totalW = 0
     do
         local i = 0
-        while i < #pool do
-            totalW = totalW + (weights[i + 1] ~= nil and weights[i + 1] or 5)
+        while i < limit do
+            local diff = scored[i + 1].score - bestScore
+            local w = math.exp(Clamp(diff / temp, -12, 0))
+            expWeights[#expWeights + 1] = w
+            totalW = totalW + w
             i = i + 1
         end
     end
@@ -398,15 +455,15 @@ local function WeightedPickTop(scored, maxCount, scoreWindow, weights)
     local acc = 0
     do
         local i = 0
-        while i < #pool do
-            acc = acc + (weights[i + 1] ~= nil and weights[i + 1] or 5)
+        while i < limit do
+            acc = acc + expWeights[i + 1]
             if roll <= acc then
-                return pool[i + 1]
+                return scored[i + 1]
             end
             i = i + 1
         end
     end
-    return pool[1]
+    return scored[1]
 end
 local function ChooseNormalCMBan(available, allyDrafted, enemyDrafted)
     for ____, h in ipairs(available) do
@@ -424,7 +481,7 @@ local function ChooseNormalCMBan(available, allyDrafted, enemyDrafted)
     if totalDrafted == 0 then
         local metaScored = {}
         for ____, h in ipairs(available) do
-            local ms = GetMetaBanScore(h)
+            local ms = GetMetaBanScore(h) + (banFearJitter[h] or 0)
             metaScored[#metaScored + 1] = {
                 hero = h,
                 score = ms,
@@ -437,30 +494,7 @@ local function ChooseNormalCMBan(available, allyDrafted, enemyDrafted)
             metaScored,
             function(____, a, b) return b.score - a.score end
         )
-        local topK = math.min(20, #metaScored)
-        local totalW = 0
-        do
-            local i = 0
-            while i < topK do
-                local s = math.max(0.2, metaScored[i + 1].score)
-                totalW = totalW + s * s
-                i = i + 1
-            end
-        end
-        local roll = RandomFloat(0, totalW)
-        local acc = 0
-        do
-            local i = 0
-            while i < topK do
-                local s = math.max(0.2, metaScored[i + 1].score)
-                acc = acc + s * s
-                if roll <= acc then
-                    return metaScored[i + 1]
-                end
-                i = i + 1
-            end
-        end
-        return metaScored[1]
+        return SoftmaxPickTop(metaScored, 32, 2)
     end
     local allySol = ____exports.SolveBestPositions(allyDrafted)
     local enemySol = ____exports.SolveBestPositions(enemyDrafted)
@@ -511,7 +545,7 @@ local function ChooseNormalCMBan(available, allyDrafted, enemyDrafted)
             end
         end
         local selfDenyPenalty = maxAllyOpenFit >= 40 and threatToAlly < 2 and -0.55 or 0
-        local metaTie = GetMetaBanScore(b) * 0.22
+        local metaTie = GetMetaBanScore(b) * 0.18 + (banFearJitter[b] or 0) * 0.65
         local total = (threatToAlly * 1.15 + enemySyn * 0.95) * feasibilityMult + metaTie + selfDenyPenalty
         scored[#scored + 1] = {
             hero = b,
@@ -525,7 +559,7 @@ local function ChooseNormalCMBan(available, allyDrafted, enemyDrafted)
         scored,
         function(____, a, b) return b.score - a.score end
     )
-    return WeightedPickTop(scored, 3, 1.1, {60, 28, 12})
+    return SoftmaxPickTop(scored, 8, 2.1)
 end
 local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
     local pool = {}
@@ -557,7 +591,7 @@ local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
         local list = {}
         for ____, c in ipairs(pool) do
             do
-                local __continue131
+                local __continue139
                 repeat
                     local maxDirectOpen = 0
                     for ____, p in ipairs(baseAllySol.openPositions) do
@@ -572,19 +606,19 @@ local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
                             local p = 1
                             while p <= 5 do
                                 do
-                                    local __continue136
+                                    local __continue144
                                     repeat
                                         if not baseAllySol.usedPositions[p] then
-                                            __continue136 = true
+                                            __continue144 = true
                                             break
                                         end
                                         if GetPosWeight(c, p) >= minPosWeight then
                                             canFlexSwap = true
                                             break
                                         end
-                                        __continue136 = true
+                                        __continue144 = true
                                     until true
-                                    if not __continue136 then
+                                    if not __continue144 then
                                         break
                                     end
                                 end
@@ -593,7 +627,7 @@ local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
                         end
                     end
                     if maxDirectOpen < minPosWeight and not canFlexSwap then
-                        __continue131 = true
+                        __continue139 = true
                         break
                     end
                     local nextHeroes = {}
@@ -605,7 +639,7 @@ local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
                     local assignedPos = nextSol.assignment[c] or baseAllySol.openPositions[1] or 3
                     local assignedPosW = GetPosWeight(c, assignedPos)
                     if assignedPosW < minPosWeight then
-                        __continue131 = true
+                        __continue139 = true
                         break
                     end
                     local forcedBadShift = false
@@ -618,7 +652,7 @@ local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
                         end
                     end
                     if forcedBadShift then
-                        __continue131 = true
+                        __continue139 = true
                         break
                     end
                     local counterScore = 0
@@ -659,17 +693,19 @@ local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
                     end
                     local compScore = EvaluateCompBalance(allyDrafted, c)
                     local metaScore = GetMetaPickScore(c)
-                    local total = counterScore * counterWeight + synScore * 0.85 + posFitScore + phaseBonus + compScore + metaScore
+                    local archScore = EvaluateArchetypeBonus(c, baseAllySol.openPositions)
+                    local comfortScore = captainComfort[c] or 0
+                    local total = counterScore * counterWeight + synScore * 0.85 + posFitScore + phaseBonus + compScore + metaScore + archScore + comfortScore
                     list[#list + 1] = {
                         hero = c,
                         score = total,
                         pos = assignedPos,
                         posWeight = assignedPosW,
-                        reason = (((((((("pos=" .. tostring(assignedPos)) .. "(") .. tostring(assignedPosW)) .. "%) ctr=") .. tostring(math.floor(counterScore * 10) / 10)) .. " syn=") .. tostring(math.floor(synScore * 10) / 10)) .. " comp=") .. tostring(math.floor(compScore * 10) / 10)
+                        reason = (((((((("pos=" .. tostring(assignedPos)) .. "(") .. tostring(assignedPosW)) .. "%) ctr=") .. tostring(math.floor(counterScore * 10) / 10)) .. " syn=") .. tostring(math.floor(synScore * 10) / 10)) .. " arch=") .. draftArchetype
                     }
-                    __continue131 = true
+                    __continue139 = true
                 until true
-                if not __continue131 then
+                if not __continue139 then
                     break
                 end
             end
@@ -690,7 +726,9 @@ local function ChooseNormalCMPick(available, allyDrafted, enemyDrafted)
         scored,
         function(____, a, b) return b.score - a.score end
     )
-    return WeightedPickTop(scored, 4, 1.25, {50, 28, 15, 7})
+    local pickTopK = pickNumForUs >= 4 and 7 or 10
+    local pickTemp = pickNumForUs >= 4 and 1.9 or 2.5
+    return SoftmaxPickTop(scored, pickTopK, pickTemp)
 end
 local function EnsureReverseTheme(available, enemyPlayDraft)
     if reverseTheme == nil then
@@ -832,7 +870,8 @@ local function ChooseReverseCMPick(available, myPlayDraft, enemyPlayDraft)
                 antiSynScore = antiSynScore - 0.5
             end
         end
-        local total = themeScore + counteredScore * 1.75 + antiSynScore * 0.9
+        local jitter = reverseJitter[c] or 0
+        local total = themeScore + counteredScore * 1.75 + antiSynScore * 0.9 + jitter
         local pos = theme == "ALL_POS5" and 5 or 1
         scored[#scored + 1] = {
             hero = c,
@@ -846,7 +885,7 @@ local function ChooseReverseCMPick(available, myPlayDraft, enemyPlayDraft)
         scored,
         function(____, a, b) return b.score - a.score end
     )
-    return WeightedPickTop(scored, 3, 1.15, {55, 30, 15})
+    return SoftmaxPickTop(scored, 10, 2.4)
 end
 local function ChooseReverseCMBan(available, myPlayDraft, enemyPlayDraft)
     for ____, h in ipairs(available) do
@@ -900,7 +939,7 @@ local function ChooseReverseCMBan(available, myPlayDraft, enemyPlayDraft)
                 preserveWeaponPenalty = -1.2
             end
         end
-        local total = trapScore + vulnerabilityScore * 1.2 + preserveWeaponPenalty
+        local total = trapScore + vulnerabilityScore * 1.2 + preserveWeaponPenalty + (banFearJitter[b] or 0) * 0.8
         scored[#scored + 1] = {
             hero = b,
             score = total,
@@ -913,13 +952,7 @@ local function ChooseReverseCMBan(available, myPlayDraft, enemyPlayDraft)
         scored,
         function(____, a, b) return b.score - a.score end
     )
-    return WeightedPickTop(scored, 5, 1.3, {
-        40,
-        25,
-        18,
-        10,
-        7
-    })
+    return SoftmaxPickTop(scored, 10, 2.2)
 end
 function ____exports.IsHumanPlayerExist()
     local Players = GetTeamPlayers(GetTeam())
@@ -943,11 +976,17 @@ function ____exports.PickCaptain()
     if GetCMCaptain() ~= -1 then
         return
     end
+    local now = GetNow()
+    if captainPickEnteredAt < 0 then
+        captainPickEnteredAt = now
+    end
+    local elapsed = now - captainPickEnteredAt
     local hasHuman = ____exports.IsHumanPlayerExist()
-    if not hasHuman or GetCMPhaseTimeRemaining() <= 2 then
+    local waitSec = hasHuman and HUMAN_CAPTAIN_GRACE_SEC or BOT_CAPTAIN_DELAY_SEC
+    if elapsed >= waitSec then
         local CaptBot = ____exports.GetFirstBot()
         if CaptBot ~= nil then
-            print("[CM] Setting bot captain PID: " .. tostring(CaptBot))
+            print(((((("[CM] Setting bot captain PID: " .. tostring(CaptBot)) .. " (human=") .. tostring(hasHuman)) .. ", waited=") .. tostring(math.floor(elapsed * 10) / 10)) .. "s)")
             SetCMCaptain(CaptBot)
         end
     end
@@ -972,7 +1011,7 @@ local function ExecuteBan()
     CMBanHero(choice.hero)
     actedInState = true
     lastAttemptHero = choice.hero
-    lastAttemptTime = GameTime()
+    lastAttemptTime = GetNow()
 end
 local function ExecutePick()
     local captain = GetCMCaptain()
@@ -998,7 +1037,7 @@ local function ExecutePick()
     CMPickHero(choice.hero)
     actedInState = true
     lastAttemptHero = choice.hero
-    lastAttemptTime = GameTime()
+    lastAttemptTime = GetNow()
 end
 local function WasHumansDonePicking()
     local Players = GetTeamPlayers(GetTeam())
@@ -1016,7 +1055,14 @@ local function SelectsHero()
     if allHeroesClaimed then
         return
     end
-    if not WasHumansDonePicking() and GetCMPhaseTimeRemaining() >= 1 then
+    local now = GetNow()
+    if claimPhaseEnteredAt < 0 then
+        claimPhaseEnteredAt = now
+    end
+    local claimElapsed = now - claimPhaseEnteredAt
+    local rem = GetCMPhaseTimeRemaining()
+    local timerNearlyExpired = rem > 0 and rem < 1.5 or claimElapsed >= 25
+    if not WasHumansDonePicking() and not timerNearlyExpired then
         return
     end
     local myTeam = GetTeam()
@@ -1057,6 +1103,7 @@ local function SelectsHero()
 end
 function ____exports.CaptainModeLogic(SupportedHeroes, extraBans)
     allBotHeroes = SupportedHeroes
+    InitDraftPersonalityOnce(SupportedHeroes)
     externalBanSet = {}
     if extraBans ~= nil then
         for ____, raw in ipairs(extraBans) do
@@ -1090,25 +1137,26 @@ function ____exports.CaptainModeLogic(SupportedHeroes, extraBans)
         end
         return
     end
+    local now = GetNow()
     if state ~= trackedState then
         trackedState = state
-        stateEnteredAt = GameTime()
+        stateEnteredAt = now
         phaseActDelay = RandomFloat(1, 2.2)
         actedInState = false
         lastAttemptHero = ""
         lastAttemptTime = -999
     end
-    local elapsed = GameTime() - stateEnteredAt
+    local elapsed = now - stateEnteredAt
     local timeRemaining = GetCMPhaseTimeRemaining()
     if not actedInState then
-        if elapsed >= phaseActDelay or timeRemaining <= 4 then
+        if elapsed >= phaseActDelay or timeRemaining > 0 and timeRemaining <= 4 then
             if isBanState then
                 ExecuteBan()
             else
                 ExecutePick()
             end
         end
-    elseif GameTime() - lastAttemptTime >= 2.5 then
+    elseif now - lastAttemptTime >= 2.5 then
         if lastAttemptHero ~= "" then
             print(((("[CM] Engine rejected " .. lastAttemptHero) .. " in state ") .. tostring(state)) .. "; blacklisting for this draft and retrying.")
             sessionRejectedHeroes[lastAttemptHero] = true
