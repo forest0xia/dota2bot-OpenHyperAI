@@ -87,13 +87,13 @@ local original_GetUnitToUnitDistance = GetUnitToUnitDistance
 function GetUnitToUnitDistance(unit1, unit2)
 	if not unit1 then
 		print("[Error] GetUnitToUnitDistance called with invalid unit 1")
-		print("Stack Trace:", debug.traceback())
+		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		return 1000
 	end
 	if unit2 == nil or unit2:GetLocation() == nil then
 		if unit1 then
 			print("[Error] GetUnitToUnitDistance called with invalid unit 2, the unit 1 is: " .. unit1:GetUnitName())
-			print("Stack Trace:", debug.traceback())
+			if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		end
 		return 1000
 	end
@@ -301,7 +301,7 @@ local originalAction_UseAbility = CDOTA_Bot_Script.Action_UseAbility
 function CDOTA_Bot_Script:Action_UseAbility(hAbility)
     if hAbility == nil or hAbility:IsHidden() then
 		print("Action_UseAbility has been called on ability that's hidden")
-		print("Stack Trace:", debug.traceback())
+		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		return nil
 	end
     return originalAction_UseAbility(self, hAbility)
@@ -311,7 +311,7 @@ local originalActionPush_UseAbility = CDOTA_Bot_Script.ActionPush_UseAbility
 function CDOTA_Bot_Script:ActionPush_UseAbility(hAbility)
     if hAbility == nil or hAbility:IsHidden() then
 		print("ActionPush_UseAbility has been called on ability that's hidden")
-		print("Stack Trace:", debug.traceback())
+		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		return nil
 	end
     return originalActionPush_UseAbility(self, hAbility)
@@ -345,6 +345,61 @@ function CDOTA_Bot_Script:GetAttackRange()
 		return 200
 	end
     return originalGetAttackRange(self)
+end
+
+-- Override GetAssignedLane for allied heroes so `!pos X` swaps and Valve-buggy heroes (e.g. Marci, Muerta,
+-- Primal Beast, Kez) ALWAYS return the exact lane synced with Role.RoleAssignment / Role.HeroPositions!
+local originalGetAssignedLane = CDOTA_Bot_Script.GetAssignedLane
+local cachedRoleModule = nil
+local inAssignedLaneOverride = false
+function CDOTA_Bot_Script:GetAssignedLane()
+	if not inAssignedLaneOverride
+	and self ~= nil and not self:IsNull()
+	and self:IsHero() and not self:IsIllusion()
+	and self:GetTeam() == GetTeam()
+	and GetGameMode() ~= GAMEMODE_MO and GetGameMode() ~= GAMEMODE_1V1MID
+	and GetGameMode() ~= GAMEMODE_CM and GetGameMode() ~= GAMEMODE_REVERSE_CM then
+		inAssignedLaneOverride = true
+		if cachedRoleModule == nil then
+			local ok, mod = pcall(require, GetScriptDirectory() .. '/FunLib/aba_role')
+			if ok and mod ~= nil then
+				cachedRoleModule = mod
+			end
+		end
+		local role = nil
+		if cachedRoleModule ~= nil then
+			local pid = self:GetPlayerID()
+			if pid ~= nil then
+				if cachedRoleModule.HeroPositions ~= nil and cachedRoleModule.HeroPositions[pid] ~= nil then
+					role = cachedRoleModule.HeroPositions[pid]
+				elseif cachedRoleModule.RoleAssignment ~= nil then
+					local myTeam = GetTeam()
+					local teamName = (myTeam == TEAM_RADIANT) and 'TEAM_RADIANT' or 'TEAM_DIRE'
+					local assign = cachedRoleModule.RoleAssignment[teamName]
+					local teamPlayers = GetTeamPlayers(myTeam)
+					if assign ~= nil and teamPlayers ~= nil then
+						for idx = 1, #teamPlayers do
+							if teamPlayers[idx] == pid then
+								role = assign[idx]
+								break
+							end
+						end
+					end
+				end
+			end
+		end
+		inAssignedLaneOverride = false
+		if role ~= nil then
+			if role == 2 then return LANE_MID end
+			if role == 1 or role == 5 then
+				return (GetTeam() == TEAM_RADIANT) and LANE_BOT or LANE_TOP
+			end
+			if role == 3 or role == 4 then
+				return (GetTeam() == TEAM_RADIANT) and LANE_TOP or LANE_BOT
+			end
+		end
+	end
+	return originalGetAssignedLane(self)
 end
 
 -- local original_Action_AttackMove = CDOTA_Bot_Script.Action_AttackMove
@@ -399,7 +454,7 @@ local originalGetUnitToLocationDistance = CDOTA_Bot_Script.GetUnitToLocationDist
 function CDOTA_Bot_Script:GetUnitToLocationDistance(unit, location)
     if location == nil then
 		print("GetUnitToLocationDistance error arg.")
-		print("Stack Trace:", debug.traceback())
+		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		return 200
 	end
     return originalGetUnitToLocationDistance(self, unit, location)

@@ -371,7 +371,7 @@ ____exports.GetPosition = function(bot)
     end
     local playerId = bot:GetPlayerID()
     local unitName = bot:GetUnitName()
-    if (role == nil or GetGameState() == GameState.PreGame) and playerId ~= nil then
+    if (role == nil or GetGameState() == GameState.PreGame or DotaTime() < 30) and playerId ~= nil then
         local cRole = ____exports.HeroPositions[playerId]
         if cRole ~= nil then
             role = cRole
@@ -403,10 +403,12 @@ ____exports.GetPosition = function(bot)
         end
         role = ____exports.HeroPositions[playerId] ~= nil and ____exports.HeroPositions[playerId] or ____exports.GetPositionForCM(bot)
         print((((("[ERROR] Failed to match bot role for bot: " .. unitName) .. ", PlayerID: ") .. tostring(playerId)) .. ", set it to play pos: ") .. tostring(role))
-        print(
-            "Stack Trace:",
-            debug.traceback()
-        )
+        if debug ~= nil and debug.traceback ~= nil then
+            print(
+                "Stack Trace:",
+                debug.traceback()
+            )
+        end
         bot.assignedRole = role
     end
     if role == nil then

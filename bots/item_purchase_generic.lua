@@ -7,6 +7,7 @@ local Item = require( GetScriptDirectory()..'/FunLib/aba_item' )
 local Role = require( GetScriptDirectory()..'/FunLib/aba_role' )
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
 local Utils = require( GetScriptDirectory()..'/FunLib/utils')
+local CounterItems = require( GetScriptDirectory()..'/FunLib/aba_counter_items')
 
 local X = {}
 
@@ -40,7 +41,7 @@ local sItemSellList = BotBuild['sSellList']
 
 if sPurchaseList == nil then
 	print("[ERROR] Can't load purchase list for: " .. botName)
-	print("Stack Trace:", debug.traceback())
+	if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 	return
 end
 
@@ -126,6 +127,7 @@ local function _stillNeeds(itemName)
 			item_arcane_boots = true, item_tranquil_boots = true,
 			item_travel_boots = true, item_travel_boots_2 = true,
 			item_guardian_greaves = true, item_boots_of_bearing = true,
+			item_berserkers_sabatons = true,
 		}
 		if Item.HasBootsInMainSolt(bot) and not tBootsUpgrades[currentTarget] then
 			return false
@@ -453,7 +455,7 @@ function ItemPurchaseThink()
 		local ok, newBuild = pcall(dofile, GetScriptDirectory().."/BotLib/"..heroFile)
 		if ok and newBuild ~= nil and newBuild['sBuyList'] ~= nil then
 			BotBuild = newBuild
-			sPurchaseList = newBuild['sBuyList']
+			sPurchaseList = CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], BotBuild)
 			sItemSellList = newBuild['sSellList']
 		else
 			sPurchaseList = {}
@@ -575,7 +577,7 @@ function ItemPurchaseThink()
 		local ok, newBuild = pcall(dofile, GetScriptDirectory().."/BotLib/"..heroFile)
 		if ok and newBuild ~= nil and newBuild['sBuyList'] ~= nil then
 			BotBuild = newBuild
-			sPurchaseList = newBuild['sBuyList']
+			sPurchaseList = CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], BotBuild)
 			sItemSellList = newBuild['sSellList']
 		end
 
@@ -655,10 +657,116 @@ function ItemPurchaseThink()
 	botStashValue = bot:GetStashValue()
 	botDistanceFromFountain = bot:DistanceFromFountain()
 
-	-- try to recover own dropped items (generic, not only for bear)
+	-- Dynamic Enemy-Lineup Counter-Item Adaptation:
+	-- Runs once as soon as all 5 enemy heroes are drafted (or at game start), plus a
+	-- post-Radiance live game-state re-evaluation for Alchemist (ahead vs behind adaptation).
+	local function _applyAdaptedPurchaseList(adaptedList, bPreserveCurrent)
+		if adaptedList == nil or #adaptedList == 0 then return end
+		sPurchaseList = adaptedList
+		local bHasBoots = Item.HasBuyBoots(bot)
+			or Item.HasItem(bot, 'item_guardian_greaves')
+			or Item.HasItem(bot, 'item_travel_boots')
+			or Item.HasItem(bot, 'item_travel_boots_2')
+			or Item.HasItem(bot, 'item_boots_of_bearing')
+			or Item.HasItem(bot, 'item_berserkers_sabatons')
+		local tSkipBoots = {
+			item_boots = true, item_phase_boots = true, item_power_treads = true,
+			item_tranquil_boots = true, item_arcane_boots = true,
+		}
+		-- Recursively mark all components of already-owned upgraded items (e.g. Sabatons -> Armlet/Phase,
+		-- S&Y/Manta -> Yasha, Abyssal -> Basher) so mid-game re-adaptation NEVER re-buys consumed sub-items!
+		local tSatisfiedByUpgrade = {}
+		local function _markComponentsSatisfied(compName, depth)
+			if compName == nil or depth > 4 or tSatisfiedByUpgrade[compName] then return end
+			local sub = Item[compName]
+			if type(sub) == "table" then
+				for _, child in pairs(sub) do
+					if type(child) == "string" then
+						tSatisfiedByUpgrade[child] = true
+						_markComponentsSatisfied(child, depth + 1)
+					end
+				end
+			end
+		end
+		for i = 1, #sPurchaseList do
+			local it = sPurchaseList[i]
+			if Item.IsItemInHero(it) then
+				_markComponentsSatisfied(it, 1)
+			end
+		end
+		-- Also check currently equipped items in inventory/backpack directly (e.g. upgraded items not in new list)
+		for slot = 0, 8 do
+			local eq = bot:GetItemInSlot(slot)
+			if eq ~= nil then
+				_markComponentsSatisfied(eq:GetName(), 1)
+			end
+		end
+
+		local curBuying = bPreserveCurrent and bot.currBuyingItemInPurchaseList or nil
+		local newRev = {}
+		local idx = 0
+		for i = #sPurchaseList, 1, -1 do
+			local itemName = sPurchaseList[i]
+			local bSkip = false
+			if Item.IsItemInHero(itemName) or tSatisfiedByUpgrade[itemName] then
+				bSkip = true
+			elseif bHasBoots and tSkipBoots[itemName] then
+				bSkip = true
+			elseif currentTime > 8 * 60 and tARDMNeverRebuy[itemName] then
+				bSkip = true
+			elseif curBuying ~= nil and itemName == curBuying then
+				bSkip = true
+			end
+			if not bSkip then
+				idx = idx + 1
+				newRev[idx] = itemName
+			end
+		end
+		if curBuying ~= nil then
+			idx = idx + 1
+			newRev[idx] = curBuying
+		end
+		bot.purchaseListInReverseOrder = newRev
+	end
+
+	if not bot._counterItemsApplied and currentTime >= -45 then
+		local enemyProfile = CounterItems.AnalyzeEnemyLineup()
+		if enemyProfile.count >= 5 or currentTime >= 0 then
+			bot._counterItemsApplied = true
+			local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+			_applyAdaptedPurchaseList(adapted, true)
+		end
+	elseif botName == 'npc_dota_hero_alchemist'
+		and not bot._alchPostRadianceAdapted
+		and Item.HasItem(bot, 'item_radiance')
+	then
+		bot._alchPostRadianceAdapted = true
+		local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+		_applyAdaptedPurchaseList(adapted, true)
+	elseif botName == 'npc_dota_hero_life_stealer'
+		and not bot._lsPostPhaseAdapted
+		and Item.HasItem(bot, 'item_phase_boots')
+	then
+		-- Re-evaluate Lifestealer post-Phase Boots direction (snowball Radiance vs fighting Basher+Yasha/Armlet!)
+		bot._lsPostPhaseAdapted = true
+		local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+		_applyAdaptedPurchaseList(adapted, true)
+	elseif not bot._midGameLiveCounterAdapted and currentTime >= 18 * 60 then
+		-- Mid-game live enemy-item counter check (e.g. enemy stacked Glimmer Capes -> inject Nullifier; Orchid -> Manta!)
+		bot._midGameLiveCounterAdapted = true
+		local liveProfile = CounterItems.AnalyzeEnemyLineup()
+		if liveProfile.liveGlimmerCount >= 2 or botName == 'npc_dota_hero_life_stealer' then
+			local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+			_applyAdaptedPurchaseList(adapted, true)
+		end
+	end
+
+	-- try to recover own dropped items (excluding tEarlyConsumableItem so bots don't re-loot intentionally discarded early items)
 	local dropped = GetDroppedItemList()
 	for _, d in pairs(dropped) do
-		if d ~= nil and d.owner == bot and d.item ~= nil and not string.find(d.item:GetName(), 'token') then
+		if d ~= nil and d.owner == bot and d.item ~= nil
+		and not string.find(d.item:GetName(), 'token')
+		and not Utils.HasValue(Item['tEarlyConsumableItem'], d.item:GetName()) then
 			local dist = GetUnitToLocationDistance(bot, d.location)
 			if dist > 200 and dist < 1000 then
 				bot:Action_MoveToLocation(d.location)
@@ -1155,6 +1263,56 @@ function ItemPurchaseThink()
 		end
 	end
 
+	-- Alchemist 6-slot Backpack <-> Main-slot swap helper for Aghanim's Scepter gifting
+	if botName == 'npc_dota_hero_alchemist' then
+		local scepSlot = bot:FindItemSlot('item_ultimate_scepter')
+		if scepSlot >= 6 and scepSlot <= 8
+			and currentTime > (bot._lastAlchScepSwapTime or -99) + 4.0
+			and #J.GetEnemiesNearLoc(bot:GetLocation(), 1100) == 0
+		then
+			local targetMain = 5
+			for ms = 0, 5 do
+				if bot:GetItemInSlot(ms) == nil then
+					targetMain = ms
+					break
+				end
+			end
+			bot:ActionImmediate_SwapItems(scepSlot, targetMain)
+			bot._alchSwappedBpSlot = scepSlot
+			bot._lastAlchScepSwapTime = currentTime
+		elseif scepSlot < 0 and bot._alchSwappedBpSlot ~= nil then
+			local bpItem = bot:GetItemInSlot(bot._alchSwappedBpSlot)
+			if bpItem ~= nil then
+				for ms = 0, 5 do
+					if bot:GetItemInSlot(ms) == nil then
+						bot:ActionImmediate_SwapItems(bot._alchSwappedBpSlot, ms)
+						break
+					end
+				end
+			end
+			bot._alchSwappedBpSlot = nil
+		end
+	end
+
+	-- Alchemist Late-Game Aghanim's Scepter Gifting:
+	-- Once Alchemist finishes his core fighting build (NW >= 18000), continuously farm & gift
+	-- Aghanim's Scepters to all eligible allies and himself (4200g/5800g refund if ally already has Aghs!).
+	if botName == 'npc_dota_hero_alchemist'
+		and #bot.purchaseListInReverseOrder == 0
+		and bot.currBuyingItemInPurchaseList == nil
+		and botWorth >= 18000
+		and bot:FindItemSlot('item_ultimate_scepter') < 0
+		and (Item.GetEmptyInventoryAmount(bot) >= 1 or botGold >= 4200)
+	then
+		local giftTarget = CounterItems.PickAlchemistScepterRecipient(bot, nil)
+		if giftTarget ~= nil then
+			bot._alchBuyingGiftScepter = true
+			bot.purchaseListInReverseOrder[1] = "item_ultimate_scepter"
+		else
+			bot._alchBuyingGiftScepter = nil
+		end
+	end
+
 	if #bot.purchaseListInReverseOrder == 0 then
 		_resetCurrentTarget()
 		bot:SetNextItemPurchaseValue( 0 )
@@ -1178,7 +1336,8 @@ function ItemPurchaseThink()
 				or Item.HasItem(bot, 'item_guardian_greaves')
 				or Item.HasItem(bot, 'item_travel_boots')
 				or Item.HasItem(bot, 'item_travel_boots_2')
-				or Item.HasItem(bot, 'item_boots_of_bearing'))
+				or Item.HasItem(bot, 'item_boots_of_bearing')
+				or Item.HasItem(bot, 'item_berserkers_sabatons'))
 			then
 				print("[Purchase] Skipping "..nextItem.." — already have boots")
 				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil

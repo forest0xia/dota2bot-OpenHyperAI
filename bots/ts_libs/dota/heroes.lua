@@ -129,4 +129,5 @@ ____exports.HeroName.WitchDoctor = "npc_dota_hero_witch_doctor"
 ____exports.HeroName.Zeus = "npc_dota_hero_zuus"
 ____exports.HeroName.Kez = "npc_dota_hero_kez"
 ____exports.HeroName.Largo = "npc_dota_hero_largo"
+____exports.HeroName.Bex = "npc_dota_hero_bex"
 return ____exports

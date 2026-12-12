@@ -1,169 +1,489 @@
+-- ============================================================================
+-- mode_roshan_generic.lua
+-- Driven by FunLib/aba_strategy.lua Roshan State Machine:
+--   * Team entry: 5 allies alive + >=14m (Turbo 10m) + Roshan alive
+--                 AND (stalemate >=5m within +/-4000 NW OR >=2 enemies dead >30s)
+--   * Special solo Ursa: Lifesteal mask + Overpower Lv4 + Fury Swipes Lv4
+--   * Strict team exit lock: ONLY exit on ally deaths > enemy deaths + 1,
+--     Roshan killed (after Aegis pickup grace), or alive allies < 3.
+-- ============================================================================
+
 local bot = GetBot()
-local botName = bot:GetUnitName();
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+local botName = bot:GetUnitName()
+if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then
+	return
+end
 
-local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
-local Customize = require( GetScriptDirectory()..'/Customize/general' )
+local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
+local Customize = require(GetScriptDirectory() .. '/Customize/general')
 
-local killTime = 0.0
-local shouldKillRoshan = false
-local DoingRoshanMessage = DotaTime()
+local activeDecision = nil
+local RoshanUnit = nil
 
--- local rTwinGate = nil
--- local dTwinGate = nil
--- local rTwinGateLoc = Vector(5888, -7168, 256)
--- local dTwinGateLoc = Vector(6144, 7552, 256)
+local function HasAnyFreeSlot(u)
+	for slot = 0, 8 do
+		if u:GetItemInSlot(slot) == nil then
+			return true
+		end
+	end
+	return false
+end
 
-local sinceRoshAliveTime = 0
-local roshTimeFlag = false
-local initDPSFlag = false
+local function FindLiveRoshan(roshLoc)
+	if J.IsValid(RoshanUnit) and RoshanUnit:IsAlive() and string.find(RoshanUnit:GetUnitName(), 'roshan') then
+		return RoshanUnit
+	end
+	RoshanUnit = nil
 
-local Roshan
+	local near = bot:GetNearbyNeutralCreeps(1500)
+	for _, c in pairs(near or {}) do
+		if J.IsValid(c) and c:IsAlive() and string.find(c:GetUnitName(), 'roshan') then
+			RoshanUnit = c
+			return c
+		end
+	end
+	for _, c in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
+		if J.IsValid(c) and c:IsAlive() and string.find(c:GetUnitName(), 'roshan') then
+			RoshanUnit = c
+			return c
+		end
+	end
+	return nil
+end
+
+local function ShouldBotPickUpRoshDrop(itemName, dropLoc)
+	if not HasAnyFreeSlot(bot) then return false end
+	if itemName ~= 'item_aegis' then
+		return GetUnitToLocationDistance(bot, dropLoc) <= 1000
+	end
+
+	-- Prefer Pos 1 > Pos 2 > Pos 3 > others for Aegis among nearby alive allies with a free slot
+	local myPos = J.GetPosition(bot)
+	local myPrio = (myPos == 1 and 1) or (myPos == 2 and 2) or (myPos == 3 and 3) or (myPos + 3)
+	for i = 1, 5 do
+		local m = GetTeamMember(i)
+		if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() then
+			if GetUnitToLocationDistance(m, dropLoc) <= 1100 and HasAnyFreeSlot(m) then
+				local p = J.GetPosition(m)
+				local prio = (p == 1 and 1) or (p == 2 and 2) or (p == 3 and 3) or (p + 3)
+				-- Human core nearby always gets first dibs on Aegis
+				if not m:IsBot() and p <= 3 then
+					return false
+				end
+				if prio < myPrio then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
 
 function GetDesire()
-	local res = GetDesireHelper()
-	if res > 0.6 then J.ModeAnnounce(bot, 'say_roshan', 30) end
-	return res
+	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then
+		activeDecision = nil
+		return BOT_MODE_DESIRE_NONE
+	end
+	if J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
+		activeDecision = nil
+		return BOT_MODE_DESIRE_NONE
+	end
+
+	local dec = Strategy.EvaluateRoshanDecision(bot)
+	activeDecision = dec
+	bot._roshanReason = (dec.reason or "none") .. "_" .. (dec.phase or "none")
+
+	if dec.active then
+		if not dec.isSolo then
+			J.ModeAnnounce(bot, 'say_roshan', 35)
+		end
+		return dec.desire
+	end
+
+	return BOT_MODE_DESIRE_NONE
 end
-function GetDesireHelper()
-	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return BOT_MODE_DESIRE_NONE end
-    if Roshan == nil then
-        local nCreeps = bot:GetNearbyNeutralCreeps(700)
-        for _, creepOrRoshan in pairs(nCreeps)
-        do
-            if creepOrRoshan:GetUnitName() == "npc_dota_roshan"
-            then
-                Roshan = creepOrRoshan
-            end
-        end
-    end
 
-	-- 如果在打高地 就别撤退去干别的
-	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
-		return BOT_MODE_DESIRE_NONE
+local function ClearEnemyHeroTarget()
+	if bot == nil or bot:IsNull() then return end
+	bot._objFightAnchor = nil
+	local curT = bot:GetTarget()
+	if curT ~= nil and not curT:IsNull() and curT:IsHero() and curT:GetTeam() ~= bot:GetTeam() then
+		bot:SetTarget(nil)
+	end
+end
+
+local FIGHT_LEASH_RADIUS = 1600 -- High-priority teamfight zone around Roshan; never chase past 1600u!
+local fNextStageJitter = 0
+local fRoshStepBackUntil = 0
+local fRoshAggroSince = 0
+
+-- True ONLY for real hero units (explicitly excludes illusions, dominated units, creeps, clones)
+local function IsRealHeroUnit(u)
+	if u == nil or u:IsNull() or not u:IsAlive() then return false end
+	if not u:IsHero() or u:IsIllusion() or u:IsCreep() or u:IsDominated() then return false end
+	if u:HasModifier('modifier_dominated') or u:HasModifier('modifier_chen_holy_persuasion') then return false end
+	if J.IsMeepoClone(u) or u:HasModifier('modifier_arc_warden_tempest_double') then return false end
+	return true
+end
+
+-- Check if another allied unit (illusion/dominated/summon, OR another actively engaging ally hero)
+-- is at Roshan so stepping back rotates aggro cleanly without resetting Roshan!
+local function HasOtherRoshanTanker(rosh)
+	local rLoc = rosh:GetLocation()
+	-- 1. Allied illusions / dominated creeps / summons never step back -> real heroes always let them tank!
+	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIED_CREEPS) or {}) do
+		if u ~= nil and not u:IsNull() and u ~= bot and u:IsAlive() and GetUnitToLocationDistance(u, rLoc) <= 650 then
+			return true
+		end
+	end
+	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES) or {}) do
+		if u ~= nil and not u:IsNull() and u ~= bot and u:IsAlive() then
+			if (u:IsIllusion() or u:IsDominated() or J.IsMeepoClone(u) or u:HasModifier('modifier_arc_warden_tempest_double'))
+			and GetUnitToLocationDistance(u, rLoc) <= 650 then
+				return true
+			end
+		end
 	end
 
-	if J.GetEnemiesAroundAncient(bot, 3200) > 0 or J.GetHP(GetAncient(bot:GetTeam())) < 0.8 then
-		return BOT_MODE_DESIRE_NONE
+	-- 2. Another alive real allied hero currently attacking/tanking Roshan (not currently stepping back!)
+	for i = 1, 5 do
+		local m = GetTeamMember(i)
+		if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion() then
+			local d = GetUnitToLocationDistance(m, rLoc)
+			if d <= 750 and J.GetHP(m) >= 0.22 then
+				if m:GetAttackTarget() == rosh or d <= 360 then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- Detect when Roshan is attacking this real hero (protects against AoE Roshan Slam triggering all 5 heroes!)
+local function IsBeingAttackedByRoshan(rosh, now)
+	local rTarget = rosh:GetAttackTarget()
+	if rTarget == bot then
+		if fRoshAggroSince == 0 then
+			fRoshAggroSince = now
+		end
+		-- Step back right after absorbing 1 hit (or after 0.70s targeted for evasion/shield heroes)
+		if bot:WasRecentlyDamagedByCreep(0.55) or (now - fRoshAggroSince) >= 0.70 then
+			return true
+		end
+		return false
+	end
+	fRoshAggroSince = 0
+
+	-- Fallback when GetAttackTarget() is nil: only the single closest real hero in front of Roshan
+	if rTarget == nil and bot:WasRecentlyDamagedByCreep(0.45) then
+		local myDist = GetUnitToUnitDistance(bot, rosh)
+		if myDist <= 280 and rosh:IsFacingLocation(bot:GetLocation(), 30) then
+			for i = 1, 5 do
+				local m = GetTeamMember(i)
+				if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion() then
+					if GetUnitToUnitDistance(m, rosh) + 25 < myDist then
+						return false
+					end
+				end
+			end
+			return true
+		end
+	end
+	return false
+end
+
+function OnStart()
+end
+
+function OnEnd()
+	activeDecision = nil
+	fRoshStepBackUntil = 0
+	fRoshAggroSince = 0
+	bot._ursaPrechargingRosh = false
+	ClearEnemyHeroTarget()
+end
+
+function Think()
+	if J.CanNotUseActionExceptQueue(bot) then return end
+
+	local dec = activeDecision
+	if dec == nil or not dec.active then return end
+
+	local roshLoc = dec.roshanLoc or J.GetCurrentRoshanLocation()
+	local stagingLoc = dec.stagingLoc or roshLoc
+	local distToPit = GetUnitToLocationDistance(bot, roshLoc)
+
+	-- 0. HP < 50% OR MP < 50% before pit: refill fully at fountain (>=88% HP & >=85% MP) first!
+	if dec.needHeal then
+		fRoshStepBackUntil = 0
+		fRoshAggroSince = 0
+		ClearEnemyHeroTarget()
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+		local fountain = J.GetTeamFountain()
+		if fountain ~= nil and GetUnitToLocationDistance(bot, fountain) > 450 then
+			bot:Action_MoveToLocation(fountain)
+		end
+		return
 	end
 
-    local timeOfDay = J.CheckTimeOfDay()
+	-- 1. Priority pickup: Aegis / Cheese / Refresher Shard / Roshan's Banner
+	if distToPit <= 1300 then
+		for _, drop in pairs(GetDroppedItemList() or {}) do
+			if drop ~= nil and drop.item ~= nil and drop.location ~= nil then
+				local iName = drop.item:GetName()
+				if (iName == 'item_aegis' or iName == 'item_cheese' or iName == 'item_refresher_shard' or iName == 'item_roshans_banner')
+				and J.GetDistance(drop.location, roshLoc) <= 1200 then
+					if ShouldBotPickUpRoshDrop(iName, drop.location) then
+						fRoshStepBackUntil = 0
+						fRoshAggroSince = 0
+						ClearEnemyHeroTarget()
+						if GetUnitToLocationDistance(bot, drop.location) > 200 then
+							bot:Action_MoveToLocation(drop.location)
+						else
+							bot:Action_PickUpItem(drop.item)
+						end
+						return
+					end
+				end
+			end
+		end
+	end
 
-    local nTeamFightLocation = J.GetTeamFightLocation(bot)
-    if nTeamFightLocation ~= nil
-    then
-        if timeOfDay == 'day'
-        and GetUnitToLocationDistance(bot, J.Utils.RadiantRoshanLoc) < 1600
-        and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
-        then
-            return BOT_ACTION_DESIRE_NONE
-        else
-            if timeOfDay == 'night'
-            and GetUnitToLocationDistance(bot, J.Utils.DireRoshanLoc) < 1600
-            and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
-            then
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
-    end
+	-- 2. Phase 1 ("gather"): rally full squad safely at our NEAREST ALLIED TOWER before marching to Roshan!
+	if dec.phase == "gather" and not dec.isSolo then
+		local nearEnemies = bot:GetNearbyHeroes(1400, true, BOT_MODE_NONE)
+		local bestEnemy = nil
+		local bestScore = -1
+		for _, e in ipairs(nearEnemies or {}) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				if GetUnitToLocationDistance(e, stagingLoc) <= FIGHT_LEASH_RADIUS then
+					local sc = (1.3 - J.GetHP(e)) * (J.IsCore(e) and 1.3 or 1.0)
+					if sc > bestScore then
+						bestScore = sc
+						bestEnemy = e
+					end
+				end
+			end
+		end
+		if bestEnemy ~= nil and GetUnitToLocationDistance(bot, stagingLoc) <= FIGHT_LEASH_RADIUS then
+			bot._objFightAnchor = stagingLoc
+			bot:SetTarget(bestEnemy)
+			bot:Action_AttackUnit(bestEnemy, false)
+			return
+		end
+		ClearEnemyHeroTarget()
 
-    local lEnemyHeroesAroundLoc = J.GetLastSeenEnemiesNearLoc(bot:GetLocation(), 1200)
-    if #lEnemyHeroesAroundLoc >= 2 then
-        return BOT_ACTION_DESIRE_NONE
-    end
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+		local distStage = GetUnitToLocationDistance(bot, stagingLoc)
+		if distStage > 360 then
+			bot:Action_MoveToLocation(stagingLoc)
+		elseif DotaTime() >= fNextStageJitter then
+			bot:Action_MoveToLocation(stagingLoc + RandomVector(200))
+			fNextStageJitter = DotaTime() + RandomFloat(0.8, 1.6)
+		end
+		return
+	end
 
-    -- if Roshan is about to get killed, kill it unless there are other absolute actions.
-    if J.Utils.IsValidUnit(Roshan) then
-        local roshHP = Roshan:GetHealth() / Roshan:GetMaxHealth()
-        if roshHP < 0.5 and #lEnemyHeroesAroundLoc == 0 then
-            return RemapValClamped(roshHP, 100, 0, BOT_MODE_DESIRE_MODERATE, BOT_MODE_DESIRE_ABSOLUTE )
-        end
-    end
+	-- 3. Phase 2 ("attack" / "solo_ursa"):
+	--    HIGH-PRIORITY TEAMFIGHT vs any enemy hero inside 1600u of Roshan pit (drive them off first!),
+	--    with STRICT 1600u leash from roshLoc so enemies can NEVER lure us away (调虎离山)!
+	if distToPit <= FIGHT_LEASH_RADIUS then
+		local nearEnemies = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
+		local bestEnemy = nil
+		local bestScore = -1
+		for _, e in ipairs(nearEnemies or {}) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				local inZone = GetUnitToLocationDistance(e, roshLoc) <= FIGHT_LEASH_RADIUS
+				if inZone and (not dec.isSolo or e:GetAttackTarget() == bot or GetUnitToUnitDistance(bot, e) <= 650) then
+					local sc = (1.3 - J.GetHP(e)) * (J.IsCore(e) and 1.3 or 1.0)
+					if sc > bestScore then
+						bestScore = sc
+						bestEnemy = e
+					end
+				end
+			end
+		end
+		if bestEnemy ~= nil then
+			-- Setting enemy hero target + leash anchor makes J.IsGoingOnSomeone(bot) == true so full teamfight spells fire!
+			fRoshStepBackUntil = 0
+			fRoshAggroSince = 0
+			bot._objFightAnchor = roshLoc
+			bot:SetTarget(bestEnemy)
+			bot:Action_AttackUnit(bestEnemy, false)
+			return
+		end
+	end
+	ClearEnemyHeroTarget()
 
-    local aliveAlly = J.GetNumOfAliveHeroes(false)
-    local aliveEnemy = J.GetNumOfAliveHeroes(true)
-    local hasSameOrMoreHero = aliveAlly >= aliveEnemy
+	-- 4. Exact 7.42 Roshan pit interior geometry (from maps/dota.vpk trigger_roshan_obstruction / roshan_location):
+	--    Dota 2 blocks ALL attacks against Roshan from outside the pit trigger volume!
+	--    * Top-Left Day Pit:  spawn=(-3143, 2398), interior=(-3175, 2560), river watch=(-2460, 1820)
+	--    * Bot-Right Night Pit: spawn=(2860, -2765), interior=(2920, -2940), river watch=(2240, -2200)
+	local isTopPit = roshLoc.x < 0
+	local pitInterior = isTopPit and Vector(-3175, 2560, 102) or Vector(2920, -2940, 64)
+	local pitWatchLoc = isTopPit and Vector(-2460, 1820, 102) or Vector(2240, -2200, 64)
 
-    if not hasSameOrMoreHero then
-        return BOT_ACTION_DESIRE_NONE
-    end
+	local function IsInsideRoshanPit(loc, refRoshLoc)
+		if loc == nil then return false end
+		if isTopPit then
+			return loc.x <= -2880 and loc.x >= -3540 and loc.y >= 2090 and loc.y <= 2720
+				and J.GetDistance(loc, refRoshLoc) <= 350
+		else
+			return loc.x >= 2560 and loc.x <= 3240 and loc.y <= -2540 and loc.y >= -3160
+				and J.GetDistance(loc, refRoshLoc) <= 350
+		end
+	end
 
-    local nCoreWithNoEmptySlot = 0
-    local aliveHeroesList = {}
-    for _, h in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
-        if h:IsAlive()
-        then
-            if J.Utils.CountBackpackEmptySpace(h) <= 0 and J.IsCore(h) then
-                nCoreWithNoEmptySlot = nCoreWithNoEmptySlot + 1
-            end
+	-- Role-aware pit participation:
+	--   * Cores (Pos 1-3), solo Roshan (Ursa), or high physical-DPS supports (>=95 raw phys DPS or armor-shred) MUST walk INSIDE the pit to attack!
+	--   * Low-DPS caster supports (Pos 4-5 with <95 phys DPS, e.g. Oracle/Jakiro/CM/Lich) stand OUTSIDE at river watch perch to provide anti-ambush
+	--     vision & cast ally buffs/heals safely whenever >=1 ally core/tanker is already inside the pit (never whiffing outside-pit auto-attacks!).
+	local function GetHeroPhysicalRoshDPS(u)
+		if u == nil or u:IsNull() then return 0 end
+		local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 60
+		local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.5
+		if spa == nil or spa <= 0.12 then spa = 1.5 end
+		return dmg / spa
+	end
 
-            -- do not take rosh if the cores do not have any empty slot, it may get dropped on ground.
-            if nCoreWithNoEmptySlot >= 2 then
-                return BOT_ACTION_DESIRE_NONE
-            end
-            table.insert(aliveHeroesList, h)
-        end
-    end
+	local function CountAlliesInsidePit(refRoshLoc)
+		local cnt = 0
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m:IsAlive() and not m:IsIllusion() and IsInsideRoshanPit(m:GetLocation(), refRoshLoc) then
+				cnt = cnt + 1
+			end
+		end
+		return cnt
+	end
 
-    shouldKillRoshan = J.IsRoshanAlive()
+	-- Move toward active Roshan pit when far away (also snaps back immediately if pushed past 1600u leash!)
+	if distToPit > 950 then
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+		bot:Action_MoveToLocation(roshLoc)
+		return
+	end
 
-    if shouldKillRoshan
-    and not roshTimeFlag
-    then
-        sinceRoshAliveTime = DotaTime()
-        roshTimeFlag = true
-    else
-        if not shouldKillRoshan
-        then
-            sinceRoshAliveTime = 0
-            roshTimeFlag = false
-        end
-    end
+	-- 5. Attack Roshan from INSIDE pit + Ursa low-level Double-Overpower pre-charge + inside-pit aggro-sharing micro
+	local rosh = FindLiveRoshan(roshLoc)
+	if rosh ~= nil then
+		local now = DotaTime()
+		local rLoc = rosh:GetLocation()
+		local myPos = J.GetPosition(bot)
+		local myPhysDps = GetHeroPhysicalRoshDPS(bot)
+		local alliesInPit = CountAlliesInsidePit(rLoc)
+		local isCasterSupport = (not dec.isSolo) and (myPos >= 4) and (not J.IsCore(bot)) and (myPhysDps < 95.0)
+			and (not J.HasItem(bot, 'item_desolator')) and (not J.HasItem(bot, 'item_assault'))
+		local roshLowFinish = J.GetHP(rosh) < 0.18
+		local shouldEnterPit = (not isCasterSupport) or (alliesInPit == 0) or roshLowFinish
 
-    if J.HasEnoughDPSForRoshan(aliveHeroesList)
-    then
-        initDPSFlag = true
-    end
+		-- Low-DPS caster support when core/tanker is already inside pit: hold river watch perch for vision & support spells!
+		if not shouldEnterPit then
+			bot._ursaPrechargingRosh = false
+			-- Keep target cleared from outside-pit auto-attack so engine never locks us into futile outside-pit attacks
+			if bot:GetAttackTarget() == rosh then
+				bot:SetTarget(nil)
+			end
+			if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+			if GetUnitToLocationDistance(bot, pitWatchLoc) > 220 then
+				bot:Action_MoveToLocation(pitWatchLoc)
+			elseif now >= fNextStageJitter then
+				bot:Action_MoveToLocation(pitWatchLoc + RandomVector(150))
+				fNextStageJitter = now + RandomFloat(1.0, 1.8)
+			end
+			return
+		end
 
-    if J.IsRoshanCloseToChangingSides()
-    then
-        local botTarget = J.GetProperTarget(bot)
-        if J.IsRoshan(botTarget) then
-            return RemapValClamped(J.GetHP(botTarget), 1, 0, BOT_ACTION_DESIRE_NONE, BOT_ACTION_DESIRE_VERYHIGH )
-        end
-        if not J.IsValid(botTarget) or not J.IsRoshan(botTarget) then
-            return BOT_ACTION_DESIRE_NONE
-        end
-    end
+		-- Ursa low-level Roshan micro:
+		-- 1) Pre-cast Overpower (20s buff) before hitting Roshan,
+		-- 2) Wait ~6s until Overpower CD <= 2.8s without hitting Roshan,
+		-- 3) Pop Enrage (-80% dmg, -50% stun) and open fire -> immediately chain 2nd Overpower for 12 uninterrupted Fury Swipes hits!
+		if botName == 'npc_dota_hero_ursa'
+		and bot:GetLevel() < 16
+		and J.GetHP(rosh) >= 0.98
+		and not bot:WasRecentlyDamagedByCreep(1.8)
+		then
+			local overpower = bot:GetAbilityByName('ursa_overpower')
+			local enrage = bot:GetAbilityByName('ursa_enrage')
+			if overpower ~= nil and overpower:GetLevel() >= 3 then
+				local hasOP = bot:HasModifier('modifier_ursa_overpower')
+				local stagePt = J.VectorTowards(rLoc, pitInterior, 160)
+				if not hasOP and overpower:IsFullyCastable() then
+					bot._ursaPrechargingRosh = true
+					bot:Action_UseAbility(overpower)
+					return
+				elseif hasOP and (overpower:GetCooldownTimeRemaining() or 0) > 2.8 then
+					bot._ursaPrechargingRosh = true
+					if GetUnitToLocationDistance(bot, stagePt) > 120 then
+						bot:Action_MoveToLocation(stagePt)
+					end
+					return
+				elseif hasOP then
+					-- Overpower CD <= 2.8s: pop Enrage right on engagement so first 12 hits can't be bash-interrupted!
+					bot._ursaPrechargingRosh = false
+					if enrage ~= nil and enrage:IsFullyCastable() and GetUnitToUnitDistance(bot, rosh) <= 360 then
+						bot:SetTarget(rosh)
+						bot:Action_UseAbility(enrage)
+						return
+					end
+				end
+			end
+		else
+			bot._ursaPrechargingRosh = false
+		end
 
-    local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1300)
-    if nEnemyHeroes ~= nil and #nEnemyHeroes > 0
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
+		if not dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.04 then
+			if now >= fRoshStepBackUntil and IsBeingAttackedByRoshan(rosh, now) and HasOtherRoshanTanker(rosh) then
+				fRoshStepBackUntil = now + RandomFloat(1.1, 1.7)
+				fRoshAggroSince = 0
+			end
 
-    if shouldKillRoshan
-    and initDPSFlag
-    then
-        local human, humanPing = J.GetHumanPing()
-        if human ~= nil and DotaTime() > 5.0 then
-            if humanPing ~= nil
-            and humanPing.normal_ping
-            and GetUnitToLocationDistance(human, J.GetCurrentRoshanLocation()) < 4500
-            and J.GetDistance(humanPing.location, J.GetCurrentRoshanLocation()) < 600
-            and DotaTime() < humanPing.time + 5.0
-            then
-                return 0.95
-            end
-        end
+			if now < fRoshStepBackUntil then
+				-- Keep bot:SetTarget(rosh) so illusions/dominated units keep attacking Roshan while real hero steps back!
+				bot:SetTarget(rosh)
+				-- Step back only ~285u toward inner pit rim (far enough to hand off melee aggro, without leaving the pit!)
+				local stepBackLoc = J.VectorTowards(rLoc, pitWatchLoc, 285)
+				bot:Action_MoveToLocation(stepBackLoc)
+				return
+			end
+		end
 
-        local mul = RemapValClamped(DotaTime(), sinceRoshAliveTime, sinceRoshAliveTime + (2.5 * 60), 1, 2)
-        local nRoshanDesire = (GetRoshanDesire() * mul)
+		-- CRITICAL PIT-INTERIOR GATE: Even long-range melee (Mars 250u, Tiny Tree Grab 350u) and ranged cores (400-800u)
+		-- MUST walk INSIDE the pit trigger volume BEFORE issuing Action_AttackUnit(rosh), otherwise every attack fails!
+		-- Also breaks the outside-pit attack deadlock if currently stuck in BOT_ACTION_TYPE_ATTACK from outside!
+		local inPitNow = IsInsideRoshanPit(bot:GetLocation(), rLoc)
+		if not inPitNow then
+			local insideEntryPt = J.VectorTowards(rLoc, pitInterior, 110)
+			bot:Action_MoveToLocation(insideEntryPt)
+			return
+		end
 
-        if hasSameOrMoreHero or (not hasSameOrMoreHero and J.HasEnoughDPSForRoshan(aliveHeroesList)) then
-            return Clamp(nRoshanDesire, 0, 0.95)
-        end
-    end
+		if bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == rosh then
+			bot:SetTarget(rosh)
+			return
+		end
+		local alliesNearPit = J.GetAlliesNearLoc(roshLoc, 1000)
+		local roshDamaged = J.GetHP(rosh) < 0.98
+		if not dec.isSolo and #alliesNearPit < 2 and myPos >= 4 and not roshDamaged then
+			if GetUnitToLocationDistance(bot, pitWatchLoc) > 220 then
+				bot:Action_MoveToLocation(pitWatchLoc)
+			end
+			return
+		end
 
-    return BOT_ACTION_DESIRE_NONE
+		bot:SetTarget(rosh)
+		bot:Action_AttackUnit(rosh, false)
+		return
+	end
+	bot._ursaPrechargingRosh = false
+
+	-- Roshan not visible yet (fog inside pit) -> step deep inside pit to gain vision
+	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
+	if distToPit > 200 then
+		bot:Action_MoveToLocation(pitInterior)
+	else
+		bot:Action_AttackMove(roshLoc)
+	end
 end

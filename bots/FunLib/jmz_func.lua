@@ -6,9 +6,9 @@ local tAllyHeroList = {}
 local tAllyHumanList = {}
 
 local RadiantFountain = Vector( -6619, -6336, 384 )
-local DireFountain = Vector( 6928, 6372, 392 )
-local RadiantTormentorLoc = Vector(7499, -7847, 256)
-local DireTormentorLoc = Vector(-7229, 7933, 256)
+local DireFountain = Vector( 6710, 6160, 384 )
+local RadiantTormentorLoc = Vector(7744, -6208, 64)
+local DireTormentorLoc = Vector(-7680, 6336, 128)
 
 local fKeepManaPercent = 0.39
 
@@ -101,6 +101,22 @@ function J.CanNotUseAction( bot )
 			or bot:IsCastingAbility()
 			or bot:IsUsingAbility()
 			or bot:IsChanneling()
+			or bot:HasModifier('modifier_chaos_knight_armageddon_charge')
+			or (bot:IsStunned() and not bot:HasModifier('modifier_dazzle_nothl_projection_soul_debuff'))
+			or bot:IsNightmared()
+			or bot:HasModifier( 'modifier_ringmaster_the_box_buff' )
+			or bot:HasModifier( 'modifier_item_forcestaff_active' )
+			or bot:HasModifier( 'modifier_phantom_lancer_phantom_edge_boost' )
+			or bot:HasModifier( 'modifier_tinker_rearm' )
+
+end
+
+function J.CanNotUseActionExceptQueue( bot )
+	return not bot:IsAlive()
+			or (bot:IsInvulnerable() and not bot:HasModifier('modifier_fountain_invulnerability') and not bot:HasModifier('modifier_dazzle_nothl_projection_soul_debuff'))
+			or bot:IsCastingAbility()
+			or bot:IsUsingAbility()
+			or bot:IsChanneling()
 			or (bot:IsStunned() and not bot:HasModifier('modifier_dazzle_nothl_projection_soul_debuff'))
 			or bot:IsNightmared()
 			or bot:HasModifier( 'modifier_ringmaster_the_box_buff' )
@@ -124,6 +140,7 @@ function J.CanNotUseAbility( bot )
 			or bot:HasModifier( 'modifier_ringmaster_the_box_buff' )
 			or bot:HasModifier( "modifier_doom_bringer_doom" )
 			or bot:HasModifier( 'modifier_item_forcestaff_active' )
+			or bot:HasModifier( 'modifier_chaos_knight_armageddon_charge' )
 
 end
 
@@ -1540,12 +1557,37 @@ function J.IsGoingOnSomeone( bot )
 
 	local mode = bot:GetActiveMode()
 
-	return mode == BOT_MODE_ROAM
+	if mode == BOT_MODE_ROAM
 		or mode == BOT_MODE_TEAM_ROAM
 		or mode == BOT_MODE_GANK
 		or mode == BOT_MODE_ATTACK
 		or mode == BOT_MODE_DEFEND_ALLY
+	then
+		return true
+	end
 
+	-- Enable full teamfight spells/ultimates/items when fighting contesting enemy heroes
+	-- strictly inside the 1600u Roshan/Tormentor zone (never chase past 1600u leash!),
+	-- OR when focus-firing an enemy hero who stepped within 600u during an active tower push!
+	if mode == BOT_MODE_ROSHAN or (mode == BOT_MODE_OUTPOST and bot.tormentor_state == true) then
+		local t = bot:GetTarget()
+		if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
+			local anchor = bot._objFightAnchor
+			if anchor == nil
+			or (GetUnitToLocationDistance(bot, anchor) <= 1650 and GetUnitToLocationDistance(t, anchor) <= 1650) then
+				return true
+			end
+		end
+	elseif mode == BOT_MODE_PUSH_TOWER_TOP or mode == BOT_MODE_PUSH_TOWER_MID or mode == BOT_MODE_PUSH_TOWER_BOT then
+		local t = bot:GetTarget()
+		if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
+			if GetUnitToUnitDistance(bot, t) <= 750 then
+				return true
+			end
+		end
+	end
+
+	return false
 end
 
 local function IsEnemyTerrorbladeNear(unit, nRadius)
@@ -1678,7 +1720,8 @@ function J.IsFarming( bot )
 			or ( nTarget ~= nil
 					and nTarget:IsAlive()
 					and nTarget:GetTeam() == TEAM_NEUTRAL
-					and not J.IsRoshan( nTarget ) )
+					and not J.IsRoshan( nTarget )
+					and not J.IsTormentor( nTarget ) )
 end
 
 
@@ -2034,7 +2077,7 @@ end
 function J.GetAttackProDelayTime( bot, nCreep )
 	if nCreep == nil then
 		print('[ERROR] nil creep target')
-		print("Stack Trace:", debug.traceback())
+		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		return 0
 	end
 
@@ -4643,9 +4686,169 @@ local function GetHealthMultiplier(hUnit)
 	return mul
 end
 
+local function GetUnitDisablePowerFactor(unit)
+	if unit == nil or unit:IsNull() or not unit:IsAlive() then return 0 end
+	local remDisable = 0
+	local remSilence = 0
+	local remDisarm = 0
+	local nMods = (unit.NumModifiers and unit:NumModifiers()) or 0
+	for i = 0, nMods - 1 do
+		local mName = unit:GetModifierName(i) or ""
+		local rem = unit:GetModifierRemainingDuration(i) or 0
+		if rem > 0 then
+			if string.find(mName, "stun") or string.find(mName, "hex") or string.find(mName, "sheep")
+			or string.find(mName, "voodoo") or string.find(mName, "shackle") or string.find(mName, "bash")
+			or string.find(mName, "black_hole") or string.find(mName, "chronosphere") or string.find(mName, "fiends_grip")
+			or string.find(mName, "ravage") or string.find(mName, "dismember") or string.find(mName, "nightmare")
+			or string.find(mName, "sleep") or string.find(mName, "cyclone") or string.find(mName, "eul")
+			or string.find(mName, "reverse_polarity") or string.find(mName, "primal_roar") or string.find(mName, "winters_curse") then
+				if rem > remDisable then remDisable = rem end
+			elseif string.find(mName, "silence") or string.find(mName, "orchid") or string.find(mName, "bloodthorn")
+			or string.find(mName, "doom") or string.find(mName, "static_storm") or string.find(mName, "smoke_screen")
+			or string.find(mName, "gust") or string.find(mName, "last_word") then
+				if rem > remSilence then remSilence = rem end
+			elseif string.find(mName, "disarm") or string.find(mName, "halberd") or string.find(mName, "deafening_blast") then
+				if rem > remDisarm then remDisarm = rem end
+			end
+		end
+	end
+	if remDisable <= 0 and (unit:IsStunned() or unit:IsHexed() or unit:IsNightmared()) then
+		remDisable = 1.2
+	end
+	if remSilence <= 0 and unit:IsSilenced() then
+		remSilence = 1.2
+	end
+	if remDisarm <= 0 and unit:IsDisarmed() then
+		remDisarm = 1.2
+	end
+
+	-- Stunned / hexed >= 1s -> 0 effective combat power; < 1s -> linear recovery!
+	if remDisable >= 1.0 then return 0.0 end
+	local mul = (remDisable > 0) and (1.0 - remDisable) or 1.0
+
+	-- Silenced: spell output drops to 0 (deadly for INT/caster/support heroes -> 0.20x; physical carries -> 0.62x)
+	local dmg = (unit.GetAttackDamage and unit:GetAttackDamage()) or 70
+	local lvl = (unit.GetLevel and unit:GetLevel()) or 1
+	local isCaster = (unit.GetPrimaryAttribute and unit:GetPrimaryAttribute() == ATTRIBUTE_INTELLECT) or (dmg < 85 + lvl * 4.5)
+	if remSilence > 0 then
+		local silF = math.min(1.0, remSilence)
+		local silFloor = isCaster and 0.20 or 0.62
+		mul = mul * (1.0 - silF * (1.0 - silFloor))
+	end
+	if remDisarm > 0 and not isCaster then
+		local disF = math.min(1.0, remDisarm)
+		mul = mul * (1.0 - disF * 0.65)
+	end
+	return mul
+end
+
+-- Warning-free net worth lookup / fair enemy net worth estimation.
+-- In Dota 2 server.dll (CDOTA_Bot_Script::GetNetWorth @ 0x1824dd730), calling GetNetWorth()
+-- on a non-teammate prints a console warning ("... that is not a teammate!") and returns -1.
+-- For teammates we use exact GetNetWorth(); for enemies we ONLY inspect visible slots 0..8,
+-- visible consumed Scepter/Shard/Moon Shard upgrades, and public scoreboard KDA/level (never
+-- peeking enemy stash 9..14 and never triggering C++ team/vision warnings).
+function J.GetEstimatedNetWorth(unit)
+	if unit == nil or unit:IsNull() then return 0 end
+
+	if unit:GetTeam() == GetTeam() then
+		local nw = (unit.GetNetWorth and unit:GetNetWorth()) or 0
+		if nw >= 0 then
+			return nw
+		end
+	end
+
+	local invCost = 0
+	if unit:CanBeSeen() then
+		for slot = 0, 8 do
+			local item = unit:GetItemInSlot(slot)
+			if item ~= nil then
+				local name = item:GetName()
+				if name ~= nil then
+					invCost = invCost + (GetItemCost(name) or 0)
+				end
+			end
+		end
+		if unit:HasModifier('modifier_item_ultimate_scepter_consumed') then
+			invCost = invCost + 5800
+		elseif unit:HasModifier('modifier_item_ultimate_scepter_consumed_alchemist') then
+			invCost = invCost + 4200
+		end
+		if unit:HasModifier('modifier_item_aghanims_shard') then
+			invCost = invCost + 1400
+		end
+		if unit:HasModifier('modifier_item_moon_shard_consumed') then
+			invCost = invCost + 4000
+		end
+	end
+
+	local level = (unit.GetLevel and unit:GetLevel()) or 1
+	local dt = DotaTime()
+	if dt <= 0 then
+		return math.max(600, invCost)
+	end
+
+	local pid = unit.GetPlayerID and unit:GetPlayerID() or nil
+	local kills = (pid ~= nil and GetHeroKills) and (GetHeroKills(pid) or 0) or 0
+	local assists = (pid ~= nil and GetHeroAssists) and (GetHeroAssists(pid) or 0) or 0
+
+	if invCost > 0 then
+		local unspentEst = math.min(1400, 300 + level * 40)
+		local lowFloor = 400 + level * 150 + kills * 200 + assists * 80
+		return math.max(invCost + unspentEst, lowFloor)
+	end
+
+	return math.max(600, 600 + level * 450 + kills * 260 + assists * 110)
+end
+
+-- Dark Willow Shadow Realm attack discipline:
+-- * WITH Aghanim's Scepter: NEVER hold attacks (attacks do NOT break Shadow Realm; every hit adds +360 magic dmg!).
+-- * WITHOUT Aghanim's Scepter: DO NOT auto-attack early (breaks Shadow Realm immediately!); instead hug target
+--   so Bedlam deals full orbit damage, releasing the charged shot only right before expiry (<= 0.65s),
+--   on lethal 1-shot HP, or if target is escaping out of Bedlam reach!
+function J.ShouldDarkWillowHoldShadowRealmAttack(bot, target)
+	if bot == nil or bot:IsNull() or bot:GetUnitName() ~= 'npc_dota_hero_dark_willow' then
+		return false
+	end
+	if not bot:HasModifier('modifier_dark_willow_shadow_realm_buff') then
+		return false
+	end
+	if bot:HasScepter() then
+		return false
+	end
+	if not J.IsValidHero(target) or J.IsSuspiciousIllusion(target) then
+		return false
+	end
+
+	local realmRem = J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff')
+	if realmRem <= 0.65 then
+		return false
+	end
+
+	local sr = bot:GetAbilityByName('dark_willow_shadow_realm')
+	local srLevel = (sr ~= nil and sr:GetLevel()) or 1
+	local maxBonus = ({ 120, 200, 280, 360 })[srLevel] or 360
+	local totalDur = (sr ~= nil and sr:GetSpecialValueFloat('duration')) or 5.0
+	if totalDur <= 0 then totalDur = 5.0 end
+	local elapsed = math.max(0, totalDur - realmRem)
+	local chargeFrac = math.min(1.0, elapsed / 3.5)
+	local estMagic = target:GetActualIncomingDamage(maxBonus * chargeFrac, DAMAGE_TYPE_MAGICAL)
+	local estPhys = target:GetActualIncomingDamage(bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL)
+	if target:GetHealth() <= (estMagic + estPhys) * 0.92 then
+		return false
+	end
+
+	local dist = GetUnitToUnitDistance(bot, target)
+	if not bot:HasModifier('modifier_dark_willow_bedlam') and dist > 560 and realmRem <= 2.2 then
+		return false
+	end
+
+	return true
+end
+
 function J.WeAreStronger(bot, nRadius)
-	local cacheKey = 'WeAreStronger'..tostring(bot:GetPlayerID())..'-'..tostring(nRadius)
-	local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.5)
+	local cacheKey = 'WeAreStronger'..tostring(bot)..'-'..tostring(nRadius)
+	local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35)
 	if cachedVar ~= nil then return cachedVar end
 
 	local tAllyHeroes = {}
@@ -4668,7 +4871,7 @@ function J.WeAreStronger(bot, nRadius)
 		and unit:GetTeam() ~= TEAM_NONE
 		then
 			local sUnitName = unit:GetUnitName()
-			local fMul = GetHealthMultiplier(unit)
+			local fMul = GetHealthMultiplier(unit) * GetUnitDisablePowerFactor(unit)
 			local fMul_Illusion = RemapValClamped(J.GetHP(unit), 0.25, 1, 0, 1)
 
 			if GetTeam() == unit:GetTeam() then
@@ -4687,8 +4890,11 @@ function J.WeAreStronger(bot, nRadius)
 					then
 						table.insert(tAllyHeroes, unit)
 					end
-					ourPower = ourPower + (math.log(1 + unit:GetOffensivePower())) * (math.sqrt(unit:GetAttackDamage() * unit:GetAttackSpeed() * 5)) * fMul
-					ourPowerRaw = ourPowerRaw + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul
+					local nwA = J.GetEstimatedNetWorth(unit)
+					local lvMulA = 0.70 + 0.04 * (unit:GetLevel() or 1)
+					local econFactorA = math.sqrt((nwA + 1500) / 3000) * lvMulA
+					ourPower = ourPower + (math.log(1 + unit:GetOffensivePower())) * (math.sqrt(unit:GetAttackDamage() * unit:GetAttackSpeed() * 5)) * fMul * econFactorA
+					ourPowerRaw = ourPowerRaw + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul * econFactorA
 				end
 			else
 				if not unit:HasModifier('modifier_arc_warden_tempest_double')
@@ -4705,7 +4911,10 @@ function J.WeAreStronger(bot, nRadius)
 					then
 						table.insert(tEnemyHeroes, unit)
 					end
-					enemyPower = enemyPower + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul
+					local nwE = J.GetEstimatedNetWorth(unit)
+					local lvMulE = 0.70 + 0.04 * (unit:GetLevel() or 1)
+					local econFactorE = math.sqrt((nwE + 1500) / 3000) * lvMulE
+					enemyPower = enemyPower + (math.log(1 + unit:GetRawOffensivePower())) * (math.sqrt(Max(0, unit:GetAttackDamage() * unit:GetAttackSpeed() * 5))) * fMul * econFactorE
 				end
 			end
 		end
@@ -4722,6 +4931,27 @@ function J.WeAreStronger(bot, nRadius)
 			ourPower = ourPower + power
 			ourPowerRaw = ourPowerRaw + power
 		end
+	end
+
+	local nEnemyTowers = bot:GetNearbyTowers(600, true)
+	if J.IsValidBuilding(nEnemyTowers[1]) then
+		if nEnemyTowers[1]:HasModifier('modifier_fountain_glyph') then
+			local power = #nEnemyTowers * (math.sqrt(Max(0, nEnemyTowers[1]:GetAttackDamage() * nEnemyTowers[1]:GetAttackSpeed() * 5.0 * 2)))
+			enemyPower = enemyPower + power
+		else
+			local power = #nEnemyTowers * (math.sqrt(Max(0, nEnemyTowers[1]:GetAttackDamage() * nEnemyTowers[1]:GetAttackSpeed() * 5.0)))
+			enemyPower = enemyPower + power
+		end
+	end
+
+	-- Numbers / chain-CC advantage multiplier (outnumbering by 1+ enables chain-stuns)
+	if #tAllyHeroes > #tEnemyHeroes and #tEnemyHeroes >= 1 then
+		local numMul = 1.0 + 0.20 * math.min(#tAllyHeroes - #tEnemyHeroes, 3)
+		ourPower = ourPower * numMul
+		ourPowerRaw = ourPowerRaw * numMul
+	elseif #tEnemyHeroes > #tAllyHeroes and #tAllyHeroes >= 1 then
+		local numMul = 1.0 + 0.20 * math.min(#tEnemyHeroes - #tAllyHeroes, 3)
+		enemyPower = enemyPower * numMul
 	end
 
 	if not J.IsEarlyGame() and J.IsInTeamFight(bot, 1600) and #tAllyHeroes >= #tEnemyHeroes then
@@ -5562,7 +5792,9 @@ function J.IsTormentor(nTarget)
 end
 
 function J.IsDoingTormentor(bot)
-	return bot:GetActiveMode() == BOT_MODE_SIDE_SHOP
+	local mode = bot:GetActiveMode()
+	return mode == BOT_MODE_SIDE_SHOP
+		or (mode == BOT_MODE_OUTPOST and bot.tormentor_state == true)
 end
 
 function J.IsLocationInChrono(loc)
@@ -5842,9 +6074,16 @@ function J.GetInventoryNetworth()
 				for j = 0, 8 do
 					local item = ally:GetItemInSlot(j)
 					if item then
-						itemsCost = itemsCost + GetItemCost(item:GetName())
+						itemsCost = itemsCost + (GetItemCost(item:GetName()) or 0)
 					end
 				end
+				if ally:HasModifier('modifier_item_ultimate_scepter_consumed') then
+					itemsCost = itemsCost + 5800
+				elseif ally:HasModifier('modifier_item_ultimate_scepter_consumed_alchemist') then
+					itemsCost = itemsCost + 4200
+				end
+				if ally:HasModifier('modifier_item_aghanims_shard') then itemsCost = itemsCost + 1400 end
+				if ally:HasModifier('modifier_item_moon_shard_consumed') then itemsCost = itemsCost + 4000 end
 				local id = ally:GetPlayerID()
 				if hAllyTeamList[id] == nil then hAllyTeamList[id] = 0 end
 				if hAllyTeamList[id] < itemsCost then
@@ -5854,6 +6093,7 @@ function J.GetInventoryNetworth()
 		end
 		for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES)) do
 			if J.IsValidHero(enemy)
+			and enemy:CanBeSeen()
 			and not J.IsSuspiciousIllusion(enemy)
 			and not enemy:HasModifier('modifier_arc_warden_tempest_double')
 			and not string.find(enemy:GetUnitName(), 'lone_druid_bear')
@@ -5864,9 +6104,16 @@ function J.GetInventoryNetworth()
 				for i = 0, 8 do
 					local item = enemy:GetItemInSlot(i)
 					if item then
-						itemsCost = itemsCost + GetItemCost(item:GetName())
+						itemsCost = itemsCost + (GetItemCost(item:GetName()) or 0)
 					end
 				end
+				if enemy:HasModifier('modifier_item_ultimate_scepter_consumed') then
+					itemsCost = itemsCost + 5800
+				elseif enemy:HasModifier('modifier_item_ultimate_scepter_consumed_alchemist') then
+					itemsCost = itemsCost + 4200
+				end
+				if enemy:HasModifier('modifier_item_aghanims_shard') then itemsCost = itemsCost + 1400 end
+				if enemy:HasModifier('modifier_item_moon_shard_consumed') then itemsCost = itemsCost + 4000 end
 				if hEnemyTeamList[id] == nil then hEnemyTeamList[id] = 0 end
 				if hEnemyTeamList[id] < itemsCost then
 					hEnemyTeamList[id] = itemsCost
@@ -5990,12 +6237,14 @@ function J.IsHumanInLoc(vLoc, nRadius)
 end
 
 function J.GetCurrentRoshanLocation()
-	-- 7.41: Roshan's pit preference switched (day/night swap)
+	-- Patch 7.38-7.42 river Roshan pits (verified in-game):
+	--   Day   -> Top-Left  pit: J.Utils.RadiantRoshanLoc = Vector(-3194,  2395, 102)
+	--   Night -> Bot-Right pit: J.Utils.DireRoshanLoc    = Vector( 2860, -2765,  64)
 	if J.CheckTimeOfDay() == 'day'
 	then
-		return J.Utils.DireRoshanLoc
-	else
 		return J.Utils.RadiantRoshanLoc
+	else
+		return J.Utils.DireRoshanLoc
 	end
 end
 
@@ -6010,12 +6259,12 @@ function J.GetTormentorLocation(team)
 end
 
 function J.GetTormentorWaitingLocation(team)
-	-- 7.41: Tormentor's spawn preference switched (day/night swap)
+	-- 7.42: Tormentor pit coordinates (day Radiant / night Dire)
 	local timeOfday = J.CheckTimeOfDay()
 	if timeOfday == 'day' then
-		return Vector(6792, -6815, 256)
+		return Vector(6960, -6050, 128)
 	else
-		return Vector(-7041, 6796, 256)
+		return Vector(-6920, 6160, 128)
 	end
 end
 
@@ -6541,9 +6790,19 @@ function J.CheckBotIdleState()
 					bot:Action_ClearActions(true);
 
 					-- Should send it to most desire farming lane, if in laning or send it to desire push lane.
-					local frontLoc = GetLaneFrontLocation(GetTeam(), bot:GetAssignedLane(), 0);
+					local pushLane, pushDesire = J.GetMostPushLaneDesire()
+					local defendLane, defendDesire = J.GetMostDefendLaneDesire()
+					local targetLane = bot:GetAssignedLane()
+
+					if defendLane ~= nil and defendDesire ~= nil and defendDesire > 0.4 then
+						targetLane = defendLane
+					elseif pushLane ~= nil and pushDesire ~= nil and pushDesire > 0.4 then
+						targetLane = pushLane
+					end
+
+					local frontLoc = GetLaneFrontLocation(GetTeam(), targetLane, 0)
 					bot:ActionQueue_AttackMove(frontLoc)
-					print('[ERROR] Relocating the idle bot: '..botName..'. Sending it to the lane# it was originally assigned: '..tostring(bot:GetAssignedLane()))
+					print('[ERROR] Relocating the idle bot: '..botName..'. Sending it to target lane: '..tostring(targetLane))
 				else
 					print('Bot '..botName..' is in idle state for unknown reasons. N/A.')
 				end
@@ -6737,6 +6996,80 @@ function J.GetUltLoc(bot, target, nManaCost, nCastRange, s)
 	end
 
 	return dest
+end
+
+-- Attack-interval chase-stepping (orb-walking / 走A):
+-- Between completed attacks, step ahead in a fleeing enemy hero's escape direction instead of
+-- standing frozen during backswing/attack cooldown. Uses GameTime() - bot:GetLastAttackTime()
+-- (updates on attack completion) so it NEVER cancels attack windup and NEVER delays the next swing!
+function J.GetOrbWalkChaseLocation(bot, target)
+	if bot == nil or bot:IsNull() or not bot:IsAlive()
+	or target == nil or target:IsNull() or not target:IsAlive() then
+		return nil
+	end
+	if not J.IsValidHero(target) or J.IsSuspiciousIllusion(target) then
+		return nil
+	end
+	if bot:IsRooted() or bot:IsStunned() or bot:IsHexed() or bot:IsChanneling() or bot:IsCastingAbility() then
+		return nil
+	end
+	-- No need to orb-walk if target is already stunned/hexed/rooted in place
+	if J.IsDisabled(target) or target:IsRooted() then
+		return nil
+	end
+
+	local spa = (bot.GetSecondsPerAttack and bot:GetSecondsPerAttack()) or 1.2
+	-- At very high attack speed (<0.42s per swing), continuous swinging beats micro-stepping
+	if spa < 0.42 then
+		return nil
+	end
+
+	local lastAtk = (bot.GetLastAttackTime and bot:GetLastAttackTime()) or -999
+	local elapsed = GameTime() - lastAtk
+	local atkPt = (bot.GetAttackPoint and bot:GetAttackPoint()) or 0.25
+	local windupBuffer = math.max(0.16, math.min(0.28, atkPt * 0.72))
+	if elapsed < 0.03 or elapsed > (spa - windupBuffer) then
+		return nil
+	end
+
+	-- Target must be moving away / fleeing (back turned or kiting near edge of attack range)
+	local botLoc = bot:GetLocation()
+	local tgtLoc = target:GetLocation()
+	local tgtMs = (target.GetCurrentMovementSpeed and target:GetCurrentMovementSpeed()) or 0
+	if tgtMs < 160 then
+		return nil
+	end
+	local dist = GetUnitToUnitDistance(bot, target)
+	local atkRange = (bot:GetAttackRange() or 150) + (bot:GetBoundingRadius() or 24)
+	local facingAway = not target:IsFacingLocation(botLoc, 95)
+	if not facingAway and dist <= atkRange - 45 then
+		return nil
+	end
+
+	-- Predict 2 steps ahead along the enemy's escape vector
+	local aheadLoc = (target.GetExtrapolatedLocation and target:GetExtrapolatedLocation(0.45)) or tgtLoc
+	if J.GetDistance(aheadLoc, tgtLoc) < 40 then
+		-- Fallback: step 180u past target along chase line
+		aheadLoc = J.VectorAway(tgtLoc, botLoc, 180)
+	end
+	if not IsLocationPassable(aheadLoc) then
+		aheadLoc = tgtLoc
+	end
+
+	-- Safety: never orb-walk straight into an untanked enemy tower unless target is near death
+	local nEnemyTowers = bot:GetNearbyTowers(1400, true) or {}
+	for _, tw in ipairs(nEnemyTowers) do
+		if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, aheadLoc) <= 860 then
+			if J.GetHP(target) >= 0.22 and tw:GetAttackTarget() == nil then
+				local allyCreepsNearTower = J.GetAlliesNearLoc(tw:GetLocation(), 800) or {}
+				if #allyCreepsNearTower < 2 then
+					return nil
+				end
+			end
+		end
+	end
+
+	return aheadLoc
 end
 
 

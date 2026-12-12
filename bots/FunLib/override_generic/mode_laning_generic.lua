@@ -12,8 +12,34 @@ function X.OnStart() end
 function X.OnEnd() end
 
 local assignedLane
+local lastAssignedRole
 local tangoDesire, tangoTarget, tangoSlot
 local fNextMovementTime = 0
+
+function X.GetBotTargetLane()
+	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then
+		return LANE_MID
+	end
+	local curPos = J.GetPosition(bot)
+	if assignedLane ~= nil and lastAssignedRole == curPos then
+		return assignedLane
+	end
+	lastAssignedRole = curPos
+	if GetTeam() == TEAM_RADIANT then
+		if curPos == 2 then assignedLane = LANE_MID
+		elseif curPos == 1 or curPos == 5 then assignedLane = LANE_BOT
+		elseif curPos == 3 or curPos == 4 then assignedLane = LANE_TOP
+		end
+	else
+		if curPos == 2 then assignedLane = LANE_MID
+		elseif curPos == 1 or curPos == 5 then assignedLane = LANE_TOP
+		elseif curPos == 3 or curPos == 4 then assignedLane = LANE_BOT
+		end
+	end
+	return assignedLane or bot:GetAssignedLane()
+end
+
+GetBotTargetLane = X.GetBotTargetLane
 
 function X.GetDesire()
 	tangoDesire, tangoTarget = ConsiderTango()
@@ -21,7 +47,7 @@ function X.GetDesire()
 		return BOT_MODE_DESIRE_ABSOLUTE
 	end
 
-	if not assignedLane then assignedLane = GetBotTargetLane() end
+	assignedLane = X.GetBotTargetLane()
 
 	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then return 1 end
 
@@ -37,23 +63,6 @@ function X.GetDesire()
 	return BOT_MODE_DESIRE_VERYLOW
 end
 
-function GetBotTargetLane()
-	if assignedLane then return assignedLane end
-
-	if GetTeam() == TEAM_RADIANT then
-		if J.GetPosition(bot) == 2 then assignedLane = LANE_MID
-		elseif J.GetPosition(bot) == 1 or J.GetPosition(bot) == 5 then assignedLane = LANE_BOT
-		elseif J.GetPosition(bot) == 3 or J.GetPosition(bot) == 4 then assignedLane = LANE_TOP
-		end
-	else
-		if J.GetPosition(bot) == 2 then assignedLane = LANE_MID
-		elseif J.GetPosition(bot) == 1 or J.GetPosition(bot) == 5 then assignedLane = LANE_TOP
-		elseif J.GetPosition(bot) == 3 or J.GetPosition(bot) == 4 then assignedLane = LANE_BOT
-		end
-	end
-	return assignedLane
-end
-
 --------------------------------------------------------------------
 -- Think (reference structure with local additions)
 --------------------------------------------------------------------
@@ -61,7 +70,7 @@ function X.Think()
 	if not bot:IsAlive() or J.CanNotUseAction(bot) or bot:IsUsingAbility() or bot:IsChanneling() or bot:IsDisarmed() then return end
 
 	local botAttackRange = bot:GetAttackRange()
-	local botAssignedLane = assignedLane or bot:GetAssignedLane()
+	local botAssignedLane = X.GetBotTargetLane()
 	local nAllyCreeps = bot:GetNearbyLaneCreeps(1200, false)
 	local nEnemyCreeps = bot:GetNearbyLaneCreeps(1200, true)
 	local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
@@ -214,6 +223,7 @@ function GetBestDenyCreep(hCreepList)
 		and J.GetHP(creep) < 0.49
 		and J.CanBeAttacked(creep)
 		and creep:GetHealth() <= bot:GetAttackDamage()
+		and string.find(creep:GetUnitName(), 'npc_dota_creep_')
 		then
 			-- Prefer a deny that can be executed immediately; otherwise keep
 			-- the first valid creep as a fallback.
