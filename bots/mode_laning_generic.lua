@@ -17,6 +17,7 @@ local botAssignedLane = nil
 local botAttackRange = bot:GetAttackRange()
 local attackDamage = bot:GetAttackDamage()
 local tangoDesire, tangoTarget, tangoSlot = 0, nil, -1
+local fNextLaneMoveTime = -100
 
 local function ConsiderLaningTango()
 	if bot:HasModifier('modifier_tango_heal') then return BOT_ACTION_DESIRE_NONE, nil, -1 end
@@ -87,7 +88,7 @@ function GetDesire()
 
 	botAttackRange = bot:GetAttackRange()
 	nAllyCreeps = bot:GetNearbyLaneCreeps(1200, false)
-	nEnemyCreeps = bot:GetNearbyLaneCreeps(800, true)
+	nEnemyCreeps = bot:GetNearbyLaneCreeps(1200, true)
 	nInRangeEnemy = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 	nFurthestEnemyAttackRange = GetFurthestEnemyAttackRange(nInRangeEnemy)
 	-- aba_global_overrides syncs bot:GetAssignedLane() directly with Role.RoleAssignment / !pos swaps!
@@ -108,11 +109,17 @@ function GetDesire()
 		return BOT_MODE_DESIRE_NONE
 	end
 
-	if bot:WasRecentlyDamagedByAnyHero(5)
-	and #J.Utils.GetLastSeenEnemyIdsNearLocation(bot:GetLocation(), 800) > 0 then
+	-- Only drop laning mode on real lethal/heavy harass threat — NEVER shut off laning for 5s
+	-- after a single ranged poke at 80% HP (which starved melee carries of entire early waves!).
+	if bot:WasRecentlyDamagedByAnyHero(2.5)
+	and #J.Utils.GetLastSeenEnemyIdsNearLocation(bot:GetLocation(), 900) > 0 then
+		local botHp = J.GetHP(bot)
 		local nLaneFrontLocation = GetLaneFrontLocation(GetTeam(), botAssignedLane, 0)
 		local nDistFromLane = GetUnitToLocationDistance(bot, nLaneFrontLocation)
-		if not J.WeAreStronger(bot, 1200) or (nDistFromLane > 700 and J.GetHP(bot) < 0.7) then
+		local attackers = #J.GetHeroesTargetingUnit(nInRangeEnemy or {}, bot)
+		if botHp < 0.38
+		or (botHp < 0.55 and attackers >= 2 and not J.WeAreStronger(bot, 1200))
+		or (nDistFromLane > 900 and botHp < 0.58 and not J.WeAreStronger(bot, 1200)) then
 			return BOT_MODE_DESIRE_NONE
 		end
 	end
@@ -130,16 +137,18 @@ function GetDesire()
 		return BOT_MODE_DESIRE_HIGH
 	end
 
-	-- Active laning last-hit / deny boost for cores (and human-supported cores / supports when alone)
+	-- Active laning last-hit / deny boost for cores (and supports left alone in lane with no core nearby!)
 	local bHumanSupport = IsHumanSupportOnTeam()
-	if IsCoreRole() then
-		if J.IsInLaningPhase() then
-			local hitCreep, _ = GetBestLastHitCreep(nEnemyCreeps)
-			local denyCreep = bHumanSupport and GetBestDenyCreep(nAllyCreeps) or nil
-			if J.IsValid(hitCreep) or J.IsValid(denyCreep) then
-				if J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) then
-					return 0.88
+	if J.IsInLaningPhase() and (IsCoreRole() or not J.IsThereNonSelfCoreNearby(1000)) then
+		local hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
+		local denyCreep = (bHumanSupport or IsSupportRole()) and GetBestDenyCreep(nAllyCreeps) or nil
+		if J.IsValid(hitCreep) or J.IsValid(denyCreep) then
+			if IsSupportRole() or J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) then
+				-- Immediate killable CS gets strong 0.85 lock; pre-approach stays at 0.72 so runes/retreat still win cleanly
+				if J.IsValid(hitCreep) and not moveToCreep then
+					return 0.85
 				end
+				return 0.72
 			end
 		end
 	end
@@ -176,25 +185,59 @@ function GetFurthestEnemyAttackRange(enemyList)
 end
 
 function GetBestLastHitCreep(hCreepList)
-	local dmgDelta = attackDamage * 0.7
+	if hCreepList == nil or #hCreepList == 0 then return nil, false end
 
-	local moveToCreep = nil
+	local isMelee = (botAttackRange <= 300)
+	local bestKillCreep = nil
+	local bestKillScore = 999999
+	local bestPrepCreep = nil
+	local bestPrepScore = 999999
+
 	for _, creep in pairs(hCreepList) do
 		if J.IsValid(creep) and J.CanBeAttacked(creep) then
+			local cName = creep:GetUnitName() or ""
+			local isHighValue = string.find(cName, "ranged") ~= nil
+				or string.find(cName, "flagbearer") ~= nil
+				or string.find(cName, "siege") ~= nil
+			local cHp = creep:GetHealth()
+			local actualDmg = creep:GetActualIncomingDamage(attackDamage, DAMAGE_TYPE_PHYSICAL)
+			if actualDmg <= 1 then actualDmg = attackDamage * 0.85 end
+			local dist = GetUnitToUnitDistance(bot, creep)
 			local nDelay = J.GetAttackProDelayTime(bot, creep)
-			if J.WillKillTarget(creep, attackDamage, DAMAGE_TYPE_PHYSICAL, nDelay) then
-				return creep, false
-			end
-			if J.WillKillTarget(creep, attackDamage + dmgDelta, DAMAGE_TYPE_PHYSICAL, nDelay) then
-				moveToCreep = creep
+
+			-- 1. True immediate kill check: predicted kill with projectile/swing delay OR direct HP <= 1.06x actualDmg
+			--    (fallback guarantees we still swing to contest dying creeps even when allied creeps also target them!)
+			local directKill = (cHp <= actualDmg * 1.06) and (dist <= botAttackRange + 260)
+			local predKill = J.WillKillTarget(creep, attackDamage, DAMAGE_TYPE_PHYSICAL, nDelay)
+			if directKill or predKill then
+				local sc = cHp + dist * 0.12 - (isHighValue and 90 or 0)
+				if sc < bestKillScore then
+					bestKillScore = sc
+					bestKillCreep = creep
+				end
+			else
+				-- 2. Pre-approach target: creep approaching kill threshold -> step into strike range WITHOUT attacking early!
+				local prepMult = isMelee and 2.5 or 1.85
+				local shortDelay = math.min(nDelay, 0.9)
+				if cHp <= actualDmg * prepMult
+				or J.WillKillTarget(creep, attackDamage * 1.8, DAMAGE_TYPE_PHYSICAL, shortDelay) then
+					local sc = cHp + dist * 0.18 - (isHighValue and 70 or 0)
+					if sc < bestPrepScore then
+						bestPrepScore = sc
+						bestPrepCreep = creep
+					end
+				end
 			end
 		end
 	end
-	if moveToCreep then
-		return moveToCreep, true
-	end
 
-	return nil
+	if bestKillCreep ~= nil then
+		return bestKillCreep, false
+	end
+	if bestPrepCreep ~= nil then
+		return bestPrepCreep, true
+	end
+	return nil, false
 end
 
 function GetBestDenyCreep(hCreepList)
@@ -236,17 +279,36 @@ function Think()
 	local lane = botAssignedLane or bot:GetAssignedLane()
 	local nEnemyTowers = bot:GetNearbyTowers(1100, true)
 
-	-- 2. Safety: step back if taking heavy hero/tower/creep aggro (unless >=20m hard-tanking tower!)
+	-- 2. Safety: step back if taking lethal/heavy hero/tower/creep aggro (unless >=20m hard-tanking tower!)
+	--    Do NOT flee -900u behind the wave from a single poke at 74% HP or brief creep aggro at 64% HP!
 	local towerTargetingUs = nEnemyTowers ~= nil and #nEnemyTowers > 0
 		and J.IsValidBuilding(nEnemyTowers[1])
 		and nEnemyTowers[1]:GetAttackTarget() == bot
 		and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
+	local heroAttackers = #J.GetHeroesTargetingUnit(nInRangeEnemy or {}, bot)
+	local botHp = J.GetHP(bot)
 	if towerTargetingUs
-	or (bot:WasRecentlyDamagedByAnyHero(2.0) and #J.GetHeroesTargetingUnit(nInRangeEnemy or {}, bot) >= 1 and J.GetHP(bot) < 0.75)
-	or (bot:WasRecentlyDamagedByCreep(1.5) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #(nAllyCreeps or {}) > 0 and J.GetHP(bot) < 0.65) then
-		local safeLoc = GetLaneFrontLocation(GetTeam(), lane, -900)
+	or (bot:WasRecentlyDamagedByAnyHero(1.8) and heroAttackers >= 1 and botHp < (heroAttackers >= 2 and 0.65 or 0.48))
+	or (bot:WasRecentlyDamagedByCreep(1.2) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #(nAllyCreeps or {}) > 0 and botHp < 0.42) then
+		local safeLoc = GetLaneFrontLocation(GetTeam(), lane, -850)
 		bot:Action_MoveToLocation(safeLoc)
 		return
+	end
+
+	-- 2b. Preserve an in-progress last-hit or deny swing so idle repositioning NEVER cancels our attack mid-windup!
+	if bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK then
+		local curT = bot:GetAttackTarget()
+		if J.IsValid(curT) and curT:IsCreep() and GetUnitToUnitDistance(bot, curT) <= botAttackRange + 110 then
+			if curT:GetTeam() ~= bot:GetTeam() then
+				local estActual = curT:GetActualIncomingDamage(attackDamage, DAMAGE_TYPE_PHYSICAL)
+				if estActual <= 1 then estActual = attackDamage * 0.85 end
+				if curT:GetHealth() <= estActual * 1.35 then
+					return
+				end
+			elseif J.GetHP(curT) < 0.50 then
+				return
+			end
+		end
 	end
 
 	-- 3. Drop tower aggro cleanly by stepping away when no melee creep tanks & <20m tank rule
@@ -313,14 +375,35 @@ function Think()
 		end
 
 		if bCanLastHit then
-			if GetUnitToUnitDistance(bot, hitCreep) > botAttackRange
-			or (moveToCreep and GetUnitToUnitDistance(bot, hitCreep) > botAttackRange * 0.8) then
-				bot:Action_MoveToUnit(hitCreep)
-				return
-			else
-				bot:SetTarget(hitCreep)
-				bot:Action_AttackUnit(hitCreep, true)
-				return
+			local distToCreep = GetUnitToUnitDistance(bot, hitCreep)
+			local unsafeUnderTower = nEnemyTowers ~= nil and #nEnemyTowers > 0
+				and J.IsValidBuilding(nEnemyTowers[1])
+				and GetUnitToUnitDistance(hitCreep, nEnemyTowers[1]) < 780
+				and not Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
+				and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
+
+			if not unsafeUnderTower then
+				if not moveToCreep then
+					-- Truly killable right now -> step into attack range & snap-attack!
+					if distToCreep > botAttackRange + 40 then
+						bot:Action_MoveToUnit(hitCreep)
+					else
+						bot:SetTarget(hitCreep)
+						bot:Action_AttackUnit(hitCreep, true)
+					end
+					return
+				else
+					-- Pre-approach ONLY (creep is at ~1.5-2.5x damage, NOT killable yet!):
+					-- Move to strike range on our safe side of the creep and HOLD/WAIT — NEVER attack prematurely!
+					local strikeStandDist = (botAttackRange <= 300) and 170 or math.min(botAttackRange * 0.80, 450)
+					if distToCreep > strikeStandDist + 55 then
+						local approachLoc = J.VectorTowards(hitCreep:GetLocation(), J.GetTeamFountain(), strikeStandDist)
+						bot:Action_MoveToLocation(approachLoc)
+					elseif bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == hitCreep then
+						bot:Action_ClearActions(false)
+					end
+					return
+				end
 			end
 		end
 
@@ -420,17 +503,40 @@ function Think()
 		end
 	end
 
-	-- 10. Hold lane positioning cleanly near creep equilibrium
+	-- 10. Hold lane positioning cleanly near creep equilibrium WITHOUT pushing melee carries 650u back!
 	local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), lane, false)
 	local fLaneFrontAmount_enemy = GetLaneFrontAmount(GetOpposingTeam(), lane, false)
-	local nLongestAttackRange = math.max(botAttackRange, 250, nFurthestEnemyAttackRange)
-
-	local target_loc = GetLaneFrontLocation(GetTeam(), lane, -nLongestAttackRange)
-	if fLaneFrontAmount_enemy < fLaneFrontAmount then
-		target_loc = GetLaneFrontLocation(GetOpposingTeam(), lane, -nLongestAttackRange)
+	local desiredOffset
+	if botAttackRange <= 300 then
+		-- Melee heroes stay 1 step behind allied melee creeps (~265u) when healthy so they can actually reach CS!
+		if botHp >= 0.55 and #(nInRangeEnemy or {}) <= 2 then
+			desiredOffset = 265
+		else
+			desiredOffset = 385
+		end
+	else
+		desiredOffset = Clamp(botAttackRange * 0.78, 300, 480)
+		if nFurthestEnemyAttackRange > botAttackRange and botHp < 0.55 then
+			desiredOffset = math.min(540, desiredOffset + 80)
+		end
 	end
 
-	bot:Action_MoveToLocation(target_loc + RandomVector(150))
+	local target_loc = GetLaneFrontLocation(GetTeam(), lane, -desiredOffset)
+	if fLaneFrontAmount_enemy < fLaneFrontAmount then
+		target_loc = GetLaneFrontLocation(GetOpposingTeam(), lane, -desiredOffset)
+	end
+
+	local now = DotaTime()
+	local distToAnchor = GetUnitToLocationDistance(bot, target_loc)
+	if distToAnchor > 170 then
+		if now >= fNextLaneMoveTime then
+			bot:Action_MoveToLocation(target_loc + RandomVector(70))
+			fNextLaneMoveTime = now + RandomFloat(0.28, 0.50)
+		end
+	elseif now >= fNextLaneMoveTime then
+		bot:Action_MoveToLocation(target_loc + RandomVector(95))
+		fNextLaneMoveTime = now + RandomFloat(0.95, 1.55)
+	end
 end
 
 

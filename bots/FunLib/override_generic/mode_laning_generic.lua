@@ -83,11 +83,13 @@ function X.Think()
 		return
 	end
 
-	-- Safety: retreat if being targeted by heroes, tower, or heavy creep damage (reference pattern)
-	if (bot:WasRecentlyDamagedByAnyHero(2.0) and #J.GetHeroesTargetingUnit(tEnemyHeroes, bot) >= 1)
-	or (J.IsValidBuilding(tEnemyTowers[1]) and tEnemyTowers[1]:GetAttackTarget() == bot)
-	or (bot:WasRecentlyDamagedByCreep(2.0) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #nAllyCreeps > 0) then
-		local safeLoc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -1200)
+	-- Safety: retreat if being targeted by tower, lethal hero focus, or heavy creep aggro while low
+	local botHp = J.GetHP(bot)
+	local heroAttackers = #J.GetHeroesTargetingUnit(tEnemyHeroes, bot)
+	if (J.IsValidBuilding(tEnemyTowers[1]) and tEnemyTowers[1]:GetAttackTarget() == bot)
+	or (bot:WasRecentlyDamagedByAnyHero(1.8) and heroAttackers >= 1 and botHp < (heroAttackers >= 2 and 0.65 or 0.48))
+	or (bot:WasRecentlyDamagedByCreep(1.2) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #nAllyCreeps > 0 and botHp < 0.42) then
+		local safeLoc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -850)
 		bot:Action_MoveToLocation(safeLoc)
 		return
 	end
@@ -172,23 +174,26 @@ function X.Think()
 		end
 	end
 
-	-- Positioning
-	local nFurthestEnemyAttackRange = GetFurthestEnemyAttackRange(tEnemyHeroes)
-	if nFurthestEnemyAttackRange == 0 then
-		nFurthestEnemyAttackRange = math.max(botAttackRange, 330)
+	-- Positioning (keep melee heroes close enough to wave to contest CS!)
+	local desiredOffset
+	if botAttackRange <= 300 then
+		desiredOffset = (botHp >= 0.55 and #tEnemyHeroes <= 2) and 265 or 385
+	else
+		desiredOffset = Clamp(botAttackRange * 0.78, 300, 480)
 	end
 
 	local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), botAssignedLane, false)
 	local fLaneFrontAmount_enemy = GetLaneFrontAmount(GetOpposingTeam(), botAssignedLane, false)
 
-	local target_loc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -nFurthestEnemyAttackRange)
+	local target_loc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -desiredOffset)
 	if fLaneFrontAmount_enemy < fLaneFrontAmount then
-		target_loc = GetLaneFrontLocation(GetOpposingTeam(), botAssignedLane, -nFurthestEnemyAttackRange)
+		target_loc = GetLaneFrontLocation(GetOpposingTeam(), botAssignedLane, -desiredOffset)
 	end
 
 	if DotaTime() >= fNextMovementTime then
-		bot:Action_MoveToLocation(target_loc + RandomVector(300))
-		fNextMovementTime = DotaTime() + RandomFloat(0.05, 0.2)
+		local dAnchor = GetUnitToLocationDistance(bot, target_loc)
+		bot:Action_MoveToLocation(target_loc + RandomVector(85))
+		fNextMovementTime = DotaTime() + (dAnchor > 170 and RandomFloat(0.28, 0.50) or RandomFloat(0.95, 1.55))
 	end
 end
 

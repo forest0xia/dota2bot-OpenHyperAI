@@ -108,6 +108,7 @@ local State = {
 	tormentorStage = "gather",        -- two-phase sticky state: "gather" (at nearest tower) -> "attack"
 	tormentorGatherStartedAt = nil,
 	tormentorFullBotsAt = nil,
+	tormentorNeedsHuman = false,      -- true when bots alone cannot kill Tormentor without the human player
 	tormentorEmptyPitSightSince = nil,-- continuous direct vision timestamp when active corner pit is empty
 	tormentorEnemySeenAtPitAt = -999, -- last time >=2 enemies were spotted inside active Tormentor pit
 	tormentorLifecycleLastTick = -100,-- throttle for passive lifecycle monitor inside UpdateTracker
@@ -1534,6 +1535,59 @@ function S.ShouldJoinPushCampaign(bot)
 	return not S.CanBotDeviateFromTeamObjective(bot)
 end
 
+local function GetAlliedFrontTowerOnLane(team, lane)
+	local slots = LANE_TOWER_SLOTS[lane]
+	if slots == nil then return nil end
+	for i = 1, #slots do
+		local tw = GetTower(team, slots[i])
+		if tw ~= nil and not tw:IsNull() and tw:IsAlive() then
+			return tw
+		end
+	end
+	return nil
+end
+
+-- Returns true when >=2 enemies are actively pushing / contesting OUR side of `lane`
+-- (near our front allied tower on `lane`, or pushing along `lane` on our half of the map).
+-- Prevents behind-team `counter_push` from walking down the EXACT same lane the enemy is pushing
+-- (which caused mutual creep-cutting in front of each other's T2 towers at 23:00!).
+local function IsEnemyPushingOurLane(lane)
+	local myTeam = GetTeam()
+	local enemyTeam = GetOpposingTeam()
+	local ourAnc = GetAncient(myTeam)
+	local enemyAnc = GetAncient(enemyTeam)
+	local ourAncLoc = ourAnc and ourAnc:GetLocation() or J.GetTeamFountain()
+	local enemyAncLoc = enemyAnc and enemyAnc:GetLocation() or nil
+	local ownTower = GetAlliedFrontTowerOnLane(myTeam, lane)
+	local ownTowerLoc = ownTower and ownTower:GetLocation() or ourAncLoc
+	local enemyLaneFront = GetLaneFrontLocation(enemyTeam, lane, 0)
+	local enemyFrontOnOurHalf = (enemyLaneFront ~= nil and enemyAncLoc ~= nil)
+		and (J.GetDistance(enemyLaneFront, ourAncLoc) < J.GetDistance(enemyLaneFront, enemyAncLoc) + 900)
+
+	local enemiesOnOurLane = 0
+	for _, enemy in pairs(State.enemies) do
+		if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and (enemy.lastSeenAgo or 999) <= 10.0 then
+			local eLoc = enemy.lastLoc
+			local nearOwnTower = (ownTowerLoc ~= nil and J.GetDistance(eLoc, ownTowerLoc) <= 2300)
+			local nearEnemyFrontOnOurSide = enemyFrontOnOurHalf and (J.GetDistance(eLoc, enemyLaneFront) <= 1900)
+			local onThisLaneOurHalf = false
+			if enemyAncLoc ~= nil and GetAmountAlongLane ~= nil then
+				local okAmt, lInfo = pcall(GetAmountAlongLane, lane, eLoc)
+				if okAmt and lInfo ~= nil and (lInfo.distance or 9999) <= 1350
+				and J.GetDistance(eLoc, ourAncLoc) < J.GetDistance(eLoc, enemyAncLoc) + 600 then
+					onThisLaneOurHalf = true
+				end
+			end
+			if nearOwnTower or nearEnemyFrontOnOurSide or onThisLaneOurHalf then
+				enemiesOnOurLane = enemiesOnOurLane + 1
+			end
+		end
+	end
+	return enemiesOnOurLane >= 2, enemiesOnOurLane
+end
+
+S.IsEnemyPushingOurLane = IsEnemyPushingOurLane
+
 local function CountAliveAlliesNearLoc(loc, radius)
 	if loc == nil then return 0 end
 	local count = 0
@@ -1760,10 +1814,18 @@ function S.EvaluatePushCampaign(bot, preferredLane)
 			local ecoCollapsed = false
 
 			if camp.isCounterPush then
-				-- Behind-team empty-lane counter-push: abort cleanly without feeding if >=2 enemies rotate & outgun us!
+				-- Behind-team empty-lane counter-push:
+				-- 1) Abort cleanly without feeding if >=2 enemies rotate to defend & outgun us!
+				-- 2) Abort if enemies are pushing OUR own towers on this exact same lane (prevents mutual creep-cutting!)
 				if objLoc ~= nil then
 					local localFight = S.EvaluateAreaFight(objLoc, 2200)
 					if localFight.enemyCount >= 2 and localFight.ratio < 0.78 then
+						ecoCollapsed = true
+					end
+				end
+				if not ecoCollapsed and IsEnemyPushingOurLane(camp.lane) then
+					local alliedCreepsAtObj = (objLoc ~= nil) and S.CountAlliedWaveCreepsNear(objLoc, 1800) or 0
+					if alliedCreepsAtObj < 3 then
 						ecoCollapsed = true
 					end
 				end
@@ -1885,15 +1947,18 @@ function S.EvaluatePushCampaign(bot, preferredLane)
 		end
 
 		-- Behind-team 5-man or 4+1 empty-lane counter-push: even when behind in NW,
-		-- taking an unguarded opposite outer tower (T1/T2) opens up farming space!
+		-- taking an unguarded OPPOSITE outer tower (T1/T2) opens up farming space!
+		-- STRICT RULE: NEVER pick a lane where enemies are actively pushing our own side of that SAME lane
+		-- (otherwise both teams walk past each other and mutually creep-cut with 0 allied waves!).
 		local counterStart = timeline.isTurbo and (9 * 60) or (13 * 60)
 		if camp == nil and now >= counterStart and hgEval.aliveAllies >= 3 and not allRazed then
 			local bestLane = nil
 			local bestTier = 0
-			local bestSafetyDist = -1
+			local bestScore = -1
 			for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
 				local t = S.GetLaneTier(ln)
-				if t <= 2 then
+				local enemyPushingHere, enemiesOnOurSide = IsEnemyPushingOurLane(ln)
+				if t <= 2 and not enemyPushingHere then
 					local objLoc = GetLaneObjectiveLocation(ln, t)
 					if objLoc ~= nil then
 						local awayOrDead = 0
@@ -1912,10 +1977,15 @@ function S.EvaluatePushCampaign(bot, preferredLane)
 								end
 							end
 						end
-						if awayOrDead >= 2 and nearTower <= 1 and minEnemyDist > bestSafetyDist then
-							bestSafetyDist = minEnemyDist
-							bestLane = ln
-							bestTier = t
+						local ourFrontAmt = GetLaneFrontAmount(myTeam, ln, false) or 0.5
+						-- Prefer uncontested opposite lanes where our creep wave actually has lane progress
+						if awayOrDead >= 2 and nearTower <= 1 and (ourFrontAmt >= 0.25 or enemiesOnOurSide == 0) then
+							local score = math.min(minEnemyDist, 10000) + ourFrontAmt * 3000 - enemiesOnOurSide * 1800
+							if score > bestScore then
+								bestScore = score
+								bestLane = ln
+								bestTier = t
+							end
 						end
 					end
 				end
@@ -2905,120 +2975,414 @@ end
 
 -- Exact 7.42 VPK Tormentor combat model (scripts/npc/npc_units.txt + npc_abilities.txt):
 --   * npc_dota_miniboss:  StatusHealth = 1 (GetHP stays 1.0 until shield breaks!), ArmorPhysical = 20, MagicalResistance = 55%
---   * Unyielding Shield:  4000 + 50/min HP; regen 20 + 5/min HP/s
---   * Reflect:            15% + 1.5%/min (+5%/kill, cap +30%) of ALL incoming damage split as magical across heroes in 1200u
---   * The Shining Aura:   20 + 2/min magical DPS to EACH hero within 1000u (active while taking damage)
+--   * Unyielding Shield:  4000 + 50/min(since 15m) HP; regen 20 + 5/min HP/s
+--   * Reflect:            15% + 1.5%/min (+5%/kill, cap +30%) of ALL PRE-MITIGATION incoming damage split as magical across heroes in 1200u
+--   * The Shining Aura:   20 + 2/min(since 15m) raw magical DPS to EACH hero within 1000u (active while taking damage)
+local TORMENTOR_PROC_HEROES = {
+	npc_dota_hero_ursa = 1.30,
+	npc_dota_hero_troll_warlord = 1.22,
+	npc_dota_hero_templar_assassin = 1.22,
+	npc_dota_hero_phantom_assassin = 1.18,
+	npc_dota_hero_huskar = 1.22,
+	npc_dota_hero_meepo = 1.25,
+	npc_dota_hero_slardar = 1.15,
+	npc_dota_hero_nevermore = 1.15,
+	npc_dota_hero_alchemist = 1.15,
+	npc_dota_hero_clinkz = 1.18,
+	npc_dota_hero_drow_ranger = 1.15,
+	npc_dota_hero_luna = 1.15,
+	npc_dota_hero_sniper = 1.12,
+	npc_dota_hero_terrorblade = 1.22,
+	npc_dota_hero_leshrac = 1.15,
+	npc_dota_hero_lone_druid = 1.20,
+}
+
+local function UnitHasAnyItem(unit, names)
+	if unit == nil or unit:IsNull() or not unit.GetItemInSlot then return false end
+	for slot = 0, 5 do
+		local item = unit:GetItemInSlot(slot)
+		if item ~= nil and item.GetName then
+			local n = item:GetName()
+			if names[n] then return true end
+		end
+	end
+	return false
+end
+
+local PROC_DPS_ITEMS = {
+	item_greater_crit = true,
+	item_monkey_king_bar = true,
+	item_bloodthorn = true,
+	item_mjollnir = true,
+	item_maelstrom = true,
+	item_lesser_crit = true,
+	item_desolator = true,
+	item_butterfly = true,
+	item_moon_shard = true,
+}
+
+local LIFESTEAL_ITEMS = {
+	item_satanic = 0.25,
+	item_mask_of_madness = 0.18,
+	item_vladmir = 0.12,
+	item_lifesteal = 0.14,
+	item_paladin_sword = 0.14,
+}
+
+local function ComputeSquadArmorAndMagicReduction(units)
+	local armorRed = 0.0
+	local magicResRed = 0.0
+	local teamHealPerSec = 0.0
+	local hasDeso, hasAC, hasSolar, hasBlight = false, false, false, false
+	local hasVlad, hasPipe, hasMek = false, false, false
+
+	for i = 1, #units do
+		local u = units[i]
+		if u ~= nil and not u:IsNull() then
+			local uName = (u.GetUnitName and u:GetUnitName()) or ""
+			if uName == "npc_dota_hero_elder_titan" then
+				local ab = u.GetAbilityByName and u:GetAbilityByName("elder_titan_natural_order") or nil
+				local lv = (ab ~= nil and ab.GetLevel and ab:GetLevel()) or 1
+				if lv > 0 then
+					-- Natural Order removes 40/60/80/100% of Tormentor's 20 base armor & 55% base MR (weighted by uptime)
+					local pct = math.min(1.0, 0.20 + 0.20 * lv) * 0.65
+					armorRed = armorRed + 20.0 * pct
+					magicResRed = magicResRed + 0.55 * pct
+				end
+			elseif uName == "npc_dota_hero_slardar" then
+				local ab = u.GetAbilityByName and u:GetAbilityByName("slardar_amplify_damage") or nil
+				local lv = (ab ~= nil and ab.GetLevel and ab:GetLevel()) or 0
+				if lv > 0 then armorRed = armorRed + (6.0 + lv * 4.0) end
+			elseif uName == "npc_dota_hero_templar_assassin" or uName == "npc_dota_hero_nevermore"
+			or uName == "npc_dota_hero_dazzle" or uName == "npc_dota_hero_vengefulspirit" then
+				armorRed = armorRed + 4.5
+			end
+
+			if uName == "npc_dota_hero_juggernaut" or uName == "npc_dota_hero_witch_doctor"
+			or uName == "npc_dota_hero_dazzle" or uName == "npc_dota_hero_abaddon"
+			or uName == "npc_dota_hero_omniknight" or uName == "npc_dota_hero_necrolyte" then
+				teamHealPerSec = teamHealPerSec + 7.0
+			end
+
+			if u.GetItemInSlot then
+				for slot = 0, 5 do
+					local item = u:GetItemInSlot(slot)
+					if item ~= nil and item.GetName then
+						local n = item:GetName()
+						if n == "item_desolator" then hasDeso = true
+						elseif n == "item_assault" then hasAC = true
+						elseif n == "item_solar_crest" or n == "item_medallion_of_courage" then hasSolar = true
+						elseif n == "item_blight_stone" then hasBlight = true
+						elseif n == "item_vladmir" then hasVlad = true
+						elseif n == "item_pipe" then hasPipe = true
+						elseif n == "item_mekansm" or n == "item_guardian_greaves" then hasMek = true
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if hasDeso then armorRed = armorRed + 6.0 end
+	if hasAC then armorRed = armorRed + 5.0 end
+	if hasSolar then armorRed = armorRed + 4.0 end
+	if hasBlight and not hasDeso then armorRed = armorRed + 2.0 end
+	if hasPipe then teamHealPerSec = teamHealPerSec + 14.0 end
+	if hasMek then teamHealPerSec = teamHealPerSec + 12.0 end
+	if hasVlad then teamHealPerSec = teamHealPerSec + 4.0 end
+
+	local effArmor = math.max(-6.0, 20.0 - math.min(24.0, armorRed))
+	local physMult = 1.0 - (0.06 * effArmor) / (1.0 + 0.06 * math.abs(effArmor))
+	local effMagicRes = math.max(0.10, 0.55 - math.min(0.45, magicResRed))
+	local magicMult = 1.0 - effMagicRes
+	return physMult, magicMult, math.min(35.0, teamHealPerSec), hasVlad
+end
+
 local function GetHeroTormentorAutoDPS(unit)
 	if unit == nil or unit:IsNull() then return 0 end
-	local dmg = (unit.GetAttackDamage and unit:GetAttackDamage()) or 75
+	local dmg = (unit.GetAttackDamage and unit:GetAttackDamage()) or 70
 	local spa = (unit.GetSecondsPerAttack and unit:GetSecondsPerAttack()) or 1.4
 	if spa == nil or spa <= 0.12 then spa = 1.4 end
 	return dmg / spa
 end
 
+local function GetHeroTormentorRawAndEffDPS(unit, physMult, magicMult)
+	if unit == nil or unit:IsNull() then return 0, 0, 0 end
+	local rawAuto = GetHeroTormentorAutoDPS(unit)
+	local uName = (unit.GetUnitName and unit:GetUnitName()) or ""
+	local procMult = TORMENTOR_PROC_HEROES[uName] or 1.0
+	if UnitHasAnyItem(unit, PROC_DPS_ITEMS) then
+		procMult = procMult * 1.12
+	end
+	rawAuto = rawAuto * math.min(1.42, procMult)
+
+	-- Conservative sustained spell contribution (most heroes right-click Tormentor and cast only 1-2 low-CD spells)
+	local lvl = (unit.GetLevel and unit:GetLevel()) or 8
+	local rawSpell = 6.0 + lvl * 1.1
+	local rawTotal = rawAuto + rawSpell
+	local effTotal = rawAuto * physMult + rawSpell * magicMult
+
+	-- Personal lifesteal credit against Tormentor
+	local lifestealPct = 0.0
+	if unit.GetItemInSlot then
+		for slot = 0, 5 do
+			local item = unit:GetItemInSlot(slot)
+			if item ~= nil and item.GetName then
+				local ls = LIFESTEAL_ITEMS[item:GetName()]
+				if ls and ls > lifestealPct then lifestealPct = ls end
+			end
+		end
+	end
+	return rawTotal, effTotal, rawAuto * physMult * lifestealPct
+end
+
 local function GetHeroTormentorEffectiveDPS(unit)
 	if unit == nil or unit:IsNull() then return 0 end
-	-- Tormentor has 20 Armor (~0.455 raw phys mult); factor 0.58 includes typical armor reduction/procs/crits,
-	-- plus level-scaled spell/summon contribution (after 55% magic res) so casters & mixed lineups are modeled fairly.
-	local autoDps = GetHeroTormentorAutoDPS(unit)
-	local lvl = (unit.GetLevel and unit:GetLevel()) or 8
-	local spellDps = 16.0 + lvl * 2.4
-	return autoDps * 0.58 + spellDps
+	-- Baseline 20 Armor (0.4545x) & 55% Magic Res (0.45x) for quick single-unit estimates
+	local _, effDps = GetHeroTormentorRawAndEffDPS(unit, 0.4545, 0.45)
+	return effDps
 end
 
 local function GetTormentorStatsAtTime(now, turbo)
 	local m = math.max(15.0, (turbo and (now * 2.0) or now) / 60.0)
+	local mSinceSpawn = math.max(0.0, m - 15.0)
 	local kills = State.tormentorKilledCount or 0
 	return {
-		shieldMax = 4000.0 + 50.0 * math.max(0.0, m - 15.0),
+		shieldMax = 4000.0 + 50.0 * mSinceSpawn,
 		shieldRegen = 20.0 + 5.0 * m,
 		reflectPct = 0.15 + 0.015 * m + math.min(0.30, 0.05 * kills),
-		auraDps = 20.0 + 2.0 * m,
+		auraDps = 20.0 + 2.0 * mSinceSpawn,
 	}
 end
 
--- Single UNIFIED 7.42 Tormentor killability formula used by BOTH:
---   1. Entry gate (EvaluateTeamTormentorReadiness) — with hysteresis (`relaxed`) & EMA smoothing so temporary buffs never flap!
---   2. Live pit-squad gate (EvaluatePitSquadCanKillTormentor) — evaluates all healthy ready allies within 1800u against
---      tracked remaining shield (`State.tormentorEstShield`), NOT liveUnit:GetHP() (which stays 1/1 = 100% until death!).
-local function EvaluateTormentorSquadCanKill(units, remShield, useMaxHp, now, turbo, relaxed, overrideEffDps)
+-- Exact 7.42 iterative peel-off Tormentor combat simulator (0.5s timestep):
+--   1. Reflects PRE-MITIGATION (raw) damage split across currently active attackers (NOT post-armor shield damage!).
+--   2. Adds The Shining aura (20 + 2/min raw magic DPS) to EVERY active attacker.
+--   3. Models peel-off snowballing: when a squishy hero drops to `peelPct` HP and steps out, remaining heroes
+--      both lose that hero's DPS (lengthening kill time & shield regen!) AND take a larger share of Reflect!
+--   4. Requires comfortable safety margin before committing (`relaxed == false`: zero peel-offs, >=26% min end HP, <=17.5s).
+local function SimulateTormentorFight(units, remShield, useFullHp, now, turbo, relaxed, dpsScale)
 	local stats = GetTormentorStatsAtTime(now, turbo)
-	local count = #units
-	if count < 3 then
-		return false, stats, 0
+	local count = (units ~= nil) and #units or 0
+	if count < (relaxed and 2 or 3) then
+		return {
+			canKill = false,
+			reason = "too_few_heroes",
+			killSec = 999,
+			netDps = 0,
+			effDps = 0,
+			rawDps = 0,
+			peeledCount = 0,
+			survivors = count,
+			minEndHpPct = 0,
+			stats = stats,
+		}
 	end
-	local effDps = 0
-	local safeHpSum = 0
-	local heroHps = {}
-	local heroMaxHps = {}
+
+	local physMult, magicMult, teamHealPerSec, hasVlad = ComputeSquadArmorAndMagicReduction(units)
+	local scale = (dpsScale ~= nil and dpsScale > 0) and dpsScale or 1.0
+	local peelPct = relaxed and 0.19 or 0.26
+	local maxSimSec = relaxed and 23.0 or 17.5
+	local minNetDps = relaxed and 45.0 or 85.0
+
+	local fighters = {}
+	local initEffDps = 0.0
+	local initRawDps = 0.0
 	for i = 1, count do
 		local u = units[i]
-		effDps = effDps + GetHeroTormentorEffectiveDPS(u)
-		local maxH = (u.GetMaxHealth and u:GetMaxHealth()) or 1200
-		local curH = useMaxHp and (maxH * 0.90) or ((u.GetHealth and u:GetHealth()) or maxH)
-		safeHpSum = safeHpSum + math.max(0, curH - maxH * 0.14)
-		heroHps[i] = curH
-		heroMaxHps[i] = maxH
-	end
-	if overrideEffDps ~= nil and overrideEffDps > 0 then
-		effDps = overrideEffDps
+		local rawDps, effDps, selfLs = GetHeroTormentorRawAndEffDPS(u, physMult, magicMult)
+		rawDps = rawDps * scale
+		effDps = effDps * scale
+		if hasVlad and selfLs < (rawDps * physMult * 0.10) then
+			selfLs = rawDps * physMult * 0.10
+		end
+		local maxHp = (u.GetMaxHealth and u:GetMaxHealth()) or 1100
+		if maxHp < 200 then maxHp = 1100 end
+		local curHp = useFullHp and (maxHp * 0.92) or ((u.GetHealth and u:GetHealth()) or maxHp)
+		local mr = (u.GetMagicResist and u:GetMagicResist()) or 0.25
+		mr = ClampNum(mr, 0.15, 0.80)
+		local regen = (u.GetHealthRegen and u:GetHealthRegen()) or 4.0
+		if regen < 0 then regen = 0 end
+		initEffDps = initEffDps + effDps
+		initRawDps = initRawDps + rawDps
+		fighters[i] = {
+			maxHp = maxHp,
+			hp = curHp,
+			peelHp = maxHp * peelPct,
+			magicMult = 1.0 - mr,
+			sustain = regen + selfLs + (teamHealPerSec / count),
+			rawDps = rawDps,
+			effDps = effDps,
+			peeled = (curHp <= maxHp * peelPct),
+		}
 	end
 
-	local minNetDps = relaxed and 130.0 or 175.0
-	local maxKillSec = relaxed and 21.0 or 16.5
-	local netDps = effDps - stats.shieldRegen
-	if netDps < minNetDps then
-		return false, stats, netDps
-	end
-	local shieldTarget = remShield or stats.shieldMax
-	local tKill = shieldTarget / netDps
-	if tKill > maxKillSec then
-		return false, stats, netDps
-	end
-
-	local totalDealt = shieldTarget + stats.shieldRegen * tKill
-	local dmgPerHero = ((stats.reflectPct * totalDealt) / count + stats.auraDps * tKill) * 0.75
-	local wouldDie = 0
+	local simShield = remShield or stats.shieldMax
+	local dt = 0.5
+	local elapsed = 0.0
+	local failReason = nil
+	local peeledCount = 0
 	for i = 1, count do
-		if (heroHps[i] - dmgPerHero) < heroMaxHps[i] * 0.10 then
-			wouldDie = wouldDie + 1
+		if fighters[i].peeled then peeledCount = peeledCount + 1 end
+	end
+
+	while elapsed < maxSimSec and simShield > 0 do
+		local activeCount = 0
+		local activeRaw = 0.0
+		local activeEff = 0.0
+		for i = 1, count do
+			local f = fighters[i]
+			if not f.peeled then
+				activeCount = activeCount + 1
+				activeRaw = activeRaw + f.rawDps
+				activeEff = activeEff + f.effDps
+			end
+		end
+
+		if activeCount < (relaxed and 2 or 3) then
+			failReason = "hp_peel_cascade"
+			break
+		end
+
+		local netDps = activeEff - stats.shieldRegen
+		if netDps < minNetDps then
+			failReason = "dps_too_low"
+			break
+		end
+
+		simShield = simShield - netDps * dt
+		elapsed = elapsed + dt
+		if simShield <= 0 then
+			break
+		end
+
+		-- Reflect splits PRE-MITIGATION incoming damage across active heroes in 1200u; Shining hits each hero
+		local rawMagicEach = ((stats.reflectPct * activeRaw) / activeCount + stats.auraDps) * dt
+		for i = 1, count do
+			local f = fighters[i]
+			if not f.peeled then
+				local netDmg = math.max(0.0, rawMagicEach * f.magicMult - f.sustain * dt)
+				f.hp = f.hp - netDmg
+				if f.hp <= f.peelHp then
+					f.peeled = true
+					peeledCount = peeledCount + 1
+				end
+			end
 		end
 	end
 
-	local countOk = (count >= 4) or (count >= 3 and tKill <= (relaxed and 13.5 or 11.0) and wouldDie == 0)
-	local surviveMargin = relaxed and 0.95 or 1.06
-	local maxDeathsAllowed = relaxed and math.max(1, math.floor(count / 2)) or math.floor(count / 3)
-	local surviveOk = (safeHpSum > dmgPerHero * count * surviveMargin) and (wouldDie <= maxDeathsAllowed)
-	return (countOk and surviveOk), stats, netDps
+	local survivors = 0
+	local minEndHpPct = 1.0
+	for i = 1, count do
+		local f = fighters[i]
+		local pct = math.max(0.0, f.hp / f.maxHp)
+		if pct < minEndHpPct then minEndHpPct = pct end
+		if not f.peeled then survivors = survivors + 1 end
+	end
+
+	if simShield > 0 and failReason == nil then
+		failReason = "kill_too_slow"
+	end
+
+	local canKill = false
+	if simShield <= 0 then
+		if relaxed then
+			canKill = (survivors >= 2) and (peeledCount <= math.max(1, math.floor((count - 1) / 2)))
+		else
+			local countOk = (count >= 4) or (count >= 3 and elapsed <= 12.0 and minEndHpPct >= 0.34)
+			canKill = countOk and (peeledCount == 0) and (minEndHpPct >= 0.26)
+			if not canKill then
+				failReason = (peeledCount > 0 or minEndHpPct < 0.26) and "hp_margin_low" or "need_more_allies"
+			end
+		end
+	end
+
+	return {
+		canKill = canKill,
+		reason = canKill and "ok" or (failReason or "cannot_kill"),
+		killSec = elapsed,
+		netDps = initEffDps - stats.shieldRegen,
+		effDps = initEffDps,
+		rawDps = initRawDps,
+		peeledCount = peeledCount,
+		survivors = survivors,
+		minEndHpPct = minEndHpPct,
+		stats = stats,
+	}
 end
 
--- Entry gate: can our full team (alive or reviving <= 25s, after fountain refill) kill Tormentor?
--- Uses an EMA on team effective DPS + entry/exit hysteresis (`relaxed`) so temporary buffs (Tree Grab / Decay / Warpath)
--- NEVER cause rapid gather -> abort -> gather flapping!
-local function EvaluateTeamTormentorReadiness(now, turbo, relaxed)
-	local units = {}
-	local rawEffDps = 0
-	for _, ally in pairs(State.allies) do
-		if ally.unit ~= nil and not ally.unit:IsNull() and (ally.alive or ally.reviveTime <= 25.0) then
-			units[#units + 1] = ally.unit
-			rawEffDps = rawEffDps + GetHeroTormentorEffectiveDPS(ally.unit)
+S.GetTormentorStatsAtTime = GetTormentorStatsAtTime
+S.SimulateTormentorFight = SimulateTormentorFight
+
+-- Backward-compatible wrapper around SimulateTormentorFight
+local function EvaluateTormentorSquadCanKill(units, remShield, useMaxHp, now, turbo, relaxed, overrideEffDps)
+	local scale = 1.0
+	if overrideEffDps ~= nil and overrideEffDps > 0 and units ~= nil and #units > 0 then
+		local physMult, magicMult = ComputeSquadArmorAndMagicReduction(units)
+		local rawEff = 0
+		for i = 1, #units do
+			local _, e = GetHeroTormentorRawAndEffDPS(units[i], physMult, magicMult)
+			rawEff = rawEff + e
+		end
+		if rawEff > 10 then
+			scale = ClampNum(overrideEffDps / rawEff, 0.70, 1.30)
 		end
 	end
-	if #units < 4 then
+	local sim = SimulateTormentorFight(units, remShield, useMaxHp, now, turbo, relaxed, scale)
+	return sim.canKill, sim.stats, sim.netDps, sim
+end
+
+-- Entry gate: can our full team (alive or reviving <= 25s, after fountain refill) comfortably kill Tormentor?
+-- Also checks if bots alone can kill it without the human player (`State.tormentorNeedsHuman`).
+-- Uses an EMA on team effective DPS + entry/exit hysteresis (`relaxed`) so temporary buffs never flap!
+local function EvaluateTeamTormentorReadiness(now, turbo, relaxed)
+	local allUnits = {}
+	local botUnits = {}
+	local humanAliveOrSoon = false
+	for _, ally in pairs(State.allies) do
+		if ally.unit ~= nil and not ally.unit:IsNull() and (ally.alive or ally.reviveTime <= 25.0) then
+			allUnits[#allUnits + 1] = ally.unit
+			if ally.isHuman then
+				humanAliveOrSoon = true
+			else
+				botUnits[#botUnits + 1] = ally.unit
+			end
+		end
+	end
+	if #allUnits < 3 then
+		State.tormentorNeedsHuman = false
 		return false
 	end
 
-	-- Smooth team DPS across ~8s when full 4-5 squad is eligible so short temporary buffs cannot spike/drop the gate
+	local physMult, magicMult = ComputeSquadArmorAndMagicReduction(allUnits)
+	local rawEffDps = 0
+	for i = 1, #allUnits do
+		local _, e = GetHeroTormentorRawAndEffDPS(allUnits[i], physMult, magicMult)
+		rawEffDps = rawEffDps + e
+	end
+
+	-- Smooth team DPS across ~8s so temporary buffs (Tree Grab / Decay / Warpath) cannot flap the gate
 	local ema = State.tormentorDpsEma
-	if ema == nil or math.abs(rawEffDps - ema) > 220 then
+	if ema == nil or math.abs(rawEffDps - ema) > 180 then
 		ema = rawEffDps
 	else
 		ema = ema * 0.90 + rawEffDps * 0.10
 	end
 	State.tormentorDpsEma = ema
 
-	local canKill = EvaluateTormentorSquadCanKill(units, nil, true, now, turbo, relaxed == true, ema)
-	return canKill
+	local scale = (rawEffDps > 10) and ClampNum(ema / rawEffDps, 0.75, 1.25) or 1.0
+	local fullSim = SimulateTormentorFight(allUnits, nil, true, now, turbo, relaxed == true, scale)
+	if not fullSim.canKill then
+		State.tormentorNeedsHuman = false
+		return false
+	end
+
+	local botsSim = SimulateTormentorFight(botUnits, nil, true, now, turbo, relaxed == true, scale)
+	State.tormentorNeedsHuman = (not botsSim.canKill)
+	if State.tormentorNeedsHuman and not humanAliveOrSoon then
+		return false
+	end
+	return true
 end
 
 -- Live pit-squad gate: evaluate ALL healthy ready allies within 1800u of pitLoc
@@ -3027,23 +3391,25 @@ end
 local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, alreadyAttacking)
 	local stats = GetTormentorStatsAtTime(now, turbo)
 	local units = {}
-	local activeAttackers = 0
-	local activeEffDps = 0
+	local activeUnits = {}
+	local lowHpNearPit = 0
 	for pid, ally in pairs(State.allies) do
-		if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull()
-		and not State.tormentorHealFlags[pid] and ally.hp >= 0.25 then
+		if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull() then
 			local dPit = J.GetDistance(ally.loc, pitLoc)
 			if dPit <= 1800 then
-				units[#units + 1] = ally.unit
-				if alreadyAttacking and dPit <= 900 then
-					activeAttackers = activeAttackers + 1
-					activeEffDps = activeEffDps + GetHeroTormentorEffectiveDPS(ally.unit)
+				if not State.tormentorHealFlags[pid] and ally.hp >= 0.24 then
+					units[#units + 1] = ally.unit
+					if alreadyAttacking and dPit <= 950 then
+						activeUnits[#activeUnits + 1] = ally.unit
+					end
+				elseif dPit <= 1450 and ally.hp < 0.24 then
+					lowHpNearPit = lowHpNearPit + 1
 				end
 			end
 		end
 	end
 
-	-- Track estimated remaining shield over time while live Tormentor exists
+	-- Track estimated remaining shield over time using exact armor/MR-mitigated active DPS!
 	if State.tormentorEstShield == nil or liveUnit == nil or not (J.IsValid(liveUnit) and liveUnit:IsAlive()) then
 		State.tormentorEstShield = stats.shieldMax
 		State.tormentorLastShieldTick = now
@@ -3051,9 +3417,15 @@ local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, al
 		local dt = math.max(0, math.min(1.0, now - (State.tormentorLastShieldTick or now)))
 		State.tormentorLastShieldTick = now
 		if dt > 0 then
-			if activeAttackers >= 2 then
+			if #activeUnits >= 2 then
+				local physMult, magicMult = ComputeSquadArmorAndMagicReduction(activeUnits)
+				local activeEffDps = 0
+				for i = 1, #activeUnits do
+					local _, e = GetHeroTormentorRawAndEffDPS(activeUnits[i], physMult, magicMult)
+					activeEffDps = activeEffDps + e
+				end
 				local net = math.max(0, activeEffDps - stats.shieldRegen)
-				State.tormentorEstShield = math.max(450.0, State.tormentorEstShield - net * dt)
+				State.tormentorEstShield = math.max(350.0, State.tormentorEstShield - net * dt)
 			else
 				State.tormentorEstShield = math.min(stats.shieldMax, State.tormentorEstShield + stats.shieldRegen * dt)
 			end
@@ -3068,10 +3440,8 @@ local function EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, al
 		end
 	end
 
-	-- Once already committed to attacking inside the pit, apply relaxed hysteresis so taking normal 15-30% reflect
-	-- mid-kill does NOT prematurely abort and reset Tormentor's shield!
-	local canKill, _, netDps = EvaluateTormentorSquadCanKill(units, remShield, false, now, turbo, alreadyAttacking == true, nil)
-	return canKill, #units, netDps, remShield, stats.shieldMax
+	local sim = SimulateTormentorFight(units, remShield, false, now, turbo, alreadyAttacking == true, 1.0)
+	return sim.canKill, #units, sim.netDps, remShield, stats.shieldMax, sim, lowHpNearPit
 end
 
 function S.RecordTormentorKilled(killTime, killedHereLoc)
@@ -3551,22 +3921,38 @@ function S.EvaluateTormentorDecision(bot)
 	end
 
 	-- Count alive allies gathered at the nearest allied tower (`stagingLoc`) or already at pit,
-	-- and count alive allies right at the pit (`alliesAtPit`) for DPS safety (>= 3 before hitting!)
+	-- collect their actual unit handles to dynamically simulate whether the CURRENTLY gathered squad
+	-- can safely kill remaining Tormentor shield without low-HP peel-off cascading!
 	local aliveAllies = 0
 	local aliveBots = 0
 	local gatheredAllies = 0
 	local gatheredBots = 0
+	local humanGathered = false
 	local alliesAtPit = 0
+	local approachingBotNearby = false
+	local gatheredUnits = {}
 	for pid, ally in pairs(State.allies) do
 		if ally.alive and ally.loc ~= nil then
 			aliveAllies = aliveAllies + 1
 			if not ally.isHuman then aliveBots = aliveBots + 1 end
-			local atPit = J.GetDistance(ally.loc, pitLoc) <= 1350 or J.GetDistance(ally.loc, waitLoc) <= 1050
-			local atTower = J.GetDistance(ally.loc, stagingLoc) <= 1400
+			local dPit = J.GetDistance(ally.loc, pitLoc)
+			local dWait = J.GetDistance(ally.loc, waitLoc)
+			local dStage = J.GetDistance(ally.loc, stagingLoc)
+			local atPit = dPit <= 1350 or dWait <= 1050
+			local atTower = dStage <= 1400
 			if atPit then alliesAtPit = alliesAtPit + 1 end
-			if (atTower or atPit) and not State.tormentorHealFlags[pid] then
+			if (atTower or atPit) and not State.tormentorHealFlags[pid] and (ally.hp or 1.0) >= 0.45 then
 				gatheredAllies = gatheredAllies + 1
-				if not ally.isHuman then gatheredBots = gatheredBots + 1 end
+				if ally.isHuman then
+					humanGathered = true
+				else
+					gatheredBots = gatheredBots + 1
+				end
+				if ally.unit ~= nil and not ally.unit:IsNull() then
+					gatheredUnits[#gatheredUnits + 1] = ally.unit
+				end
+			elseif (not ally.isHuman) and (not State.tormentorHealFlags[pid]) and (dStage <= 3000 or dPit <= 3000) then
+				approachingBotNearby = true
 			end
 		end
 	end
@@ -3582,14 +3968,41 @@ function S.EvaluateTormentorDecision(bot)
 	end
 
 	local curStats = GetTormentorStatsAtTime(math.max(now, nextSpawn), turbo)
+	local estRemShield = State.tormentorEstShield or curStats.shieldMax
 	local alreadyDamaged = (liveUnit ~= nil and State.tormentorEstShield ~= nil and State.tormentorEstShield < curStats.shieldMax * 0.90)
+	local cycleTag = tostring(State.tormentorKilledCount)
+
+	-- Dynamically evaluate whether the CURRENTLY gathered squad can safely beat the remaining shield!
+	local gatherSim = SimulateTormentorFight(gatheredUnits, estRemShield, false, math.max(now, nextSpawn), turbo, false, 1.0)
+	local abortReason = nil
 
 	-- Two-phase sticky state machine: "gather" (at nearest allied tower) -> "attack" (march to pit)
 	if State.tormentorStage ~= "attack" then
 		if State.tormentorGatherStartedAt == nil then
 			State.tormentorGatherStartedAt = now
 		end
-		-- Only leave nearest tower once within 15s of spawn (no idling in enemy fog 50s early!)
+		local gatherElapsed = now - State.tormentorGatherStartedAt
+
+		-- Live gather status reporting in team chat (throttled cleanly, never spams!)
+		if bot ~= nil and not bot:IsNull() and bot:IsAlive() and now >= nextSpawn - 45.0 and gatherElapsed >= 6.0 then
+			if not gatherSim.canKill and gatheredAllies >= 2 then
+				if State.tormentorNeedsHuman and not humanGathered and gatheredBots >= math.max(2, aliveBots - 1) then
+					local fmt = Localization.Get('say_tormentor_need_human')
+					if fmt then
+						local okFmt, msg = pcall(string.format, fmt, gatheredAllies)
+						SendTeamChatOnce(bot, 'tormentor_need_human_' .. cycleTag, okFmt and msg or fmt, 24)
+					end
+				elseif gatheredAllies < aliveAllies then
+					local fmt = Localization.Get('say_tormentor_gather_wait')
+					if fmt then
+						local okFmt, msg = pcall(string.format, fmt, gatheredAllies, aliveAllies)
+						SendTeamChatOnce(bot, 'tormentor_gather_wait_' .. cycleTag, okFmt and msg or fmt, 22)
+					end
+				end
+			end
+		end
+
+		-- Only leave staging tower once within 15s of spawn AND the CURRENTLY gathered squad passes SimulateTormentorFight!
 		if now >= nextSpawn - 15.0 then
 			if aliveBots >= 3 and gatheredBots >= aliveBots then
 				if State.tormentorFullBotsAt == nil then
@@ -3598,13 +4011,26 @@ function S.EvaluateTormentorDecision(bot)
 			else
 				State.tormentorFullBotsAt = nil
 			end
-			local minSquadNeeded = (aliveAllies >= 4) and 4 or 3
-			local fullTeamReady = (aliveAllies >= minSquadNeeded and gatheredAllies >= aliveAllies)
-			local botsReadyAfterGrace = (State.tormentorFullBotsAt ~= nil and (now - State.tormentorFullBotsAt) >= 15.0 and gatheredBots >= math.min(4, aliveBots))
-			local gatherTimeout = (now >= nextSpawn + 10.0 and State.tormentorGatherStartedAt ~= nil and (now - State.tormentorGatherStartedAt) >= 40.0 and gatheredAllies >= minSquadNeeded)
-			if fullTeamReady or botsReadyAfterGrace or gatherTimeout or (alreadyDamaged and gatheredAllies >= minSquadNeeded) then
+
+			local fullTeamReady = (gatheredAllies >= aliveAllies and aliveAllies >= 3)
+			local botsReadyAfterGrace = (State.tormentorFullBotsAt ~= nil and (now - State.tormentorFullBotsAt) >= 8.0)
+			local noBotStraggler = (not approachingBotNearby) or (now >= nextSpawn + 8.0)
+
+			if gatherSim.canKill and (fullTeamReady or botsReadyAfterGrace or (now >= nextSpawn and noBotStraggler)) then
 				State.tormentorStage = "attack"
 				State.tormentorAttackEnteredAt = now
+				if bot ~= nil and not bot:IsNull() and bot:IsAlive() then
+					local fmt = Localization.Get('say_tormentor_ready_go')
+					if fmt then
+						local okFmt, msg = pcall(string.format, fmt, #gatheredUnits, math.max(5, math.ceil(gatherSim.killSec)))
+						if SendTeamChatOnce(bot, 'tormentor_ready_go_' .. cycleTag, okFmt and msg or fmt, 35) then
+							pcall(bot.ActionImmediate_Ping, bot, pitLoc.x, pitLoc.y, true)
+						end
+					end
+				end
+			elseif now >= nextSpawn + 28.0 and gatherElapsed >= 42.0 and not gatherSim.canKill then
+				-- Gathered squad STILL cannot safely beat Tormentor (e.g. human didn't join or squad underpowered) -> abort BEFORE marching!
+				abortReason = "abort_gather_weak"
 			end
 		end
 	else
@@ -3621,30 +4047,38 @@ function S.EvaluateTormentorDecision(bot)
 	end
 
 	local inAttackPhase = (State.tormentorStage == "attack")
-	local isEngagingPit = inAttackPhase and (now >= nextSpawn) and (liveUnit ~= nil) and (alliesAtPit >= 3)
-	local pitCanKill, pitHealthyCount, _, remShieldVal, shieldMaxVal = EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, isEngagingPit)
-	local canAttack = inAttackPhase and (now >= nextSpawn) and (pitCanKill or (alreadyDamaged and pitHealthyCount >= 4))
-	-- Stall / battered-squad / sustained-fight timeout:
-	-- 1) If allies are at pit past spawn and STILL cannot safely attack for >=20s (even after taking reflect damage!),
-	--    do NOT sit outside the aura for 60s waiting to passively regen while Tormentor full-regens its shield!
-	-- 2) If attack phase past spawn exceeds 65s with Tormentor still >35% shield (or unspotted), abort cleanly!
-	local abortReason = nil
-	if inAttackPhase and (now >= nextSpawn) and (not canAttack) and alliesAtPit >= 2 then
+	local isEngagingPit = inAttackPhase and (now >= nextSpawn) and (liveUnit ~= nil) and (alliesAtPit >= 2)
+	local pitCanKill, pitHealthyCount, _, remShieldVal, shieldMaxVal, _, lowHpNearPit = EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, isEngagingPit)
+	local canAttack = inAttackPhase and (now >= nextSpawn) and pitCanKill
+
+	-- Fast battered-squad / stall abort:
+	-- 1) If allies are at pit past spawn and LIVE squad fails SimulateTormentorFight (e.g. 2+ heroes dropped low HP),
+	--    abort in 5.5s (NOT 20s stranded outside the aura while Tormentor full-regens!)
+	-- 2) If attack phase past spawn exceeds 55s with Tormentor still >35% shield (or unspotted), abort cleanly!
+	if abortReason == nil and inAttackPhase and (now >= nextSpawn) and (not canAttack) and (alliesAtPit >= 2 or lowHpNearPit >= 1) then
+		local stallLimit = (alreadyDamaged or lowHpNearPit >= 2) and 5.5 or 14.0
 		if State.tormentorRegroupStallAt == nil then
 			State.tormentorRegroupStallAt = now
-		elseif (now - State.tormentorRegroupStallAt) >= 20.0 then
-			abortReason = "abort_too_weak"
+		elseif (now - State.tormentorRegroupStallAt) >= stallLimit then
+			abortReason = (lowHpNearPit >= 1 or alreadyDamaged) and "abort_low_hp" or "abort_too_weak"
 		end
 	else
 		State.tormentorRegroupStallAt = nil
 	end
 	if abortReason == nil and inAttackPhase and (now >= nextSpawn) and State.tormentorAttackEnteredAt ~= nil then
 		local engagedElapsed = now - math.max(nextSpawn, State.tormentorAttackEnteredAt)
-		if engagedElapsed >= 65.0 and (liveUnit == nil or (remShieldVal or 9999) > (shieldMaxVal or 2500) * 0.35) then
+		if engagedElapsed >= 55.0 and (liveUnit == nil or (remShieldVal or 9999) > (shieldMaxVal or 4000) * 0.35) then
 			abortReason = "abort_timeout"
 		end
 	end
 	if abortReason ~= nil then
+		if bot ~= nil and not bot:IsNull() and bot:IsAlive() then
+			local chatKey = (abortReason == "abort_low_hp") and 'say_tormentor_abort_hp' or 'say_tormentor_abort_weak'
+			local msg = Localization.Get(chatKey)
+			if msg then
+				SendTeamChatOnce(bot, 'tormentor_abort_' .. cycleTag, msg, 35)
+			end
+		end
 		State.tormentorFailCount = (State.tormentorFailCount or 0) + 1
 		local cd = (State.tormentorFailCount >= 2) and (turbo and 150.0 or 270.0) or (turbo and 100.0 or 180.0)
 		State.tormentorUnkillableUntil = now + cd

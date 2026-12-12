@@ -2,7 +2,7 @@ import * as jmz from "bots/FunLib/jmz_func";
 import * as Strategy from "bots/FunLib/aba_strategy";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import Customize = require("bots/Customize/general");
-import { Barracks, BotMode, BotModeDesire, DamageType, Lane, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
+import { Barracks, BotActionType, BotMode, BotModeDesire, DamageType, Lane, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
 import { IsValidUnit } from "./utils";
 import { getGlobalGameState, getGlobalLocationState, getCachedAlliesNearLoc, getCachedEnemiesNearLoc, autoCleanupCache, getCachedData } from "./global_cache";
 
@@ -1337,18 +1337,37 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const hasValidCreepWave = frontAllyCreepCount >= MIN_VALID_WAVE_CREEPS;
 
     // Anchor push formation directly behind the frontmost ranged creep ALONG THE LANE ROAD
-    // when we have a wave at the frontier; when the front wave died, hold cleanly on-road at `safeHoldLoc`!
+    // when we have a wave at the frontier; when the front wave died, hold cleanly on-road at `safeHoldLoc`.
+    // ANTI-CREEP-CUTTING GUARD: If we have ZERO allied creeps near the enemy objective AND our actual
+    // allied lane front is far behind (>2800u away — e.g. enemies are cutting our wave or we ran past
+    // our creeps!), escort our allied wave (`ourLaneFront`) first instead of sitting in front of a
+    // backdoor-protected enemy tower cutting enemy creeps with 0 allied creeps!
+    const ourFrontDistToObj = jmz.GetDistance(ourLaneFront, objLoc);
+    const enemiesNearOurWave = getCachedEnemiesNearLoc(ourLaneFront, 1800).length;
+    const distBotToObj = GetUnitToLocationDistance(bot, objLoc);
+    const mustEscortAlliedWave =
+        laneTier <= 3 &&
+        frontAllyCreepCount === 0 &&
+        ourFrontDistToObj > 2800 &&
+        (enemiesNearOurWave >= 1 || distBotToObj > 2500);
+
     let formationLoc = safeHoldLoc;
     if (hasValidCreepWave && frontRangedCreep !== null) {
         formationLoc = stepBackAlongLane(lane, frontRangedCreep.GetLocation(), offsetBehindRanged, ourAncLoc);
     } else if (hasValidCreepWave && frontMeleeCreep !== null) {
         formationLoc = stepBackAlongLane(lane, frontMeleeCreep.GetLocation(), offsetBehindRanged + 240, ourAncLoc);
+    } else if (mustEscortAlliedWave) {
+        formationLoc = stepBackAlongLane(lane, ourLaneFront, Math.max(220, offsetBehindRanged), ourAncLoc);
     }
     targetLoc = formationLoc;
 
     // Always compute exact distance to the final `targetLoc` (fixes stale 0-distance cache bug!)
     const distToTargetLoc = GetUnitToLocationDistance(bot, targetLoc);
     botState.distanceToTargetLoc = distToTargetLoc;
+
+    const curActionType = bot.GetCurrentActionType();
+    const curAttackTarget = bot.GetAttackTarget();
+    const isGroupedPush = alliesHere.length >= 2;
 
     // 5.4) 600u Close-Proximity Focus-Fire Mode:
     //      Enemies hovering >600u away NEVER make an advantaged team flinch off the tower;
@@ -1407,11 +1426,15 @@ export function PushThink(bot: Unit, lane: Lane): void {
                     return;
                 }
             }
-            const stageLoc = hasValidCreepWave ? formationLoc : safeHoldLoc;
+            const stageLoc = hasValidCreepWave ? formationLoc : mustEscortAlliedWave ? formationLoc : safeHoldLoc;
             if (GetUnitToLocationDistance(bot, stageLoc) > 360) {
                 bot.Action_MoveToLocation(stageLoc);
-            } else {
-                bot.Action_AttackMove(jmz.GetRandomLocationWithinDist(stageLoc, 0, 220));
+            } else if (curActionType !== BotActionType.Attack) {
+                const nextMoveAt = nextMovementTimeByBot[unitKey] ?? 0;
+                if (now >= nextMoveAt) {
+                    bot.Action_AttackMove(jmz.GetRandomLocationWithinDist(stageLoc, 0, 220));
+                    nextMovementTimeByBot[unitKey] = now + RandomFloat(1.4, 2.4);
+                }
             }
             return;
         }
@@ -1527,11 +1550,14 @@ export function PushThink(bot: Unit, lane: Lane): void {
         jmz.IsInRange(bot, hgTarget, buildingFocusRange) &&
         (hasTeamAdvantage || canTankCurrentTower || canHitUndefendedBuilding || localFight.ratio >= 0.88 || alliesHere.length >= enemiesHere.length)
     ) {
+        if (curActionType === BotActionType.Attack && curAttackTarget === hgTarget) {
+            return;
+        }
         bot.Action_AttackUnit(hgTarget, false);
         return;
     }
 
-    // 9) Find attackable creeps to thin out while we approach (NEVER chase creeps behind tower or near T4!)
+    // 9) Find attackable creeps to shred quickly for push speed (NEVER S-cancel mid-swing or chase creeps behind tower/T4!)
     let nRange = Math.min(700 + botAttackRange, 1600);
     if (hEnemyAncient && botState.distanceToAncient < 2600) {
         nRange = 1600;
@@ -1548,31 +1574,72 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const t4A = GetTower(gameState.enemyTeam, Tower.Base1);
     const t4B = GetTower(gameState.enemyTeam, Tower.Base2);
 
-    for (const creep of nCreeps) {
-        if (!jmz.IsValid(creep) || !jmz.CanBeAttacked(creep)) continue;
-        if (jmz.IsTormentor(creep) || jmz.IsRoshan(creep)) continue;
-
-        if (bTowerNearby && GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain) continue;
-        // Without a valid wave (and not tower-tanking), don't walk into enemy tower attack range just to hit a creep
+    const isSafePushCreep = (creep: Unit | null): creep is Unit => {
+        if (!creep || !jmz.IsValid(creep) || !jmz.CanBeAttacked(creep)) return false;
+        if (creep.GetTeam() === gameState.team) return false;
+        if (jmz.IsTormentor(creep) || jmz.IsRoshan(creep)) return false;
+        if (bTowerNearby && GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain) return false;
         if (!hasValidCreepWave && !canTankCurrentTower && bTowerNearby && GetUnitToUnitDistance(creep, nEnemyTowers[0]) < 820) {
-            continue;
+            return false;
         }
-        // Never chase creeps pulled behind our standing objective or into T4 tower range!
         if (!allowBaseDive && laneTier <= 3 && hEnemyAncient !== null) {
-            if (currentObj !== null && GetUnitToUnitDistance(creep, hEnemyAncient) < objDistToAncForCreep - 150) continue;
+            if (currentObj !== null && GetUnitToUnitDistance(creep, hEnemyAncient) < objDistToAncForCreep - 150) return false;
             if ((t4A !== null && GetUnitToUnitDistance(creep, t4A) <= 920) || (t4B !== null && GetUnitToUnitDistance(creep, t4B) <= 920)) {
-                continue;
+                return false;
             }
         }
+        return true;
+    };
 
-        bot.Action_AttackUnit(creep, true);
+    // Sticky attack preservation: if already attacking a valid safe enemy creep in range, NEVER S-cancel mid-swing!
+    if (
+        curAttackTarget !== null &&
+        !curAttackTarget.IsHero() &&
+        !curAttackTarget.IsBuilding() &&
+        isSafePushCreep(curAttackTarget) &&
+        jmz.IsInRange(bot, curAttackTarget, botAttackRange + 160)
+    ) {
+        if (curActionType === BotActionType.Attack) {
+            return;
+        }
+        bot.Action_AttackUnit(curAttackTarget, false);
+        return;
+    }
+
+    // Pick best push-speed creep (prioritize in-range ranged/siege/flagbearer or lowest HP to melt waves fast!)
+    let bestCreep: Unit | null = null;
+    let bestCreepScore = Number.POSITIVE_INFINITY;
+    for (const creep of nCreeps) {
+        if (!isSafePushCreep(creep)) continue;
+        const dCreep = GetUnitToUnitDistance(bot, creep);
+        const cName = creep.GetUnitName() || "";
+        const inRangePenalty = dCreep <= botAttackRange + 80 ? 0 : (dCreep - botAttackRange) * 2.2;
+        const prioBonus = cName.includes("ranged") || cName.includes("siege") || cName.includes("flagbearer") ? -140 : 0;
+        const sc = inRangePenalty + creep.GetHealth() * 0.25 + prioBonus;
+        if (sc < bestCreepScore) {
+            bestCreepScore = sc;
+            bestCreep = creep;
+        }
+    }
+    if (bestCreep !== null) {
+        bot.Action_AttackUnit(bestCreep, false);
         return;
     }
 
     // 10) Building objective attack/approach (strictly scoped to current lane & tier; require valid wave, tank, OR undefended barracks!)
     if (hgTarget) {
         if ((!targetIsTower || safeBuildingHit) && canContinueBuildingAttack) {
+            if (curActionType === BotActionType.Attack && curAttackTarget === hgTarget) {
+                return;
+            }
             bot.Action_AttackUnit(hgTarget, false);
+            return;
+        }
+        // If our allied wave is far behind (e.g. cut by enemies), escort our wave instead of idling outside enemy tower!
+        if (mustEscortAlliedWave) {
+            if (GetUnitToLocationDistance(bot, targetLoc) > 260) {
+                bot.Action_MoveToLocation(targetLoc);
+            }
             return;
         }
         // Push wave-wait gap: while waiting for next creep wave outside tower range with no enemies around,
@@ -1580,7 +1647,8 @@ export function PushThink(bot: Unit, lane: Lane): void {
         if (!hasValidCreepWave && enemiesHere.length === 0 && GetUnitToLocationDistance(bot, safeHoldLoc) <= 1050) {
             const fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 950, 6.5);
             if (fastNeutral !== null) {
-                bot.Action_AttackUnit(fastNeutral, true);
+                if (curActionType === BotActionType.Attack && curAttackTarget === fastNeutral) return;
+                bot.Action_AttackUnit(fastNeutral, false);
                 return;
             }
             const peekLoc = Strategy.FindQuickPushGapCampToPeek(bot, safeHoldLoc, 850);
@@ -1596,24 +1664,29 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 11) Movement fallback: en-route quick neutral camp clear (ONLY right along path <=540u & clearSec <= 4.5s!)
-    if (distToTargetLoc > 1800 && enemiesHere.length === 0 && !allRazed && jmz.GetHP(bot) >= 0.6) {
+    // 11) Movement fallback: en-route quick neutral camp clear (skip during close grouped push so push speed stays maxed!)
+    if (distToTargetLoc > 1800 && !(isGroupedPush && distToTargetLoc <= 2800) && enemiesHere.length === 0 && !allRazed && jmz.GetHP(bot) >= 0.6) {
         const routeNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 540, 4.5);
         if (routeNeutral !== null) {
-            bot.Action_AttackUnit(routeNeutral, true);
+            if (curActionType === BotActionType.Attack && curAttackTarget === routeNeutral) return;
+            bot.Action_AttackUnit(routeNeutral, false);
             return;
         }
     }
-    // Hold dynamic formation behind frontmost ranged creep (or `safeHoldLoc` outside tower)
+    // Hold dynamic formation behind frontmost ranged creep (or `safeHoldLoc` outside tower / escorting wave)
+    // NEVER cancel an in-flight attack animation with random AttackMove spam!
+    if (curActionType === BotActionType.Attack && curAttackTarget !== null && jmz.IsValid(curAttackTarget)) {
+        return;
+    }
     if (distToTargetLoc > 320) {
         bot.Action_MoveToLocation(targetLoc);
         return;
     } else {
         const nextMoveAt = nextMovementTimeByBot[unitKey] ?? 0;
-        if (now >= nextMoveAt) {
-            const attackMoveLoc = jmz.GetRandomLocationWithinDist(targetLoc, 0, 220);
+        if (now >= nextMoveAt && (curActionType === BotActionType.None || curActionType === BotActionType.Idle)) {
+            const attackMoveLoc = jmz.GetRandomLocationWithinDist(targetLoc, 0, 200);
             bot.Action_AttackMove(attackMoveLoc);
-            nextMovementTimeByBot[unitKey] = now + RandomFloat(0.15, 0.4);
+            nextMovementTimeByBot[unitKey] = now + RandomFloat(1.5, 2.5);
             return;
         }
     }

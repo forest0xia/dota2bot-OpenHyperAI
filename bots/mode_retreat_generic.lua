@@ -343,8 +343,11 @@ function GetDesireHelper()
             end
         end
 
-        if creepDamage / (botHealth + botHealthRegen * 3.0) > 0.15 then
-            return RemapValClamped(botHP, 0.9, 0.5, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
+        -- Avoid fleeing at 80-95% HP just because 2 melee lane creeps briefly aggroed while stepping up to last hit!
+        local creepRatio = creepDamage / (botHealth + botHealthRegen * 3.0)
+        local creepThreshold = (botHP < 0.48) and 0.18 or 0.34
+        if creepRatio > creepThreshold then
+            return RemapValClamped(botHP, 0.9, 0.45, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
         end
     end
 
@@ -621,10 +624,13 @@ function X.ShouldRun()
 		return 3;
 	end
 
+    -- Early anti-tower-dive guard (under Lv6): ONLY trigger when actually diving under an enemy tower
+    -- or deep past enemy T1 while injured — NEVER trigger 1.1 hard-flee at 90% HP in normal mid/sidelane trades!
     if botLevel < 6
 		and DotaTime() > 30
 		and DotaTime() < 8 * 60
-		and enemyFountainDistance < 8111
+		and ((#C.enemyTowers1200 >= 1 and J.IsValidBuilding(C.enemyTowers1200[1]) and GetUnitToUnitDistance(bot, C.enemyTowers1200[1]) <= 950)
+			or (enemyFountainDistance < 5800 and botHP < 0.65))
 	then
 		if botTarget ~= nil and botTarget:IsHero()
 		   and J.GetHP(botTarget) > 0.35

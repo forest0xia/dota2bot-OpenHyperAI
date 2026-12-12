@@ -490,7 +490,12 @@ export enum UnitType {
 }
 
 export enum BotActionType {
-    None = 0, // TODO: Add Actions
+    None = BotScriptEnums.BOT_ACTION_TYPE_NONE || 0,
+    Idle = BotScriptEnums.BOT_ACTION_TYPE_IDLE || 1,
+    MoveTo = BotScriptEnums.BOT_ACTION_TYPE_MOVE_TO || 2,
+    MoveDirectly = BotScriptEnums.BOT_ACTION_TYPE_MOVE_TO_DIRECTLY || 3,
+    Attack = BotScriptEnums.BOT_ACTION_TYPE_ATTACK || 4,
+    AttackMove = BotScriptEnums.BOT_ACTION_TYPE_ATTACKMOVE || 5,
 }
 
 export enum Tower {

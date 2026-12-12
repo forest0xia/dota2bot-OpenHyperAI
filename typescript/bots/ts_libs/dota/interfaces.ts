@@ -107,6 +107,7 @@ export interface Unit {
     NumQueuedActions(): number;
 
     GetQueuedActionType(index: number): BotActionType;
+    GetCurrentActionType(): BotActionType;
 
     GetAnimActivity(): number;
 
