@@ -2,6 +2,7 @@
 -- mode_laning_generic.lua (override for weak/buggy heroes)
 --------------------------------------------------------------------
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
 
 BotsInit = require( "game/botsinit" )
 local X = BotsInit.CreateGeneric()
@@ -19,6 +20,11 @@ local fNextMovementTime = 0
 function X.GetBotTargetLane()
 	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then
 		return LANE_MID
+	end
+	local pid = bot:GetPlayerID()
+	if pid ~= nil and J.Role._laneOverrides ~= nil and J.Role._laneOverrides[pid] ~= nil then
+		assignedLane = J.Role._laneOverrides[pid]
+		return assignedLane
 	end
 	local curPos = J.GetPosition(bot)
 	if assignedLane ~= nil and lastAssignedRole == curPos then
@@ -42,6 +48,9 @@ end
 GetBotTargetLane = X.GetBotTargetLane
 
 function X.GetDesire()
+	if Strategy.EvaluateLaningThreat(bot).posture == "critical" then
+		return BOT_MODE_DESIRE_NONE
+	end
 	tangoDesire, tangoTarget = ConsiderTango()
 	if tangoDesire > 0 then
 		return BOT_MODE_DESIRE_ABSOLUTE
@@ -83,12 +92,11 @@ function X.Think()
 		return
 	end
 
-	-- Safety: retreat if being targeted by tower, lethal hero focus, or heavy creep aggro while low
+	-- Safety: state-aware bilateral threat assessment + enemy tower targeting
+	local threat = Strategy.EvaluateLaningThreat(bot)
 	local botHp = J.GetHP(bot)
-	local heroAttackers = #J.GetHeroesTargetingUnit(tEnemyHeroes, bot)
 	if (J.IsValidBuilding(tEnemyTowers[1]) and tEnemyTowers[1]:GetAttackTarget() == bot)
-	or (bot:WasRecentlyDamagedByAnyHero(1.8) and heroAttackers >= 1 and botHp < (heroAttackers >= 2 and 0.65 or 0.48))
-	or (bot:WasRecentlyDamagedByCreep(1.2) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #nAllyCreeps > 0 and botHp < 0.42) then
+	or threat.posture == "critical" then
 		local safeLoc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -850)
 		bot:Action_MoveToLocation(safeLoc)
 		return
@@ -145,7 +153,11 @@ function X.Think()
 			)
 		end
 
-		if bCanLastHit then
+		local unsafeNearKiller = (threat.posture == "cautious" and threat.dangerousEnemy ~= nil and threat.lethalRatio >= 0.55)
+			and GetUnitToUnitDistance(hitCreep, threat.dangerousEnemy) <= 360
+			and GetUnitToUnitDistance(bot, hitCreep) > botAttackRange + 40
+
+		if bCanLastHit and not unsafeNearKiller then
 			if GetUnitToUnitDistance(bot, hitCreep) > botAttackRange then
 				bot:Action_MoveToUnit(hitCreep)
 			else
@@ -164,9 +176,9 @@ function X.Think()
 		end
 	end
 
-	-- Support harass: only when few enemy creeps nearby (low aggro risk)
+	-- Support harass: only when few enemy creeps nearby AND posture is confident
 	local nCloseEnemyCreeps = bot:GetNearbyLaneCreeps(600, true)
-	if #nCloseEnemyCreeps <= 1 and not J.IsCore(bot) then
+	if threat.posture == "confident" and #nCloseEnemyCreeps <= 1 and not J.IsCore(bot) then
 		local harassTarget = GetHarassTarget(tEnemyHeroes)
 		if J.IsValidHero(harassTarget) then
 			bot:Action_AttackUnit(harassTarget, true)
@@ -174,12 +186,20 @@ function X.Think()
 		end
 	end
 
-	-- Positioning (keep melee heroes close enough to wave to contest CS!)
+	-- Positioning (state-aware posture offset)
 	local desiredOffset
 	if botAttackRange <= 300 then
-		desiredOffset = (botHp >= 0.55 and #tEnemyHeroes <= 2) and 265 or 385
+		if threat.posture == "confident" then
+			desiredOffset = 265
+		elseif threat.outnumbered or threat.enemyLvlLead >= 2 or threat.lethalRatio >= 0.60 then
+			desiredOffset = 460
+		else
+			desiredOffset = 395
+		end
 	else
-		desiredOffset = Clamp(botAttackRange * 0.78, 300, 480)
+		desiredOffset = (threat.posture == "cautious")
+			and Clamp(botAttackRange * 0.88, 380, 560)
+			or Clamp(botAttackRange * 0.78, 300, 480)
 	end
 
 	local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), botAssignedLane, false)

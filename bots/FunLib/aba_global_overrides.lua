@@ -724,6 +724,11 @@ function CDOTA_Bot_Script:GetAssignedLane()
 		if cachedRoleModule ~= nil then
 			local pid = self:GetPlayerID()
 			if pid ~= nil then
+				if cachedRoleModule._laneOverrides ~= nil and cachedRoleModule._laneOverrides[pid] ~= nil then
+					local overrideLane = cachedRoleModule._laneOverrides[pid]
+					inAssignedLaneOverride = false
+					return overrideLane
+				end
 				if cachedRoleModule.HeroPositions ~= nil and cachedRoleModule.HeroPositions[pid] ~= nil then
 					role = cachedRoleModule.HeroPositions[pid]
 				elseif cachedRoleModule.RoleAssignment ~= nil then

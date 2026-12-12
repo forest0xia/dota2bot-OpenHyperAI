@@ -65,6 +65,7 @@ local State = {
 	allies = {},        -- [pid] = { pid, unit, nw, alive, reviveTime, hasBoT, canTP, isHuman, pos, loc, hp, mp, level }
 	enemies = {},       -- [pid] = { pid, unit, nw, lastSeenNW, alive, reviveTime, lastNWTime, lastLoc, lastSeenAgo, level, hp }
 	deathTime = {},     -- [pid] = DotaTime() when alive -> false
+	deathCount = {},    -- [pid] = observed deaths tracked across transitions
 	wasAlive = {},      -- [pid] = bool
 	fullRespawn = {},   -- [pid] = seconds
 
@@ -82,10 +83,11 @@ local State = {
 	lastCampaignEval = -100,
 
 	-- Committed Roshan campaign (strict exit lock)
-	roshanCampaign = nil, -- { active, startedAt, reason, roshKilledAt }
+	roshanCampaign = nil, -- { active, startedAt, reason, roshKilledAt, needsHuman, humanWaitDeadline, lastHumanCallAt }
 	roshanPitOverride = nil, -- { loc, untilTime } self-healing fallback if predicted pit checked empty
 	roshanLastScan = -100,
 	roshanLiveUnit = nil,
+	lastRoshanPingTime = -1,
 
 	-- Tormentor state machine (1st Tormentor hard lock; subsequent soft lock when no econ lead)
 	tormentorDriverLastTick = -999, -- heartbeat updated by mode_outpost_generic -> aba_tormentor (prevents lock if driver inactive!)
@@ -109,11 +111,20 @@ local State = {
 	tormentorGatherStartedAt = nil,
 	tormentorFullBotsAt = nil,
 	tormentorNeedsHuman = false,      -- true when bots alone cannot kill Tormentor without the human player
+	tormentorHumanTriggered = false,  -- true when human explicitly pinged Tormentor and squad accepted
+	tormentorHumanWaitDeadline = nil, -- DotaTime() deadline for human arrival when bots alone cannot kill Tormentor
+	tormentorLastHumanCallAt = nil,   -- DotaTime() of last 10s countdown chat callout to human
+	lastTormentorPingTime = -1,       -- GameTime() of last handled human ping on Tormentor
 	tormentorEmptyPitSightSince = nil,-- continuous direct vision timestamp when active corner pit is empty
 	tormentorEnemySeenAtPitAt = -999, -- last time >=2 enemies were spotted inside active Tormentor pit
 	tormentorLifecycleLastTick = -100,-- throttle for passive lifecycle monitor inside UpdateTracker
 	tormentorHealFlags = {},          -- [pid] = true while refilling HP/MP at fountain
 	tormentorPendingRespawnTP = {},   -- [pid] = true if ally died during active Tormentor window
+
+	-- Mid-collapse dynamic lane swap state (bot-only)
+	midSwapLastEval = -100,
+	midSwapCooldownUntil = -100,
+	midSwapCount = 0,
 
 	lastDefendEval = {}, -- [lane] = { t, building, eval }
 	chatCooldown = {},   -- [key] = lastGameTime
@@ -271,6 +282,35 @@ local function SendTeamChatOnce(bot, cooldownKey, msg, cooldownSec)
 	return true
 end
 
+-- Detects a brand-new normal human ping near any location in `locations` within `radius`.
+-- IMPORTANT: Dota 2's `GetMostRecentPing().time` is in `GameTime()`, NOT `DotaTime()`!
+-- Strictly deduplicates via `ping.time > lastHandledPingTime` so each ping fires exactly once.
+local function DetectNewHumanPingNear(locations, radius, lastHandledPingTime)
+	local gt = GameTime()
+	local bestMember, bestPing = nil, nil
+	local bestTime = lastHandledPingTime or -1
+	for i = 1, 5 do
+		local m = GetTeamMember(i)
+		if m ~= nil and not m:IsNull() and not m:IsBot() then
+			local ping = m:GetMostRecentPing()
+			if ping ~= nil and ping.normal_ping and ping.location ~= nil and ping.time ~= nil and ping.time > 0 then
+				if ping.time > bestTime and (gt - ping.time) >= -0.5 and (gt - ping.time) <= 6.0 then
+					for j = 1, #locations do
+						local loc = locations[j]
+						if loc ~= nil and J.GetDistance(ping.location, loc) <= radius then
+							bestTime = ping.time
+							bestMember = m
+							bestPing = ping
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+	return bestMember, bestPing
+end
+
 local function TrackRespawn(pid, alive, level, unitFullRespawn)
 	local now = DotaTime()
 	local prevAlive = State.wasAlive[pid]
@@ -279,6 +319,9 @@ local function TrackRespawn(pid, alive, level, unitFullRespawn)
 		State.deathTime[pid] = nil
 		State.fullRespawn[pid] = nil
 		return 0
+	end
+	if prevAlive == true then
+		State.deathCount[pid] = (State.deathCount[pid] or 0) + 1
 	end
 	if prevAlive == nil or prevAlive == true or State.deathTime[pid] == nil then
 		State.deathTime[pid] = now
@@ -526,6 +569,12 @@ function S.UpdateTracker()
 	-- (fixes seeing the enemy kill Tormentor under vision/wards while still believing it is alive!).
 	if S.MonitorTormentorLifecycle ~= nil then
 		S.MonitorTormentorLifecycle(now, false)
+	end
+
+	-- Periodically check whether a collapsed bot Mid laner has fallen behind sidelanes and should swap lanes
+	if S.EvaluateMidLaneSwap ~= nil and (now - (State.midSwapLastEval or -100)) >= 3.0 then
+		State.midSwapLastEval = now
+		S.EvaluateMidLaneSwap(nil, true)
 	end
 
 	return State
@@ -3377,8 +3426,10 @@ local function EvaluateTeamTormentorReadiness(now, turbo, relaxed)
 		return false
 	end
 
-	local botsSim = SimulateTormentorFight(botUnits, nil, true, now, turbo, relaxed == true, scale)
-	State.tormentorNeedsHuman = (not botsSim.canKill)
+	-- ALWAYS evaluate bots-only killability with strict (relaxed=false) margins:
+	-- bots should NEVER assume they don't need the human just because relaxed mid-fight hysteresis passed!
+	local botsSim = SimulateTormentorFight(botUnits, nil, true, now, turbo, false, scale)
+	State.tormentorNeedsHuman = (not botsSim.canKill) and (#allUnits > #botUnits)
 	if State.tormentorNeedsHuman and not humanAliveOrSoon then
 		return false
 	end
@@ -3467,6 +3518,9 @@ function S.RecordTormentorKilled(killTime, killedHereLoc)
 	State.tormentorFullBotsAt = nil
 	State.tormentorAttackEnteredAt = nil
 	State.tormentorRegroupStallAt = nil
+	State.tormentorHumanTriggered = false
+	State.tormentorHumanWaitDeadline = nil
+	State.tormentorLastHumanCallAt = nil
 	State.tormentorFailCount = 0
 	State.tormentorWindowOpenedAt = nil
 	State.tormentorEmptyPitSightSince = nil
@@ -3649,6 +3703,7 @@ function S.GetTormentorLockLevel()
 	-- Never hijack an already-committed Roshan fight!
 	if S.IsRoshanCommitted() then
 		State.tormentorLockActive = false
+		State.tormentorHumanTriggered = false
 		return "none"
 	end
 
@@ -3659,13 +3714,14 @@ function S.GetTormentorLockLevel()
 
 	if now < nextSpawn - 60.0 or now < (State.tormentorUnkillableUntil or -100) or now < (State.tormentorDropCooldownUntil or -100) then
 		State.tormentorLockActive = false
+		State.tormentorHumanTriggered = false
 		return "none"
 	end
 
 	local wasLocked = (State.tormentorLockActive == true)
-	-- Do not START a new Tormentor gather within 55s of the 5-minute day/night Tormentor teleport
-	-- (prevents marching 5 heroes to Top-Left at 49:20 only for Tormentor to teleport Bot-Right at 50:00!)
-	if not wasLocked and now >= firstSpawn and (now % 300) >= 245 then
+	local humanTriggered = (State.tormentorHumanTriggered == true)
+	-- Do not START a new bot-initiated Tormentor gather within 55s of the 5-minute day/night Tormentor teleport
+	if not wasLocked and not humanTriggered and now >= firstSpawn and (now % 300) >= 245 then
 		State.tormentorLockActive = false
 		return "none"
 	end
@@ -3675,9 +3731,9 @@ function S.GetTormentorLockLevel()
 	local firstHardCutoff = turbo and (13 * 60) or (25 * 60)
 	local eligibleForHard = (State.tormentorKilledCount == 0 and now <= firstHardCutoff and (State.tormentorFailCount or 0) < 2)
 
-	-- Never pull 5 heroes off an active High-Ground (T3+) push campaign for a non-hard Tormentor!
+	-- Never pull 5 heroes off an active High-Ground (T3+) push campaign for a non-hard bot-initiated Tormentor!
 	local pCamp = State.pushCampaign
-	if not eligibleForHard and pCamp ~= nil and pCamp.active and (pCamp.targetTier or 0) >= 3 then
+	if not eligibleForHard and not humanTriggered and pCamp ~= nil and pCamp.active and (pCamp.targetTier or 0) >= 3 then
 		if wasLocked then
 			State.tormentorDropCooldownUntil = now + (turbo and 35.0 or 60.0)
 		end
@@ -3686,7 +3742,7 @@ function S.GetTormentorLockLevel()
 	end
 
 	-- Unified team killability gate with entry/exit hysteresis + mandatory cooldown on drop!
-	local teamReady = EvaluateTeamTormentorReadiness(math.max(now, nextSpawn), turbo, wasLocked)
+	local teamReady = EvaluateTeamTormentorReadiness(math.max(now, nextSpawn), turbo, wasLocked or humanTriggered)
 	if not teamReady then
 		local stats = GetTormentorStatsAtTime(math.max(now, nextSpawn), turbo)
 		local torDamaged = (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive()
@@ -3699,6 +3755,9 @@ function S.GetTormentorLockLevel()
 				State.tormentorUnkillableUntil = now + cd
 			end
 			State.tormentorLockActive = false
+			State.tormentorHumanTriggered = false
+			State.tormentorHumanWaitDeadline = nil
+			State.tormentorLastHumanCallAt = nil
 			State.tormentorWindowOpenedAt = nil
 			State.tormentorStage = "gather"
 			State.tormentorGatherStartedAt = nil
@@ -3722,6 +3781,10 @@ function S.GetTormentorLockLevel()
 	if eligibleForHard then
 		State.tormentorLockActive = true
 		return "hard"
+	end
+	if humanTriggered then
+		State.tormentorLockActive = true
+		return "soft"
 	end
 	-- Subsequent (or late-game >25m) Tormentors: ONLY gather when team does NOT have a strong economic lead.
 	-- Apply strong entry/exit hysteresis + drop cooldown so fog NW updates never ping-pong 5 heroes across the map!
@@ -3763,6 +3826,86 @@ function S.EvaluateTormentorDecision(bot)
 	local firstSpawn = turbo and (7.5 * 60) or (15 * 60)
 	local respawnInterval = turbo and (5 * 60) or (10 * 60)
 	local nextSpawn = (State.tormentorKilledCount == 0) and firstSpawn or (State.tormentorLastKillTime + respawnInterval)
+	local humanWaitSec = turbo and 35.0 or 45.0
+
+	-- Handle explicit human pings on Tormentor (evaluate killability & reply explicitly; re-ping resets wait timer!)
+	local prePitLoc, preStagingLoc, _, _, preStagingSlot = ResolveTormentorLocations(nextSpawn, now)
+	local pingHuman, torPing = DetectNewHumanPingNear({ prePitLoc, TORMENTOR_DAY_LOC, TORMENTOR_NIGHT_LOC }, 1150, State.lastTormentorPingTime)
+	if pingHuman ~= nil and torPing ~= nil then
+		State.lastTormentorPingTime = torPing.time
+		local replyBot = (bot ~= nil and not bot:IsNull()) and bot or nil
+		local towerName = GetTowerDisplayName(preStagingSlot)
+		if now < nextSpawn - 60.0 then
+			local secLeft = math.max(1, math.ceil(nextSpawn - now))
+			local fmt = Localization.Get('say_tormentor_ping_not_up')
+			if fmt and replyBot ~= nil then
+				local okFmt, msg = pcall(string.format, fmt, secLeft)
+				SendTeamChatOnce(replyBot, 'tormentor_ping_reply', okFmt and msg or fmt, 1.0)
+			end
+		elseif State.tormentorLockActive == true then
+			-- Already gathering/active -> reset human arrival wait timer cleanly!
+			State.tormentorHumanWaitDeadline = math.max(now, nextSpawn) + humanWaitSec
+			State.tormentorGatherStartedAt = now
+			State.tormentorLastHumanCallAt = now
+			local remSec = math.max(1, math.ceil(State.tormentorHumanWaitDeadline - now))
+			local fmt = Localization.Get('say_tormentor_ping_reset')
+			if fmt and replyBot ~= nil then
+				local okFmt, msg = pcall(string.format, fmt, remSec, towerName)
+				if SendTeamChatOnce(replyBot, 'tormentor_ping_reply', okFmt and msg or fmt, 1.0) then
+					pcall(replyBot.ActionImmediate_Ping, replyBot, preStagingLoc.x, preStagingLoc.y, true)
+				end
+			end
+		else
+			-- Evaluate full alive/reviving-soon squad vs bots-only using the 7.42 combat simulator
+			local allUnits, botUnits = {}, {}
+			for _, ally in pairs(State.allies) do
+				if ally.unit ~= nil and not ally.unit:IsNull() and (ally.alive or ally.reviveTime <= 25.0) then
+					allUnits[#allUnits + 1] = ally.unit
+					if not ally.isHuman then
+						botUnits[#botUnits + 1] = ally.unit
+					end
+				end
+			end
+			local myTeam = GetTeam()
+			local ourAnc = GetAncient(myTeam)
+			local baseThreat = J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+				or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1)
+			local fullSim = SimulateTormentorFight(allUnits, nil, true, math.max(now, nextSpawn), turbo, false, 1.0)
+			if baseThreat or #allUnits < 3 or not fullSim.canKill then
+				local msg = Localization.Get('say_tormentor_ping_reject')
+				if msg and replyBot ~= nil then
+					SendTeamChatOnce(replyBot, 'tormentor_ping_reply', msg, 1.0)
+				end
+			else
+				local botsSim = SimulateTormentorFight(botUnits, nil, true, math.max(now, nextSpawn), turbo, false, 1.0)
+				local cycleTagPre = tostring(State.tormentorKilledCount)
+				State.tormentorUnkillableUntil = -100
+				State.tormentorDropCooldownUntil = -100
+				State.tormentorDpsEma = nil
+				State.roshanCampaign = nil
+				State.pushCampaign = nil
+				State.gankPlan = nil
+				State.tormentorHumanTriggered = true
+				State.tormentorNeedsHuman = (not botsSim.canKill)
+				State.tormentorStage = "gather"
+				State.tormentorGatherStartedAt = now
+				State.tormentorFullBotsAt = nil
+				State.tormentorAttackEnteredAt = nil
+				State.tormentorHumanWaitDeadline = State.tormentorNeedsHuman and (math.max(now, nextSpawn) + humanWaitSec) or nil
+				State.tormentorLastHumanCallAt = now
+				-- Suppress redundant say_tormentor_prestage/go on the same tick we send the ping acceptance reply
+				State.chatCooldown['tormentor_pre_' .. cycleTagPre] = GameTime()
+				State.chatCooldown['tormentor_go_' .. cycleTagPre] = GameTime()
+				local fmt = Localization.Get('say_tormentor_ping_accept')
+				if fmt and replyBot ~= nil then
+					local okFmt, msg = pcall(string.format, fmt, math.max(5, math.ceil(fullSim.killSec)), towerName)
+					if SendTeamChatOnce(replyBot, 'tormentor_ping_reply', okFmt and msg or fmt, 1.0) then
+						pcall(replyBot.ActionImmediate_Ping, replyBot, preStagingLoc.x, preStagingLoc.y, true)
+					end
+				end
+			end
+		end
+	end
 
 	local lockLevel = S.GetTormentorLockLevel()
 	if lockLevel == "none" then
@@ -3771,6 +3914,9 @@ function S.EvaluateTormentorDecision(bot)
 		State.tormentorFullBotsAt = nil
 		State.tormentorAttackEnteredAt = nil
 		State.tormentorRegroupStallAt = nil
+		State.tormentorHumanTriggered = false
+		State.tormentorHumanWaitDeadline = nil
+		State.tormentorLastHumanCallAt = nil
 
 		-- Post-kill Alleviation healing zone (7.42: 900u radius, 15s duration):
 		-- Stay inside the free healing aura for a few seconds after killing Tormentor instead of walking home injured!
@@ -3982,28 +4128,51 @@ function S.EvaluateTormentorDecision(bot)
 			State.tormentorGatherStartedAt = now
 		end
 		local gatherElapsed = now - State.tormentorGatherStartedAt
+		local towerName = GetTowerDisplayName(stagingTowerSlot)
 
-		-- Live gather status reporting in team chat (throttled cleanly, never spams!)
-		if bot ~= nil and not bot:IsNull() and bot:IsAlive() and now >= nextSpawn - 45.0 and gatherElapsed >= 6.0 then
-			if not gatherSim.canKill and gatheredAllies >= 2 then
-				if State.tormentorNeedsHuman and not humanGathered and gatheredBots >= math.max(2, aliveBots - 1) then
-					local fmt = Localization.Get('say_tormentor_need_human')
+		-- When bots alone cannot beat Tormentor without the human player, run a 10-second countdown callout
+		-- and disband cleanly if the deadline expires without the human arriving (re-pinging Tormentor resets deadline!).
+		local botsInsufficientWithoutHuman = State.tormentorNeedsHuman
+			or (aliveAllies > aliveBots and aliveBots >= 2 and gatheredBots >= aliveBots)
+		local waitingForHuman = botsInsufficientWithoutHuman
+			and not humanGathered
+			and not gatherSim.canKill
+			and (State.tormentorHumanTriggered or (now >= nextSpawn - 15.0 and (gatheredBots >= math.max(2, aliveBots - 1) or now >= nextSpawn)))
+
+		if waitingForHuman then
+			if State.tormentorHumanWaitDeadline == nil then
+				State.tormentorHumanWaitDeadline = math.max(now, nextSpawn) + humanWaitSec
+			end
+			if now >= State.tormentorHumanWaitDeadline then
+				abortReason = "abort_gather_weak"
+			elseif bot ~= nil and not bot:IsNull() and bot:IsAlive() then
+				if State.tormentorLastHumanCallAt == nil or (now - State.tormentorLastHumanCallAt) >= 10.0 then
+					local remSec = math.max(1, math.ceil(State.tormentorHumanWaitDeadline - now))
+					local fmt = Localization.Get('say_tormentor_call_human_countdown')
 					if fmt then
-						local okFmt, msg = pcall(string.format, fmt, gatheredAllies)
-						SendTeamChatOnce(bot, 'tormentor_need_human_' .. cycleTag, okFmt and msg or fmt, 24)
+						local okFmt, msg = pcall(string.format, fmt, remSec, towerName)
+						if SendTeamChatOnce(bot, 'tormentor_human_countdown_' .. cycleTag, okFmt and msg or fmt, 9.5) then
+							pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
+						end
 					end
-				elseif gatheredAllies < aliveAllies then
-					local fmt = Localization.Get('say_tormentor_gather_wait')
-					if fmt then
-						local okFmt, msg = pcall(string.format, fmt, gatheredAllies, aliveAllies)
-						SendTeamChatOnce(bot, 'tormentor_gather_wait_' .. cycleTag, okFmt and msg or fmt, 22)
-					end
+					State.tormentorLastHumanCallAt = now
+				end
+			end
+		elseif humanGathered or gatherSim.canKill then
+			State.tormentorHumanWaitDeadline = nil
+			State.tormentorLastHumanCallAt = nil
+		elseif bot ~= nil and not bot:IsNull() and bot:IsAlive() and now >= nextSpawn - 45.0 and gatherElapsed >= 6.0 then
+			if not gatherSim.canKill and gatheredAllies >= 2 and gatheredAllies < aliveAllies then
+				local fmt = Localization.Get('say_tormentor_gather_wait')
+				if fmt then
+					local okFmt, msg = pcall(string.format, fmt, gatheredAllies, aliveAllies)
+					SendTeamChatOnce(bot, 'tormentor_gather_wait_' .. cycleTag, okFmt and msg or fmt, 22)
 				end
 			end
 		end
 
 		-- Only leave staging tower once within 15s of spawn AND the CURRENTLY gathered squad passes SimulateTormentorFight!
-		if now >= nextSpawn - 15.0 then
+		if abortReason == nil and now >= nextSpawn - 15.0 then
 			if aliveBots >= 3 and gatheredBots >= aliveBots then
 				if State.tormentorFullBotsAt == nil then
 					State.tormentorFullBotsAt = now
@@ -4019,6 +4188,7 @@ function S.EvaluateTormentorDecision(bot)
 			if gatherSim.canKill and (fullTeamReady or botsReadyAfterGrace or (now >= nextSpawn and noBotStraggler)) then
 				State.tormentorStage = "attack"
 				State.tormentorAttackEnteredAt = now
+				State.tormentorHumanWaitDeadline = nil
 				if bot ~= nil and not bot:IsNull() and bot:IsAlive() then
 					local fmt = Localization.Get('say_tormentor_ready_go')
 					if fmt then
@@ -4028,8 +4198,8 @@ function S.EvaluateTormentorDecision(bot)
 						end
 					end
 				end
-			elseif now >= nextSpawn + 28.0 and gatherElapsed >= 42.0 and not gatherSim.canKill then
-				-- Gathered squad STILL cannot safely beat Tormentor (e.g. human didn't join or squad underpowered) -> abort BEFORE marching!
+			elseif State.tormentorHumanWaitDeadline == nil and now >= nextSpawn + 28.0 and gatherElapsed >= 42.0 and not gatherSim.canKill then
+				-- Gathered squad STILL cannot safely beat Tormentor (non-human-wait case) -> abort BEFORE marching!
 				abortReason = "abort_gather_weak"
 			end
 		end
@@ -4083,6 +4253,9 @@ function S.EvaluateTormentorDecision(bot)
 		local cd = (State.tormentorFailCount >= 2) and (turbo and 150.0 or 270.0) or (turbo and 100.0 or 180.0)
 		State.tormentorUnkillableUntil = now + cd
 		State.tormentorLockActive = false
+		State.tormentorHumanTriggered = false
+		State.tormentorHumanWaitDeadline = nil
+		State.tormentorLastHumanCallAt = nil
 		State.tormentorWindowOpenedAt = nil
 		State.tormentorStage = "gather"
 		State.tormentorGatherStartedAt = nil
@@ -4217,6 +4390,119 @@ local function ResolveRoshanLocation(bot, now, roshAlive)
 	return loc
 end
 
+-- Patch 7.42 Roshan squad feasibility evaluator:
+-- Models Roshan's HP (6000 + 130/min), 30 base armor minus squad armor-reduction items/heroes,
+-- Rosh-killer DPS bonuses, squad sustain/lifesteal, and reasonable kill duration (<=38s).
+function S.EvaluateRoshanSquadCanKill(units, now, turbo, assumeFullHp)
+	if units == nil or #units == 0 then
+		return { canKill = false, killSec = 999, effDps = 0, roshHp = 6000, reason = "no_units" }
+	end
+	if #units == 1 and S.CanUrsaSoloRoshan(units[1]) then
+		return { canKill = true, killSec = 18.0, effDps = 450, roshHp = 7500, reason = "ursa_solo" }
+	end
+
+	local m = math.max(0, (now or 900) / 60.0) * (turbo and 1.4 or 1.0)
+	local roshHp = 6000.0 + 130.0 * m
+	local armorMinus = 0
+	local hasDeso, hasAC, hasSolar = false, false, false
+	local hasSustain = false
+	for i = 1, #units do
+		local u = units[i]
+		if u ~= nil and not u:IsNull() then
+			local uName = u:GetUnitName() or ""
+			if not hasDeso and J.HasItem(u, 'item_desolator') then hasDeso = true; armorMinus = armorMinus + 6 end
+			if not hasAC and J.HasItem(u, 'item_assault') then hasAC = true; armorMinus = armorMinus + 5 end
+			if not hasSolar and (J.HasItem(u, 'item_solar_crest') or J.HasItem(u, 'item_blight_stone')) then hasSolar = true; armorMinus = armorMinus + 2 end
+			if uName == 'npc_dota_hero_slardar' then armorMinus = armorMinus + 14
+			elseif uName == 'npc_dota_hero_elder_titan' then armorMinus = armorMinus + 12
+			elseif uName == 'npc_dota_hero_templar_assassin' or uName == 'npc_dota_hero_dazzle' then armorMinus = armorMinus + 6
+			elseif uName == 'npc_dota_hero_nevermore' or uName == 'npc_dota_hero_vengefulspirit' or uName == 'npc_dota_hero_alchemist' then armorMinus = armorMinus + 5
+			elseif uName == 'npc_dota_hero_snapfire' then armorMinus = armorMinus + 4 end
+
+			if J.HasItem(u, 'item_lifesteal') or J.HasItem(u, 'item_vladmir') or J.HasItem(u, 'item_satanic')
+			or J.HasItem(u, 'item_mask_of_madness') or J.HasItem(u, 'item_crimson_guard') or J.HasItem(u, 'item_mekansm') or J.HasItem(u, 'item_guardian_greaves')
+			or uName == 'npc_dota_hero_ursa' or uName == 'npc_dota_hero_huskar' or uName == 'npc_dota_hero_life_stealer'
+			or uName == 'npc_dota_hero_alchemist' or uName == 'npc_dota_hero_skeleton_king' or uName == 'npc_dota_hero_juggernaut'
+			or uName == 'npc_dota_hero_abaddon' or uName == 'npc_dota_hero_omniknight' or uName == 'npc_dota_hero_dazzle'
+			or uName == 'npc_dota_hero_witch_doctor' or uName == 'npc_dota_hero_warlock' or uName == 'npc_dota_hero_chen'
+			or uName == 'npc_dota_hero_wisp' or uName == 'npc_dota_hero_troll_warlord' then
+				hasSustain = true
+			end
+		end
+	end
+
+	local roshArmor = math.max(0.0, 30.0 - armorMinus)
+	local physMult = 1.0 / (1.0 + 0.06 * roshArmor)
+	local totalEffDps = 0
+	local totalSquadHp = 0
+	local maxHeroHp = 0
+	local sumHpPct = 0
+	local validCount = 0
+
+	for i = 1, #units do
+		local u = units[i]
+		if u ~= nil and not u:IsNull() then
+			validCount = validCount + 1
+			local uName = u:GetUnitName() or ""
+			local maxHp = math.max(400, (u.GetMaxHealth and u:GetMaxHealth()) or 1200)
+			local curHp = assumeFullHp and maxHp or math.max(0, (u.GetHealth and u:GetHealth()) or maxHp)
+			local hpPct = curHp / maxHp
+			sumHpPct = sumHpPct + hpPct
+			totalSquadHp = totalSquadHp + curHp
+			if curHp > maxHeroHp then maxHeroHp = curHp end
+
+			local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 65
+			local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.35
+			if spa <= 0.12 then spa = 1.35 end
+			local rawPhysDps = dmg / spa
+			local lv = (u.GetLevel and u:GetLevel()) or 10
+
+			-- Hero-specific Rosh-killing amplifiers
+			local mult = 1.0
+			local bonusEffDps = 0
+			if uName == 'npc_dota_hero_ursa' then mult = 2.35
+			elseif uName == 'npc_dota_hero_lone_druid' then mult = 1.65
+			elseif uName == 'npc_dota_hero_meepo' then mult = 1.55
+			elseif uName == 'npc_dota_hero_troll_warlord' then mult = 1.45
+			elseif uName == 'npc_dota_hero_lycan' then mult = 1.35
+			elseif uName == 'npc_dota_hero_templar_assassin' or uName == 'npc_dota_hero_slardar' or uName == 'npc_dota_hero_alchemist' then mult = 1.25
+			elseif uName == 'npc_dota_hero_huskar' then bonusEffDps = 95 + lv * 6
+			elseif uName == 'npc_dota_hero_phantom_assassin' or uName == 'npc_dota_hero_clinkz' or uName == 'npc_dota_hero_drow_ranger' then mult = 1.22
+			elseif uName == 'npc_dota_hero_life_stealer' then bonusEffDps = 55 end
+
+			-- Modest sustained spell DPS (against Roshan's 55% magic resistance)
+			local spellEffDps = (22 + lv * 3.0) * 0.45
+			totalEffDps = totalEffDps + (rawPhysDps * mult * physMult) + spellEffDps + bonusEffDps
+		end
+	end
+
+	if validCount == 0 then
+		return { canKill = false, killSec = 999, effDps = 0, roshHp = roshHp, reason = "no_units" }
+	end
+
+	local killSec = (totalEffDps > 1.0) and (roshHp / totalEffDps) or 999.0
+	local roshOutDps = ((75.0 + 6.0 * m) / 1.8) * 0.62 + 16.0
+	local totalIncoming = roshOutDps * killSec
+	local sustainMult = hasSustain and 1.85 or 1.15
+	local avgHpPct = sumHpPct / validCount
+
+	local countOk = (validCount >= 2) or (validCount == 1 and hasSustain and killSec <= 25.0 and totalSquadHp >= 1800)
+	local timeOk = killSec <= 38.0
+	local tankOk = (totalSquadHp * sustainMult >= totalIncoming * 1.10) and (maxHeroHp >= 900) and (assumeFullHp or avgHpPct >= 0.45)
+	local canKill = countOk and timeOk and tankOk
+	local reason = canKill and "ok" or (not countOk and "too_few_heroes" or (not timeOk and "dps_too_low" or "hp_too_low"))
+
+	return {
+		canKill = canKill,
+		killSec = killSec,
+		effDps = totalEffDps,
+		roshHp = roshHp,
+		roshArmor = roshArmor,
+		totalSquadHp = totalSquadHp,
+		reason = reason,
+	}
+end
+
 function S.EvaluateRoshanDecision(bot)
 	S.UpdateTracker()
 	local now = DotaTime()
@@ -4224,20 +4510,24 @@ function S.EvaluateRoshanDecision(bot)
 	local roshAlive = J.IsRoshanAlive()
 	local roshLoc = ResolveRoshanLocation(bot, now, roshAlive)
 	local stagingLoc, stagingTowerSlot = GetNearestAlliedTowerStagingLoc(roshLoc)
-
-	-- First Tormentor hard lock prevents STARTING a new Roshan, but NEVER hijacks an already-committed Roshan fight!
-	if not S.IsRoshanCommitted() and S.GetTormentorLockLevel() == "hard" then
-		return { active = false, isSolo = false, phase = "yield_tormentor", reason = "tormentor_hard", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
-	end
+	local towerName = GetTowerDisplayName(stagingTowerSlot)
+	local humanWaitSec = turbo and 35.0 or 45.0
 
 	local aliveAllies = 0
 	local aliveBots = 0
 	local aliveEnemies = 0
 	local longDeadEnemies = 0
 	local longDeadThreshold = turbo and 15.0 or 30.0
+	local allAliveUnits, allAliveBotUnits = {}, {}
 	for _, ally in pairs(State.allies) do
 		if ally.alive then
 			aliveAllies = aliveAllies + 1
+			if ally.unit ~= nil and not ally.unit:IsNull() then
+				allAliveUnits[#allAliveUnits + 1] = ally.unit
+				if not ally.isHuman then
+					allAliveBotUnits[#allAliveBotUnits + 1] = ally.unit
+				end
+			end
 			if not ally.isHuman then aliveBots = aliveBots + 1 end
 		end
 	end
@@ -4254,6 +4544,58 @@ function S.EvaluateRoshanDecision(bot)
 	local myTeam = GetTeam()
 	local ourAncient = GetAncient(myTeam)
 	local ancientUnderSiege = ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 1600) >= 2 and J.GetHP(ourAncient) < 0.75
+	local baseSafe = J.Utils.CountEnemyHeroesOnHighGround(myTeam) == 0
+		and (ourAncient == nil or J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2400) == 0)
+
+	-- Detect brand-new human ping on Roshan pit (uses GameTime() + strict deduplication!)
+	local humanPingApproved = false
+	local humanPingFullEval = nil
+	local humanPingBotsEval = nil
+	local pingHuman, roshPing = DetectNewHumanPingNear({ roshLoc, J.Utils.RadiantRoshanLoc, J.Utils.DireRoshanLoc }, 1150, State.lastRoshanPingTime)
+	if pingHuman ~= nil and roshPing ~= nil then
+		State.lastRoshanPingTime = roshPing.time
+		local replyBot = (bot ~= nil and not bot:IsNull()) and bot or nil
+		local activeCamp = State.roshanCampaign
+		if not roshAlive then
+			local msg = Localization.Get('say_roshan_ping_not_up')
+			if msg and replyBot ~= nil then
+				SendTeamChatOnce(replyBot, 'roshan_ping_reply', msg, 1.0)
+			end
+		elseif activeCamp ~= nil and activeCamp.active then
+			-- Already gathering/active -> reset human arrival wait timer cleanly!
+			activeCamp.humanWaitDeadline = now + humanWaitSec
+			activeCamp.gatherStartedAt = now
+			activeCamp.lastHumanCallAt = now
+			local remSec = math.max(1, math.ceil(activeCamp.humanWaitDeadline - now))
+			local fmt = Localization.Get('say_roshan_ping_reset')
+			if fmt and replyBot ~= nil then
+				local okFmt, msg = pcall(string.format, fmt, remSec, towerName)
+				if SendTeamChatOnce(replyBot, 'roshan_ping_reply', okFmt and msg or fmt, 1.0) then
+					pcall(replyBot.ActionImmediate_Ping, replyBot, stagingLoc.x, stagingLoc.y, true)
+				end
+			end
+		else
+			humanPingFullEval = S.EvaluateRoshanSquadCanKill(allAliveUnits, now, turbo, true)
+			humanPingBotsEval = S.EvaluateRoshanSquadCanKill(allAliveBotUnits, now, turbo, true)
+			if not baseSafe or not humanPingFullEval.canKill then
+				local msg = Localization.Get('say_roshan_ping_reject')
+				if msg and replyBot ~= nil then
+					SendTeamChatOnce(replyBot, 'roshan_ping_reply', msg, 1.0)
+				end
+			else
+				humanPingApproved = true
+				State.roshanAbortCooldownUntil = -100
+				State.tormentorHumanTriggered = false
+				State.tormentorLockActive = false
+			end
+		end
+	end
+
+	-- First Tormentor hard lock prevents STARTING a new bot-initiated Roshan, but NEVER hijacks
+	-- an already-committed Roshan fight or an accepted human Roshan ping!
+	if not S.IsRoshanCommitted() and not humanPingApproved and S.GetTormentorLockLevel() == "hard" then
+		return { active = false, isSolo = false, phase = "yield_tormentor", reason = "tormentor_hard", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
+	end
 
 	-- 1. Check active committed team Roshan campaign (STRICT exit rules + two-phase gather -> attack!)
 	local camp = State.roshanCampaign
@@ -4341,13 +4683,22 @@ function S.EvaluateRoshanDecision(bot)
 		if camp.stage ~= "attack" and roshAlive then
 			local gatheredAllies = 0
 			local gatheredBots = 0
+			local humanGathered = false
+			local gatheredUnits = {}
 			for pid, ally in pairs(State.allies) do
 				if ally.alive and ally.loc ~= nil and not camp.healFlags[pid] then
 					local atTower = J.GetDistance(ally.loc, stagingLoc) <= 1400
 					local atPit = J.GetDistance(ally.loc, roshLoc) <= 1600
 					if atTower or atPit then
 						gatheredAllies = gatheredAllies + 1
-						if not ally.isHuman then gatheredBots = gatheredBots + 1 end
+						if ally.isHuman then
+							humanGathered = true
+						else
+							gatheredBots = gatheredBots + 1
+						end
+						if ally.unit ~= nil and not ally.unit:IsNull() then
+							gatheredUnits[#gatheredUnits + 1] = ally.unit
+						end
 					end
 				end
 			end
@@ -4356,13 +4707,57 @@ function S.EvaluateRoshanDecision(bot)
 			else
 				camp.fullBotsAt = nil
 			end
+
+			local gatherEval = S.EvaluateRoshanSquadCanKill(gatheredUnits, now, turbo, false)
 			local roshDamaged = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and J.GetHP(State.roshanLiveUnit) < 0.95)
-			local fullTeamReady = (aliveAllies >= 3 and gatheredAllies >= aliveAllies)
-			local botsReadyAfterGrace = (camp.fullBotsAt ~= nil and (now - camp.fullBotsAt) >= 15.0 and gatheredBots >= math.min(4, aliveBots))
-			local gatherTimeout = ((now - (camp.gatherStartedAt or camp.startedAt)) >= 35.0 and gatheredAllies >= 3)
-			if fullTeamReady or botsReadyAfterGrace or gatherTimeout or (roshDamaged and gatheredAllies >= 3) then
-				camp.stage = "attack"
-				camp.attackStartedAt = now
+
+			-- If bots alone cannot beat Roshan without the human, run a 10s countdown callout & disband on expiry!
+			if camp.needsHuman and not humanGathered and not gatherEval.canKill and not roshDamaged then
+				if camp.humanWaitDeadline == nil then
+					camp.humanWaitDeadline = now + humanWaitSec
+				end
+				if now >= camp.humanWaitDeadline then
+					if bot ~= nil and not bot:IsNull() then
+						local msg = Localization.Get('say_roshan_abort_wait')
+						if msg then SendTeamChatOnce(bot, 'roshan_abort_wait', msg, 10) end
+					end
+					State.roshanAbortCooldownUntil = now + (turbo and 55.0 or 90.0)
+					State.roshanCampaign = nil
+					return { active = false, isSolo = false, phase = "exited", reason = "human_wait_timeout", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
+				elseif bot ~= nil and not bot:IsNull() and bot:IsAlive() then
+					if camp.lastHumanCallAt == nil or (now - camp.lastHumanCallAt) >= 10.0 then
+						local remSec = math.max(1, math.ceil(camp.humanWaitDeadline - now))
+						local fmt = Localization.Get('say_roshan_call_human_countdown')
+						if fmt then
+							local okFmt, msg = pcall(string.format, fmt, remSec, towerName)
+							if SendTeamChatOnce(bot, 'roshan_human_countdown', okFmt and msg or fmt, 9.5) then
+								pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
+							end
+						end
+						camp.lastHumanCallAt = now
+					end
+				end
+			else
+				if humanGathered or gatherEval.canKill then
+					camp.humanWaitDeadline = nil
+					camp.lastHumanCallAt = nil
+				end
+				local fullTeamReady = (aliveAllies >= 3 and gatheredAllies >= aliveAllies)
+				local botsReadyAfterGrace = (camp.fullBotsAt ~= nil and (now - camp.fullBotsAt) >= 15.0 and gatheredBots >= math.min(4, aliveBots))
+				local gatherTimeout = ((now - (camp.gatherStartedAt or camp.startedAt)) >= 40.0)
+				if (gatherEval.canKill and (fullTeamReady or botsReadyAfterGrace or (gatherTimeout and gatheredAllies >= 3)))
+				or (roshDamaged and gatheredAllies >= 3) then
+					camp.stage = "attack"
+					camp.attackStartedAt = now
+				elseif gatherTimeout and not gatherEval.canKill then
+					if bot ~= nil and not bot:IsNull() then
+						local msg = Localization.Get('say_roshan_abort_wait')
+						if msg then SendTeamChatOnce(bot, 'roshan_abort_wait', msg, 10) end
+					end
+					State.roshanAbortCooldownUntil = now + (turbo and 60.0 or 100.0)
+					State.roshanCampaign = nil
+					return { active = false, isSolo = false, phase = "exited", reason = "gather_weak_timeout", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
+				end
 			end
 		end
 
@@ -4388,8 +4783,6 @@ function S.EvaluateRoshanDecision(bot)
 	local stalemateDur = State.stalemateSince and (now - State.stalemateSince) or 0
 	local isStalemate = stalemateDur >= stalemateNeeded
 	local isWindow = longDeadEnemies >= 2
-	local baseSafe = J.Utils.CountEnemyHeroesOnHighGround(myTeam) == 0
-		and (ourAncient == nil or J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2400) == 0)
 
 	local activePushInProgress = false
 	local pCamp = State.pushCampaign
@@ -4403,22 +4796,13 @@ function S.EvaluateRoshanDecision(bot)
 		end
 	end
 
-	-- Also honor explicit human ping on Roshan pit (overrides push priority if human calls Rosh)
-	local humanPingedRosh = false
-	local human, humanPing = J.GetHumanPing()
-	if human ~= nil and humanPing ~= nil and humanPing.normal_ping and now > 60 then
-		if J.GetDistance(humanPing.location, roshLoc) < 700 and DotaTime() < humanPing.time + 8.0 then
-			humanPingedRosh = true
-		end
-	end
-
 	local isPostHG = (now <= (State.postHGRoshanPendingUntil or -100))
 
 	if roshAlive and baseSafe then
 		local roshOnCooldown = (now < (State.roshanAbortCooldownUntil or -100))
 		local nearPitRelocation = ((now % 300) >= 250)
 		local teamTriggerReason = nil
-		if humanPingedRosh and aliveAllies >= 4 then
+		if humanPingApproved then
 			teamTriggerReason = "rosh_human_ping"
 		elseif isPostHG and aliveAllies >= 4 and not roshOnCooldown then
 			-- Immediately take Roshan right after breaking High Ground (T3 + both Barracks) before 2nd HG!
@@ -4435,6 +4819,7 @@ function S.EvaluateRoshanDecision(bot)
 			State.gankPlan = nil
 			local initHealFlags = {}
 			local healthyAllies = {}
+			local humanHealthyInGroup = false
 			for pid, ally in pairs(State.allies) do
 				if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() and ally.loc ~= nil then
 					local needsRefill = CheckBotNeedsFountainRefill(ally.unit, initHealFlags, roshLoc, true)
@@ -4444,8 +4829,12 @@ function S.EvaluateRoshanDecision(bot)
 				end
 			end
 
+			local botsEval = humanPingBotsEval or S.EvaluateRoshanSquadCanKill(allAliveBotUnits, now, turbo, true)
+			local fullEval = humanPingFullEval or S.EvaluateRoshanSquadCanKill(allAliveUnits, now, turbo, true)
+			local needsHuman = (not botsEval.canKill) and (aliveAllies > aliveBots)
+
 			-- Skip backward tower-gather when our healthy squad is ALREADY grouped together (especially right after
-			-- breaking High Ground `rosh_post_hg`!) — walking straight to Roshan is faster and saves TP + gather delay!
+			-- breaking High Ground `rosh_post_hg`!) — UNLESS bots need the human and the human isn't in the group!
 			local skipGather = false
 			if #healthyAllies >= 3 then
 				local cx, cy = 0, 0
@@ -4462,6 +4851,7 @@ function S.EvaluateRoshanDecision(bot)
 				for i = 1, #healthyAllies do
 					if J.GetDistance(healthyAllies[i].loc, centroid) <= 2800 then
 						groupedHealthy = groupedHealthy + 1
+						if healthyAllies[i].isHuman then humanHealthyInGroup = true end
 						if healthyAllies[i].pos ~= nil and healthyAllies[i].pos <= 3 then
 							groupedHealthyCores = groupedHealthyCores + 1
 						end
@@ -4476,6 +4866,9 @@ function S.EvaluateRoshanDecision(bot)
 					skipGather = true
 				end
 			end
+			if needsHuman and not humanHealthyInGroup then
+				skipGather = false
+			end
 
 			local initStage = skipGather and "attack" or "gather"
 			State.roshanCampaign = {
@@ -4489,9 +4882,22 @@ function S.EvaluateRoshanDecision(bot)
 				gatherStartedAt = now,
 				fullBotsAt = nil,
 				healFlags = initHealFlags,
+				needsHuman = needsHuman,
+				humanTriggered = (teamTriggerReason == "rosh_human_ping"),
+				humanWaitDeadline = (needsHuman and not skipGather) and (now + humanWaitSec) or nil,
+				lastHumanCallAt = now,
 			}
 			if bot ~= nil and not bot:IsNull() then
-				if skipGather then
+				if teamTriggerReason == "rosh_human_ping" then
+					local fmt = Localization.Get('say_roshan_ping_accept')
+					if fmt then
+						local okFmt, msg = pcall(string.format, fmt, math.max(8, math.ceil(fullEval.killSec)), towerName)
+						if SendTeamChatOnce(bot, 'roshan_ping_reply', okFmt and msg or fmt, 1.0) then
+							local pLoc = skipGather and roshLoc or stagingLoc
+							pcall(bot.ActionImmediate_Ping, bot, pLoc.x, pLoc.y, true)
+						end
+					end
+				elseif skipGather then
 					local msg = Localization.Get('say_roshan_go_direct')
 					if msg and SendTeamChatOnce(bot, 'roshan_go_call', msg, 30) then
 						pcall(bot.ActionImmediate_Ping, bot, roshLoc.x, roshLoc.y, true)
@@ -4499,7 +4905,6 @@ function S.EvaluateRoshanDecision(bot)
 				else
 					local fmt = Localization.Get('say_roshan_go')
 					if fmt then
-						local towerName = GetTowerDisplayName(stagingTowerSlot)
 						local okFmt, msg = pcall(string.format, fmt, towerName)
 						msg = okFmt and msg or fmt
 						if SendTeamChatOnce(bot, 'roshan_go_call', msg, 30) then
@@ -4967,6 +5372,331 @@ function S.IsLanePushedToEnemyTower(lane, maxDistFromEnemyT1)
 		return true
 	end
 	return false
+end
+
+-- ============================================================================
+-- 11. State-Aware Bilateral Laning Threat Evaluator
+-- ============================================================================
+-- Evaluates BOTH sides' live state (local numbers 1v2 vs 2v2, 3s incoming enemy burst +
+-- 2s creep aggro vs bot HP+regen, enemy HP & level lead, allied tower aura, and counter-kill
+-- advantage) to classify laning posture:
+--   "critical"  : Lethal burst / outnumbered focus / heavy creep chunk -> yield to RETREAT / step back!
+--   "cautious"  : Disadvantaged (outnumbered, -2 levels, lower HP, high burst ratio) -> safer offset, skip suicide CS!
+--   "confident" : Even or favorable -> stay forward near creep equilibrium and contest CS/denies cleanly!
+function S.EvaluateLaningThreat(bot)
+	local safeDefault = {
+		posture = "confident",
+		lethalRatio = 0,
+		outnumbered = false,
+		enemyLvlLead = 0,
+		enemyCount = 0,
+		allyCount = 1,
+		heroAttackers = 0,
+		creepDmg2s = 0,
+		dangerousEnemy = nil,
+		inAllyTowerAura = false,
+	}
+	if bot == nil or bot:IsNull() or not bot:IsAlive() then
+		return safeDefault
+	end
+
+	local botHealth = math.max(1, bot:GetHealth() or 1)
+	local botMaxHp = math.max(1, bot:GetMaxHealth() or 1)
+	local botHp = botHealth / botMaxHp
+	local botRegen = (bot.GetHealthRegen and bot:GetHealthRegen()) or 0
+	local botLevel = (bot.GetLevel and bot:GetLevel()) or 1
+	local inAllyTowerAura = bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')
+
+	local nearbyAllies = bot:GetNearbyHeroes(1100, false, BOT_MODE_NONE) or {}
+	local nearbyEnemies = bot:GetNearbyHeroes(1150, true, BOT_MODE_NONE) or {}
+
+	local allyHealthyCount = 0
+	local sawSelf = false
+	for _, a in pairs(nearbyAllies) do
+		if J.IsValidHero(a) and not J.IsSuspiciousIllusion(a) then
+			if a == bot then sawSelf = true end
+			if J.GetHP(a) >= 0.32 or a == bot then
+				allyHealthyCount = allyHealthyCount + 1
+			end
+		end
+	end
+	if not sawSelf then
+		allyHealthyCount = allyHealthyCount + 1
+	end
+
+	local enemyCount = 0
+	local enemyHealthyCount = 0
+	local maxEnemyLevel = 0
+	local sumEnemyHp = 0
+	local heroAttackers = 0
+	local enemyBurst3s = 0
+	local closestEnemy = nil
+	local closestEnemyDist = math.huge
+	local dangerousEnemy = nil
+	local dangerousDist = math.huge
+
+	for _, e in pairs(nearbyEnemies) do
+		if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) then
+			enemyCount = enemyCount + 1
+			local eHp = J.GetHP(e)
+			local eLv = (e.GetLevel and e:GetLevel()) or 1
+			local eDist = GetUnitToUnitDistance(bot, e)
+			local eRange = (e.GetAttackRange and e:GetAttackRange()) or 150
+			local targetingMe = (e.GetAttackTarget and e:GetAttackTarget() == bot)
+			if targetingMe then heroAttackers = heroAttackers + 1 end
+			if eHp >= 0.28 then enemyHealthyCount = enemyHealthyCount + 1 end
+			if eLv > maxEnemyLevel then maxEnemyLevel = eLv end
+			sumEnemyHp = sumEnemyHp + eHp
+			if eDist < closestEnemyDist then
+				closestEnemyDist = eDist
+				closestEnemy = e
+			end
+			if eHp >= 0.38 and eDist < dangerousDist then
+				dangerousDist = eDist
+				dangerousEnemy = e
+			end
+
+			if targetingMe or eDist <= eRange + 360 or eDist <= 700 then
+				local est3s = 0
+				if e.GetEstimatedDamageToTarget then
+					est3s = e:GetEstimatedDamageToTarget(true, bot, 3.0, DAMAGE_TYPE_ALL) or 0
+				end
+				if est3s <= 1 then
+					local eDmg = (e.GetAttackDamage and e:GetAttackDamage()) or 55
+					est3s = eDmg * 2.5 + 75 + eLv * 22
+				end
+				local weight = 0.45
+				if targetingMe or eDist <= eRange + 180 then
+					weight = 1.0
+				elseif eDist <= 750 then
+					weight = 0.78
+				end
+				enemyBurst3s = enemyBurst3s + est3s * weight
+			end
+		end
+	end
+
+	local creepDmg2s = 0
+	local enemyCreeps = bot:GetNearbyLaneCreeps(800, true) or {}
+	for _, c in pairs(enemyCreeps) do
+		if J.IsValid(c) and c.GetAttackTarget and c:GetAttackTarget() == bot then
+			local raw = ((c.GetAttackDamage and c:GetAttackDamage()) or 20) * ((c.GetAttackSpeed and c:GetAttackSpeed()) or 1.0) * 2.0
+			local act = (bot.GetActualIncomingDamage and bot:GetActualIncomingDamage(raw, DAMAGE_TYPE_PHYSICAL)) or raw
+			creepDmg2s = creepDmg2s + act
+		end
+	end
+
+	local recentlyDamagedHero = bot:WasRecentlyDamagedByAnyHero(2.0)
+	local recentlyDamagedCreep = bot:WasRecentlyDamagedByCreep(1.2)
+	local outnumbered = (enemyHealthyCount > allyHealthyCount)
+	local enemyLvlLead = (enemyCount > 0) and (maxEnemyLevel - botLevel) or 0
+	local avgEnemyHp = (enemyCount > 0) and (sumEnemyHp / enemyCount) or 0
+	local enemyMuchHealthier = (enemyCount > 0) and ((avgEnemyHp - botHp) >= 0.25)
+
+	local allySupportFactor = 1.0
+	if allyHealthyCount > enemyHealthyCount then
+		allySupportFactor = 0.75
+	elseif allyHealthyCount == enemyHealthyCount and allyHealthyCount >= 2 then
+		allySupportFactor = 0.85
+	elseif outnumbered then
+		allySupportFactor = 1.15 + 0.15 * math.max(0, enemyHealthyCount - allyHealthyCount - 1)
+	end
+	local towerFactor = inAllyTowerAura and 0.72 or 1.0
+	local effectiveHp = math.max(120, botHealth + botRegen * 2.5)
+	local lethalRatio = ((enemyBurst3s + creepDmg2s) * allySupportFactor * towerFactor) / effectiveHp
+
+	-- Check if we have a decisive 1v1 kill advantage against a critically low enemy
+	local enemyLowKillable = false
+	if not outnumbered and enemyCount == 1 and closestEnemy ~= nil and J.GetHP(closestEnemy) <= 0.30 and botHp >= 0.30 then
+		local ourDmg3s = (bot.GetEstimatedDamageToTarget and bot:GetEstimatedDamageToTarget(false, closestEnemy, 3.0, DAMAGE_TYPE_ALL)) or 0
+		if ourDmg3s >= (closestEnemy:GetHealth() or 9999) * 0.85 then
+			enemyLowKillable = true
+		end
+	end
+
+	local posture = "confident"
+	local isCritical =
+		(enemyCount >= 1 and lethalRatio >= 0.85)
+		or (recentlyDamagedHero and enemyCount >= 1 and (
+			lethalRatio >= 0.60
+			or botHp < 0.36
+			or (outnumbered and botHp < 0.58)
+			or (enemyLvlLead >= 2 and botHp < 0.52)
+			or (heroAttackers >= 2 and botHp < 0.65)
+		))
+		or (recentlyDamagedCreep and not inAllyTowerAura and (
+			(creepDmg2s / effectiveHp) >= 0.28
+			or (botHp < 0.42 and creepDmg2s > 0)
+		))
+
+	if isCritical then
+		posture = enemyLowKillable and "cautious" or "critical"
+	elseif enemyCount >= 1 and (
+		lethalRatio >= 0.46
+		or outnumbered
+		or enemyLvlLead >= 2
+		or botHp < 0.55
+		or enemyMuchHealthier
+	) then
+		posture = "cautious"
+	end
+
+	return {
+		posture = posture,
+		lethalRatio = lethalRatio,
+		outnumbered = outnumbered,
+		enemyLvlLead = enemyLvlLead,
+		enemyCount = enemyCount,
+		allyCount = allyHealthyCount,
+		heroAttackers = heroAttackers,
+		creepDmg2s = creepDmg2s,
+		dangerousEnemy = dangerousEnemy,
+		inAllyTowerAura = inAllyTowerAura,
+	}
+end
+
+-- ============================================================================
+-- 12. Mid-Collapse Dynamic Lane Swap (Bot-Only)
+-- ============================================================================
+-- When a bot Mid laner snowballs into collapse from repeated deaths and has even fallen
+-- behind our own sidelanes (level + net worth), swap lanes with a healthier bot sidelaner
+-- so the collapsed Mid can recover farm while a stronger hero holds Mid!
+-- NEVER forces a human player to swap lanes.
+local function GetReadableHeroName(unit)
+	if unit == nil or unit:IsNull() then return "Hero" end
+	if J.Chat and J.Chat.GetNormName then
+		local ok, name = pcall(J.Chat.GetNormName, unit)
+		if ok and name ~= nil and #name > 0 then
+			return name
+		end
+	end
+	local raw = unit:GetUnitName() or "Hero"
+	return (string.gsub(raw, "^npc_dota_hero_", ""))
+end
+
+local function GetObservedDeaths(pid)
+	local tracked = State.deathCount[pid] or 0
+	local apiDeaths = (GetHeroDeaths and pid ~= nil and GetHeroDeaths(pid)) or 0
+	return math.max(tracked, apiDeaths)
+end
+
+function S.EvaluateMidLaneSwap(chatBot, skipTrackerUpdate)
+	if not skipTrackerUpdate then
+		S.UpdateTracker()
+	end
+	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then
+		return false
+	end
+	local now = DotaTime()
+	local turbo = IsTurbo()
+	local minSwapTime = turbo and (3.0 * 60) or (4.5 * 60)
+	local maxSwapTime = turbo and (7.5 * 60) or (11.5 * 60)
+	if now < minSwapTime or now > maxSwapTime then
+		return false
+	end
+	if (State.midSwapCount or 0) >= 2 or now < (State.midSwapCooldownUntil or -100) then
+		return false
+	end
+
+	-- Find current Mid laner (respects existing lane overrides!)
+	local midAlly = nil
+	local pos2Fallback = nil
+	for _, ally in pairs(State.allies) do
+		if ally.unit ~= nil and not ally.unit:IsNull() then
+			if ally.unit:GetAssignedLane() == LANE_MID then
+				midAlly = ally
+				break
+			end
+			if pos2Fallback == nil and ally.pos == 2 then
+				pos2Fallback = ally
+			end
+		end
+	end
+	midAlly = midAlly or pos2Fallback
+	-- Never force a human Mid laner to swap!
+	if midAlly == nil or midAlly.isHuman or midAlly.unit == nil or midAlly.unit:IsNull() then
+		return false
+	end
+
+	local midDeaths = GetObservedDeaths(midAlly.pid)
+	local midFront = GetLaneFrontLocation(GetTeam(), LANE_MID, 0)
+	local enemyMid = nil
+	local bestEnemyDist = 2600
+	for _, enemy in pairs(State.enemies) do
+		if enemy.lastLoc ~= nil and (enemy.lastSeenAgo or 999) <= 30.0 then
+			local d = J.GetDistance(enemy.lastLoc, midFront)
+			if d < bestEnemyDist then
+				bestEnemyDist = d
+				enemyMid = enemy
+			end
+		end
+	end
+
+	local behindEnemyMid = (enemyMid ~= nil)
+		and (((enemyMid.level or 1) >= (midAlly.level or 1) + 2)
+			or ((enemyMid.nw or 0) >= (midAlly.nw or 0) + 1100))
+	local midCollapsed = (midDeaths >= 2)
+		or (midDeaths >= 1 and behindEnemyMid)
+		or (enemyMid ~= nil and (enemyMid.level or 1) >= (midAlly.level or 1) + 3)
+
+	if not midCollapsed then
+		return false
+	end
+
+	-- Find the strongest healthy BOT sidelaner who is ahead of our collapsed Mid!
+	local myTeam = GetTeam()
+	local bestCand = nil
+	local bestCandLane = nil
+	local bestScore = -1e9
+	for _, cand in pairs(State.allies) do
+		if cand.pid ~= midAlly.pid
+		and not cand.isHuman
+		and cand.unit ~= nil and not cand.unit:IsNull() then
+			local candLane = cand.unit:GetAssignedLane()
+			if candLane == LANE_TOP or candLane == LANE_BOT then
+				local candDeaths = GetObservedDeaths(cand.pid)
+				local lvlLead = (cand.level or 1) - (midAlly.level or 1)
+				local nwLead = (cand.nw or 0) - (midAlly.nw or 0)
+				local aheadOfMid = (lvlLead >= 1 and nwLead >= 350) or (nwLead >= 700 and lvlLead >= 0)
+				local roleOk = (cand.pos == nil or cand.pos <= 4 or lvlLead >= 2)
+				if candDeaths <= 1 and aheadOfMid and roleOk then
+					local t1Slot = (candLane == LANE_TOP) and TOWER_TOP_1 or TOWER_BOT_1
+					local t1Alive = (GetTower(myTeam, t1Slot) ~= nil)
+					local roleBonus = (cand.pos == 3 and 520) or (cand.pos == 1 and 440) or (cand.pos == 4 and 180) or 0
+					local score = lvlLead * 380 + nwLead * 0.45 + roleBonus + (t1Alive and 220 or 0) - candDeaths * 250
+					if score > bestScore then
+						bestScore = score
+						bestCand = cand
+						bestCandLane = candLane
+					end
+				end
+			end
+		end
+	end
+
+	if bestCand == nil or bestCandLane == nil then
+		return false
+	end
+
+	-- Apply synchronized lane overrides (read by aba_global_overrides:GetAssignedLane & override_generic/mode_laning_generic!)
+	if J.Role._laneOverrides == nil then
+		J.Role._laneOverrides = {}
+	end
+	J.Role._laneOverrides[midAlly.pid] = bestCandLane
+	J.Role._laneOverrides[bestCand.pid] = LANE_MID
+	State.midSwapCount = (State.midSwapCount or 0) + 1
+	State.midSwapCooldownUntil = now + (turbo and 60.0 or 90.0)
+
+	local announcer = chatBot or midAlly.unit or bestCand.unit
+	local fmt = Localization.Get('say_mid_lane_swap')
+	if fmt and announcer ~= nil and not announcer:IsNull() then
+		local okFmt, msg = pcall(string.format, fmt,
+			GetReadableHeroName(midAlly.unit),
+			GetLaneDisplayName(bestCandLane),
+			GetReadableHeroName(bestCand.unit))
+		SendTeamChatOnce(announcer, 'mid_lane_swap_' .. tostring(State.midSwapCount), okFmt and msg or fmt, 10.0)
+	end
+	return true, midAlly.pid, bestCand.pid, bestCandLane
 end
 
 return S

@@ -109,19 +109,12 @@ function GetDesire()
 		return BOT_MODE_DESIRE_NONE
 	end
 
-	-- Only drop laning mode on real lethal/heavy harass threat — NEVER shut off laning for 5s
-	-- after a single ranged poke at 80% HP (which starved melee carries of entire early waves!).
-	if bot:WasRecentlyDamagedByAnyHero(2.5)
-	and #J.Utils.GetLastSeenEnemyIdsNearLocation(bot:GetLocation(), 900) > 0 then
-		local botHp = J.GetHP(bot)
-		local nLaneFrontLocation = GetLaneFrontLocation(GetTeam(), botAssignedLane, 0)
-		local nDistFromLane = GetUnitToLocationDistance(bot, nLaneFrontLocation)
-		local attackers = #J.GetHeroesTargetingUnit(nInRangeEnemy or {}, bot)
-		if botHp < 0.38
-		or (botHp < 0.55 and attackers >= 2 and not J.WeAreStronger(bot, 1200))
-		or (nDistFromLane > 900 and botHp < 0.58 and not J.WeAreStronger(bot, 1200)) then
-			return BOT_MODE_DESIRE_NONE
-		end
+	-- State-aware bilateral threat assessment (numbers, 3s enemy burst + 2s creep aggro vs HP+regen,
+	-- level lead, allied tower aura): yield immediately to RETREAT on "critical" lethal threat,
+	-- while NEVER shutting off laning over a stray poke in a "confident" lane!
+	local laningThreat = Strategy.EvaluateLaningThreat(bot)
+	if laningThreat.posture == "critical" then
+		return BOT_MODE_DESIRE_NONE
 	end
 
 	-- Yield cleanly when Tormentor, Roshan, or a committed team push campaign is active
@@ -141,6 +134,11 @@ function GetDesire()
 	local bHumanSupport = IsHumanSupportOnTeam()
 	if J.IsInLaningPhase() and (IsCoreRole() or not J.IsThereNonSelfCoreNearby(1000)) then
 		local hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
+		if J.IsValid(hitCreep) and laningThreat.posture == "cautious" and laningThreat.dangerousEnemy ~= nil and laningThreat.lethalRatio >= 0.55 then
+			if GetUnitToUnitDistance(hitCreep, laningThreat.dangerousEnemy) <= 360 and (moveToCreep or GetUnitToUnitDistance(bot, hitCreep) > botAttackRange + 40) then
+				hitCreep = nil
+			end
+		end
 		local denyCreep = (bHumanSupport or IsSupportRole()) and GetBestDenyCreep(nAllyCreeps) or nil
 		if J.IsValid(hitCreep) or J.IsValid(denyCreep) then
 			if IsSupportRole() or J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) then
@@ -279,17 +277,14 @@ function Think()
 	local lane = botAssignedLane or bot:GetAssignedLane()
 	local nEnemyTowers = bot:GetNearbyTowers(1100, true)
 
-	-- 2. Safety: step back if taking lethal/heavy hero/tower/creep aggro (unless >=20m hard-tanking tower!)
-	--    Do NOT flee -900u behind the wave from a single poke at 74% HP or brief creep aggro at 64% HP!
+	-- 2. Safety: state-aware bilateral threat assessment + tower targeting guard
 	local towerTargetingUs = nEnemyTowers ~= nil and #nEnemyTowers > 0
 		and J.IsValidBuilding(nEnemyTowers[1])
 		and nEnemyTowers[1]:GetAttackTarget() == bot
 		and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
-	local heroAttackers = #J.GetHeroesTargetingUnit(nInRangeEnemy or {}, bot)
+	local threat = Strategy.EvaluateLaningThreat(bot)
 	local botHp = J.GetHP(bot)
-	if towerTargetingUs
-	or (bot:WasRecentlyDamagedByAnyHero(1.8) and heroAttackers >= 1 and botHp < (heroAttackers >= 2 and 0.65 or 0.48))
-	or (bot:WasRecentlyDamagedByCreep(1.2) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #(nAllyCreeps or {}) > 0 and botHp < 0.42) then
+	if towerTargetingUs or threat.posture == "critical" then
 		local safeLoc = GetLaneFrontLocation(GetTeam(), lane, -850)
 		bot:Action_MoveToLocation(safeLoc)
 		return
@@ -381,8 +376,11 @@ function Think()
 				and GetUnitToUnitDistance(hitCreep, nEnemyTowers[1]) < 780
 				and not Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
 				and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
+			local unsafeNearKiller = (threat.posture == "cautious" and threat.dangerousEnemy ~= nil and threat.lethalRatio >= 0.55)
+				and GetUnitToUnitDistance(hitCreep, threat.dangerousEnemy) <= 360
+				and (moveToCreep or distToCreep > botAttackRange + 40)
 
-			if not unsafeUnderTower then
+			if not unsafeUnderTower and not unsafeNearKiller then
 				if not moveToCreep then
 					-- Truly killable right now -> step into attack range & snap-attack!
 					if distToCreep > botAttackRange + 40 then
@@ -443,8 +441,8 @@ function Think()
 		end
 	end
 
-	-- 7. Harass an enemy hero when creep aggro is low (supports & cores with range advantage)
-	if J.GetHP(bot) > 0.55 then
+	-- 7. Harass an enemy hero when creep aggro is low AND our lane posture is confident
+	if threat.posture == "confident" and J.GetHP(bot) > 0.55 then
 		local nCloseEnemyCreeps = bot:GetNearbyLaneCreeps(600, true)
 		if #nCloseEnemyCreeps <= 1 then
 			for _, enemy in pairs(nInRangeEnemy or {}) do
@@ -503,21 +501,27 @@ function Think()
 		end
 	end
 
-	-- 10. Hold lane positioning cleanly near creep equilibrium WITHOUT pushing melee carries 650u back!
+	-- 10. Hold lane positioning cleanly according to live bilateral threat posture
 	local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), lane, false)
 	local fLaneFrontAmount_enemy = GetLaneFrontAmount(GetOpposingTeam(), lane, false)
 	local desiredOffset
 	if botAttackRange <= 300 then
-		-- Melee heroes stay 1 step behind allied melee creeps (~265u) when healthy so they can actually reach CS!
-		if botHp >= 0.55 and #(nInRangeEnemy or {}) <= 2 then
+		if threat.posture == "confident" then
+			-- Confident melee: stay 1 step behind allied melee creeps (~265u) to contest CS cleanly!
 			desiredOffset = 265
+		elseif threat.outnumbered or threat.enemyLvlLead >= 2 or threat.lethalRatio >= 0.60 then
+			desiredOffset = 460
 		else
-			desiredOffset = 385
+			desiredOffset = 395
 		end
 	else
-		desiredOffset = Clamp(botAttackRange * 0.78, 300, 480)
-		if nFurthestEnemyAttackRange > botAttackRange and botHp < 0.55 then
-			desiredOffset = math.min(540, desiredOffset + 80)
+		if threat.posture == "cautious" then
+			desiredOffset = Clamp(botAttackRange * 0.88, 380, 560)
+		else
+			desiredOffset = Clamp(botAttackRange * 0.78, 300, 480)
+		end
+		if nFurthestEnemyAttackRange > botAttackRange and threat.posture ~= "confident" then
+			desiredOffset = math.min(580, desiredOffset + 70)
 		end
 	end
 

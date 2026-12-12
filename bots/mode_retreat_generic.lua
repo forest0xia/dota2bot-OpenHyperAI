@@ -478,12 +478,27 @@ function GetDesireHelper()
     end
 
     if J.IsInLaningPhase() then
-        if not bot:WasRecentlyDamagedByAnyHero(3.0)
+        local laningThreat = Strategy.EvaluateLaningThreat(bot)
+        if laningThreat.posture == "critical" then
+            -- Proactively beat laning's 0.85 CS lock when facing lethal burst / outnumbered focus!
+            local critDesire = RemapValClamped(laningThreat.lethalRatio, 0.55, 1.15, 0.86, 0.96)
+            if nDesire < critDesire then
+                nDesire = critDesire
+            end
+        elseif laningThreat.posture == "confident"
+            and not bot:WasRecentlyDamagedByAnyHero(3.0)
             and botHP > 0.25
             and bot:DistanceFromFountain() > 4000
             and (#J.GetHeroesTargetingUnit(nEnemyHeroes, bot) == 0)
         then
             nDesire = nDesire - 0.75
+        elseif not bot:WasRecentlyDamagedByAnyHero(3.0)
+            and botHP > 0.40
+            and bot:DistanceFromFountain() > 4000
+            and (#J.GetHeroesTargetingUnit(nEnemyHeroes, bot) == 0)
+        then
+            -- Cautious posture: hold back in lane without immediately running all the way to fountain
+            nDesire = nDesire - 0.55
         end
     end
 
