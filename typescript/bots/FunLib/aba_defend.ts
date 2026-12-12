@@ -926,10 +926,10 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         (bot as any)._defendReason = defenseEval.decision;
     }
     if (panic.active) {
-        // Never trap critically low-HP bots (<25% taking hero damage) in 0.96 T3/HG panic when Ancient itself isn't threatened:
-        // let them disengage to fountain (6s away) instead of dying at 4% HP one-by-one!
-        const criticalLowHG = jmz.GetHP(bot) < 0.25 && bot.WasRecentlyDamagedByAnyHero(2.5) && enemiesAtAncient === 0;
-        const effectivePanicFloor = criticalLowHG ? 0.65 : panic.floor;
+        // Never trap critically low-HP bots (<28% HP, whether damaged by heroes or Roshan/Tormentor) in 0.96 T3/HG panic
+        // when Ancient itself isn't threatened: let them heal 6s at fountain instead of oscillating at 4% HP!
+        const criticalLowHG = jmz.GetHP(bot) < 0.28 && enemiesAtAncient === 0;
+        const effectivePanicFloor = criticalLowHG ? 0.55 : panic.floor;
         nDefendDesire = math.max(nDefendDesire, effectivePanicFloor);
         (bot as any)._defendReason = criticalLowHG ? "panic_hg_low_hp_yield" : "panic_hg_ancient";
     }

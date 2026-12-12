@@ -384,9 +384,12 @@ function GetDesire()
 				return BOT_MODE_DESIRE_NONE
 			end
 
-			-- During an active team push campaign, ONLY grab an already-spawned Power Rune right along the path (<=900u)!
+			-- During an active team push campaign, grab an already-spawned (or unspotted along-the-way)
+			-- Power Rune right along our path (<=950u) when safe and allowed by Mid Bottle rule!
 			if joiningPush then
-				if not (isRiverRune and canTakeRiver and rune.status == RUNE_STATUS_AVAILABLE and rune.distance <= 900) then
+				local pushRuneOk = isRiverRune and canTakeRiver and rune.distance <= 950
+					and (rune.status == RUNE_STATUS_AVAILABLE or (rune.status == RUNE_STATUS_UNKNOWN and #nEnemyHeroes == 0))
+				if not pushRuneOk then
 					activeSubMode = "none"
 					return BOT_MODE_DESIRE_NONE
 				end
@@ -422,52 +425,68 @@ function GetDesire()
 
 			local vRuneLocation = GetRuneSpawnLocation(rune.location)
 			local isOwnBounty = IsOwnTeamJungleBounty(rune.location)
+			local nearRespawn = IsNearRuneRespawnWindow(rune.location)
+			local canMoveOrHold = (rune.distance >= 240 or nearRespawn)
 			local bountySpawnWindow = (DotaTime() > 2 * 60 + 40)
 				and ((minute % 3 == 2 and second >= 42) or (minute % 3 == 0 and second <= 50))
 			local powerPreWindow = (DotaTime() > 105)
-				and (minute % 2 == 1 and second >= 48)
+				and ((minute % 2 == 1 and second >= 48) or (minute % 2 == 0 and second <= 3))
 			local resDesire = BOT_MODE_DESIRE_NONE
 
-			-- Opening 0:00 4 Bounty Runes: grab promptly!
+			-- Opening 0:00 4 Bounty Runes: hold on spot through the 0:00 horn spawn & grab promptly!
 			if isOpeningBounty and rune.status == RUNE_STATUS_AVAILABLE then
 				if X.IsEnemyPickRune(rune.location) then return BOT_MODE_DESIRE_NONE end
 				if rune.distance <= 2800 then
 					resDesire = X.GetScaledDesire(BOT_MODE_DESIRE_VERYHIGH, rune.distance, 3400)
 				end
+			elseif isOpeningBounty and DotaTime() >= 0 and DotaTime() <= 4.0 and rune.distance <= 800 then
+				resDesire = 0.90
 			elseif rune.location == RUNE_BOUNTY_1 or rune.location == RUNE_BOUNTY_2 then
 				if rune.status == RUNE_STATUS_AVAILABLE
 				and (isOpeningBounty or postLaning or isOwnBounty or X.IsTeamMustSaveRune(rune.location) or rune.distance <= 1400)
 				then
 					if X.IsEnemyPickRune(rune.location) then return BOT_MODE_DESIRE_NONE end
 
-					if postLaning and rune.distance <= 2400 then
-						resDesire = X.GetScaledDesire(0.90, rune.distance, 3400)
+					if postLaning and rune.distance <= 2600 then
+						resDesire = X.GetScaledDesire(0.92, rune.distance, 3600)
 					elseif isOwnBounty and (botPos >= 4 or postLaning or rune.distance <= 2600) then
-						-- Own jungle bounty: high enough desire (0.82-0.90) from up to 5400u so supports collect on time!
-						resDesire = Clamp(RemapValClamped(rune.distance, 0, 5400, 0.90, 0.80), 0.78, 0.90)
+						-- Own jungle bounty: high enough desire (0.82-0.91) from up to 5400u so supports collect on time!
+						resDesire = Clamp(RemapValClamped(rune.distance, 0, 5400, 0.91, 0.80), 0.78, 0.91)
 					elseif bBottle or (botPos >= 4 and not X.IsThereAllyWithBottle(vRuneLocation, 1600)) then
-						resDesire = X.GetScaledDesire(0.88, rune.distance, 4200)
+						resDesire = X.GetScaledDesire(0.90, rune.distance, 4200)
 					else
-						resDesire = X.GetScaledDesire(BOT_MODE_DESIRE_HIGH, rune.distance, 3800)
+						resDesire = X.GetScaledDesire(0.84, rune.distance, 3800)
 					end
 				elseif rune.status == RUNE_STATUS_UNKNOWN
-					and rune.distance >= 240
-					and bountySpawnWindow
+					and canMoveOrHold
+					and DotaTime() >= 162
+				then
+					-- Collect during respawn window (up to 5400u for own jungle) OR check missed fogged bounties
+					-- sitting uncollected in our jungle/nearby so they NEVER sit in fog and stack!
+					if bountySpawnWindow
 					and ((isOwnBounty and (botPos >= 4 or postLaning) and rune.distance <= 5400)
 						or rune.distance <= nProximityRadius * 2.0)
-				then
-					resDesire = isOwnBounty
-						and Clamp(RemapValClamped(rune.distance, 0, 5400, 0.88, 0.78), 0.76, 0.88)
-						or X.GetScaledDesire(BOT_MODE_DESIRE_HIGH, rune.distance, nProximityRadius * 2.0)
+					then
+						resDesire = isOwnBounty
+							and Clamp(RemapValClamped(rune.distance, 0, 5400, 0.90, 0.79), 0.78, 0.90)
+							or X.GetScaledDesire(0.84, rune.distance, nProximityRadius * 2.2)
+					elseif DotaTime() >= 180
+					and ((isOwnBounty and (botPos >= 4 or postLaning) and rune.distance <= 3600)
+						or rune.distance <= 2200)
+					then
+						resDesire = isOwnBounty
+							and Clamp(RemapValClamped(rune.distance, 0, 3600, 0.88, 0.78), 0.77, 0.88)
+							or X.GetScaledDesire(0.82, rune.distance, 2600)
+					end
 				elseif rune.status == RUNE_STATUS_MISSING
-					and rune.distance >= 240
-					and (minute % 3 == 2 and second >= 45)
-					and ((isOwnBounty and botPos >= 4 and rune.distance <= 5400)
+					and canMoveOrHold
+					and ((minute % 3 == 2 and second >= 42) or (minute % 3 == 0 and second <= 3))
+					and ((isOwnBounty and (botPos >= 4 or postLaning) and rune.distance <= 5400)
 						or rune.distance <= nProximityRadius * 1.8)
 				then
 					resDesire = isOwnBounty
-						and Clamp(RemapValClamped(rune.distance, 0, 5400, 0.86, 0.76), 0.75, 0.86)
-						or X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius * 2.5)
+						and Clamp(RemapValClamped(rune.distance, 0, 5400, 0.89, 0.78), 0.77, 0.89)
+						or X.GetScaledDesire(0.80, rune.distance, nProximityRadius * 2.4)
 				end
 			else
 				-- Power rune / water rune
@@ -483,22 +502,22 @@ function GetDesire()
 					elseif nRuneType == RUNE_WATER and (bBottle or isMidLaner or botHP < 0.70 or botMP < 0.65) then
 						resDesire = X.GetScaledDesire(0.91, rune.distance, 3400)
 					elseif nRuneType == RUNE_WATER then
-						resDesire = X.GetScaledDesire(0.84, rune.distance, 2600)
-					elseif bBottle or isMidLaner or (postLaning and rune.distance <= 2600) then
+						resDesire = X.GetScaledDesire(0.86, rune.distance, 2600)
+					elseif bBottle or isMidLaner or (postLaning and rune.distance <= 2800) then
 						resDesire = X.GetScaledDesire(0.92, rune.distance, 4000)
 					else
-						resDesire = X.GetScaledDesire(0.86, rune.distance, 3200)
+						resDesire = X.GetScaledDesire(0.88, rune.distance, 3400)
 					end
-				elseif rune.status == RUNE_STATUS_UNKNOWN and rune.distance >= 240 and DotaTime() > 108 then
-					local shouldContestNow = isDenySnatch or powerPreWindow or (minute % 2 == 0 and second <= 45) or postLaning
-					if shouldContestNow and (isDenySnatch or bBottle or isMidLaner or (not J.IsEarlyGame() and botPos <= 3) or rune.distance <= 2200) then
-						local baseD = (isDenySnatch or isMidLaner or bBottle) and 0.88 or 0.82
+				elseif rune.status == RUNE_STATUS_UNKNOWN and canMoveOrHold and DotaTime() > 108 then
+					local shouldContestNow = isDenySnatch or powerPreWindow or (minute % 2 == 0 and second <= 55) or postLaning
+					if shouldContestNow and (isDenySnatch or bBottle or isMidLaner or postLaning or rune.distance <= 2600) then
+						local baseD = (isDenySnatch or isMidLaner or bBottle) and 0.90 or 0.85
 						resDesire = X.GetScaledDesire(baseD, rune.distance, 3800)
-					elseif rune.distance <= nProximityRadius * 1.6 then
-						resDesire = X.GetScaledDesire(BOT_MODE_DESIRE_MODERATE, rune.distance, nProximityRadius * 1.8)
+					elseif rune.distance <= 2400 then
+						resDesire = X.GetScaledDesire(0.82, rune.distance, 2800)
 					end
-				elseif rune.status == RUNE_STATUS_MISSING and powerPreWindow and rune.distance <= 3200 then
-					local baseD = (isDenySnatch or isMidLaner or bBottle) and 0.88 or 0.78
+				elseif rune.status == RUNE_STATUS_MISSING and canMoveOrHold and powerPreWindow and rune.distance <= 3200 then
+					local baseD = (isDenySnatch or isMidLaner or bBottle) and 0.90 or 0.82
 					resDesire = X.GetScaledDesire(baseD, rune.distance, 3400)
 				end
 			end
@@ -987,6 +1006,10 @@ function X.IsPowerRune(nRuneLoc)
 end
 
 function X.IsMissing(nRune)
+	-- Never treat a rune as missing during the 0:00 horn spawn grace or active respawn arrival window!
+	if DotaTime() <= 4.0 or IsNearRuneRespawnWindow(nRune) then
+		return false
+	end
 	local preSec = (nRune == RUNE_BOUNTY_1 or nRune == RUNE_BOUNTY_2) and 42 or 48
 	if second < preSec and GetRuneStatus(nRune) == RUNE_STATUS_MISSING then
 		return true
@@ -1028,17 +1051,17 @@ function X.IsUnitAroundLocation(vLoc, nRadius)
 end
 
 function X.GetScaledDesire(nBase, nCurrDist, nMaxDist)
-	-- Local enhancement: cap desire for distant runes in late game
+	-- Keep passing-by rune desire competitive against FARM/ROAM/WARD while capping very distant late-game detours
 	local maxDesire = 0.92
-	if nCurrDist > 2000 and (J.IsLateGame() or J.GetDistanceFromEnemyFountain(bot) < 5500) then
-		maxDesire = 0.55
+	if nCurrDist > 2400 and (J.IsLateGame() or J.GetDistanceFromEnemyFountain(bot) < 5000) then
+		maxDesire = 0.74
 	elseif nCurrDist > 1200 then
-		maxDesire = 0.85
+		maxDesire = 0.88
 	end
 	local hp = J.GetHP(bot)
-	local resDesire = Clamp(nBase * RemapValClamped(nCurrDist, 0, nMaxDist, 1, 0.5), 0, maxDesire)
-	if hp < 0.6 then
-		resDesire = RemapValClamped(hp, 0, 0.8, 0, resDesire)
+	local resDesire = Clamp(nBase * RemapValClamped(nCurrDist, 0, nMaxDist, 1, 0.72), 0, maxDesire)
+	if hp < 0.40 then
+		resDesire = RemapValClamped(hp, 0, 0.50, 0, resDesire)
 	end
 	return resDesire
 end

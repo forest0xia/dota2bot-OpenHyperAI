@@ -115,6 +115,7 @@ local State = {
 	tormentorHumanWaitDeadline = nil, -- DotaTime() deadline for human arrival when bots alone cannot kill Tormentor
 	tormentorLastHumanCallAt = nil,   -- DotaTime() of last 10s countdown chat callout to human
 	lastTormentorPingTime = -1,       -- GameTime() of last handled human ping on Tormentor
+	tormentorWeakAnnouncedCycle = -1, -- tormentorKilledCount cycle where pre-spawn "too weak" callout was already sent
 	tormentorEmptyPitSightSince = nil,-- continuous direct vision timestamp when active corner pit is empty
 	tormentorEnemySeenAtPitAt = -999, -- last time >=2 enemies were spotted inside active Tormentor pit
 	tormentorLifecycleLastTick = -100,-- throttle for passive lifecycle monitor inside UpdateTracker
@@ -1671,51 +1672,80 @@ local function CountAliveOuterTowers(team)
 	return n
 end
 
-local function CanTeamTakeRoshanNow(now, isWindow)
-	local turbo = IsTurbo()
-	local totalPhysDps = 0
-	local totalLevel = 0
-	local aliveCount = 0
-	local hasRoshKiller = false
-	for _, ally in pairs(State.allies) do
-		if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() then
-			aliveCount = aliveCount + 1
-			local u = ally.unit
-			local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 60
-			local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.4
-			if spa <= 0.12 then spa = 1.4 end
-			totalPhysDps = totalPhysDps + (dmg / spa)
-			totalLevel = totalLevel + (ally.level or (u.GetLevel and u:GetLevel()) or 1)
-			local uName = u:GetUnitName()
-			if ROSH_KILLER_HEROES[uName] or J.HasItem(u, 'item_desolator') or J.HasItem(u, 'item_assault') or J.HasItem(u, 'item_solar_crest') then
-				hasRoshKiller = true
+local function IsEnemyPressingAnyT2OrHGLane()
+	local myTeam = GetTeam()
+	for _, lane in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+		local slots = LANE_TOWER_SLOTS[lane]
+		local t1 = GetTower(myTeam, slots[1])
+		-- Check any lane where T1 has already fallen (enemies pressing T2 or T3!)
+		if t1 == nil or t1:IsNull() or not t1:IsAlive() then
+			local pushed, cnt = IsEnemyPushingOurLane(lane)
+			if pushed and cnt >= 2 then
+				return true, lane, cnt
 			end
 		end
 	end
-	if aliveCount < 4 then return false end
-	local avgLevel = totalLevel / aliveCount
+	return false, nil, 0
+end
 
-	if isWindow then
-		-- 2+ enemies dead >30s: allow early Roshan once squad has real kill power (not Lv 7 paper lineup)
-		return avgLevel >= (turbo and 9.0 or 10.0) or totalPhysDps >= 330 or (hasRoshKiller and totalPhysDps >= 270)
+local function IsEnemyThreateningOurHighGround()
+	local myTeam = GetTeam()
+	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1 then
+		return true
 	end
-
-	-- Pure stalemate Roshan (5v5 enemies alive): require mid-game timing + real Roshan DPS + not clearly losing
-	local stalemateMinTime = turbo and (12 * 60) or (18 * 60)
-	if now < stalemateMinTime then
-		local earlyTime = turbo and (10.5 * 60) or (15 * 60)
-		if not (now >= earlyTime and hasRoshKiller and totalPhysDps >= 430 and avgLevel >= 10.5) then
-			return false
+	for _, lane in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+		local t3 = GetTower(myTeam, LANE_TOWER_SLOTS[lane][3])
+		if t3 ~= nil and not t3:IsNull() and t3:IsAlive() then
+			if J.Utils.CountEnemyHeroesNear(t3:GetLocation(), 1850) >= 2 then
+				return true
+			end
 		end
 	end
-	local minDps = hasRoshKiller and 330 or 390
-	if avgLevel < (turbo and 10.0 or 11.0) or totalPhysDps < minDps then
+	return false
+end
+
+local function CanTeamTakeRoshanNow(now, isWindow)
+	local turbo = IsTurbo()
+	local aliveUnits = {}
+	local totalLevel = 0
+	for _, ally in pairs(State.allies) do
+		if ally.alive and ally.unit ~= nil and not ally.unit:IsNull() then
+			aliveUnits[#aliveUnits + 1] = ally.unit
+			totalLevel = totalLevel + (ally.level or (ally.unit.GetLevel and ally.unit:GetLevel()) or 1)
+		end
+	end
+	if #aliveUnits < 4 then return false end
+	local avgLevel = totalLevel / #aliveUnits
+
+	-- Always verify real 7.42 Roshan armor/HP/sustain feasibility (prevents Lv10-11 paper squads dying to Roshan!)
+	local eval = S.EvaluateRoshanSquadCanKill and S.EvaluateRoshanSquadCanKill(aliveUnits, now, turbo, true) or nil
+	if eval ~= nil and not eval.canKill then
+		return false
+	end
+
+	if isWindow then
+		return avgLevel >= (turbo and 9.0 or 10.0) and (eval == nil or eval.killSec <= 35.0)
+	end
+
+	-- Pure stalemate Roshan (5v5 enemies alive): require mid-game timing, faster clean kill (<=30s),
+	-- no active enemy T2/T3 lane push against us, and not trailing heavily!
+	if IsEnemyPressingAnyT2OrHGLane() or IsEnemyThreateningOurHighGround() then
+		return false
+	end
+	local stalemateMinTime = turbo and (12 * 60) or (18 * 60)
+	if now < stalemateMinTime then
+		return false
+	end
+	if avgLevel < (turbo and 10.5 or 11.5) then
+		return false
+	end
+	if eval ~= nil and eval.killSec > 30.0 then
 		return false
 	end
 	local myTeam = GetTeam()
 	local enemyTeam = GetOpposingTeam()
 	local nwLead = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
-	if nwLead < -2500 then
+	if nwLead < -2000 then
 		return false
 	end
 	if CountAliveOuterTowers(myTeam) + 2 <= CountAliveOuterTowers(enemyTeam) then
@@ -2440,8 +2470,11 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 		desire = 0
 	end
 
-	-- Don't force a near-dead bot to die on an outer T1/T2 tower (allow RETREAT to save them)
-	if tier <= 2 and desire > 0 and J.GetHP(bot) < 0.28 then
+	-- Don't trap a near-dead bot (<28% HP, e.g. exiting Roshan at 4% HP!) in 0.96 defend oscillation
+	-- when the Ancient itself isn't under direct attack: let them heal 6s at fountain first!
+	local ourAncCheck = GetAncient(GetTeam())
+	local ancientThreatened = ourAncCheck ~= nil and J.Utils.CountEnemyHeroesNear(ourAncCheck:GetLocation(), 1600) >= 1
+	if tier <= 3 and not ancientThreatened and desire > 0 and J.GetHP(bot) < 0.28 then
 		desire = desire * 0.45
 	end
 
@@ -3918,6 +3951,25 @@ function S.EvaluateTormentorDecision(bot)
 		State.tormentorHumanWaitDeadline = nil
 		State.tormentorLastHumanCallAt = nil
 
+		-- Pre-spawn callout: within 60s before Tormentor spawns, if the team evaluates that our full squad
+		-- cannot beat Tormentor safely, explicitly announce it ONCE in team chat so human players know why we aren't gathering!
+		if bot ~= nil and not bot:IsNull() and bot:IsAlive()
+		and now >= nextSpawn - 60.0 and now < nextSpawn
+		and not S.IsRoshanCommitted()
+		and State.tormentorWeakAnnouncedCycle ~= State.tormentorKilledCount then
+			local eligibleCycle = (State.tormentorKilledCount == 0) or ((State.totalAllyNW - State.totalEnemyNW) < 3500)
+			if eligibleCycle and not EvaluateTeamTormentorReadiness(nextSpawn, turbo, false) then
+				local secLeft = math.max(1, math.ceil(nextSpawn - now))
+				local fmt = Localization.Get('say_tormentor_prespawn_weak')
+				if fmt then
+					local okFmt, msg = pcall(string.format, fmt, secLeft)
+					if SendTeamChatOnce(bot, 'tormentor_weak_pre_' .. tostring(State.tormentorKilledCount), okFmt and msg or fmt, 180) then
+						State.tormentorWeakAnnouncedCycle = State.tormentorKilledCount
+					end
+				end
+			end
+		end
+
 		-- Post-kill Alleviation healing zone (7.42: 900u radius, 15s duration):
 		-- Stay inside the free healing aura for a few seconds after killing Tormentor instead of walking home injured!
 		local healLoc = State.tormentorPostKillLoc
@@ -4623,6 +4675,14 @@ function S.EvaluateRoshanDecision(bot)
 		elseif ancientUnderSiege then
 			shouldExit = true
 			exitReason = "ancient_siege"
+		elseif camp.reason ~= "rosh_human_ping" and IsEnemyThreateningOurHighGround() then
+			local roshHpCheck = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive())
+				and J.GetHP(State.roshanLiveUnit) or 1.0
+			-- Never trade our High Ground / T3 + Barracks for a Roshan that isn't almost dead (>35% HP)!
+			if camp.stage ~= "attack" or roshHpCheck > 0.35 then
+				shouldExit = true
+				exitReason = "enemy_pressing_hg"
+			end
 		elseif camp.stage == "attack" then
 			-- Track when the squad actually engages Roshan inside the pit (not walking time from enemy HG!)
 			local roshHpPct = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive())
@@ -4641,23 +4701,36 @@ function S.EvaluateRoshanDecision(bot)
 			if totalCampaignDur >= 105.0 and roshHpPct > 0.45 then
 				shouldExit = true
 				exitReason = "squad_battered"
-			elseif pitCombatDur >= 18.0 and roshHpPct > 0.55 then
-				-- Abort if squad is getting battered inside the pit without making real progress on Roshan
-				local pitCores, pitCoreHp, lowPitAllies, totalPitAllies = 0, 0, 0, 0
+			elseif pitCombatDur >= 6.0 and roshHpPct > 0.12 then
+				-- Abort BEFORE anyone dies to Roshan: inspect pit fighters' highest remaining HP & core average!
+				-- (Never lock behind roshHpPct > 0.55 — Dire lost 2 heroes when Roshan was ~45% HP!)
+				local pitCores, pitCoreHp = 0, 0
+				local pitFighters, maxFighterHpPct, maxFighterHp = 0, 0, 0
 				for _, ally in pairs(State.allies) do
-					if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, roshLoc) <= 1800 then
-						totalPitAllies = totalPitAllies + 1
-						local hp = ally.hp or 1.0
-						if hp < 0.35 then lowPitAllies = lowPitAllies + 1 end
-						if ally.pos ~= nil and ally.pos <= 3 then
-							pitCores = pitCores + 1
-							pitCoreHp = pitCoreHp + hp
+					if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull() then
+						local dPit = J.GetDistance(ally.loc, roshLoc)
+						if dPit <= 1150 then
+							local isCore = (ally.pos ~= nil and ally.pos <= 3)
+							local isFighter = isCore or dPit <= 560
+							if isFighter then
+								local hpPct = ally.hp or 1.0
+								local rawHp = ally.unit:GetHealth() or 0
+								pitFighters = pitFighters + 1
+								if hpPct > maxFighterHpPct then maxFighterHpPct = hpPct end
+								if rawHp > maxFighterHp then maxFighterHp = rawHp end
+								if isCore then
+									pitCores = pitCores + 1
+									pitCoreHp = pitCoreHp + hpPct
+								end
+							end
 						end
 					end
 				end
-				if (pitCores >= 1 and (pitCoreHp / pitCores) < 0.36)
-				or (totalPitAllies >= 2 and lowPitAllies >= 2)
-				or pitCombatDur >= 65.0
+				local avgCoreHp = (pitCores >= 1) and (pitCoreHp / pitCores) or maxFighterHpPct
+				if (pitFighters >= 1 and (maxFighterHpPct < 0.26 or maxFighterHp < 340))
+				or (pitCores >= 1 and avgCoreHp < 0.30 and roshHpPct > 0.18)
+				or (pitCombatDur >= 20.0 and roshHpPct > 0.50 and avgCoreHp < 0.42)
+				or (pitCombatDur >= 60.0 and roshHpPct > 0.25)
 				then
 					shouldExit = true
 					exitReason = "squad_battered"

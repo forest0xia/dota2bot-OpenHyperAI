@@ -1175,8 +1175,8 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         bot._defendReason = defenseEval.decision
     end
     if panic.active then
-        local criticalLowHG = jmz.GetHP(bot) < 0.25 and bot:WasRecentlyDamagedByAnyHero(2.5) and enemiesAtAncient == 0
-        local effectivePanicFloor = criticalLowHG and 0.65 or panic.floor
+        local criticalLowHG = jmz.GetHP(bot) < 0.28 and enemiesAtAncient == 0
+        local effectivePanicFloor = criticalLowHG and 0.55 or panic.floor
         nDefendDesire = math.max(nDefendDesire, effectivePanicFloor)
         bot._defendReason = criticalLowHG and "panic_hg_low_hp_yield" or "panic_hg_ancient"
     end

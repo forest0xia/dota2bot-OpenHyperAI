@@ -167,9 +167,29 @@ local function IsRealHeroUnit(u)
 	return true
 end
 
--- Check if another allied unit (illusion/dominated/summon, OR another actively engaging ally hero)
--- is at Roshan so stepping back rotates aggro cleanly without resetting Roshan!
-local function HasOtherRoshanTanker(rosh)
+-- Highest-Current-HP Tanking Rule for Roshan:
+-- Always let the pit-participating teammate with the HIGHEST CURRENT HP tank Roshan!
+-- Returns true ONLY when:
+--   1. An allied summon / illusion / dominated creep is at Roshan (summons always tank first), OR
+--   2. Another alive real allied hero participating in the Roshan pit (not an outside-pit ranged
+--      caster watcher) currently has strictly higher raw HP than `bot`!
+-- If `bot` IS the highest-current-HP hero in the pit, returns false -> `bot` NEVER steps back!
+local function IsOutsidePitCasterWatcher(u, rLoc)
+	if u == nil or u:IsNull() then return true end
+	local uDist = GetUnitToLocationDistance(u, rLoc)
+	if uDist <= 420 then return false end
+	local uRange = (u.GetAttackRange and u:GetAttackRange()) or 150
+	if uRange <= 350 then return false end
+	local uPos = J.GetPosition(u)
+	if uPos ~= nil and uPos <= 3 then return false end
+	if J.IsCore(u) then return false end
+	local dmg = (u.GetAttackDamage and u:GetAttackDamage()) or 60
+	local spa = (u.GetSecondsPerAttack and u:GetSecondsPerAttack()) or 1.5
+	if spa <= 0.12 then spa = 1.5 end
+	return (dmg / spa) < 95.0 and not J.HasItem(u, 'item_desolator') and not J.HasItem(u, 'item_assault')
+end
+
+local function HasHigherHpRoshanTanker(rosh)
 	local rLoc = rosh:GetLocation()
 	-- 1. Allied illusions / dominated creeps / summons never step back -> real heroes always let them tank!
 	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIED_CREEPS) or {}) do
@@ -186,13 +206,17 @@ local function HasOtherRoshanTanker(rosh)
 		end
 	end
 
-	-- 2. Another alive real allied hero currently attacking/tanking Roshan (not currently stepping back!)
+	-- 2. Compare raw current HP against other pit-participating allied heroes (always highest current HP tanks!)
+	local myHp = bot:GetHealth() or 0
+	local myHpPct = J.GetHP(bot)
+	local hpMargin = (myHpPct < 0.26) and 25 or 60
 	for i = 1, 5 do
 		local m = GetTeamMember(i)
 		if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion() then
 			local d = GetUnitToLocationDistance(m, rLoc)
-			if d <= 750 and J.GetHP(m) >= 0.22 then
-				if m:GetAttackTarget() == rosh or d <= 360 then
+			if d <= 720 and not IsOutsidePitCasterWatcher(m, rLoc) then
+				local mHp = m:GetHealth() or 0
+				if mHp > myHp + hpMargin then
 					return true
 				end
 			end
@@ -481,19 +505,37 @@ function Think()
 			bot._ursaPrechargingRosh = false
 		end
 
+		-- Highest-Current-HP Tanking Rule:
+		--   * If `bot` IS the highest current HP ally in the pit (`not higherTanker`): DO NOT step back — tank steadily!
+		--   * If another pit ally (or summon) has HIGHER current HP (`higherTanker == true`):
+		--       - If critically low (<25% HP while Roshan >8% HP), hold safely outside pit Slam range (`pitWatchLoc`)!
+		--       - If currently being hit by Roshan, step back briefly to hand off Roshan aggro cleanly!
 		if not dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.04 then
-			if now >= fRoshStepBackUntil and IsBeingAttackedByRoshan(rosh, now) and HasOtherRoshanTanker(rosh) then
-				fRoshStepBackUntil = now + RandomFloat(1.1, 1.7)
-				fRoshAggroSince = 0
-			end
-
-			if now < fRoshStepBackUntil then
-				-- Keep bot:SetTarget(rosh) so illusions/dominated units keep attacking Roshan while real hero steps back!
-				bot:SetTarget(rosh)
-				-- Step back only ~285u toward inner pit rim (far enough to hand off melee aggro, without leaving the pit!)
-				local stepBackLoc = J.VectorTowards(rLoc, pitWatchLoc, 285)
-				bot:Action_MoveToLocation(stepBackLoc)
-				return
+			local higherTanker = HasHigherHpRoshanTanker(rosh)
+			local myHpPct = J.GetHP(bot)
+			if not higherTanker then
+				-- We have the highest current HP in the pit -> cancel any step-back and tank Roshan steadily!
+				fRoshStepBackUntil = 0
+			else
+				if myHpPct < 0.25 and J.GetHP(rosh) > 0.08 then
+					bot:SetTarget(rosh)
+					local safeOutLoc = J.VectorTowards(rLoc, pitWatchLoc, 480)
+					if GetUnitToLocationDistance(bot, safeOutLoc) > 120 then
+						bot:Action_MoveToLocation(safeOutLoc)
+					end
+					return
+				end
+				if now >= fRoshStepBackUntil and IsBeingAttackedByRoshan(rosh, now) then
+					fRoshStepBackUntil = now + RandomFloat(1.4, 2.1)
+					fRoshAggroSince = 0
+				end
+				if now < fRoshStepBackUntil then
+					-- Keep bot:SetTarget(rosh) so illusions/dominated units keep attacking Roshan while real hero steps back!
+					bot:SetTarget(rosh)
+					local stepBackLoc = J.VectorTowards(rLoc, pitWatchLoc, 315)
+					bot:Action_MoveToLocation(stepBackLoc)
+					return
+				end
 			end
 		end
 

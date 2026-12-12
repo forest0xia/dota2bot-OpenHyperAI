@@ -1162,6 +1162,15 @@ function X.ShouldRun(bot)
 		return 2;
 	end
 
+	-- Never let legacy farm ShouldRun (desire=1.1!) hijack committed team push campaigns, Roshan, or Tormentor!
+	-- High-ground push safety, tower tanking, and fountain refills are governed directly by aba_strategy / mode_retreat / mode_roshan.
+	if Strategy.ShouldJoinPushCampaign(bot)
+	or Strategy.IsRoshanCommitted()
+	or Strategy.GetTormentorLockLevel() ~= "none"
+	then
+		return 0
+	end
+
 	if bot:DistanceFromFountain() < 200
 		and botMode ~= BOT_MODE_RETREAT
 		and ( J.GetHP(bot) + J.GetMP(bot) < 1.7 )
@@ -1183,27 +1192,6 @@ function X.ShouldRun(bot)
 		end
 	end
 
-	if not X.IsThereT3Detroyed() 
-	   and aliveEnemyCount >= 3 
-	   and #hAllyHeroList < aliveEnemyCount + 2
-	   and not J.Role.IsPvNMode()
-	   and ( DotaTime() % 600 > 285 or DotaTime() < 18 * 60 )--处于夜间或小于18分钟
-	then
-		local allyLevel = J.GetAverageLevel(false);
-		local enemyLevel = J.GetAverageLevel(true);
-		if enemyFountainDistance < 4765
-		then
-			local nAllyLaneCreeps = bot:GetNearbyLaneCreeps(550,false);
-			if( allyLevel - 4 < enemyLevel and allyLevel < 24 )
-			   and not ( allyLevel - 2 > enemyLevel and aliveEnemyCount == 3)
-			   and #nAllyLaneCreeps <= 4
-			then
-				return 1.33;
-			end
-		end
-				
-	end
-	
 	-- 前期线上别顶着小兵打太凶
 	if botLevel < 5
 	and bot:WasRecentlyDamagedByCreep(1)
