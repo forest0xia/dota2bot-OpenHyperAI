@@ -1640,6 +1640,19 @@ ____exports.HeroRolesMap = {
         pusher = 0,
         ranged = 0,
         healer = 0
+    },
+    [HeroName.Bex] = {
+        carry = 0,
+        disabler = 2,
+        durable = 1,
+        escape = 0,
+        initiator = 2,
+        jungler = 0,
+        nuker = 2,
+        support = 2,
+        pusher = 1,
+        ranged = 1,
+        healer = 0
     }
 }
 ____exports.InvisHeroes = {

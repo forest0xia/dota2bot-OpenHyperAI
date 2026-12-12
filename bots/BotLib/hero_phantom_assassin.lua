@@ -498,7 +498,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() then
+	if not abilityW:IsFullyCastable() or bot:IsRooted() then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 

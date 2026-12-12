@@ -217,7 +217,7 @@ function X.SkillsComplement()
 
 	--计算天赋可能带来的变化
 	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 250 end
+	if aether ~= nil then aetherRange = 200 end
 
 
 	castRDesire			 = X.ConsiderR()
@@ -677,7 +677,7 @@ function X.ConsiderW()
 		local nNeutrals = bot:GetNearbyNeutralCreeps( 800 )
 		if DotaTime()%60>52 and DotaTime()%60 < 54.5
 			and  J.IsValid( nNeutrals[1] )
-			and not nNeutrals[1]:WasRecentlyDamagedByAnyHero( 3.0 )
+			and J.GetHP( nNeutrals[1] ) >= 0.99
 		then
 			return BOT_ACTION_DESIRE_HIGH, nNeutrals[1]
 		end

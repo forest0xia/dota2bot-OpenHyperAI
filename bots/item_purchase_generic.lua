@@ -7,8 +7,87 @@ local Item = require( GetScriptDirectory()..'/FunLib/aba_item' )
 local Role = require( GetScriptDirectory()..'/FunLib/aba_role' )
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
 local Utils = require( GetScriptDirectory()..'/FunLib/utils')
+local CounterItems = require( GetScriptDirectory()..'/FunLib/aba_counter_items')
 
 local X = {}
+
+-- Guard against Dota 2 invalid order (70) "Item cannot be sold" & (68) "Can't pick up item, no room in inventory"
+local UNSELLABLE_ITEMS = {
+	item_aegis = true,
+	item_rapier = true,
+	item_gem = true,
+	item_cheese = true,
+	item_refresher_shard = true,
+	item_roshans_banner = true,
+	item_moon_shard = true,
+	item_tpscroll = true,
+	item_tango_single = true,
+	item_famango = true,
+	item_great_famango = true,
+	item_greater_famango = true,
+	item_grisgris = true,
+	item_foragers_kit = true,
+	item_foragers_health = true,
+	item_foragers_mana = true,
+	item_foragers_stats = true,
+	item_tier1_token = true,
+	item_tier2_token = true,
+	item_tier3_token = true,
+	item_tier4_token = true,
+	item_tier5_token = true,
+	item_revenants_brooch = true,
+	item_medallion_of_courage = true,
+	item_ultimate_scepter_roshan = true,
+	item_aghanims_shard_roshan = true,
+	item_recipe_fallen_sky = true,
+	item_recipe_trident = true,
+	item_ward_observer = true,
+	item_ward_sentry = true,
+	item_ward_dispenser = true,
+	item_dormant_curio = true,
+}
+
+local MAIN_ONLY_PICKUP_ITEMS = {
+	item_aegis = true,
+	item_rapier = true,
+	item_gem = true,
+	item_roshans_banner = true,
+	item_cheese = true,
+	item_refresher_shard = true,
+}
+
+local function HasEmptyMainSlot(hBot)
+	for slot = 0, 5 do
+		if hBot:GetItemInSlot(slot) == nil then
+			return true
+		end
+	end
+	return false
+end
+
+local function CanSafelySellItem(hBot, hItem)
+	if hBot == nil or hItem == nil or hItem:IsNull() or not hBot:IsAlive() then return false end
+	-- Exact shop trigger: DistanceFromFountain()/DistanceFromSecretShop() == 0 inside shop zone (>0 rejects with order 70)
+	if GetGameMode() ~= 23 and hBot:DistanceFromFountain() > 0 and hBot:DistanceFromSecretShop() > 0 then
+		return false
+	end
+	local name = hItem:GetName()
+	if name == nil or UNSELLABLE_ITEMS[name] then return false end
+	if string.find(name, 'token') or string.find(name, 'famango') or string.find(name, 'foragers') or string.find(name, 'enhancement_') then
+		return false
+	end
+	local cost = GetItemCost(name) or 0
+	if cost <= 0 then return false end
+	return true
+end
+
+local function SafeSellItem(hBot, hItem)
+	if CanSafelySellItem(hBot, hItem) then
+		hBot:ActionImmediate_SellItem(hItem)
+		return true
+	end
+	return false
+end
 
 if bot:IsInvulnerable()
 	or not bot:IsHero()
@@ -40,7 +119,7 @@ local sItemSellList = BotBuild['sSellList']
 
 if sPurchaseList == nil then
 	print("[ERROR] Can't load purchase list for: " .. botName)
-	print("Stack Trace:", debug.traceback())
+	if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 	return
 end
 
@@ -97,6 +176,95 @@ local function _buildRequiredCounts(list)
 	return m
 end
 
+-- Recursively expand the FULL base-component recipe for a target item WITHOUT deducting already-owned items.
+-- Fixes the dual-component deadlock (e.g. item_magic_wand requiring 2x item_branches when 1x is already owned,
+-- where Item.GetBasicItems returned only 1x branch and _stillNeeds saw have(1) < required(1) == false!).
+local function _expandFullBasicRecipe(itemName, outList, depth)
+	if itemName == nil or (depth or 0) > 8 then return end
+	local sub = Item[itemName]
+	if type(sub) == "table" and #sub > 0 then
+		for i = 1, #sub do
+			_expandFullBasicRecipe(sub[i], outList, (depth or 0) + 1)
+		end
+	else
+		outList[#outList + 1] = itemName
+	end
+end
+
+local function _buildMissingComponentsForTarget(unit, targetItem)
+	if targetItem == nil or Item.IsItemInHero(targetItem) then
+		return {}, {}
+	end
+	local fullFlat = {}
+	_expandFullBasicRecipe(targetItem, fullFlat, 0)
+	local reqCounts = _buildRequiredCounts(fullFlat)
+
+	-- Track how many of each basic component the hero already owns across slots 0..14 (including already-built sub-composites!)
+	local ownedCounts = {}
+	for slot = 0, 14 do
+		local it = unit:GetItemInSlot(slot)
+		if it ~= nil then
+			local eqName = it:GetName()
+			if reqCounts[eqName] then
+				ownedCounts[eqName] = (ownedCounts[eqName] or 0) + 1
+			else
+				-- Check if an owned composite item is itself a direct/nested sub-recipe of targetItem (e.g. urn inside spirit_vessel)
+				local subFlat = {}
+				_expandFullBasicRecipe(eqName, subFlat, 0)
+				if #subFlat > 1 then
+					local allInTarget = true
+					local subCounts = _buildRequiredCounts(subFlat)
+					for k, cnt in pairs(subCounts) do
+						if (reqCounts[k] or 0) < (ownedCounts[k] or 0) + cnt then
+							allInTarget = false
+							break
+						end
+					end
+					if allInTarget then
+						for k, cnt in pairs(subCounts) do
+							ownedCounts[k] = (ownedCounts[k] or 0) + cnt
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local missing = {}
+	local remainingOwned = {}
+	for k, v in pairs(ownedCounts) do remainingOwned[k] = v end
+	for i = 1, #fullFlat do
+		local comp = fullFlat[i]
+		if (remainingOwned[comp] or 0) > 0 then
+			remainingOwned[comp] = remainingOwned[comp] - 1
+		else
+			missing[#missing + 1] = comp
+		end
+	end
+
+	-- Reverse order so tail-popping buys components in natural recipe order (or spreads cleanly)
+	local buyStack = {}
+	for i = #missing, 1, -1 do
+		buyStack[#buyStack + 1] = missing[i]
+	end
+	return buyStack, reqCounts
+end
+
+local UPGRADED_BOOTS_LIST = {
+	'item_phase_boots', 'item_power_treads', 'item_tranquil_boots', 'item_arcane_boots',
+	'item_guardian_greaves', 'item_travel_boots', 'item_travel_boots_2',
+	'item_boots_of_bearing', 'item_berserkers_sabatons',
+}
+
+local function _hasUpgradedBoots(hBot)
+	for i = 1, #UPGRADED_BOOTS_LIST do
+		if hBot:FindItemSlot(UPGRADED_BOOTS_LIST[i]) >= 0 then
+			return true
+		end
+	end
+	return false
+end
+
 -- Items that should never be re-bought in ARDM after hero swap
 -- (early game consumables / cheap items that waste gold mid-late game)
 local tARDMNeverRebuy = {
@@ -126,6 +294,7 @@ local function _stillNeeds(itemName)
 			item_arcane_boots = true, item_tranquil_boots = true,
 			item_travel_boots = true, item_travel_boots_2 = true,
 			item_guardian_greaves = true, item_boots_of_bearing = true,
+			item_berserkers_sabatons = true,
 		}
 		if Item.HasBootsInMainSolt(bot) and not tBootsUpgrades[currentTarget] then
 			return false
@@ -453,7 +622,7 @@ function ItemPurchaseThink()
 		local ok, newBuild = pcall(dofile, GetScriptDirectory().."/BotLib/"..heroFile)
 		if ok and newBuild ~= nil and newBuild['sBuyList'] ~= nil then
 			BotBuild = newBuild
-			sPurchaseList = newBuild['sBuyList']
+			sPurchaseList = CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], BotBuild)
 			sItemSellList = newBuild['sSellList']
 		else
 			sPurchaseList = {}
@@ -461,12 +630,9 @@ function ItemPurchaseThink()
 		end
 
 		-- Rebuild purchase list, skipping owned items, duplicate boots, early items
-		local bHasBoots = Item.HasBuyBoots(bot)
-			or Item.HasItem(bot, 'item_guardian_greaves')
-			or Item.HasItem(bot, 'item_travel_boots')
-			or Item.HasItem(bot, 'item_travel_boots_2')
-			or Item.HasItem(bot, 'item_boots_of_bearing')
-		local tSkipBoots = {
+		local bHasUpgradedBoots = _hasUpgradedBoots(bot)
+		local bHasAnyBoots = bHasUpgradedBoots or Item.HasBuyBoots(bot)
+		local tSkipIfUpgradedBoots = {
 			item_boots = true, item_phase_boots = true, item_power_treads = true,
 			item_tranquil_boots = true, item_arcane_boots = true,
 			-- greaves/bearing/travel are intentional upgrades, don't skip
@@ -481,7 +647,9 @@ function ItemPurchaseThink()
 				bSkip = true
 			elseif GetGameMode() == GAMEMODE_ARDM and DotaTime() > 2 * 60 and tARDMNeverRebuy[itemName] then
 				bSkip = true
-			elseif bHasBoots and tSkipBoots[itemName] then
+			elseif bHasUpgradedBoots and tSkipIfUpgradedBoots[itemName] then
+				bSkip = true
+			elseif bHasAnyBoots and itemName == 'item_boots' then
 				bSkip = true
 			end
 			if not bSkip then
@@ -530,8 +698,9 @@ function ItemPurchaseThink()
 			local item = bot:GetItemInSlot(entry.slot)
 			if item ~= nil then
 				if string.find(entry.name, 'recipe') or entry.cost < 1000 then
-					bot:ActionImmediate_SellItem(item)
-					print("[ARDM] Sold: "..entry.name.." (cost: "..entry.cost..")")
+					if SafeSellItem(bot, item) then
+						print("[ARDM] Sold: "..entry.name.." (cost: "..entry.cost..")")
+					end
 				end
 			end
 		end
@@ -547,9 +716,10 @@ function ItemPurchaseThink()
 				if nFreeSlots >= MIN_FREE_SLOTS then break end
 				local item = bot:GetItemInSlot(entry.slot)
 				if item ~= nil then
-					bot:ActionImmediate_SellItem(item)
-					print("[ARDM] Sold (full inv): "..entry.name.." (cost: "..entry.cost..")")
-					nFreeSlots = nFreeSlots + 1
+					if SafeSellItem(bot, item) then
+						print("[ARDM] Sold (full inv): "..entry.name.." (cost: "..entry.cost..")")
+						nFreeSlots = nFreeSlots + 1
+					end
 				end
 			end
 		end
@@ -575,7 +745,7 @@ function ItemPurchaseThink()
 		local ok, newBuild = pcall(dofile, GetScriptDirectory().."/BotLib/"..heroFile)
 		if ok and newBuild ~= nil and newBuild['sBuyList'] ~= nil then
 			BotBuild = newBuild
-			sPurchaseList = newBuild['sBuyList']
+			sPurchaseList = CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], BotBuild)
 			sItemSellList = newBuild['sSellList']
 		end
 
@@ -584,12 +754,9 @@ function ItemPurchaseThink()
 		-- 2. Items whose ALL components the bot already has (final item effectively built)
 		-- 3. Duplicate boots if bot already has boots
 		if sPurchaseList then
-			local bHasBoots = Item.HasBuyBoots(bot)
-				or Item.HasItem(bot, 'item_guardian_greaves')
-				or Item.HasItem(bot, 'item_travel_boots')
-				or Item.HasItem(bot, 'item_travel_boots_2')
-				or Item.HasItem(bot, 'item_boots_of_bearing')
-			local tSkipBoots = {
+			local bHasUpgradedBoots = _hasUpgradedBoots(bot)
+			local bHasAnyBoots = bHasUpgradedBoots or Item.HasBuyBoots(bot)
+			local tSkipIfUpgradedBoots = {
 				item_boots = true, item_phase_boots = true, item_power_treads = true,
 				item_tranquil_boots = true, item_arcane_boots = true,
 				-- greaves/bearing/travel are intentional upgrades, don't skip
@@ -604,8 +771,10 @@ function ItemPurchaseThink()
 				-- Already own it
 				if Item.IsItemInHero(itemName) then
 					bSkip = true
-				-- Duplicate boots
-				elseif bHasBoots and tSkipBoots[itemName] then
+				-- Duplicate boots (only skip tranquil/phase/treads/arcane if upgraded boots already owned!)
+				elseif bHasUpgradedBoots and tSkipIfUpgradedBoots[itemName] then
+					bSkip = true
+				elseif bHasAnyBoots and itemName == 'item_boots' then
 					bSkip = true
 				-- Early game items past laning (same as ARDM)
 				elseif DotaTime() > 10 * 60 and tARDMNeverRebuy[itemName] then
@@ -655,21 +824,131 @@ function ItemPurchaseThink()
 	botStashValue = bot:GetStashValue()
 	botDistanceFromFountain = bot:DistanceFromFountain()
 
-	-- try to recover own dropped items (generic, not only for bear)
-	local dropped = GetDroppedItemList()
-	for _, d in pairs(dropped) do
-		if d ~= nil and d.owner == bot and d.item ~= nil and not string.find(d.item:GetName(), 'token') then
-			local dist = GetUnitToLocationDistance(bot, d.location)
-			if dist > 200 and dist < 1000 then
-				bot:Action_MoveToLocation(d.location)
-			elseif dist <= 100 then
-				bot:Action_PickUpItem(d.item)
-				return
+	-- Dynamic Enemy-Lineup Counter-Item Adaptation:
+	-- Runs once as soon as all 5 enemy heroes are drafted (or at game start), plus a
+	-- post-Radiance live game-state re-evaluation for Alchemist (ahead vs behind adaptation).
+	local function _applyAdaptedPurchaseList(adaptedList, bPreserveCurrent)
+		if adaptedList == nil or #adaptedList == 0 then return end
+		sPurchaseList = adaptedList
+		local bHasUpgradedBoots = _hasUpgradedBoots(bot)
+		local bHasAnyBoots = bHasUpgradedBoots or Item.HasBuyBoots(bot)
+		local tSkipIfUpgradedBoots = {
+			item_boots = true, item_phase_boots = true, item_power_treads = true,
+			item_tranquil_boots = true, item_arcane_boots = true,
+		}
+		-- Recursively mark all components of already-owned upgraded items (e.g. Sabatons -> Armlet/Phase,
+		-- S&Y/Manta -> Yasha, Abyssal -> Basher) so mid-game re-adaptation NEVER re-buys consumed sub-items!
+		local tSatisfiedByUpgrade = {}
+		local function _markComponentsSatisfied(compName, depth)
+			if compName == nil or depth > 4 or tSatisfiedByUpgrade[compName] then return end
+			local sub = Item[compName]
+			if type(sub) == "table" then
+				for _, child in pairs(sub) do
+					if type(child) == "string" then
+						tSatisfiedByUpgrade[child] = true
+						_markComponentsSatisfied(child, depth + 1)
+					end
+				end
+			end
+		end
+		for i = 1, #sPurchaseList do
+			local it = sPurchaseList[i]
+			if Item.IsItemInHero(it) then
+				_markComponentsSatisfied(it, 1)
+			end
+		end
+		-- Also check currently equipped items in inventory/backpack directly (e.g. upgraded items not in new list)
+		for slot = 0, 8 do
+			local eq = bot:GetItemInSlot(slot)
+			if eq ~= nil then
+				_markComponentsSatisfied(eq:GetName(), 1)
+			end
+		end
+
+		local curBuying = bPreserveCurrent and bot.currBuyingItemInPurchaseList or nil
+		local newRev = {}
+		local idx = 0
+		for i = #sPurchaseList, 1, -1 do
+			local itemName = sPurchaseList[i]
+			local bSkip = false
+			if Item.IsItemInHero(itemName) or tSatisfiedByUpgrade[itemName] then
+				bSkip = true
+			elseif bHasUpgradedBoots and tSkipIfUpgradedBoots[itemName] then
+				bSkip = true
+			elseif bHasAnyBoots and itemName == 'item_boots' then
+				bSkip = true
+			elseif currentTime > 8 * 60 and tARDMNeverRebuy[itemName] then
+				bSkip = true
+			elseif curBuying ~= nil and itemName == curBuying then
+				bSkip = true
+			end
+			if not bSkip then
+				idx = idx + 1
+				newRev[idx] = itemName
+			end
+		end
+		if curBuying ~= nil then
+			idx = idx + 1
+			newRev[idx] = curBuying
+		end
+		bot.purchaseListInReverseOrder = newRev
+	end
+
+	if not bot._counterItemsApplied and currentTime >= -45 then
+		local enemyProfile = CounterItems.AnalyzeEnemyLineup()
+		if enemyProfile.count >= 5 or currentTime >= 0 then
+			bot._counterItemsApplied = true
+			local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+			_applyAdaptedPurchaseList(adapted, true)
+		end
+	elseif botName == 'npc_dota_hero_alchemist'
+		and not bot._alchPostRadianceAdapted
+		and Item.HasItem(bot, 'item_radiance')
+	then
+		bot._alchPostRadianceAdapted = true
+		local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+		_applyAdaptedPurchaseList(adapted, true)
+	elseif botName == 'npc_dota_hero_life_stealer'
+		and not bot._lsPostPhaseAdapted
+		and Item.HasItem(bot, 'item_phase_boots')
+	then
+		-- Re-evaluate Lifestealer post-Phase Boots direction (snowball Radiance vs fighting Basher+Yasha/Armlet!)
+		bot._lsPostPhaseAdapted = true
+		local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+		_applyAdaptedPurchaseList(adapted, true)
+	elseif not bot._midGameLiveCounterAdapted and currentTime >= 18 * 60 then
+		-- Mid-game live enemy-item counter check (e.g. enemy stacked Glimmer Capes -> inject Nullifier; Orchid -> Manta!)
+		bot._midGameLiveCounterAdapted = true
+		local liveProfile = CounterItems.AnalyzeEnemyLineup()
+		if liveProfile.liveGlimmerCount >= 2 or botName == 'npc_dota_hero_life_stealer' then
+			local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or sPurchaseList, BotBuild)
+			_applyAdaptedPurchaseList(adapted, true)
+		end
+	end
+
+	-- try to recover own dropped items (only while alive, excluding early consumables & intentionally dropped lotuses, and require free main slot 0..5!)
+	if bot:IsAlive() then
+		local dropped = GetDroppedItemList()
+		for _, d in pairs(dropped) do
+			if d ~= nil and d.owner == bot and d.item ~= nil and not d.item:IsNull() then
+				local dName = d.item:GetName()
+				if HasEmptyMainSlot(bot)
+				and not string.find(dName, 'token')
+				and not string.find(dName, 'famango')
+				and not Utils.HasValue(Item['tEarlyConsumableItem'], dName) then
+					local dist = GetUnitToLocationDistance(bot, d.location)
+					if dist > 200 and dist < 1000 then
+						bot:Action_MoveToLocation(d.location)
+					elseif dist <= 100 then
+						bot:Action_PickUpItem(d.item)
+						return
+					end
+				end
 			end
 		end
 	end
 
-	if bot == Utils.GetLoneDruid(bot).hero then
+	if bot:IsAlive() and bot == Utils.GetLoneDruid(bot).hero then
 		local bear = Utils.GetLoneDruid(bot).bear
 		if bear ~= nil then
 			local hEnemyList = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
@@ -997,7 +1276,8 @@ function ItemPurchaseThink()
 	end
 
 	--交换魂泪的位置避免过早被破坏
-	if currentTime > 180
+	if bot:IsAlive()
+		and currentTime > 180
 		and currentTime < 1800
 		and bot.switchTime < currentTime - 5.6
 	then
@@ -1017,8 +1297,8 @@ function ItemPurchaseThink()
 
 	-- Ward slot management for supports (pos 4/5):
 	-- Move wards to backpack when not actively warding to free up a main slot.
-	-- Move them back to main inventory when entering ward mode.
-	if J.GetPosition(bot) >= 4 and currentTime > (bot._lastWardSwapTime or 0) + 3 then
+	-- Move them back to main inventory when entering ward mode (mode_ward_generic scans slots 0..8!).
+	if bot:IsAlive() and J.GetPosition(bot) >= 4 and currentTime > (bot._lastWardSwapTime or 0) + 3 then
 		local bIsWarding = botMode == BOT_MODE_WARD
 		local tWardNames = { 'item_ward_observer', 'item_ward_sentry', 'item_ward_dispenser' }
 
@@ -1026,20 +1306,42 @@ function ItemPurchaseThink()
 			local wardSlot = bot:FindItemSlot(wardName)
 			if wardSlot >= 0 then
 				if bIsWarding then
-					-- Move ward from backpack (6-8) to main inventory if there's a free slot
+					-- Move ward from backpack (6-8) to main inventory (free slot first, else cheapest non-boots item)
 					if wardSlot >= 6 and wardSlot <= 8 then
+						local targetMain = nil
 						for mainSlot = 0, 5 do
-							local mainItem = bot:GetItemInSlot(mainSlot)
-							if mainItem == nil then
-								bot:ActionImmediate_SwapItems(wardSlot, mainSlot)
-								bot._lastWardSwapTime = currentTime
+							if bot:GetItemInSlot(mainSlot) == nil then
+								targetMain = mainSlot
 								break
 							end
 						end
+						if targetMain == nil then
+							local minCost = 999999
+							for mainSlot = 0, 5 do
+								local it = bot:GetItemInSlot(mainSlot)
+								if it ~= nil then
+									local n = it:GetName()
+									if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem'
+									and not string.find(n, 'boots') and n ~= 'item_power_treads' and n ~= 'item_guardian_greaves' then
+										local c = GetItemCost(n) or 99999
+										if c < minCost then
+											minCost = c
+											targetMain = mainSlot
+										end
+									end
+								end
+							end
+						end
+						if targetMain ~= nil then
+							bot:ActionImmediate_SwapItems(wardSlot, targetMain)
+							bot._lastWardSwapTime = currentTime
+							bot._wardSwapReadyAt = (botDistanceFromFountain > 0 and bot:DistanceFromSecretShop() > 0) and (currentTime + 6.25) or 0
+							break
+						end
 					end
 				else
-					-- Move ward from main inventory (0-5) to backpack if backpack has space
-					if wardSlot >= 0 and wardSlot <= 5 then
+					-- Only stash wards to backpack when all 6 main slots are full (otherwise keep ready in main!)
+					if wardSlot >= 0 and wardSlot <= 5 and not HasEmptyMainSlot(bot) then
 						for bpSlot = 6, 8 do
 							local bpItem = bot:GetItemInSlot(bpSlot)
 							if bpItem == nil then
@@ -1097,7 +1399,7 @@ function ItemPurchaseThink()
 
 		if slotToSell ~= nil
 		then
-			bot:ActionImmediate_SellItem( bot:GetItemInSlot( slotToSell ) )
+			SafeSellItem( bot, bot:GetItemInSlot( slotToSell ) )
 		end
 
 		bot.fullInvCheck = currentTime
@@ -1118,7 +1420,7 @@ function ItemPurchaseThink()
 
 		if botWorth > 23000 then
 			if Item.HasItem( bot, "item_hand_of_midas" ) then
-				bot:ActionImmediate_SellItem(bot:GetItemInSlot(bot:FindItemSlot('item_hand_of_midas')))
+				SafeSellItem( bot, bot:GetItemInSlot(bot:FindItemSlot('item_hand_of_midas')) )
 			end
 		end
 
@@ -1130,7 +1432,7 @@ function ItemPurchaseThink()
 				local bootsSlot = bot:FindItemSlot( Item['tEarlyBoots'][i] )
 				if bootsSlot >= 0
 				then
-					bot:ActionImmediate_SellItem( bot:GetItemInSlot( bootsSlot ) )
+					SafeSellItem( bot, bot:GetItemInSlot( bootsSlot ) )
 				end
 			end
 		end
@@ -1139,12 +1441,12 @@ function ItemPurchaseThink()
 	if Item.HasItem(bot, 'item_mask_of_madness')
 	and Item.HasItem(bot, 'item_satanic')
 	then
-		bot:ActionImmediate_SellItem(bot:GetItemInSlot(bot:FindItemSlot('item_mask_of_madness')))
+		SafeSellItem( bot, bot:GetItemInSlot(bot:FindItemSlot('item_mask_of_madness')) )
 	end
 
 	-- Cores drop normal/great lotuses after 30min to free up slots for real items.
 	-- Greater lotus (item_greater_famango) is kept by everyone — too valuable to drop.
-	if currentTime > 30 * 60 and J.IsCore(bot) then
+	if bot:IsAlive() and currentTime > 30 * 60 and J.IsCore(bot) then
 		local tDropLotus = { 'item_famango', 'item_great_famango' }
 		for _, lotusName in ipairs(tDropLotus) do
 			local slot = bot:FindItemSlot(lotusName)
@@ -1152,6 +1454,56 @@ function ItemPurchaseThink()
 				bot:Action_DropItem(bot:GetItemInSlot(slot), bot:GetLocation())
 				print("[Item] Core "..botName.." dropped "..lotusName.." (past 30min)")
 			end
+		end
+	end
+
+	-- Alchemist 6-slot Backpack <-> Main-slot swap helper for Aghanim's Scepter gifting
+	if bot:IsAlive() and botName == 'npc_dota_hero_alchemist' then
+		local scepSlot = bot:FindItemSlot('item_ultimate_scepter')
+		if scepSlot >= 6 and scepSlot <= 8
+			and currentTime > (bot._lastAlchScepSwapTime or -99) + 4.0
+			and #J.GetEnemiesNearLoc(bot:GetLocation(), 1100) == 0
+		then
+			local targetMain = 5
+			for ms = 0, 5 do
+				if bot:GetItemInSlot(ms) == nil then
+					targetMain = ms
+					break
+				end
+			end
+			bot:ActionImmediate_SwapItems(scepSlot, targetMain)
+			bot._alchSwappedBpSlot = scepSlot
+			bot._lastAlchScepSwapTime = currentTime
+		elseif scepSlot < 0 and bot._alchSwappedBpSlot ~= nil then
+			local bpItem = bot:GetItemInSlot(bot._alchSwappedBpSlot)
+			if bpItem ~= nil then
+				for ms = 0, 5 do
+					if bot:GetItemInSlot(ms) == nil then
+						bot:ActionImmediate_SwapItems(bot._alchSwappedBpSlot, ms)
+						break
+					end
+				end
+			end
+			bot._alchSwappedBpSlot = nil
+		end
+	end
+
+	-- Alchemist Late-Game Aghanim's Scepter Gifting:
+	-- Once Alchemist finishes his core fighting build (NW >= 18000), continuously farm & gift
+	-- Aghanim's Scepters to all eligible allies and himself (4200g/5800g refund if ally already has Aghs!).
+	if botName == 'npc_dota_hero_alchemist'
+		and #bot.purchaseListInReverseOrder == 0
+		and bot.currBuyingItemInPurchaseList == nil
+		and botWorth >= 18000
+		and bot:FindItemSlot('item_ultimate_scepter') < 0
+		and (Item.GetEmptyInventoryAmount(bot) >= 1 or botGold >= 4200)
+	then
+		local giftTarget = CounterItems.PickAlchemistScepterRecipient(bot, nil)
+		if giftTarget ~= nil then
+			bot._alchBuyingGiftScepter = true
+			bot.purchaseListInReverseOrder[1] = "item_ultimate_scepter"
+		else
+			bot._alchBuyingGiftScepter = nil
 		end
 	end
 
@@ -1178,7 +1530,8 @@ function ItemPurchaseThink()
 				or Item.HasItem(bot, 'item_guardian_greaves')
 				or Item.HasItem(bot, 'item_travel_boots')
 				or Item.HasItem(bot, 'item_travel_boots_2')
-				or Item.HasItem(bot, 'item_boots_of_bearing'))
+				or Item.HasItem(bot, 'item_boots_of_bearing')
+				or Item.HasItem(bot, 'item_berserkers_sabatons'))
 			then
 				print("[Purchase] Skipping "..nextItem.." — already have boots")
 				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
@@ -1193,17 +1546,12 @@ function ItemPurchaseThink()
 		end
 
 		bot.currBuyingItemInPurchaseList = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
-		local basicItemTable = Item.GetBasicItems( { bot.currBuyingItemInPurchaseList } )
-		-- original behavior: reverse-half interleave to spread purchases
-		for i = 1, math.ceil( #basicItemTable / 2 )
-		do
-			bot.currBuyingBasicItemList[i] = basicItemTable[#basicItemTable-i+1]
-			bot.currBuyingBasicItemList[#basicItemTable-i+1] = basicItemTable[i]
-		end
+		local missingStack, fullReqCounts = _buildMissingComponentsForTarget(bot, bot.currBuyingItemInPurchaseList)
+		bot.currBuyingBasicItemList = missingStack
 		bot.currBuyingBasicItemRefList = Utils.Deepcopy(bot.currBuyingBasicItemList)
-		-- build the required counts map for dedupe and re-buy-missing
-		bot.currBuyingRequiredCounts = _buildRequiredCounts(bot.currBuyingBasicItemRefList)
-		-- proactively drop already-satisfied components to avoid overbuying
+		-- Use FULL recipe component counts (not post-deduction delta counts!) so duplicate components like
+		-- 2x item_branches in item_magic_wand are NEVER dropped when 1x is already owned!
+		bot.currBuyingRequiredCounts = fullReqCounts
 		_popIfNoLongerNeeded()
 	end
 
@@ -1217,7 +1565,7 @@ function ItemPurchaseThink()
 				and Item.GetItemTotalWorthInSlots(Utils.GetLoneDruid(bot).bear) < 28000
 				and Item.IsItemInTargetHero(bot.currBuyingItemInPurchaseList, Utils.GetLoneDruid(bot).bear)
 			)
-			or bot.countInvCheck > (GetGameMode() == GAMEMODE_ARDM and 30 or 3 * 60) -- ARDM: 30s timeout, normal: 3min
+			or bot.countInvCheck > (GetGameMode() == GAMEMODE_ARDM and 30 or 60) -- ARDM: 30s timeout, normal: 60s
 		then
 			-- skip it and continue next
 			bot.countInvCheck = 0
@@ -1227,19 +1575,15 @@ function ItemPurchaseThink()
 			bot.lastInvCheck = currentTime
 			if bot.rebuildCount < 3 and botCourierValue == 0 and botStashValue == 0 and botName ~= "npc_dota_hero_lone_druid" then
 				bot.rebuildCount = bot.rebuildCount + 1
-				-- try rebuild it based on what's actually missing
-				local newList = Item.GetReducedPurchaseList(bot, bot.currBuyingBasicItemRefList)
-				for _, value in pairs(newList) do
-					if not Item.IsItemInHero(value) then
-						bot.currBuyingBasicItemList[#bot.currBuyingBasicItemList+1] = value
-					end
-				end
-				-- refresh counts after rebuild
-				bot.currBuyingRequiredCounts = _buildRequiredCounts(bot.currBuyingBasicItemList)
+				-- Rebuild missing components cleanly using exact full-recipe counts vs owned counts
+				local missingStack, fullReqCounts = _buildMissingComponentsForTarget(bot, bot.currBuyingItemInPurchaseList)
+				bot.currBuyingBasicItemList = missingStack
+				bot.currBuyingRequiredCounts = fullReqCounts
 				_popIfNoLongerNeeded()
 			else
-				-- and can't finish even with lots of gold
-				if botGold > GetItemCost(bot.currBuyingItemInPurchaseList) * 2 and botGold >= 2000 then
+				-- Unlock stuck target if we clearly have enough gold and no courier/stash items in flight
+				local targetCost = GetItemCost(bot.currBuyingItemInPurchaseList) or 0
+				if botCourierValue == 0 and botStashValue == 0 and botGold >= math.max(targetCost * 1.5, 650) then
 					bot.countInvCheck = bot.countInvCheck + 1
 				end
 			end
@@ -1268,7 +1612,7 @@ function SetPairedItems(itemList)
 		local nOldSlot = bot:FindItemSlot( itemList[i] )
 		if nNewSlot >= 0 and nOldSlot >= 0
 		then
-			bot:ActionImmediate_SellItem( bot:GetItemInSlot( nOldSlot ) )
+			SafeSellItem( bot, bot:GetItemInSlot( nOldSlot ) )
 		end
 	end
 end

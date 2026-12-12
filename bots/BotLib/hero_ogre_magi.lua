@@ -241,7 +241,7 @@ function X.SkillsComplement()
 
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 250 end
+	if aether ~= nil then aetherRange = 200 end
 --	if talent2:IsTrained() then aetherRange = aetherRange + talent2:GetSpecialValueInt( "value" ) end
 	if talent8:IsTrained() then talent8Damage = talent8Damage + talent8:GetSpecialValueInt( "value" ) end
 
@@ -1148,7 +1148,7 @@ function X.ConsiderFireShield()
 				end
 
 				if enemyTarget:IsHero()
-				and not enemyTarget:IsIllusion()
+				and not J.IsSuspiciousIllusion(enemyTarget)
 				then
 					return BOT_ACTION_DESIRE_HIGH, enemyTarget, "AS-保护队友:"..J.Chat.GetNormName(enemyTarget)
 				end

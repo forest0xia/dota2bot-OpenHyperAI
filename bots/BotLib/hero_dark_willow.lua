@@ -1,5 +1,4 @@
--- Currently bugged internally. Just adding her here in case Valve fixes her and (others) in the future...
--- She won't be selected.
+-- Upgraded 7.42 Dark Willow AI (Core Aghs machine-gun + Support + Level 6 Bedlam/ShadowRealm combo)
 
 local X             = {}
 local bot           = GetBot()
@@ -10,15 +9,19 @@ local sTalentList   = J.Skill.GetTalentList( bot )
 local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
+-- Right-side talent selections ({0, 10} -> odd talent indices 1,3,5,7):
+-- Lv10: +1.0s Bedlam duration | Lv15: +30 Bedlam damage | Lv20: +1.5s Shadow Realm duration | Lv25: +2 Bedlam targets
 local tTalentTreeList = {
 						['t25'] = {0, 10},
 						['t20'] = {0, 10},
 						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+						['t10'] = {0, 10},
 }
 
+-- Standard 1-3-1-1 at Level 6 (1 Bramble Maze, 3 Shadow Realm, 1 Cursed Crown, 1 Bedlam/Terrorize)
+-- Max Shadow Realm first (Lv7), then Bramble Maze, then Cursed Crown!
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,4,1,2,2,2,4,3,3,3,4},--pos4,5
+						{2,1,2,3,2,4,2,1,1,1,4,3,3,3,4},--1-3-1-1 at Lv6
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -27,6 +30,7 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 local sRoleItemsBuyList = {}
 
+-- Support Dark Willow (Pos 4 / Pos 5): utility/control items (does NOT rush Aghs), shares full Lv6 kill combo
 sRoleItemsBuyList['pos_4'] = {
     "item_double_tango",
     "item_enchanted_mango",
@@ -36,16 +40,15 @@ sRoleItemsBuyList['pos_4'] = {
     "item_boots",
     "item_magic_wand",
     "item_arcane_boots",
-    "item_guardian_greaves",--
+    "item_glimmer_cape",--
     "item_cyclone",
     "item_aghanims_shard",
     "item_force_staff",--
     "item_aether_lens",--
-    "item_ultimate_scepter",--
-    "item_hurricane_pike",--
+    "item_guardian_greaves",--
     "item_octarine_core",--
-    "item_wind_waker",
-    "item_moon_shard",
+    "item_wind_waker",--
+    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
 }
 
@@ -58,48 +61,51 @@ sRoleItemsBuyList['pos_5'] = {
     "item_boots",
     "item_magic_wand",
     "item_tranquil_boots",
-	"item_pipe",--
+    "item_glimmer_cape",--
     "item_cyclone",
+    "item_aghanims_shard",
     "item_force_staff",--
     "item_aether_lens",--
-    "item_aghanims_shard",
     "item_boots_of_bearing",--
-    "item_ultimate_scepter",--
-    "item_hurricane_pike",--
     "item_octarine_core",--
-    "item_wind_waker",
-    "item_moon_shard",
+    "item_wind_waker",--
+    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_3'] = {
-    "item_double_tango",
-    "item_enchanted_mango",
+-- Core Dark Willow (Pos 1 / Pos 2 / Pos 3): fast Aghanim's Scepter + Attack Speed (Moon Shard) machine-gun build!
+-- Every extra hit during Aghs Shadow Realm adds up to +360 magic damage without breaking untargetability!
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
     "item_double_branches",
+    "item_circlet",
+    "item_mantle",
+    "item_faerie_fire",
 
-    "item_boots",
+    "item_null_talisman",
     "item_magic_wand",
-    "item_tranquil_boots",
-    "item_cyclone",
-    "item_aghanims_shard",
-    "item_force_staff",--
-    "item_aether_lens",--
-    "item_boots_of_bearing",--
-    "item_ultimate_scepter",--
-    "item_hurricane_pike",--
-    "item_octarine_core",--
-    "item_wind_waker",
-    "item_moon_shard",
+    "item_power_treads",
+    "item_ultimate_scepter",-- Early Aghs core power spike!
+    "item_moon_shard",-- Attack speed for +360 magic dmg per hit during Shadow Realm
+    "item_aghanims_shard",-- Faster Cursed Crown stun + extra brambles
+    "item_witch_blade",
+    "item_black_king_bar",--
+    "item_octarine_core",-- High Shadow Realm uptime
+    "item_travel_boots",
+    "item_wind_waker",--
+    "item_moon_shard",-- Consumed Moon Shard for even more AS
     "item_ultimate_scepter_2",
+    "item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_octarine_core",
+	"item_null_talisman",
 	"item_ultimate_scepter",
 	"item_magic_wand",
 }
@@ -132,12 +138,50 @@ local TerrorizeDesire, TerrorizeLocation
 local BedlamTime    = 0
 local TerrorizeTime = 0
 
+local function CanCommitComboTarget(target)
+    return J.IsValidHero(target)
+        and not J.IsSuspiciousIllusion(target)
+        and not target:HasModifier('modifier_abaddon_borrowed_time')
+        and not target:HasModifier('modifier_dazzle_shallow_grave')
+        and not target:HasModifier('modifier_necrolyte_reapers_scythe')
+        and not target:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
+        and not target:HasModifier('modifier_item_aeon_disk_buff')
+end
+
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot)
     then
         return
     end
 
+    local inRealm = bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
+    local hasScepter = bot:HasScepter()
+
+    -- 1. Emergency defensive Shadow Realm (instant 0-cast-point untargetable save!)
+    if ShadowRealm:IsFullyCastable() and not inRealm then
+        local nearEnemies = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
+        local nearTowers = bot:GetNearbyTowers(880, true)
+        local towerAggro = J.IsValidBuilding(nearTowers[1]) and nearTowers[1]:GetAttackTarget() == bot
+        if towerAggro
+        or J.IsStunProjectileIncoming(bot, 700)
+        or (J.IsRetreating(bot) and #nearEnemies >= 1 and (J.GetHP(bot) < 0.55 or bot:WasRecentlyDamagedByAnyHero(2.0)))
+        or (bot:HasModifier('modifier_dark_willow_bedlam') and #nearEnemies >= 1)
+        then
+            bot:Action_UseAbility(ShadowRealm)
+            return
+        end
+    end
+
+    -- 2. Combo opener #1: Cursed Crown (apply 4s stun clock BEFORE Bramble Maze so moving -> root, standing -> stun!)
+    --    Skip casting spells while machine-gunning with Aghs Shadow Realm unless Crown/Bramble secures a kill or target isn't controlled yet
+    CurseCrownDesire, CurseCrownTarget = X.ConsiderCurseCrown()
+    if CurseCrownDesire > 0
+    then
+        bot:Action_UseAbilityOnEntity(CurseCrown, CurseCrownTarget)
+        return
+    end
+
+    -- 3. Combo opener #2: Bramble Maze (even on stationary targets -> forces root if they move, Crown stun if they stay!)
     BrambleMazeDesire, BrambleMazeLocation = X.ConsiderBrambleMaze()
     if BrambleMazeDesire > 0
     then
@@ -145,25 +189,39 @@ function X.SkillsComplement()
         return
     end
 
-    BedlamDesire, BedlamTarget = X.ConsiderBedlam()
-    if BedlamDesire > 0
-    then
-        bot:Action_UseAbility(Bedlam)
-        BedlamTime = DotaTime()
-        return
-    end
+    -- 4. Combo finisher / Aghs machine-gun:
+    --    * WITH Aghs: pop Shadow Realm immediately and stand at range firing +360 magic dmg every attack!
+    --    * WITHOUT Aghs: pop Bedlam + Shadow Realm (untargetable, tower-dive safe!) then hug target until expiry!
+    if hasScepter then
+        ShadowRealmDesire = X.ConsiderShadowRealm()
+        if ShadowRealmDesire > 0
+        then
+            bot:Action_UseAbility(ShadowRealm)
+            return
+        end
 
-    ShadowRealmDesire = X.ConsiderShadowRealm()
-    if ShadowRealmDesire > 0
-    then
-        bot:Action_UseAbility(ShadowRealm)
-    end
+        BedlamDesire = X.ConsiderBedlam()
+        if BedlamDesire > 0
+        then
+            bot:Action_UseAbility(Bedlam)
+            BedlamTime = DotaTime()
+            return
+        end
+    else
+        BedlamDesire = X.ConsiderBedlam()
+        if BedlamDesire > 0
+        then
+            bot:Action_UseAbility(Bedlam)
+            BedlamTime = DotaTime()
+            return
+        end
 
-    CurseCrownDesire, CurseCrownTarget = X.ConsiderCurseCrown()
-    if CurseCrownDesire > 0
-    then
-        bot:Action_UseAbilityOnEntity(CurseCrown, CurseCrownTarget)
-        return
+        ShadowRealmDesire = X.ConsiderShadowRealm()
+        if ShadowRealmDesire > 0
+        then
+            bot:Action_UseAbility(ShadowRealm)
+            return
+        end
     end
 
     TerrorizeDesire, TerrorizeLocation = X.ConsiderTerrorize()
@@ -182,9 +240,10 @@ function X.ConsiderBrambleMaze()
     end
 
 	local nCastRange = BrambleMaze:GetCastRange()
-	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, math.min(nCastRange, 1600), true, BOT_MODE_NONE)
     local botTarget = J.GetProperTarget(bot)
 
+    -- Interrupt channeling / ultimates
 	for _, enemyHero in pairs(nEnemyHeroes)
 	do
 		if J.IsValid(enemyHero)
@@ -196,17 +255,24 @@ function X.ConsiderBrambleMaze()
 		end
 	end
 
-	if J.IsGoingOnSomeone(bot)
+    -- Combo trap: drop right on target (whether moving OR stationary!) so moving hits a bramble & staying eats Cursed Crown stun
+	if J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200)
 	then
-		if J.IsValidTarget(botTarget)
+		if CanCommitComboTarget(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsMoving(botTarget)
-        and not J.IsDisabled(botTarget)
-        and not J.IsSuspiciousIllusion(botTarget)
+        and not botTarget:IsRooted()
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+            -- Wait a brief moment ONLY if we're currently mid-Aghs Shadow Realm and enemy is already stunned/rooted
+            if not (bot:HasScepter() and bot:HasModifier('modifier_dark_willow_shadow_realm_buff') and J.IsDisabled(botTarget)) then
+                return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(0.35)
+            end
 		end
+        -- Multi-hero AoE Bramble in teamfights
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, 350, 0.3, 0)
+        if nLocationAoE.count >= 2 then
+            return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+        end
 	end
 
 	if J.IsRetreating(bot)
@@ -216,7 +282,7 @@ function X.ConsiderBrambleMaze()
     and not J.IsRealInvisible(bot)
     and not J.IsSuspiciousIllusion(nEnemyHeroes[1])
 	then
-		return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]:GetLocation()
+		return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]:GetExtrapolatedLocation(0.3)
 	end
 
     return BOT_ACTION_DESIRE_NONE, 0
@@ -224,35 +290,70 @@ end
 
 function X.ConsiderShadowRealm()
     if not ShadowRealm:IsFullyCastable()
+    or bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
 	local nRangeBonus = ShadowRealm:GetSpecialValueInt('attack_range_bonus')
+    if nRangeBonus == nil or nRangeBonus <= 0 then nRangeBonus = 600 end
     local nAttackRange = bot:GetAttackRange()
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nAttackRange + nRangeBonus, true, BOT_MODE_NONE)
+    local totalRealmRange = math.min(nAttackRange + nRangeBonus, 1600)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, totalRealmRange, true, BOT_MODE_NONE)
     local botTarget = J.GetProperTarget(bot)
+    local hasScepter = bot:HasScepter()
 
+    -- 1. Core Aghanim's Scepter machine-gun: pop Shadow Realm immediately in fights/kills to fire +360 dmg/hit!
+    if hasScepter and (J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1400)) then
+        if CanCommitComboTarget(botTarget)
+        and J.IsInRange(bot, botTarget, totalRealmRange)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+        for _, enemy in pairs(nEnemyHeroes) do
+            if CanCommitComboTarget(enemy) then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
+    end
+
+    -- 2. Level 6 Bedlam + Shadow Realm untargetable combo (works under enemy towers!):
+    --    If Bedlam is active or ready and we're committing onto a target, enter Shadow Realm immediately
+    --    and hug the target (mode_attack/mode_team_roam holds attack until expiry/lethal)!
 	if J.IsGoingOnSomeone(bot)
 	then
-		if J.GetHP(bot) < 0.5
-        and J.IsValidHero(botTarget)
-        and J.CanCastOnMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, bot:GetAttackRange())
-        and not J.IsSuspiciousIllusion(botTarget)
-        and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-        and not J.IsRealInvisible(bot)
-        and nEnemyHeroes ~= nil and #nEnemyHeroes >= 2
+		if CanCommitComboTarget(botTarget)
+        and J.IsInRange(bot, botTarget, hasScepter and totalRealmRange or 650)
 		then
-			return BOT_ACTION_DESIRE_HIGH
+            if bot:HasModifier('modifier_dark_willow_bedlam') then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+            -- Dive/burst: pop Shadow Realm when Crown/Bramble are down or target is within combo range
+            local crownOnCD = not CurseCrown:IsTrained() or not CurseCrown:IsFullyCastable()
+            local brambleOnCD = not BrambleMaze:IsTrained() or not BrambleMaze:IsFullyCastable()
+            if (crownOnCD and brambleOnCD)
+            or J.GetHP(bot) < 0.60
+            or #(bot:GetNearbyTowers(880, true) or {}) >= 1
+            or (J.GetHP(botTarget) < 0.45 and J.IsInRange(bot, botTarget, totalRealmRange))
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
 		end
 	end
 
-	if (J.IsRetreating(bot) or (J.IsRetreating(bot) and J.GetHP(bot) < 0.6 and bot:WasRecentlyDamagedByAnyHero(2)))
+    -- 3. Laning / pre-6 long-range harass & kill secure when mana is healthy
+    if J.IsLaning(bot) and J.GetMP(bot) > 0.60 and J.GetHP(bot) > 0.55 then
+        local weakest = J.GetWeakestUnit(nEnemyHeroes)
+        if CanCommitComboTarget(weakest) and J.GetHP(weakest) < 0.55 then
+            return BOT_ACTION_DESIRE_MODERATE
+        end
+    end
+
+	if J.IsRetreating(bot)
     and not J.IsRealInvisible(bot)
     and nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
 	then
-        if (J.DidEnemyCastAbility() or J.GetHP(bot) < 0.5 or J.IsStunProjectileIncoming(bot, 800))
+        if (J.DidEnemyCastAbility() or J.GetHP(bot) < 0.55 or J.IsStunProjectileIncoming(bot, 800))
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -397,45 +498,51 @@ end
 function X.ConsiderBedlam()
     if not Bedlam:IsFullyCastable()
     then
-        return BOT_ACTION_DESIRE_NONE, nil
+        return BOT_ACTION_DESIRE_NONE
     end
 
-    if Terrorize:IsTrained()
+    if Terrorize ~= nil and Terrorize:IsTrained()
     then
-        local nFearDuration = Bedlam:GetSpecialValueInt('destination_status_duration')
+        local nFearDuration = Terrorize:GetSpecialValueFloat('destination_status_duration') or 3.0
         if DotaTime() - TerrorizeTime <= nFearDuration
         then
-            return BOT_ACTION_DESIRE_NONE, nil
+            return BOT_ACTION_DESIRE_NONE
         end
     end
 
-    local nCastRange = J.GetProperCastRange(false, bot, Bedlam:GetCastRange())
+    local hasScepter = bot:HasScepter()
     local botTarget = J.GetProperTarget(bot)
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+    -- With Aghs: stay at max attack range machine-gunning; only trigger Bedlam if an enemy is ALREADY in close orbit (<= 330u)!
+    -- Without Aghs: trigger Bedlam as soon as we're within 480u of our kill target (paired with Shadow Realm hug)!
+    local engageRadius = hasScepter and 330 or 480
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, engageRadius, true, BOT_MODE_NONE)
 
 	if J.IsInTeamFight(bot, 1200)
 	then
-        if #nEnemyHeroes >= 1
-        then
-            return BOT_ACTION_DESIRE_HIGH, bot
+        for _, enemy in pairs(nEnemyHeroes) do
+            if CanCommitComboTarget(enemy) and J.CanCastOnNonMagicImmune(enemy) then
+                return BOT_ACTION_DESIRE_HIGH
+            end
         end
 	end
 
     if J.IsGoingOnSomeone(bot)
 	then
-        if J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsValidTarget(botTarget)
+        if CanCommitComboTarget(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, engageRadius)
         then
-            return BOT_ACTION_DESIRE_HIGH, allyTarget
+            return BOT_ACTION_DESIRE_HIGH
         end
 	end
 
-    return BOT_ACTION_DESIRE_NONE, nil
+    return BOT_ACTION_DESIRE_NONE
 end
 
 function X.ConsiderTerrorize()
     if not Terrorize:IsFullyCastable()
-    or DotaTime() - BedlamTime <= 5
+    or bot:HasModifier('modifier_dark_willow_bedlam')
+    or DotaTime() - BedlamTime <= 5.5
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -511,7 +618,7 @@ function X.ConsiderTerrorize()
         if nChronodAlly ~= nil
         and IsCoreAllyInChronosphere
         then
-            return BOT_ACTION_DESIRE_HIGH, ChronodAlly:GetLocation()
+            return BOT_ACTION_DESIRE_HIGH, nChronodAlly:GetLocation()
         end
         -----
 

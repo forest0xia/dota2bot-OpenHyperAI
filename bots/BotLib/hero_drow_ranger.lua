@@ -203,7 +203,7 @@ function X.SkillsComplement()
 	end
 
 	castQDesire, castQTarget = X.ConsiderQ()
-	if castQDesire > 0
+	if castQDesire > 0 and J.IsValid( castQTarget ) and not castQTarget:IsAttackImmune()
 	then
 
 		bot:Action_ClearActions( false )
@@ -570,7 +570,7 @@ function X.ConsiderQ()
 		and #nTowers == 0
 	then
 
-		if J.IsValid( nInAttackRangeWeakestEnemyHero )
+		if J.IsValid( nInAttackRangeWeakestEnemyHero ) and not nInAttackRangeWeakestEnemyHero:IsAttackImmune()
 		then
 			if nEnemysWeakestLaneCreepsInRangeHealth > 130
 				and nHP >= 0.6
@@ -585,7 +585,7 @@ function X.ConsiderQ()
 		end
 
 
-		if J.IsValid( nInViewWeakestEnemyHero )
+		if J.IsValid( nInViewWeakestEnemyHero ) and not nInViewWeakestEnemyHero:IsAttackImmune()
 		then
 			if nEnemysWeakestLaneCreepsInRangeHealth > 180
 				and nHP >= 0.7
@@ -648,6 +648,7 @@ function X.ConsiderQ()
 
 	if bot:HasModifier( "modifier_item_hurricane_pike_range" )
 		and J.IsValid( npcTarget )
+		and not npcTarget:IsAttackImmune()
 	then
 		nTargetUint = npcTarget
 		return BOT_ACTION_DESIRE_HIGH, nTargetUint
@@ -711,6 +712,7 @@ function X.ConsiderQ()
 		for _, npcEnemy in pairs( nEnemysHeroesInAttackRange )
 		do
 			if J.IsValid( npcEnemy )
+				and not npcEnemy:IsAttackImmune()
 				and npcEnemy:HasModifier( "modifier_drowranger_wave_of_silence_knockback" )
 				and GetUnitToUnitDistance( npcEnemy, bot ) < nDistance
 			then

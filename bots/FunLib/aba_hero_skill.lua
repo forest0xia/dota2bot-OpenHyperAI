@@ -227,7 +227,6 @@ function X.ConsiderNetherSwap(hMinionUnit, NetherSwap)
 		and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		and not enemyHero:HasModifier('modifier_legion_commander_duel')
 		and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-		and not enemyHero:WasRecentlyDamagedByAnyHero(2)
 		then
 			local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
 			local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)

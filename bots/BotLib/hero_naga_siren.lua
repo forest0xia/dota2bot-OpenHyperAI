@@ -160,7 +160,7 @@ function X.SkillsComplement()
 	
 	
 	local aether = J.IsItemAvailable("item_aether_lens");
-	if aether ~= nil then aetherRange = 250 end	
+	if aether ~= nil then aetherRange = 200 end
 	
 	
 	castQDesire, castQTarget, sMotive = X.ConsiderQ();
@@ -512,7 +512,7 @@ function X.ConsiderR()
 			and J.IsInRange( bot, botTarget, 1400 )
 			and not J.IsInRange( bot, botTarget, 800 )
 			and J.CanCastOnNonMagicImmune( botTarget )
-			and not botTarget:WasRecentlyDamagedByAnyHero( 3.0 )
+			and J.GetHP( botTarget ) > 0.75
 			and bot:IsFacingLocation( botTarget:GetLocation(), 20 )
 		then
 			local allyList = J.GetNearbyHeroes(botTarget,  700, true, BOT_MODE_NONE )

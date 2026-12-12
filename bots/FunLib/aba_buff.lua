@@ -20,7 +20,13 @@ ____exports.enemy_is_illusion = {
     "modifier_darkseer_wallofreplica_illusion",
     "modifier_terrorblade_conjureimage"
 }
-____exports.hero_is_taunted = {"modifier_axe_berserkers_call", "modifier_legion_commander_duel", "modifier_winter_wyvern_winters_curse", "modifier_winter_wyvern_winters_curse_aura"}
+____exports.hero_is_taunted = {
+    "modifier_axe_berserkers_call",
+    "modifier_legion_commander_duel",
+    "modifier_winter_wyvern_winters_curse",
+    "modifier_winter_wyvern_winters_curse_aura",
+    "modifier_bex_madness_debuff"
+}
 ____exports.hero_is_healing = {
     "modifier_flask_healing",
     "modifier_clarity_potion",
@@ -28,5 +34,5 @@ ____exports.hero_is_healing = {
     "modifier_item_spirit_vessel_heal",
     "modifier_bottle_regeneration"
 }
-____exports.hero_not_invisible = {"modifier_item_dustofappearance", "modifier_sniper_assassinate", "modifier_bounty_hunter_track"}
+____exports.hero_not_invisible = {"modifier_item_dustofappearance", "modifier_sniper_assassinate", "modifier_bounty_hunter_track", "modifier_bex_eldritch_grasp_latch"}
 return ____exports

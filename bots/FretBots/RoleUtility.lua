@@ -42,6 +42,7 @@ X['off'] = {
 	'npc_dota_hero_venomancer',
 	'npc_dota_hero_windrunner',
 	'npc_dota_hero_dawnbreaker',
+	'npc_dota_hero_bex',
 }
 
 X['mid'] = {
@@ -147,6 +148,7 @@ X['supp'] = {
 	'npc_dota_hero_witch_doctor',
 	'npc_dota_hero_hoodwink',
 	'npc_dota_hero_ringmaster',
+	'npc_dota_hero_bex',
 }
 
 --OFFLANER

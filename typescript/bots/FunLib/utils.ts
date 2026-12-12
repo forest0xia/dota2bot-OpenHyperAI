@@ -23,13 +23,13 @@ export const DebugMode = false;
 export const ScriptID = 3246316298;
 
 export const RadiantFountainTpPoint = Vector(-7172, -6652, 384);
-export const DireFountainTpPoint = Vector(6982, 6422, 392);
-export const RadiantRoshanLoc = Vector(-2984, 2349, 1092);
-export const DireRoshanLoc = Vector(2980, -2816, 1107);
+export const DireFountainTpPoint = Vector(6868, 6306, 384);
+export const RadiantRoshanLoc = Vector(-3194, 2395, 102);
+export const DireRoshanLoc = Vector(2860, -2765, 64);
 export const BarrackList: Barracks[] = [Barracks.TopMelee, Barracks.TopRanged, Barracks.MidMelee, Barracks.MidRanged, Barracks.BotMelee, Barracks.BotRanged];
 export const WisdomRunes = {
-    [Team.Radiant]: Vector(-8126, -320, 256),
-    [Team.Dire]: Vector(8319, 266, 256),
+    [Team.Radiant]: Vector(-8088, 768, 39),
+    [Team.Dire]: Vector(8167, -1142, 38),
 };
 
 // Bugged heroes, see: https://www.reddit.com/r/DotA2/comments/1ezxpav
@@ -212,6 +212,7 @@ export const ImportantSpells: Record<string, string[]> = {
     [HeroName.Warlock]: ["warlock_fatal_bonds", "warlock_golem"],
     [HeroName.WitchDoctor]: ["witch_doctor_voodoo_switcheroo", "witch_doctor_death_ward"],
     [HeroName.Zeus]: ["zuus_thundergods_wrath"],
+    [HeroName.Bex]: ["bex_howling_mass"],
 
     // Universal
     [HeroName.Abaddon]: ["abaddon_borrowed_time"],
@@ -2024,12 +2025,11 @@ export function MoveBotSafely(bot: Unit, targetPos?: Vector): void {
     bot.Action_MoveToLocation(safeDestination);
 }
 
-// Check for meaningful animation activities
+// Check for genuinely uninterruptible spell-cast / channeling animation activities.
+// NOTE: ACTIVITY_RUN and ACTIVITY_ATTACK* must NOT be listed here — otherwise a bot walking toward
+// a stale destination (e.g. fountain from a 0.4s RETREAT blip or an old lane/farm waypoint) or
+// auto-attacking a creep gets locked out of Think() for 10-30+ seconds until it reaches the old goal!
 const meaningfulActivities = [
-    BotScriptEnums.ACTIVITY_RUN, // Bot is running/moving
-    BotScriptEnums.ACTIVITY_ATTACK, // Bot is attacking
-    BotScriptEnums.ACTIVITY_ATTACK2, // Bot is performing secondary attack
-    BotScriptEnums.ACTIVITY_ATTACK_EVENT, // Bot is in attack event
     BotScriptEnums.ACTIVITY_CAST_ABILITY_1, // Bot is casting ability 1
     BotScriptEnums.ACTIVITY_CAST_ABILITY_2, // Bot is casting ability 2
     BotScriptEnums.ACTIVITY_CAST_ABILITY_3, // Bot is casting ability 3
@@ -2053,17 +2053,17 @@ const meaningfulActivities = [
  * @returns {boolean} True if the bot is doing something meaningful, false otherwise
  */
 export function IsBotThinkingMeaningfulAction(bot: Unit, thinkLess: number = 1, type: string = "all"): boolean {
-    // return false; // TODO: remove this when we have a better way to check if the bot is thinking meaningful actions
     if (thinkLess < 0) {
         thinkLess = 0;
     } else if (thinkLess > 10) {
         thinkLess = 10;
     }
-    const cacheKey = "IsBotThinkingMeaningfulAction" + bot.GetPlayerID() + "_" + type;
+    // Use unique unit handle so Arc Warden Tempest Double and Meepo clones never share cache with main hero
+    const cacheKey = "IsBotThinkingMeaningfulAction_" + tostring(bot) + "_" + type;
     const cachedRes = GetCachedVars(cacheKey, 0.11 * thinkLess);
     if (cachedRes !== null) return cachedRes;
 
-    // Check bot's current animation activity for meaningful actions
+    // Check bot's current animation activity for uninterruptible cast/channel actions
     try {
         if (meaningfulActivities.includes(bot.GetAnimActivity())) {
             SetCachedVars(cacheKey, true);
@@ -2074,13 +2074,11 @@ export function IsBotThinkingMeaningfulAction(bot: Unit, thinkLess: number = 1, 
         // This provides graceful fallback for cases where the method might not be available
     }
 
-    // Check if bot has any active orders in the action queue
+    // Check if bot has any active orders in the action queue (0-indexed in Dota 2 Bot API)
     const numQueuedActions = bot.NumQueuedActions();
     if (numQueuedActions > 0) {
-        // Check for meaningful action types
-        for (const index of $range(1, numQueuedActions)) {
+        for (const index of $range(0, numQueuedActions - 1)) {
             const actionType = bot.GetQueuedActionType(index);
-            // Check if the action type indicates meaningful activity
             if (actionType !== BotActionType.None) {
                 SetCachedVars(cacheKey, true);
                 return true;

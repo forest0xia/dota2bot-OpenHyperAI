@@ -1,5 +1,5 @@
-local Utils = require( GetScriptDirectory()..'/FunLib/utils')
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
 
 local Version      = require(GetScriptDirectory()..'/FunLib/version')
 local Localization = require(GetScriptDirectory()..'/FunLib/localization')
@@ -9,7 +9,6 @@ local bot = GetBot()
 local botName = bot:GetUnitName()
 if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
 
-local local_mode_laning_generic = nil
 local nAllyCreeps = nil
 local nEnemyCreeps = nil
 local nFurthestEnemyAttackRange = 0
@@ -17,6 +16,55 @@ local nInRangeEnemy = nil
 local botAssignedLane = nil
 local botAttackRange = bot:GetAttackRange()
 local attackDamage = bot:GetAttackDamage()
+local tangoDesire, tangoTarget, tangoSlot = 0, nil, -1
+
+local function ConsiderLaningTango()
+	if bot:HasModifier('modifier_tango_heal') then return BOT_ACTION_DESIRE_NONE, nil, -1 end
+	local slot = J.FindItemSlotNotInNonbackpack(bot, "item_tango")
+	if slot < 0 then
+		slot = J.FindItemSlotNotInNonbackpack(bot, "item_tango_single")
+	end
+	if slot >= 0
+	and bot:OriginalGetMaxHealth() - bot:OriginalGetHealth() > 250
+	and J.GetHP(bot) > 0.15
+	and not J.IsAttacking(bot)
+	and not bot:WasRecentlyDamagedByAnyHero(2) then
+		local trees = bot:GetNearbyTrees(800)
+		local targetTree = trees and trees[1] or nil
+		local nearEnemyList = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
+		local nearestEnemy = nearEnemyList and nearEnemyList[1] or nil
+		local nearTowerList = bot:GetNearbyTowers(1400, true)
+		local nearestTower = nearTowerList and nearTowerList[1] or nil
+		if targetTree ~= nil then
+			local targetTreeLoc = GetTreeLocation(targetTree)
+			if IsLocationVisible(targetTreeLoc)
+			and IsLocationPassable(targetTreeLoc)
+			and (#nearEnemyList == 0 or GetUnitToLocationDistance(bot, targetTreeLoc) * 1.6 < GetUnitToUnitDistance(bot, nearestEnemy))
+			and (#nearTowerList == 0 or GetUnitToLocationDistance(nearestTower, targetTreeLoc) > 920)
+			then
+				return BOT_ACTION_DESIRE_HIGH, targetTree, slot
+			end
+		end
+	end
+	return BOT_ACTION_DESIRE_NONE, nil, -1
+end
+
+-- Positions 1-3 are cores (the carry and solo laners).
+local function IsCoreRole()
+	return J.GetPosition(bot) <= 3
+end
+
+-- Positions 4 and 5 are supports. They should deny creeps for their core
+-- instead of competing with the core for last hits.
+local function IsSupportRole()
+	return J.GetPosition(bot) >= 4
+end
+
+-- When a human player is supporting, the AI cores in the lane should farm
+-- more actively (both last hits and denies).
+local function IsHumanSupportOnTeam()
+	return J.IsPosxHuman(4) or J.IsPosxHuman(5)
+end
 local nH, enemyBots = J.Utils.NumHumanBotPlayersInTeam(GetOpposingTeam())
 local teamHumans, teamBots = J.Utils.NumHumanBotPlayersInTeam(GetTeam())
 
@@ -27,8 +75,8 @@ local numberAnnouncePrinted      = 1
 local announcementGapSeconds     = 6
 local isChangePosMessageDone     = false
 
-if Utils.BuggyHeroesDueToValveTooLazy[botName] then local_mode_laning_generic = dofile( GetScriptDirectory().."/FunLib/override_generic/mode_laning_generic" ) end
-
+-- All heroes (including Valve-missing-"Bot"-KV heroes like Marci, Primal Beast, Muerta,
+-- Dark Willow, Hoodwink, Kez, Io, Elder Titan) run directly through this unified Lua laning engine!
 function GetDesire()
 	PickOneAnnouncer()
 	AnnounceMessages()
@@ -42,11 +90,8 @@ function GetDesire()
 	nEnemyCreeps = bot:GetNearbyLaneCreeps(800, true)
 	nInRangeEnemy = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 	nFurthestEnemyAttackRange = GetFurthestEnemyAttackRange(nInRangeEnemy)
-	if local_mode_laning_generic then
-		botAssignedLane = local_mode_laning_generic.GetBotTargetLane()
-	else
-		botAssignedLane = bot:GetAssignedLane()
-	end
+	-- aba_global_overrides syncs bot:GetAssignedLane() directly with Role.RoleAssignment / !pos swaps!
+	botAssignedLane = bot:GetAssignedLane()
 	attackDamage = bot:GetAttackDamage()
 	if bot:GetItemSlotType(bot:FindItemSlot("item_quelling_blade")) == ITEM_SLOT_TYPE_MAIN then
 		if bot:GetAttackRange() > 310 or bot:GetUnitName() == "npc_dota_hero_templar_assassin" then
@@ -59,60 +104,55 @@ function GetDesire()
 	if GetGameMode() == 23 then currentTime = currentTime * 1.65 end
 	if currentTime < 0 then return BOT_ACTION_DESIRE_NONE end
 
-	-- if DotaTime() > 20 and DotaTime() - skipLaningState.lastCheckTime < skipLaningState.checkGap then
-	-- 	if skipLaningState.count > 6 then
-	-- 		print('[WARN] Bot ' ..botName.. ' switching modes too often, now stop it for laning to avoid conflicts.')
-	-- 		return 0
-	-- 	end
-	-- else
-	-- 	skipLaningState.lastCheckTime = DotaTime()
-	-- 	skipLaningState.count = 0
-	-- end
-
 	if J.GetEnemiesAroundAncient(bot, 3200) > 0 then
 		return BOT_MODE_DESIRE_NONE
 	end
 
-	-- if J.GetDistanceFromAncient( bot, true ) < 6900 then
-	-- 	return BOT_MODE_DESIRE_NONE
-	-- end
-
 	if bot:WasRecentlyDamagedByAnyHero(5)
 	and #J.Utils.GetLastSeenEnemyIdsNearLocation(bot:GetLocation(), 800) > 0 then
-		local nLaneFrontLocation = GetLaneFrontLocation(GetTeam(), bot:GetAssignedLane(), 0)
+		local nLaneFrontLocation = GetLaneFrontLocation(GetTeam(), botAssignedLane, 0)
 		local nDistFromLane = GetUnitToLocationDistance(bot, nLaneFrontLocation)
 		if not J.WeAreStronger(bot, 1200) or (nDistFromLane > 700 and J.GetHP(bot) < 0.7) then
 			return BOT_MODE_DESIRE_NONE
 		end
 	end
 
-	-- 如果在打高地 就别撤退去干别的
-	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
+	-- Yield cleanly when Tormentor, Roshan, or a committed team push campaign is active
+	if Strategy.GetTormentorLockLevel() == "hard"
+	or Strategy.IsRoshanCommitted()
+	or Strategy.ShouldJoinPushCampaign(bot)
+	or J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
 		return BOT_MODE_DESIRE_NONE
 	end
-	-- if J.ShouldGoFarmDuringLaning(bot) then
-	-- 	return 0.2
-	-- end
 
-	if local_mode_laning_generic or (J.GetPosition(bot) == 1 and J.IsPosxHuman(5)) then
-		-- last hit
+	tangoDesire, tangoTarget, tangoSlot = ConsiderLaningTango()
+	if tangoDesire > 0 and J.IsInLaningPhase() then
+		return BOT_MODE_DESIRE_HIGH
+	end
+
+	-- Active laning last-hit / deny boost for cores (and human-supported cores / supports when alone)
+	local bHumanSupport = IsHumanSupportOnTeam()
+	if IsCoreRole() then
 		if J.IsInLaningPhase() then
 			local hitCreep, _ = GetBestLastHitCreep(nEnemyCreeps)
-			if J.IsValid(hitCreep) then
-				if J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) -- this is for e.g lone druid bear as pos1-2 with core LD nearby to do last hit.
-				then
-					return 0.9
+			local denyCreep = bHumanSupport and GetBestDenyCreep(nAllyCreeps) or nil
+			if J.IsValid(hitCreep) or J.IsValid(denyCreep) then
+				if J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) then
+					return 0.88
 				end
 			end
 		end
 	end
-	if local_mode_laning_generic and local_mode_laning_generic.GetDesire ~= nil then return local_mode_laning_generic.GetDesire() end
 
 	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then
 		return 1
 	end
 
 	if currentTime <= 10 then return 0.268 end
+	-- Guarantee >=1 ally stays holding each lane during laning phase (higher anchor when sole laner)
+	if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, botAssignedLane) then
+		return 0.52
+	end
 	if currentTime <= 9 * 60 and botLV <= 7 then return 0.446 end
 	if currentTime <= 12 * 60 and botLV <= 11 then return 0.369 end
 	if botLV <= 14 and J.GetCoresAverageNetworth() < 7000 then return 0.2 end
@@ -158,61 +198,239 @@ function GetBestLastHitCreep(hCreepList)
 end
 
 function GetBestDenyCreep(hCreepList)
+	local fallbackCreep = nil
 	for _, creep in pairs(hCreepList)
 	do
 		if J.IsValid(creep)
 		and J.GetHP(creep) < 0.49
 		and J.CanBeAttacked(creep)
 		and creep:GetHealth() <= attackDamage
+		and string.find(creep:GetUnitName(), 'npc_dota_creep_')
 		then
-			return creep
+			-- Prefer a deny that can be executed immediately; otherwise keep
+			-- the first valid creep as a fallback.
+			if GetUnitToUnitDistance(bot, creep) <= botAttackRange + 100 then
+				return creep
+			end
+			if fallbackCreep == nil then fallbackCreep = creep end
 		end
 	end
 
-	return nil
+	return fallbackCreep
 end
 
-if local_mode_laning_generic or (J.GetPosition(bot) == 1 and J.IsPosxHuman(5)) then
-	function Think()
-		local hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
-		if J.IsValid(hitCreep) then
-			if J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700)
-			then
-				if GetUnitToUnitDistance(bot, hitCreep) > botAttackRange
-				or (moveToCreep and GetUnitToUnitDistance(bot, hitCreep) > botAttackRange * 0.8) then
-					bot:Action_MoveToUnit(hitCreep)
-					return
-				else
-					bot:SetTarget(hitCreep)
-					bot:Action_AttackUnit(hitCreep, true)
-					return
-				end
-			end
-		end
+-- Unconditional Lua Think() for ALL heroes (completely bypasses Valve's broken C++ CDOTA_BotMode_Laning::Think
+-- for Marci/Primal Beast/Muerta/Dark Willow/Hoodwink/Kez and guarantees uniform lane & tower discipline!)
+function Think()
+	if not bot:IsAlive() or J.CanNotUseAction(bot) or bot:IsUsingAbility() or bot:IsChanneling() or bot:IsDisarmed() then return end
 
+	-- 1. Eat Tango if needed
+	if tangoDesire and tangoDesire > 0 and tangoTarget ~= nil and tangoSlot >= 0 then
+		local hItem = bot:GetItemInSlot(tangoSlot)
+		if hItem ~= nil then
+			bot:Action_UseAbilityOnTree(hItem, tangoTarget)
+			return
+		end
+	end
+
+	local lane = botAssignedLane or bot:GetAssignedLane()
+	local nEnemyTowers = bot:GetNearbyTowers(1100, true)
+
+	-- 2. Safety: step back if taking heavy hero/tower/creep aggro (unless >=20m hard-tanking tower!)
+	local towerTargetingUs = nEnemyTowers ~= nil and #nEnemyTowers > 0
+		and J.IsValidBuilding(nEnemyTowers[1])
+		and nEnemyTowers[1]:GetAttackTarget() == bot
+		and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
+	if towerTargetingUs
+	or (bot:WasRecentlyDamagedByAnyHero(2.0) and #J.GetHeroesTargetingUnit(nInRangeEnemy or {}, bot) >= 1 and J.GetHP(bot) < 0.75)
+	or (bot:WasRecentlyDamagedByCreep(1.5) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #(nAllyCreeps or {}) > 0 and J.GetHP(bot) < 0.65) then
+		local safeLoc = GetLaneFrontLocation(GetTeam(), lane, -900)
+		bot:Action_MoveToLocation(safeLoc)
+		return
+	end
+
+	-- 3. Drop tower aggro cleanly by stepping away when no melee creep tanks & <20m tank rule
+	if nEnemyTowers ~= nil and #nEnemyTowers > 0 and J.IsValidBuilding(nEnemyTowers[1]) then
+		local distToTw = GetUnitToUnitDistance(bot, nEnemyTowers[1])
+		if distToTw < 780
+		and not Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
+		and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1]) then
+			bot:Action_MoveToLocation(J.VectorAway(bot:GetLocation(), nEnemyTowers[1]:GetLocation(), 850))
+			return
+		end
+	end
+
+	local bSupport = IsSupportRole()
+	local bHumanNearby = false
+	for _, ally in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+		if J.IsValidHero(ally) and not ally:IsBot() and GetUnitToUnitDistance(bot, ally) <= 700 then
+			bHumanNearby = true
+			break
+		end
+	end
+
+	-- 4. Supports prioritize denies over last hits so cores get the farm.
+	if bSupport then
 		local denyCreep = GetBestDenyCreep(nAllyCreeps)
 		if J.IsValid(denyCreep) then
 			bot:SetTarget(denyCreep)
 			bot:Action_AttackUnit(denyCreep, true)
 			return
 		end
-
-		if local_mode_laning_generic then
-			local_mode_laning_generic.Think()
-		end
-
-		local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), botAssignedLane, false)
-		local fLaneFrontAmount_enemy = GetLaneFrontAmount(GetOpposingTeam(), botAssignedLane, false)
-
-		local nLongestAttackRange = math.max(botAttackRange, 250, nFurthestEnemyAttackRange)
-
-		local target_loc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -nLongestAttackRange)
-		if fLaneFrontAmount_enemy < fLaneFrontAmount then
-			target_loc = GetLaneFrontLocation(GetOpposingTeam(), botAssignedLane, -nLongestAttackRange)
-		end
-
-		bot:Action_MoveToLocation(target_loc + RandomVector(50))
 	end
+
+	-- 4b. Pre-rotation wave shove: if preparing to rotate & help Mid contest a river rune,
+	--     aggressively push enemy creeps into enemy T1 tower first before leaving lane!
+	if DotaTime() < (bot._shoveLaneForRuneUntil or 0) and #(nEnemyCreeps or {}) > 0 then
+		local shoveCreep = nil
+		local bestHP = 999999
+		for _, c in ipairs(nEnemyCreeps) do
+			if J.IsValid(c) and J.CanBeAttacked(c) then
+				local hp = c:GetHealth()
+				local isRanged = string.find(c:GetUnitName() or "", "ranged") ~= nil
+				local score = isRanged and (hp * 0.6) or hp
+				if score < bestHP then
+					bestHP = score
+					shoveCreep = c
+				end
+			end
+		end
+		if J.IsValid(shoveCreep) then
+			bot:SetTarget(shoveCreep)
+			bot:Action_AttackUnit(shoveCreep, true)
+			return
+		end
+	end
+
+	-- 5. Last-hitting
+	local hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
+	if J.IsValid(hitCreep) then
+		local bCanLastHit
+		if bSupport then
+			bCanLastHit = not bHumanNearby and not J.IsThereNonSelfCoreNearby(1000)
+		else
+			bCanLastHit = not bHumanNearby or J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700)
+		end
+
+		if bCanLastHit then
+			if GetUnitToUnitDistance(bot, hitCreep) > botAttackRange
+			or (moveToCreep and GetUnitToUnitDistance(bot, hitCreep) > botAttackRange * 0.8) then
+				bot:Action_MoveToUnit(hitCreep)
+				return
+			else
+				bot:SetTarget(hitCreep)
+				bot:Action_AttackUnit(hitCreep, true)
+				return
+			end
+		end
+
+		-- If yielding last-hit to a human ally, pressure nearby enemies instead of idling.
+		if bHumanNearby and J.GetPosition(bot) > 2 and J.GetHP(bot) > 0.55 then
+			local pressRange = math.max(botAttackRange + 150, 500)
+			for _, enemy in ipairs(nInRangeEnemy) do
+				if J.IsValidHero(enemy)
+				and not J.IsSuspiciousIllusion(enemy)
+				and J.CanBeAttacked(enemy)
+				and not enemy:HasModifier('modifier_abaddon_borrowed_time')
+				and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
+				and not enemy:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
+				and not enemy:HasModifier('modifier_ursa_enrage')
+				and not enemy:HasModifier('modifier_item_aeon_disk_buff')
+				and J.IsInRange(bot, enemy, pressRange)
+				then
+					if GetUnitToUnitDistance(bot, enemy) > botAttackRange then
+						bot:Action_MoveToLocation(enemy:GetLocation() + RandomVector(100))
+					else
+						bot:SetTarget(enemy)
+						bot:Action_AttackUnit(enemy, true)
+					end
+					return
+				end
+			end
+		end
+	end
+
+	-- 6. Cores deny allied creeps when no enemy last-hit is ready
+	if not bSupport then
+		local denyCreep = GetBestDenyCreep(nAllyCreeps)
+		if J.IsValid(denyCreep) then
+			bot:SetTarget(denyCreep)
+			bot:Action_AttackUnit(denyCreep, true)
+			return
+		end
+	end
+
+	-- 7. Harass an enemy hero when creep aggro is low (supports & cores with range advantage)
+	if J.GetHP(bot) > 0.55 then
+		local nCloseEnemyCreeps = bot:GetNearbyLaneCreeps(600, true)
+		if #nCloseEnemyCreeps <= 1 then
+			for _, enemy in pairs(nInRangeEnemy or {}) do
+				if J.IsValidHero(enemy)
+				and J.CanBeAttacked(enemy)
+				and not J.IsSuspiciousIllusion(enemy)
+				and J.IsInRange(bot, enemy, botAttackRange + 150)
+				then
+					bot:Action_AttackUnit(enemy, true)
+					return
+				end
+			end
+		end
+	end
+
+	-- 8. When lane has no creeps to interact with, clear adjacent side neutrals if uncontested.
+	if #(nEnemyCreeps or {}) == 0 and #(nAllyCreeps or {}) == 0 then
+		local nNeutrals = bot:GetNearbyNeutralCreeps(800)
+		if #nNeutrals > 0 and J.IsValid(nNeutrals[1]) then
+			local bHumanFarmingHere = false
+			local bCoreFarmingHere = false
+			for _, ally2 in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+				if J.IsValidHero(ally2) then
+					local dToCamp = GetUnitToUnitDistance(ally2, nNeutrals[1])
+					if not ally2:IsBot() and dToCamp <= 700 then
+						bHumanFarmingHere = true
+						break
+					end
+					if ally2 ~= bot and J.IsCore(ally2) and dToCamp <= 700 then
+						bCoreFarmingHere = true
+					end
+				end
+			end
+			if not bHumanFarmingHere and not (bSupport and bCoreFarmingHere) then
+				bot:SetTarget(nNeutrals[1])
+				bot:Action_AttackUnit(nNeutrals[1], true)
+				return
+			end
+		end
+	end
+
+	-- 9. Safely chip enemy tower whenever >=1 allied melee creep (>50 HP) is closer to tower than us
+	-- (or >=20m / Turbo 14m high-armor/Heart hero can tank <2%/s HP with >50% HP & creeps present!)
+	if nEnemyTowers ~= nil and #nEnemyTowers > 0
+	and J.IsValidBuilding(nEnemyTowers[1])
+	and J.CanBeAttacked(nEnemyTowers[1])
+	and J.GetHP(bot) > 0.45
+	and ((nEnemyTowers[1]:GetAttackTarget() ~= bot and Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1]))
+		or Strategy.CanTankTowerDamage(bot, nEnemyTowers[1]))
+	then
+		local alliesHere = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+		if #(nInRangeEnemy or {}) == 0 or #alliesHere >= #nInRangeEnemy then
+			bot:SetTarget(nEnemyTowers[1])
+			bot:Action_AttackUnit(nEnemyTowers[1], false)
+			return
+		end
+	end
+
+	-- 10. Hold lane positioning cleanly near creep equilibrium
+	local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), lane, false)
+	local fLaneFrontAmount_enemy = GetLaneFrontAmount(GetOpposingTeam(), lane, false)
+	local nLongestAttackRange = math.max(botAttackRange, 250, nFurthestEnemyAttackRange)
+
+	local target_loc = GetLaneFrontLocation(GetTeam(), lane, -nLongestAttackRange)
+	if fLaneFrontAmount_enemy < fLaneFrontAmount then
+		target_loc = GetLaneFrontLocation(GetOpposingTeam(), lane, -nLongestAttackRange)
+	end
+
+	bot:Action_MoveToLocation(target_loc + RandomVector(150))
 end
 
 

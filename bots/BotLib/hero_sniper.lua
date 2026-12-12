@@ -421,11 +421,10 @@ function X.ConsiderQ()
 		end
 	end
 
-	--farming: shrapnel neutral creep camps with 3+ creeps (conserve charges, higher mana threshold)
+	--farming: shrapnel neutral creep camps with 3+ creeps (higher mana threshold; Bot VM GetCurrentCharges is items-only)
 	if J.IsFarming( bot )
 		and #hEnemyHeroList == 0
-		and J.GetManaAfter( abilityQ:GetManaCost() ) > 0.4
-		and abilityQ:GetCurrentCharges() >= 2
+		and J.GetManaAfter( abilityQ:GetManaCost() ) > 0.55
 	then
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
 		if #nNeutralCreeps >= 3
@@ -620,7 +619,7 @@ function X.ShouldUseR( nAttackTarget, nEnemy, nDamage )
 				and not J.CanNotUseAbility( member )
 			then
 				local zAbility = member:GetAbilityByName( "zuus_thundergods_wrath" )
-				if zAbility:IsFullyCastable()
+				if zAbility ~= nil and zAbility:IsFullyCastable()
 				then
 					local zAbilityDamage = zAbility:GetAbilityDamage()
 					if nEnemy:GetHealth() + 66 < nEnemy:GetActualIncomingDamage( zAbilityDamage + nDamage, DAMAGE_TYPE_MAGICAL )

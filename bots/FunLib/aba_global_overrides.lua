@@ -87,13 +87,13 @@ local original_GetUnitToUnitDistance = GetUnitToUnitDistance
 function GetUnitToUnitDistance(unit1, unit2)
 	if not unit1 then
 		print("[Error] GetUnitToUnitDistance called with invalid unit 1")
-		print("Stack Trace:", debug.traceback())
+		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		return 1000
 	end
 	if unit2 == nil or unit2:GetLocation() == nil then
 		if unit1 then
 			print("[Error] GetUnitToUnitDistance called with invalid unit 2, the unit 1 is: " .. unit1:GetUnitName())
-			print("Stack Trace:", debug.traceback())
+			if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		end
 		return 1000
 	end
@@ -102,12 +102,21 @@ end
 
 local originalWasRecentlyDamagedByAnyHero = CDOTA_Bot_Script.WasRecentlyDamagedByAnyHero
 function CDOTA_Bot_Script:WasRecentlyDamagedByAnyHero(fInterval)
-    if not self:IsHero() then
-		-- print("WasRecentlyDamagedByAnyHero has been called on non hero")
-		-- print("Stack Trace:", debug.traceback())
-		return nil
+    if self == nil or self:IsNull() or not self:IsHero() or self:GetTeam() ~= GetTeam() then
+		return false
 	end
     return originalWasRecentlyDamagedByAnyHero(self, fInterval)
+end
+
+local originalWasRecentlyDamagedByHero = CDOTA_Bot_Script.WasRecentlyDamagedByHero
+function CDOTA_Bot_Script:WasRecentlyDamagedByHero(hHero, fInterval)
+    if self == nil or self:IsNull() or not self:IsHero() or self:GetTeam() ~= GetTeam() then
+		return false
+	end
+    if hHero == nil or hHero:IsNull() then
+		return false
+	end
+    return originalWasRecentlyDamagedByHero(self, hHero, fInterval)
 end
 
 local originalGetNearbyTowers = CDOTA_Bot_Script.GetNearbyTowers
@@ -297,24 +306,370 @@ function CDOTA_Bot_Script:GetUnitName()
 	return uName
 end
 
-local originalAction_UseAbility = CDOTA_Bot_Script.Action_UseAbility
-function CDOTA_Bot_Script:Action_UseAbility(hAbility)
-    if hAbility == nil or hAbility:IsHidden() then
-		print("Action_UseAbility has been called on ability that's hidden")
-		print("Stack Trace:", debug.traceback())
-		return nil
+local function IsUnitInShop(unit)
+	if unit == nil or unit:IsNull() then return false end
+	return (unit.DistanceFromFountain and unit:DistanceFromFountain() == 0)
+		or (unit.DistanceFromSecretShop and unit:DistanceFromSecretShop() == 0)
+end
+
+local function IsItemInActiveSlot(unit, hItem)
+	if unit == nil or hItem == nil or hItem:IsNull() then return false end
+	local slots = { 0, 1, 2, 3, 4, 5, 15, 16 }
+	for i = 1, #slots do
+		if unit:GetItemInSlot(slots[i]) == hItem then
+			return true
+		end
 	end
-    return originalAction_UseAbility(self, hAbility)
+	if hItem:GetName() == 'item_horn_of_battle_greater' then
+		for s = 6, 8 do
+			if unit:GetItemInSlot(s) == hItem then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function IsItemOnBackpackCooldown(unit, hItem)
+	if unit == nil or hItem == nil or hItem:IsNull() then return false end
+	local name = hItem:GetName()
+	if name == 'item_horn_of_battle_greater' then return false end
+	if IsUnitInShop(unit) then
+		if unit._bpItemReadyAt then unit._bpItemReadyAt[hItem] = nil end
+		if unit._bpNameReadyAt and name then unit._bpNameReadyAt[name] = nil end
+		return false
+	end
+	local now = DotaTime()
+	if unit._bpItemReadyAt and unit._bpItemReadyAt[hItem] ~= nil and now < unit._bpItemReadyAt[hItem] then
+		return true
+	end
+	if unit._bpNameReadyAt and name ~= nil and unit._bpNameReadyAt[name] ~= nil and now < unit._bpNameReadyAt[name] then
+		return true
+	end
+	return false
+end
+
+local COMMAND_RESTRICTED_MODIFIERS = {
+	'modifier_axe_berserkers_call',
+	'modifier_bex_engorge_victim',
+	'modifier_bex_madness_debuff',
+	'modifier_bex_madness_debuff_attack_logic',
+	'modifier_bex_howling_mass_transform',
+	'modifier_bex_howling_mass_ejection_knockback',
+	'modifier_bex_howling_mass_force_ult_death_anim',
+	'modifier_bex_eldritch_grasp_pull',
+	'modifier_juggernaut_omnislash',
+	'modifier_juggernaut_omnislash_invulnerability',
+	'modifier_faceless_void_time_walk',
+	'modifier_storm_spirit_ball_lightning',
+	'modifier_ember_spirit_sleight_of_fist_caster',
+	'modifier_morphling_waveform',
+	'modifier_void_spirit_astral_step_caster',
+	'modifier_legion_commander_duel',
+	'modifier_winter_wyvern_winters_curse',
+	'modifier_huskar_life_break_charge',
+	'modifier_spirit_breaker_charge_of_darkness',
+	'modifier_lich_sinister_gaze',
+	'modifier_dark_willow_debuff_fear',
+	'modifier_lone_druid_savage_roar',
+	'modifier_terrorblade_fear',
+	'modifier_muerta_dead_shot_fear',
+	'modifier_queenofpain_sonic_wave_fear',
+	'modifier_pudge_meat_hook',
+}
+
+local function IsUnitCommandRestricted(unit)
+	if unit == nil or unit:IsNull() then return true end
+	for i = 1, #COMMAND_RESTRICTED_MODIFIERS do
+		if unit:HasModifier(COMMAND_RESTRICTED_MODIFIERS[i]) then
+			return true
+		end
+	end
+	return false
+end
+
+local _cachedMapBounds = nil
+local function GetSafeMapBounds()
+	if _cachedMapBounds ~= nil then
+		return _cachedMapBounds
+	end
+	if type(GetWorldBounds) == 'function' then
+		local ok, b1, b2, b3, b4 = pcall(GetWorldBounds)
+		if ok then
+			local minX, minY, maxX, maxY
+			if type(b1) == 'table' then
+				minX, minY, maxX, maxY = b1[1], b1[2], b1[3], b1[4]
+			elseif type(b1) == 'number' and type(b2) == 'number' and type(b3) == 'number' and type(b4) == 'number' then
+				minX, minY, maxX, maxY = b1, b2, b3, b4
+			end
+			if type(minX) == 'number' and type(minY) == 'number'
+			and type(maxX) == 'number' and type(maxY) == 'number'
+			and maxX > minX + 4000 and maxY > minY + 4000 then
+				-- Keep 16u safety margin inside real engine world bounds so order 45 never fires
+				-- while preserving Wisdom Shrines (±8167), outer camps (±8430), and outer ward spots (±8433).
+				_cachedMapBounds = { minX + 16, minY + 16, maxX - 16, maxY - 16 }
+				return _cachedMapBounds
+			end
+		end
+	end
+	-- Patch 7.33-7.42 expanded map fallback
+	_cachedMapBounds = { -8550, -8550, 8550, 8550 }
+	return _cachedMapBounds
+end
+
+local function ClampLocToMap(vLocation)
+	if vLocation == nil then return nil end
+	local b = GetSafeMapBounds()
+	local x, y = vLocation.x, vLocation.y
+	if x > b[3] or x < b[1] or y > b[4] or y < b[2] then
+		return Vector(math.max(b[1], math.min(b[3], x)), math.max(b[2], math.min(b[4], y)), vLocation.z or 128)
+	end
+	return vLocation
+end
+
+local function IsAbilityAnItem(hAbility)
+	if hAbility == nil or hAbility:IsNull() then return false end
+	local name = hAbility:GetName()
+	return name ~= nil and string.sub(name, 1, 5) == 'item_'
+end
+
+local function CanUnitCastAbilitySafe(unit, hAbility)
+	if unit == nil or unit:IsNull() or not unit:IsAlive() then
+		return false
+	end
+	if hAbility == nil or hAbility:IsNull() or hAbility:IsHidden() then
+		return false
+	end
+	local abName = hAbility:GetName()
+	-- Lifestealer Consume is UNRESTRICTED | IMMEDIATE and legally castable while infested
+	if abName ~= 'life_stealer_consume' and IsUnitCommandRestricted(unit) then
+		return false
+	end
+	if IsAbilityAnItem(hAbility) then
+		if hAbility.IsActivated and not hAbility:IsActivated() then
+			return false
+		end
+		if not IsItemInActiveSlot(unit, hAbility) then
+			return false
+		end
+		if IsItemOnBackpackCooldown(unit, hAbility) then
+			return false
+		end
+	end
+	return true
+end
+
+local function IsInvalidDeadEntityTarget(hTarget)
+	if hTarget == nil or hTarget:IsNull() then
+		return true
+	end
+	-- Guard dead hero/creep targets (order 19) while never blocking non-living map entities (Watchers/Outposts/Lotus Pools)
+	if (hTarget:IsHero() or hTarget:IsCreep()) and not hTarget:IsAlive() then
+		return true
+	end
+	return false
+end
+
+local originalAction_UseAbility = CDOTA_Bot_Script.Action_UseAbility
+if originalAction_UseAbility then
+	function CDOTA_Bot_Script:Action_UseAbility(hAbility)
+		if not CanUnitCastAbilitySafe(self, hAbility) then
+			return nil
+		end
+		return originalAction_UseAbility(self, hAbility)
+	end
 end
 
 local originalActionPush_UseAbility = CDOTA_Bot_Script.ActionPush_UseAbility
-function CDOTA_Bot_Script:ActionPush_UseAbility(hAbility)
-    if hAbility == nil or hAbility:IsHidden() then
-		print("ActionPush_UseAbility has been called on ability that's hidden")
-		print("Stack Trace:", debug.traceback())
-		return nil
+if originalActionPush_UseAbility then
+	function CDOTA_Bot_Script:ActionPush_UseAbility(hAbility)
+		if not CanUnitCastAbilitySafe(self, hAbility) then
+			return nil
+		end
+		return originalActionPush_UseAbility(self, hAbility)
 	end
-    return originalActionPush_UseAbility(self, hAbility)
+end
+
+local originalActionQueue_UseAbility = CDOTA_Bot_Script.ActionQueue_UseAbility
+if originalActionQueue_UseAbility then
+	function CDOTA_Bot_Script:ActionQueue_UseAbility(hAbility)
+		if not CanUnitCastAbilitySafe(self, hAbility) then
+			return nil
+		end
+		return originalActionQueue_UseAbility(self, hAbility)
+	end
+end
+
+local originalAction_UseAbilityOnEntity = CDOTA_Bot_Script.Action_UseAbilityOnEntity
+if originalAction_UseAbilityOnEntity then
+	function CDOTA_Bot_Script:Action_UseAbilityOnEntity(hAbility, hTarget)
+		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
+			return nil
+		end
+		return originalAction_UseAbilityOnEntity(self, hAbility, hTarget)
+	end
+end
+
+local originalActionQueue_UseAbilityOnEntity = CDOTA_Bot_Script.ActionQueue_UseAbilityOnEntity
+if originalActionQueue_UseAbilityOnEntity then
+	function CDOTA_Bot_Script:ActionQueue_UseAbilityOnEntity(hAbility, hTarget)
+		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
+			return nil
+		end
+		return originalActionQueue_UseAbilityOnEntity(self, hAbility, hTarget)
+	end
+end
+
+local originalAction_UseAbilityOnLocation = CDOTA_Bot_Script.Action_UseAbilityOnLocation
+if originalAction_UseAbilityOnLocation then
+	function CDOTA_Bot_Script:Action_UseAbilityOnLocation(hAbility, vLocation)
+		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
+			return nil
+		end
+		return originalAction_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
+	end
+end
+
+local originalActionQueue_UseAbilityOnLocation = CDOTA_Bot_Script.ActionQueue_UseAbilityOnLocation
+if originalActionQueue_UseAbilityOnLocation then
+	function CDOTA_Bot_Script:ActionQueue_UseAbilityOnLocation(hAbility, vLocation)
+		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
+			return nil
+		end
+		return originalActionQueue_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
+	end
+end
+
+local originalAction_UseAbilityOnTree = CDOTA_Bot_Script.Action_UseAbilityOnTree
+if originalAction_UseAbilityOnTree then
+	function CDOTA_Bot_Script:Action_UseAbilityOnTree(hAbility, nTree)
+		if not CanUnitCastAbilitySafe(self, hAbility) or nTree == nil then
+			return nil
+		end
+		return originalAction_UseAbilityOnTree(self, hAbility, nTree)
+	end
+end
+
+local originalActionQueue_UseAbilityOnTree = CDOTA_Bot_Script.ActionQueue_UseAbilityOnTree
+if originalActionQueue_UseAbilityOnTree then
+	function CDOTA_Bot_Script:ActionQueue_UseAbilityOnTree(hAbility, nTree)
+		if not CanUnitCastAbilitySafe(self, hAbility) or nTree == nil then
+			return nil
+		end
+		return originalActionQueue_UseAbilityOnTree(self, hAbility, nTree)
+	end
+end
+
+local originalActionPush_UseAbilityOnEntity = CDOTA_Bot_Script.ActionPush_UseAbilityOnEntity
+if originalActionPush_UseAbilityOnEntity then
+	function CDOTA_Bot_Script:ActionPush_UseAbilityOnEntity(hAbility, hTarget)
+		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
+			return nil
+		end
+		return originalActionPush_UseAbilityOnEntity(self, hAbility, hTarget)
+	end
+end
+
+local originalActionPush_UseAbilityOnLocation = CDOTA_Bot_Script.ActionPush_UseAbilityOnLocation
+if originalActionPush_UseAbilityOnLocation then
+	function CDOTA_Bot_Script:ActionPush_UseAbilityOnLocation(hAbility, vLocation)
+		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
+			return nil
+		end
+		return originalActionPush_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
+	end
+end
+
+local originalActionPush_UseAbilityOnTree = CDOTA_Bot_Script.ActionPush_UseAbilityOnTree
+if originalActionPush_UseAbilityOnTree then
+	function CDOTA_Bot_Script:ActionPush_UseAbilityOnTree(hAbility, nTree)
+		if not CanUnitCastAbilitySafe(self, hAbility) or nTree == nil then
+			return nil
+		end
+		return originalActionPush_UseAbilityOnTree(self, hAbility, nTree)
+	end
+end
+
+local originalAction_PickUpItem = CDOTA_Bot_Script.Action_PickUpItem
+if originalAction_PickUpItem then
+	function CDOTA_Bot_Script:Action_PickUpItem(hItem)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hItem == nil or hItem:IsNull() then
+			return nil
+		end
+		-- Require a genuinely empty main slot (0..5); relying on stackable overlap fails on capped stacks
+		-- (e.g. 2/2 blood_grenade, 3/3 famango) or non-owned tangoes and emits invalid order 68.
+		local hasRoom = false
+		for slot = 0, 5 do
+			if self:GetItemInSlot(slot) == nil then
+				hasRoom = true
+				break
+			end
+		end
+		if not hasRoom then
+			return nil
+		end
+		return originalAction_PickUpItem(self, hItem)
+	end
+end
+
+local originalAction_DropItem = CDOTA_Bot_Script.Action_DropItem
+if originalAction_DropItem then
+	function CDOTA_Bot_Script:Action_DropItem(hItem, vLocation)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hItem == nil or hItem:IsNull() or vLocation == nil then
+			return nil
+		end
+		return originalAction_DropItem(self, hItem, ClampLocToMap(vLocation))
+	end
+end
+
+local originalAction_MoveToLocation = CDOTA_Bot_Script.Action_MoveToLocation
+if originalAction_MoveToLocation then
+	function CDOTA_Bot_Script:Action_MoveToLocation(vLocation)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		return originalAction_MoveToLocation(self, ClampLocToMap(vLocation))
+	end
+end
+
+local originalAction_MoveDirectly = CDOTA_Bot_Script.Action_MoveDirectly
+if originalAction_MoveDirectly then
+	function CDOTA_Bot_Script:Action_MoveDirectly(vLocation)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		return originalAction_MoveDirectly(self, ClampLocToMap(vLocation))
+	end
+end
+
+local originalAction_PickUpRune = CDOTA_Bot_Script.Action_PickUpRune
+if originalAction_PickUpRune then
+	function CDOTA_Bot_Script:Action_PickUpRune(nRune)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) then
+			return nil
+		end
+		return originalAction_PickUpRune(self, nRune)
+	end
+end
+
+local originalAction_AttackUnit = CDOTA_Bot_Script.Action_AttackUnit
+if originalAction_AttackUnit then
+	function CDOTA_Bot_Script:Action_AttackUnit(hUnit, bOnce)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hUnit == nil or hUnit:IsNull() or not hUnit:IsAlive() then
+			return nil
+		end
+		return originalAction_AttackUnit(self, hUnit, bOnce)
+	end
+end
+
+local originalAction_AttackMove = CDOTA_Bot_Script.Action_AttackMove
+if originalAction_AttackMove then
+	function CDOTA_Bot_Script:Action_AttackMove(vLocation)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		return originalAction_AttackMove(self, ClampLocToMap(vLocation))
+	end
 end
 
 -- local originalAction_AttackUnit = CDOTA_Bot_Script.Action_AttackUnit
@@ -345,6 +700,61 @@ function CDOTA_Bot_Script:GetAttackRange()
 		return 200
 	end
     return originalGetAttackRange(self)
+end
+
+-- Override GetAssignedLane for allied heroes so `!pos X` swaps and Valve-buggy heroes (e.g. Marci, Muerta,
+-- Primal Beast, Kez) ALWAYS return the exact lane synced with Role.RoleAssignment / Role.HeroPositions!
+local originalGetAssignedLane = CDOTA_Bot_Script.GetAssignedLane
+local cachedRoleModule = nil
+local inAssignedLaneOverride = false
+function CDOTA_Bot_Script:GetAssignedLane()
+	if not inAssignedLaneOverride
+	and self ~= nil and not self:IsNull()
+	and self:IsHero() and not self:IsIllusion()
+	and self:GetTeam() == GetTeam()
+	and GetGameMode() ~= GAMEMODE_MO and GetGameMode() ~= GAMEMODE_1V1MID
+	and GetGameMode() ~= GAMEMODE_CM and GetGameMode() ~= GAMEMODE_REVERSE_CM then
+		inAssignedLaneOverride = true
+		if cachedRoleModule == nil then
+			local ok, mod = pcall(require, GetScriptDirectory() .. '/FunLib/aba_role')
+			if ok and mod ~= nil then
+				cachedRoleModule = mod
+			end
+		end
+		local role = nil
+		if cachedRoleModule ~= nil then
+			local pid = self:GetPlayerID()
+			if pid ~= nil then
+				if cachedRoleModule.HeroPositions ~= nil and cachedRoleModule.HeroPositions[pid] ~= nil then
+					role = cachedRoleModule.HeroPositions[pid]
+				elseif cachedRoleModule.RoleAssignment ~= nil then
+					local myTeam = GetTeam()
+					local teamName = (myTeam == TEAM_RADIANT) and 'TEAM_RADIANT' or 'TEAM_DIRE'
+					local assign = cachedRoleModule.RoleAssignment[teamName]
+					local teamPlayers = GetTeamPlayers(myTeam)
+					if assign ~= nil and teamPlayers ~= nil then
+						for idx = 1, #teamPlayers do
+							if teamPlayers[idx] == pid then
+								role = assign[idx]
+								break
+							end
+						end
+					end
+				end
+			end
+		end
+		inAssignedLaneOverride = false
+		if role ~= nil then
+			if role == 2 then return LANE_MID end
+			if role == 1 or role == 5 then
+				return (GetTeam() == TEAM_RADIANT) and LANE_BOT or LANE_TOP
+			end
+			if role == 3 or role == 4 then
+				return (GetTeam() == TEAM_RADIANT) and LANE_TOP or LANE_BOT
+			end
+		end
+	end
+	return originalGetAssignedLane(self)
 end
 
 -- local original_Action_AttackMove = CDOTA_Bot_Script.Action_AttackMove
@@ -378,20 +788,39 @@ end
 local originalActionImmediate_SwapItems = CDOTA_Bot_Script.ActionImmediate_SwapItems
 local itemSwapGapTime = 6 + 5 -- 6s item cd after swap, 5s delta time for item usage reaction.
 function CDOTA_Bot_Script:ActionImmediate_SwapItems(intnSlot1, intnSlot2)
-	local unitName = self:GetUnitName()
-	-- print(unitName.." swaps items: "..tostring(intnSlot1)..', '..tostring(intnSlot2))
+	if self == nil or self:IsNull() or not self:IsAlive() then
+		return nil
+	end
 	if self.itemSwapTime == nil then
 		self.itemSwapTime = 0
 	end
-	-- print("ActionImmediate_SwapItems has been called on unit: "..unitName)
-	-- print("Stack Trace:", debug.traceback())
 	if #self:GetNearbyHeroes(1000, true, BOT_MODE_NONE) == 0 and DotaTime() - self.itemSwapTime > itemSwapGapTime then
+		local movedInItem = nil
+		if intnSlot1 >= 6 and intnSlot1 <= 8 and intnSlot2 >= 0 and intnSlot2 <= 5 then
+			movedInItem = self:GetItemInSlot(intnSlot1)
+		elseif intnSlot2 >= 6 and intnSlot2 <= 8 and intnSlot1 >= 0 and intnSlot1 <= 5 then
+			movedInItem = self:GetItemInSlot(intnSlot2)
+		end
 		self.itemSwapTime = DotaTime()
-		return originalActionImmediate_SwapItems(self, intnSlot1, intnSlot2)
-	else
-		-- print('[WARN] '..unitName..' failed to swap items due to trying too frequently.')
+		local res = originalActionImmediate_SwapItems(self, intnSlot1, intnSlot2)
+		if movedInItem ~= nil and not movedInItem:IsNull() then
+			local mName = movedInItem:GetName()
+			if not IsUnitInShop(self) then
+				local readyAt = DotaTime() + 6.25
+				self._bpItemReadyAt = self._bpItemReadyAt or {}
+				self._bpNameReadyAt = self._bpNameReadyAt or {}
+				self._bpItemReadyAt[movedInItem] = readyAt
+				if mName ~= nil then
+					self._bpNameReadyAt[mName] = readyAt
+				end
+			else
+				if self._bpItemReadyAt then self._bpItemReadyAt[movedInItem] = nil end
+				if self._bpNameReadyAt and mName then self._bpNameReadyAt[mName] = nil end
+			end
+		end
+		return res
 	end
-    return nil
+	return nil
 end
 
 local originalGetUnitToLocationDistance = CDOTA_Bot_Script.GetUnitToLocationDistance
@@ -399,7 +828,7 @@ local originalGetUnitToLocationDistance = CDOTA_Bot_Script.GetUnitToLocationDist
 function CDOTA_Bot_Script:GetUnitToLocationDistance(unit, location)
     if location == nil then
 		print("GetUnitToLocationDistance error arg.")
-		print("Stack Trace:", debug.traceback())
+		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
 		return 200
 	end
     return originalGetUnitToLocationDistance(self, unit, location)

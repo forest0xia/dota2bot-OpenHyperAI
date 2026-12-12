@@ -8,6 +8,7 @@ local Localization = require(GetScriptDirectory()..'/FunLib/localization')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 local Item = require(GetScriptDirectory()..'/FunLib/aba_item')
 local Roles = require(GetScriptDirectory()..'/FunLib/aba_role')
 local AttackSpecialUnit = dofile(GetScriptDirectory()..'/FunLib/aba_special_units')
@@ -45,6 +46,8 @@ local lastCheckBotToDropTime = 0
 local IsAvoidingAbilityZone = false
 
 local hTargetCreep = nil
+local hTargetCreepLockUntil = -90
+local fLastHitCooldownUntil = -90
 
 -- Target stickiness + desire clamp
 local TARGET_LOCK_SEC = 1.2
@@ -62,9 +65,29 @@ local function SetStickyTarget(t)
 end
 
 local function CapForLanePush(desire)
-    -- keep "team roam" from overpowering laning/pushing micro
-    if J.IsInLaningPhase() or J.IsPushing(bot) then
+    -- First Tormentor hard lock: never break off for team roam!
+    local torLock = Strategy.GetTormentorLockLevel()
+    if torLock == "hard" then
+        return BOT_MODE_DESIRE_NONE
+    end
+    -- Committed Roshan or subsequent Tormentor: cap unless Ancient is under 4+ hero siege
+    if Strategy.IsRoshanCommitted() or torLock == "soft" then
+        if not bot._teamRoamBaseEmergency and desire > 0.50 then
+            return 0.50
+        end
+    end
+    -- Keep "team roam" (even 0.98/1.0 HelpAlly/CarryFindTarget!) from splintering a committed
+    -- push campaign, gank squad, or tower defense — only 4+ enemy Ancient siege may override.
+    if J.IsInLaningPhase() then
         if desire > 0.9 then return 0.72 end  -- soft ceiling
+    elseif Strategy.ShouldJoinPushCampaign(bot) or Strategy.IsInGankSquad(bot) then
+        if not bot._teamRoamBaseEmergency and desire > 0.52 then
+            return 0.52
+        end
+    elseif J.IsPushing(bot) or J.IsDefending(bot) or Strategy.IsAssignedDefender(bot) then
+        if not bot._teamRoamBaseEmergency and desire > 0.52 then
+            return 0.52
+        end
     end
     return desire
 end
@@ -74,6 +97,7 @@ function GetDesire()
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.2 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
 
+    bot._teamRoamBaseEmergency = false
     local res = GetDesireHelper()
     res = CapForLanePush(res)
 
@@ -105,6 +129,137 @@ function GetDesireHelper()
         IsSupport  = not IsHeroCore
     end
 
+    -- Defend against enemy base/half-map invasions
+    if DotaTime() > 0 then
+        local hAllyAncient   = GetAncient(GetTeam())
+        local hEnemyAncient  = GetAncient(GetOpposingTeam())
+        local nEnemiesInOurHalf = 0
+        local nEnemiesNearBase  = 0
+        local nEnemiesInOurHalfTotal = 0
+        local vInvasionCenter = nil
+
+        for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES)) do
+            if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) and hAllyAncient ~= nil and hEnemyAncient ~= nil then
+                local distAlly  = GetUnitToUnitDistance(enemy, hAllyAncient)
+                local distEnemy = GetUnitToUnitDistance(enemy, hEnemyAncient)
+                if distAlly + 1200 < distEnemy then
+                    nEnemiesInOurHalf = nEnemiesInOurHalf + 1
+                    nEnemiesInOurHalfTotal = nEnemiesInOurHalfTotal + 1
+                    if vInvasionCenter == nil then
+                        vInvasionCenter = enemy:GetLocation()
+                    else
+                        vInvasionCenter = vInvasionCenter + enemy:GetLocation()
+                    end
+                end
+                if distAlly < 4000 then
+                    nEnemiesNearBase = nEnemiesNearBase + 1
+                end
+            end
+        end
+
+        if nEnemiesInOurHalfTotal > 0 and vInvasionCenter ~= nil then
+            vInvasionCenter = vInvasionCenter / nEnemiesInOurHalfTotal
+        end
+
+        if nEnemiesNearBase >= 4 and J.IsLateGame() then
+            -- Never override critical low-HP retreat (4-28% HP bots must heal in fountain, not suicide 1v5!)
+            if J.GetHP(bot) < 0.30 and bot:WasRecentlyDamagedByAnyHero(2.0) then
+                return BOT_MODE_DESIRE_NONE
+            end
+            bot._teamRoamBaseEmergency = true
+            if hAllyAncient then
+                bot.ohaInvasionUntil = GameTime() + 6
+                bot.ohaInvasionLoc = hAllyAncient:GetLocation()
+            end
+            local ancLoc = hAllyAncient and hAllyAncient:GetLocation() or bot:GetLocation()
+            local baseFight = Strategy.EvaluateAreaFight(ancLoc, 2400, bot)
+            local enemiesAtAnc = hAllyAncient ~= nil and J.Utils.CountEnemyHeroesNear(ancLoc, 1600) or 0
+            -- If severely outnumbered/outpowered and Ancient itself isn't under direct siege, let aba_defend stage safely
+            if baseFight.suicide and enemiesAtAnc == 0 and (hAllyAncient == nil or J.GetHP(hAllyAncient) > 0.50) then
+                return 0.70
+            end
+            return 0.93
+        elseif nEnemiesNearBase >= 2 then
+            if J.GetHP(bot) < 0.28 and bot:WasRecentlyDamagedByAnyHero(2.0) then
+                return BOT_MODE_DESIRE_NONE
+            end
+            if hAllyAncient then
+                bot.ohaInvasionUntil = GameTime() + 6
+                bot.ohaInvasionLoc = vInvasionCenter or hAllyAncient:GetLocation()
+            end
+            return 0.86
+        end
+
+        if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil then
+            return 0.65
+        end
+        if not J.IsInLaningPhase() and nEnemiesInOurHalf >= 2 and vInvasionCenter ~= nil then
+            local invFight = Strategy.EvaluateAreaFight(vInvasionCenter, 1800, bot)
+            local botDist = GetUnitToLocationDistance(bot, vInvasionCenter)
+
+            if invFight.ratio >= 0.75 and IsSupport and botDist <= 3500 and J.GetHP(bot) > 0.5 then
+                bot.teamRoamTPLocation = vInvasionCenter
+                bot.teamRoamTPTime = GameTime()
+                bot.ohaInvasionUntil = GameTime() + 6
+                bot.ohaInvasionLoc = vInvasionCenter
+                return 0.65
+            end
+
+            if invFight.ratio >= 0.75 and IsHeroCore and J.GetPosition(bot) <= 3 and botDist <= 5000 then
+                local bIsNearestCore = true
+                local nAllySupportNear = 0
+                for _, ally in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+                    if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() then
+                        local allyDist = GetUnitToLocationDistance(ally, vInvasionCenter)
+                        if J.IsCore(ally) and allyDist < botDist then
+                            bIsNearestCore = false
+                        end
+                        if not J.IsCore(ally) and allyDist <= 3500 and J.GetHP(ally) > 0.5 then
+                            nAllySupportNear = nAllySupportNear + 1
+                        end
+                    end
+                end
+                if bIsNearestCore then
+                    if nAllySupportNear >= 1 then
+                        bot.teamRoamTPLocation = vInvasionCenter
+                        bot.teamRoamTPTime = GameTime()
+                        bot.ohaInvasionUntil = GameTime() + 6
+                        bot.ohaInvasionLoc = vInvasionCenter
+                        return 0.85
+                    else
+                        return 0.3
+                    end
+                end
+            end
+        end
+    end
+
+    -- Success/failure tracking for Help Ally
+    if bot.helpAllyActive then
+        if DotaTime() - bot.helpAllyStartTime > 20.0 then
+            bot.helpAllyActive = false
+            bot.lastHelpAllyTime = DotaTime()
+            bot.helpAllyCooldown = 90.0
+        else
+            local targetDead = false
+            if bot.helpAllyTargetUnit ~= nil and (not J.IsValidHero(bot.helpAllyTargetUnit) or not bot.helpAllyTargetUnit:IsAlive()) then
+                targetDead = true
+            end
+            if targetDead then
+                bot.helpAllyActive = false
+                bot.lastHelpAllyTime = DotaTime()
+                bot.helpAllyCooldown = 30.0
+            end
+        end
+    end
+
+    local onCooldown = false
+    if bot.lastHelpAllyTime ~= nil and bot.helpAllyCooldown ~= nil then
+        if DotaTime() - bot.lastHelpAllyTime < bot.helpAllyCooldown then
+            onCooldown = true
+        end
+    end
+
     ItemOpsDesire()
 
     local target
@@ -118,16 +273,50 @@ function GetDesireHelper()
     nearbyAllies = J.GetAlliesNearLoc(bot:GetLocation(), 2200)
     nearbyEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 2000)
 
-    target, ShouldHelpAlly = ConsiderHelpAlly()
+    target, ShouldHelpAlly = nil, false
+    if not onCooldown then
+        target, ShouldHelpAlly = ConsiderHelpAlly()
+    end
     if ShouldHelpAlly then
+        bot.helpAllyActive = true
+        bot.helpAllyStartTime = DotaTime()
+        bot.helpAllyTargetUnit = target
+        bot.helpAllyCooldown = nil
         SetStickyTarget(target)
         targetUnit = target
         return RemapValClamped(J.GetHP(bot), 0, 0.6, BOT_MODE_DESIRE_NONE, 0.98)
     end
 
-	hTargetCreep = X.GetLastHitCreep()
-	if J.IsValid(hTargetCreep) and J.CanBeAttacked(hTargetCreep) then
-		return 1.5
+	local now = DotaTime()
+	-- Hysteresis for last-hit creep lock: avoid 0.3s LANING <-> TEAM_ROAM oscillation that cancels attack animations
+	if J.IsValid(hTargetCreep)
+	and hTargetCreep:IsAlive()
+	and J.CanBeAttacked(hTargetCreep)
+	and now < hTargetCreepLockUntil
+	and not J.IsRetreating(bot)
+	and not J.IsPushing(bot)
+	and not J.IsDefending(bot)
+	and not J.IsInTeamFight(bot, 1200)
+	and J.IsInRange(bot, hTargetCreep, bot:GetAttackRange() + 320)
+	and hTargetCreep:GetHealth() <= bot:GetAttackDamage() * 1.55
+	then
+		return J.IsInLaningPhase() and 0.92 or 0.52
+	elseif hTargetCreep ~= nil then
+		hTargetCreep = nil
+		fLastHitCooldownUntil = now + 0.45
+	end
+
+	if now >= fLastHitCooldownUntil then
+		hTargetCreep = X.GetLastHitCreep()
+		if J.IsValid(hTargetCreep) and J.CanBeAttacked(hTargetCreep) then
+			-- If already in LANING and actively attacking this exact creep, don't force a mode flip
+			if bot:GetActiveMode() == BOT_MODE_LANING and bot:GetAttackTarget() == hTargetCreep then
+				hTargetCreep = nil
+			else
+				hTargetCreepLockUntil = now + 0.70
+				return J.IsInLaningPhase() and 0.92 or 0.52
+			end
+		end
 	end
 
     if not bot:IsAlive() or bot:GetCurrentActionType() == BOT_ACTION_TYPE_DELAY then
@@ -158,7 +347,8 @@ function GetDesireHelper()
     and bot:GetActiveMode() ~= BOT_MODE_WARD
     and bot:GetActiveMode() ~= BOT_MODE_ATTACK
     and bot:GetActiveMode() ~= BOT_MODE_DEFEND_ALLY
-    and bot:GetActiveMode() ~= BOT_MODE_ROAM then
+    and bot:GetActiveMode() ~= BOT_MODE_ROAM
+    and bot:GetActiveMode() ~= BOT_MODE_TEAM_ROAM then
         return BOT_ACTION_DESIRE_NONE
     elseif #nearbyAllies >= #nearbyEnemies then
         if IsHeroCore then
@@ -202,6 +392,10 @@ end
 
 function X.GetLastHitCreep()
 	if J.IsRetreating(bot)
+	or J.IsPushing(bot)
+	or J.IsDefending(bot)
+	or Strategy.IsAssignedDefender(bot)
+	or Strategy.IsInGankSquad(bot)
 	or (not J.IsCore(bot) and J.IsThereCoreNearby(800))
 	or J.IsInTeamFight(bot, 1200)
 	then
@@ -213,6 +407,7 @@ function X.GetLastHitCreep()
 	for _, creep in pairs(nEnemyCreeps) do
 		if J.IsValid(creep)
 		and J.CanBeAttacked(creep)
+		and creep:GetTeam() ~= TEAM_NEUTRAL
 		and J.IsInRange(bot, creep, bot:GetAttackRange() + 300)
 		and not J.IsRoshan(creep)
 		and not J.IsTormentor(creep)
@@ -252,16 +447,23 @@ function ConsiderHelpAlly()
     if J.GetHP(bot) < 0.3 then return nil, false end
 
     local nRadius = 3500
+    if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
+        nRadius = 1400
+    end
     local nModeDesire = bot:GetActiveModeDesire()
     local nClosestAlly = J.GetClosestAlly(bot, nRadius)
 
     if  nClosestAlly ~= nil
     and J.GetHP(bot) >= J.GetHP(nClosestAlly)
     and (not J.IsCore(bot) or (J.IsCore(bot) and (not J.IsInLaningPhase() or J.IsInRange(bot, nClosestAlly, 1600))))
-    and not J.IsGoingOnSomeone(bot)
+    and (bot:GetActiveMode() == BOT_MODE_TEAM_ROAM or not J.IsGoingOnSomeone(bot))
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestAlly:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestAlly:GetLocation(), 1600)
+        local helpFight = Strategy.EvaluateAreaFight(nClosestAlly:GetLocation(), 1600, bot)
+        if helpFight.ratio < 0.72 then
+            return nil, false
+        end
 
         for _, enemyHero in pairs(nInRangeEnemy) do
             if J.IsValidHero(enemyHero)
@@ -287,13 +489,15 @@ function OnEnd()
     towerTime = 0
     towerCreepMode = false
     PickedItem = nil
+    targetUnit = nil
+    bot.helpAllyActive = false
 end
 
 -- ==============================
 -- Think
 -- ==============================
 function Think()
-    if J.CanNotUseAction(bot) then return end
+    if J.CanNotUseActionExceptQueue(bot) then return end
 	-- diabled think less to avoid failing to last hit
     -- if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "team_roam") then return end
 
@@ -333,13 +537,67 @@ function Think()
         isInIdleState = J.CheckBotIdleState()
     end
 
+    if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil then
+        local nInvasionEnemies = J.GetEnemiesNearLoc(bot.ohaInvasionLoc, 3600)
+        local hInvTarget = nil
+        local bestDist = 99999
+        for _, enemy in ipairs(nInvasionEnemies) do
+            if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) and X.CanBeAttacked(enemy) then
+                local d = GetUnitToUnitDistance(bot, enemy)
+                if d < bestDist then
+                    bestDist = d
+                    hInvTarget = enemy
+                end
+            end
+        end
+        if hInvTarget ~= nil then
+            targetUnit = hInvTarget
+            bot:SetTarget(hInvTarget)
+            if J.ShouldDarkWillowHoldShadowRealmAttack(bot, hInvTarget) then
+                bot:Action_MoveToLocation(hInvTarget:GetExtrapolatedLocation(0.25))
+            else
+                local orbLoc = J.GetOrbWalkChaseLocation(bot, hInvTarget)
+                if orbLoc ~= nil then
+                    bot:Action_MoveToLocation(orbLoc)
+                else
+                    bot:Action_AttackUnit(hInvTarget, true)
+                end
+            end
+            return
+        end
+        if GetUnitToLocationDistance(bot, bot.ohaInvasionLoc) > 600 then
+            bot:Action_AttackMove(bot.ohaInvasionLoc + RandomVector(250))
+            return
+        end
+        bot:Action_AttackMove(bot.ohaInvasionLoc + RandomVector(450))
+        return
+    end
+
     if ShouldHelpAlly and J.Utils.IsValidUnit(targetUnit) then
-        bot:Action_AttackUnit(targetUnit, false)
+        if J.ShouldDarkWillowHoldShadowRealmAttack(bot, targetUnit) then
+            bot:Action_MoveToLocation(targetUnit:GetExtrapolatedLocation(0.25))
+        else
+            local orbLoc = J.GetOrbWalkChaseLocation(bot, targetUnit)
+            if orbLoc ~= nil then
+                bot:Action_MoveToLocation(orbLoc)
+            else
+                bot:Action_AttackUnit(targetUnit, false)
+            end
+        end
         return
     end
 
     if (IsHeroCore or IsSupport) and J.Utils.IsValidUnit(targetUnit) then
-        bot:Action_AttackUnit(targetUnit, false)
+        if J.ShouldDarkWillowHoldShadowRealmAttack(bot, targetUnit) then
+            bot:Action_MoveToLocation(targetUnit:GetExtrapolatedLocation(0.25))
+        else
+            local orbLoc = J.GetOrbWalkChaseLocation(bot, targetUnit)
+            if orbLoc ~= nil then
+                bot:Action_MoveToLocation(orbLoc)
+            else
+                bot:Action_AttackUnit(targetUnit, false)
+            end
+        end
         return
     end
 end
@@ -412,8 +670,26 @@ function X.SupportFindTarget()
 
         local nNeutrals = bot:GetNearbyNeutralCreeps(nAttackRange + 150)
         local nAllies = J.GetNearbyHeroes(bot, 1300, false, BOT_MODE_NONE)
+        local bSupportYield = J.GetPosition(bot) >= 4
         if J.IsWithoutTarget(bot) and botMode ~= BOT_MODE_FARM and #nNeutrals > 0 and #nAllies <= 1 then
             for i = 1, #nNeutrals do
+                local bHumanFarming = false
+                local bCoreFarming = false
+                for _, ally in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+                    if J.IsValidHero(ally) then
+                        local dToNeutral = GetUnitToUnitDistance(ally, nNeutrals[i])
+                        if not ally:IsBot() and dToNeutral <= 700 then
+                            bHumanFarming = true
+                            break
+                        end
+                        if ally ~= bot and J.IsCore(ally) and dToNeutral <= 700 then
+                            bCoreFarming = true
+                        end
+                    end
+                end
+                if bHumanFarming then break end
+                if bSupportYield and bCoreFarming then break end
+
                 if X.CanBeAttacked(nNeutrals[i]) and not X.IsAllysTarget(nNeutrals[i])
                 and not J.IsTormentor(nNeutrals[i]) and not J.IsRoshan(nNeutrals[i])
                 and X.IsLastHitCreep(nNeutrals[i], attackDamage) then
@@ -647,6 +923,7 @@ function X.CarryFindTarget()
 					and not X.IsLastHitCreep(creep,denyDamage)
 					and not J.IsTormentor(creep)
 					and not J.IsRoshan(creep)
+					and string.find(creep:GetUnitName(), 'npc_dota_creep_')
 					then
 						local togetherDamage = 0;
 						local togetherCount = 0;
@@ -721,6 +998,7 @@ function X.CarryFindTarget()
 				and not X.IsOthersTarget(creep)
 				and not J.IsTormentor(creep)
 				and not J.IsRoshan(creep)
+				and string.find(creep:GetUnitName(), 'npc_dota_creep_')
 				then
 					return creep,BOT_MODE_DESIRE_ABSOLUTE;
 				end
@@ -776,6 +1054,23 @@ function X.CarryFindTarget()
 			then
 				for i = 1,#nNeutrals
 				do
+					local bHumanFarming = false
+					local bCoreFarming = false
+					for _, ally in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+						if J.IsValidHero(ally) then
+							local dToNeutral = GetUnitToUnitDistance(ally, nNeutrals[i])
+							if not ally:IsBot() and dToNeutral <= 700 then
+								bHumanFarming = true
+								break
+							end
+							if ally ~= bot and J.IsCore(ally) and dToNeutral <= 700 then
+								bCoreFarming = true
+							end
+						end
+					end
+					if bHumanFarming then break end
+					if J.GetPosition(bot) >= 4 and bCoreFarming then break end
+
 					if X.CanBeAttacked(nNeutrals[i])
 						and not X.IsAllysTarget(nNeutrals[i])
 						and not J.IsTormentor(nNeutrals[i])
@@ -978,6 +1273,7 @@ function X.GetNearbyLastHitCreep(ignorAlly, bEnemy, nDamage, nRadius, bot)
 	do
 		if X.CanBeAttacked(nCreep) and nCreep:GetHealth() < ( nDamage + 256 )
 		and ( ignorAlly or not X.IsAllysTarget(nCreep) )
+		and ( bEnemy or string.find(nCreep:GetUnitName(), 'npc_dota_creep_') )
 		then
 		
 			local nAttackProDelayTime = J.GetAttackProDelayTime(bot,nCreep) ;
@@ -1246,16 +1542,23 @@ end
 -- ==============================
 function X.ConsiderHelpWhenCoreIsTargeted()
     local nRadius = 3500
+    if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
+        nRadius = 1400
+    end
     local nModeDesire = bot:GetActiveModeDesire()
     local nClosestCore = J.GetClosestCore(bot, nRadius)
 
     if  nClosestCore ~= nil
     and J.GetHP(nClosestCore) > 0.2
     and (not J.IsCore(bot) or bot.isBear or (J.IsCore(bot) and (not J.IsInLaningPhase() or J.IsInRange(bot, nClosestCore, 1600))))
-    and not J.IsGoingOnSomeone(bot)
+    and (bot:GetActiveMode() == BOT_MODE_TEAM_ROAM or not J.IsGoingOnSomeone(bot))
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestCore:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestCore:GetLocation(), 1600)
+        local coreFight = Strategy.EvaluateAreaFight(nClosestCore:GetLocation(), 1600, bot)
+        if coreFight.ratio < 0.72 then
+            return nil, false
+        end
 
         for _, enemyHero in pairs(nInRangeEnemy) do
             if  J.IsValidHero(enemyHero)
@@ -1490,13 +1793,37 @@ end
 
 function ItemOpsThink()
     if PickedItem ~= nil then
-        if J.Item.GetEmptyInventoryAmount(bot) > 0 and not PickedItem.item:IsNull() then
-            local itemName = PickedItem.item:GetName()
-            if tryPickCount >= 3 and not Utils.SetContains(itemName) then
-                tryPickCount = 0
-                Utils.AddToSet(ignorePickupList, PickedItem.item)
+        if PickedItem.item == nil or PickedItem.item:IsNull() then
+            PickedItem = nil
+            return
+        end
+        local itemName = PickedItem.item:GetName()
+        -- Dota 2 Action_PickUpItem requires an empty main inventory slot (0..5) when non-stackable;
+        -- swapping a cheap item into an empty backpack slot needs 1 tick before calling Action_PickUpItem!
+        local hasMainSpace = false
+        for slot = 0, 5 do
+            if bot:GetItemInSlot(slot) == nil then hasMainSpace = true; break end
+        end
+        if not hasMainSpace then
+            local isHighPrio = (itemName == 'item_aegis' or itemName == 'item_rapier' or itemName == 'item_gem'
+                or itemName == 'item_roshans_banner' or itemName == 'item_cheese' or itemName == 'item_refresher_shard')
+            if isHighPrio then
+                local emptyBack = J.Item.GetEmptyBackpackSlot(bot)
+                local lessValItem = J.Item.GetMainInvLessValItemSlot(bot)
+                if emptyBack ~= -1 and lessValItem ~= -1 then
+                    bot:ActionImmediate_SwapItems(emptyBack, lessValItem)
+                end
             end
-            if not Utils.SetContains(itemName) and not Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
+            return
+        end
+        if hasMainSpace then
+            if tryPickCount >= 3 and not Utils.SetContains(ignorePickupList, itemName) then
+                tryPickCount = 0
+                Utils.AddToSet(ignorePickupList, itemName)
+            end
+            if not Utils.SetContains(ignorePickupList, itemName)
+            and not string.find(itemName, 'famango')
+            and not Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
                 if itemName == 'item_aegis' or itemName == 'item_cheese' then
                     if J.GetPosition(bot) <= 3 and not J.HasItem(bot, 'item_aegis') then
                         GoPickUpItem(PickedItem)
@@ -1510,10 +1837,26 @@ function ItemOpsThink()
 end
 
 function GoPickUpItem(goPickItem)
+    if goPickItem == nil or goPickItem.item == nil or goPickItem.item:IsNull() then
+        PickedItem = nil
+        return
+    end
     local distance = GetUnitToLocationDistance(bot, goPickItem.location)
     if distance > 200 and distance < 2000 then
         bot:Action_MoveToLocation(goPickItem.location)
     elseif distance <= 100 then
+        -- Verify dropped physical item still exists in world (avoids invalid order 9 when already picked up!)
+        local stillOnGround = false
+        for _, d in pairs(GetDroppedItemList() or {}) do
+            if d ~= nil and d.item == goPickItem.item then
+                stillOnGround = true
+                break
+            end
+        end
+        if not stillOnGround then
+            PickedItem = nil
+            return
+        end
         tryPickCount = tryPickCount + 1
         bot:Action_PickUpItem(goPickItem.item)
         return
@@ -1673,11 +2016,13 @@ function TrySellOrDropItem()
 				local itemSlot = bot:FindItemSlot( itemName )
 				if itemSlot >= 6 and itemSlot <= 8
 				then
-					local distance = bot:DistanceFromFountain()
-					if distance <= 300 then
-						bot:ActionImmediate_SellItem( bot:GetItemInSlot( itemSlot ))
-					elseif distance >= 3000 then
-						bot:Action_DropItem( bot:GetItemInSlot( itemSlot ), bot:GetLocation() )
+					local hItem = bot:GetItemInSlot( itemSlot )
+					if bot:IsAlive() and hItem ~= nil and not hItem:IsNull() and bot:DistanceFromFountain() == 0
+					and (GetItemCost(itemName) or 0) > 0
+					and itemName ~= 'item_tango_single' and itemName ~= 'item_tpscroll'
+					and not string.find(itemName, 'famango') and not string.find(itemName, 'foragers')
+					and not string.find(itemName, 'token') and itemName ~= 'item_grisgris' then
+						bot:ActionImmediate_SellItem( hItem )
 					end
 				end
 			end

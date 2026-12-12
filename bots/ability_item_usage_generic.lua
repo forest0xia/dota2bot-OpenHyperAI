@@ -11,6 +11,7 @@ local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 local Utils = require( GetScriptDirectory()..'/FunLib/utils' )
 local BotBuild = dofile( GetScriptDirectory().."/BotLib/"..string.gsub( botName, "npc_dota_", "" ) )
 local Localization = require( GetScriptDirectory()..'/FunLib/localization' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
 if GAMEMODE_TURBO == nil then GAMEMODE_TURBO = 23 end
@@ -23,7 +24,7 @@ local bDeafaultItemHero = BotBuild['bDeafaultItem']
 local sAbilityLevelUpList = BotBuild['sSkillList']
 
 local RadiantFountain = Vector(-6619, -6336, 384)
-local DireFountain = Vector(6928, 6372, 392)
+local DireFountain = Vector(6710, 6160, 384)
 
 local bNeedARDMReload = false
 local nLastKnownPosition = nil  -- tracks bot's position for !pos swap detection
@@ -229,8 +230,8 @@ local function AbilityLevelUpComplement()
 			if bot.kez_mode == 'sai' then
 				for i = 0, 6 do
 					local hAbility = bot:GetAbilityInSlot(i)
-					local sAbilityName = hAbility:GetName()
 					if hAbility ~= nil then
+						local sAbilityName = hAbility:GetName()
 						if sAbilityLevelUpList[1] == 'kez_echo_slash' and sAbilityName == 'kez_falcon_rush'
 						then
 							abilityToLevelup = hAbility
@@ -253,8 +254,8 @@ local function AbilityLevelUpComplement()
 			else
 				for i = 0, 6 do
 					local hAbility = bot:GetAbilityInSlot(i)
-					local sAbilityName = hAbility:GetName()
 					if hAbility ~= nil then
+						local sAbilityName = hAbility:GetName()
 						if sAbilityLevelUpList[1] == 'kez_falcon_rush' and sAbilityName == 'kez_echo_slash'
 						then
 							abilityToLevelup = hAbility
@@ -643,7 +644,7 @@ local function CourierUsageComplement()
 	local protectCourierCD = 5.0
 	--------* * * * * * * ----------------* * * * * * * ----------------* * * * * * * --------
 
-	if nCourierState == COURIER_STATE_DEAD then return	end
+	if npcCourier == nil or npcCourier:IsNull() or not npcCourier:IsAlive() or nCourierState == COURIER_STATE_DEAD then return end
 
 	if X.IsCourierTargetedByUnit( npcCourier )
 	then
@@ -697,6 +698,8 @@ local function CourierUsageComplement()
 					or ( bot.currBuyingBasicItemList ~= nil and #bot.currBuyingBasicItemList == 0 and bot.currBuyingItemInPurchaseList ~= 'item_travel_boots' ) )
 			and ( nCourierState == COURIER_STATE_AT_BASE
 					or ( nCourierState == COURIER_STATE_IDLE and npcCourier:DistanceFromFountain() < 800 ) )
+			and currentTime > nCourierLastActionTime + useCourierCD
+			and J.Item.GetEmptyInventoryAmount( npcCourier ) > 0
 		then
 			local nMSlot = X.GetNumStashItem( bot )
 			if nMSlot > 0
@@ -977,6 +980,7 @@ local function ItemUsageComplement()
 		or bot:IsInvulnerable()
 		or bot:IsUsingAbility()
 		or bot:IsCastingAbility()
+		or J.IsCommandRestricted( bot )
 		or bot:NumQueuedActions() > 0
 		or bot:HasModifier( 'modifier_teleporting' )
 		or bot:HasModifier( 'modifier_doom_bringer_doom' )
@@ -990,7 +994,7 @@ local function ItemUsageComplement()
 	nMode = bot:GetActiveMode()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 250 else aetherRange = 0 end
+	if aether ~= nil then aetherRange = 200 else aetherRange = 0 end
 
 	local nItemSlot = { 5, 4, 3, 2, 1, 0, 15, 16 }
 
@@ -1001,7 +1005,7 @@ local function ItemUsageComplement()
 		then
 			local sItemName = hItem:GetName()
 			if	X.ConsiderItemDesire[sItemName] ~= nil
-				and not X.IsItemInStash( sItemName )
+				and ( not X.IsItemInStash( sItemName ) or sItemName == 'item_horn_of_battle_greater' )
 			then
 				local nItemDesire, hItemTarget, sCastType, sMotive = X.ConsiderItemDesire[sItemName]( hItem )
 
@@ -1020,6 +1024,24 @@ local function ItemUsageComplement()
 
 					return nSlot + 1
 				end
+			end
+		end
+	end
+
+	-- Backpack-usable drop items (7.42 Greater Horn of Battle)
+	for _, nSlot in pairs( { 6, 7, 8 } )
+	do
+		local hItem = bot:GetItemInSlot( nSlot )
+		if hItem ~= nil
+			and hItem:GetName() == 'item_horn_of_battle_greater'
+			and J.CanCastAbility( hItem )
+			and X.ConsiderItemDesire['item_horn_of_battle_greater'] ~= nil
+		then
+			local nItemDesire, hItemTarget, sCastType, sMotive = X.ConsiderItemDesire['item_horn_of_battle_greater']( hItem )
+			if nItemDesire > 0
+			then
+				X.SetUseItem( hItem, hItemTarget, sCastType )
+				return nSlot + 1
 			end
 		end
 	end
@@ -1069,13 +1091,23 @@ local lastDeleteTime = -90
 function X.SetStashItemTimeUpdate()
 
 	local currentTime = DotaTime()
+	local inShop = bot:DistanceFromFountain() == 0 or bot:DistanceFromSecretShop() == 0
 
 	for i = 6, 8
 	do
 		local hItem = bot:GetItemInSlot( i )
 		if hItem ~= nil
 		then
-			fLastStashItemTimeList[hItem:GetName()] = currentTime
+			local iName = hItem:GetName()
+			fLastStashItemTimeList[iName] = currentTime
+			if not inShop then
+				bot._bpItemReadyAt = bot._bpItemReadyAt or {}
+				bot._bpNameReadyAt = bot._bpNameReadyAt or {}
+				bot._bpItemReadyAt[hItem] = currentTime + 6.25
+				if iName ~= nil then
+					bot._bpNameReadyAt[iName] = currentTime + 6.25
+				end
+			end
 		end
 	end
 
@@ -1097,8 +1129,18 @@ end
 
 function X.IsItemInStash( sItemName )
 
+	if bot:DistanceFromFountain() == 0 or bot:DistanceFromSecretShop() == 0 then
+		return false
+	end
+
 	if fLastStashItemTimeList[sItemName] ~= nil
-		and DotaTime() < fLastStashItemTimeList[sItemName] + 6.05
+		and DotaTime() < fLastStashItemTimeList[sItemName] + 6.25
+	then
+		return true
+	end
+
+	if bot._bpNameReadyAt ~= nil and bot._bpNameReadyAt[sItemName] ~= nil
+		and DotaTime() < bot._bpNameReadyAt[sItemName]
 	then
 		return true
 	end
@@ -1131,7 +1173,7 @@ X.ConsiderItemDesire = {}
 --深渊
 X.ConsiderItemDesire["item_abyssal_blade"] = function( hItem )
 
-	local nCastRange = 620 + aetherRange
+	local nCastRange = 175 + aetherRange + 50
 	local sCastType = 'unit'
 	local hEffectTarget = nil
 	local sCastMotive = nil
@@ -1329,6 +1371,69 @@ X.ConsiderItemDesire["item_armlet"] = function( hItem )
 end
 
 
+-- 7.42: Sabatons of Mordiggian (Phase Boots + Armlet toggle -> unlimited-duration +20% MS + 40% slow resist!)
+X.ConsiderItemDesire["item_berserkers_sabatons"] = function( hItem )
+
+	if bDeafaultItemHero then return BOT_ACTION_DESIRE_NONE end
+
+	local nCastRange = 1350
+	local sCastType = 'none'
+	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
+	local bActive = hItem:GetToggleState()
+	local botHP = J.GetHP(bot)
+
+	-- 1) Active chasing super-Phase Boots: toggle ON as soon as chasing an enemy hero within 1350u!
+	local bChasingHero = J.IsGoingOnSomeone(bot)
+		and J.IsValidHero(botTarget)
+		and not J.IsSuspiciousIllusion(botTarget)
+		and J.IsInRange(bot, botTarget, 1350)
+		and botHP > 0.25
+
+	-- 2) Active attacking target / building within reach
+	local bAttackingTarget = ( J.IsValid( botTarget ) or J.IsValidBuilding( botTarget ) )
+		and not botTarget:IsAttackImmune()
+		and not botTarget:IsInvulnerable()
+		and ( not botTarget:IsBuilding() or not J.IsKeyWordUnit( "OutpostName", botTarget ) )
+		and not J.HasForbiddenModifier( botTarget )
+		and J.IsInRange( bot, botTarget, bot:GetAttackRange() + 300 )
+		and not bot:IsDisarmed()
+		and botHP > 0.18
+
+	if bChasingHero or bAttackingTarget then
+		nLastActiveArmletTime = DotaTime()
+		if not bActive then
+			return BOT_ACTION_DESIRE_HIGH, botTarget, sCastType, bChasingHero and '激活护足追击' or '激活护足攻击'
+		end
+	end
+
+	-- 3) Emergency HP / Retreat speed + slow resist
+	if ( bot:OriginalGetHealth() <= 700 or (J.IsRetreating( bot ) and #nInRangeEnmyList > 0) )
+		and bot:OriginalGetHealth() > 220
+		and ( bot:WasRecentlyDamagedByAnyHero( 2.0 ) or J.IsAttackProjectileIncoming( bot, 1600 ) or J.IsRetreating( bot ) )
+	then
+		nLastActiveArmletTime = DotaTime()
+		if not bActive
+		then
+			return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '激活护足保命加速'
+		end
+	end
+
+	-- 4) Turn OFF when out of combat/chasing so drain doesn't hurt while idle
+	if bActive
+		and not bChasingHero
+		and not bAttackingTarget
+		and DotaTime() > nLastActiveArmletTime + 0.9
+		and ( #nInRangeEnmyList == 0 or bot:OriginalGetHealth() > 1100 or bot:OriginalGetHealth() < 200 )
+		and not (J.IsRetreating( bot ) and #nInRangeEnmyList > 0)
+	then
+		return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '关闭护足'
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+
 --狂战
 X.ConsiderItemDesire["item_bfury"] = function( hItem )
 
@@ -1480,6 +1585,8 @@ X.ConsiderItemDesire["item_blink"] = function( hItem )
 
 	if bot:IsRooted()
 	or bot:HasModifier('modifier_nyx_assassin_vendetta')
+	or bot:HasModifier('modifier_bex_engorge')
+	or bot:HasModifier('modifier_bex_shriek')
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -2309,13 +2416,13 @@ X.ConsiderItemDesire["item_flask"] = function( hItem )
 end
 
 -- Healing Lotus helper (item_famango / item_great_famango / item_greater_famango)
--- All three restore HP+mana and can target allies. Differ by thresholds and priority.
--- Thresholds use REMAINING ratios (0.0-1.0) not absolute missing values, because
--- a hero at 30% HP is critical regardless of their max HP pool.
+-- Dota 2 Bot API: Healing Lotus is NO_TARGET self-consume (Action_UseAbilityOnEntity on another hero
+-- fails with invalid order 48: "ability cannot target 'others'", because giving to allies uses GIVE_ITEM).
+-- Thresholds use REMAINING ratios (0.0-1.0) not absolute missing values.
 local function ConsiderHealingLotus(hItem, sLabel, nSelfHPRatio, nSelfMPRatio, nAllyHPRatio, nFountainDist, bCoresDrop, bEmergency, bPrioritizeCores)
 	if bot:DistanceFromFountain() < nFountainDist then return BOT_ACTION_DESIRE_NONE end
 
-	local sCastType = 'unit'
+	local sCastType = 'none'
 	local nInRangeEnmyList = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
 	local botHP = J.GetHP(bot)
 	local botMP = bot:GetMaxMana() > 0 and (bot:GetMana() / bot:GetMaxMana()) or 1
@@ -2325,13 +2432,15 @@ local function ConsiderHealingLotus(hItem, sLabel, nSelfHPRatio, nSelfMPRatio, n
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	-- Emergency self-use in combat (greater lotus only)
+	-- Emergency self-use in combat (greater lotus, or critical HP on any lotus)
 	if bEmergency then
 		if botHP < 0.35 or (botHP < 0.5 and botMP < 0.3) then
 			if J.IsRetreating(bot) or J.IsGoingOnSomeone(bot) or #nInRangeEnmyList >= 1 then
 				return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Emergency self ('..sLabel..')'
 			end
 		end
+	elseif botHP < 0.25 and (J.IsRetreating(bot) or #nInRangeEnmyList >= 1) then
+		return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Low-HP self ('..sLabel..')'
 	end
 
 	-- Use on self when safe and HP or mana is below threshold
@@ -2342,34 +2451,6 @@ local function ConsiderHealingLotus(hItem, sLabel, nSelfHPRatio, nSelfMPRatio, n
 		and not bot:HasModifier("modifier_filler_heal")
 	then
 		return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Self heal ('..sLabel..')'
-	end
-
-	-- Use on nearby ally who is low on HP
-	local hAllyList = J.GetAlliesNearLoc(bot:GetLocation(), 700)
-	local hBestAlly = nil
-	local nBestScore = 0
-	for _, npcAlly in pairs(hAllyList) do
-		if J.IsValid(npcAlly) and npcAlly ~= bot
-			and not npcAlly:IsIllusion()
-			and not npcAlly:HasModifier("modifier_flask_healing")
-			and not npcAlly:HasModifier("modifier_filler_heal")
-			and (bEmergency or not npcAlly:WasRecentlyDamagedByAnyHero(3.0))
-		then
-			local nAllyHP = npcAlly:GetHealth() / npcAlly:GetMaxHealth()
-			local nAllyMP = npcAlly:GetMaxMana() > 0 and (npcAlly:GetMana() / npcAlly:GetMaxMana()) or 1
-			if nAllyHP < nAllyHPRatio or nAllyMP < nAllyHPRatio then
-				-- Score: lower HP = higher priority. Cores get bonus.
-				local nScore = (1 - nAllyHP) + (1 - nAllyMP) * 0.5
-				if bPrioritizeCores and J.IsCore(npcAlly) then nScore = nScore * 1.5 end
-				if nScore > nBestScore then
-					hBestAlly = npcAlly
-					nBestScore = nScore
-				end
-			end
-		end
-	end
-	if hBestAlly ~= nil and (bEmergency or #nInRangeEnmyList == 0) then
-		return BOT_ACTION_DESIRE_HIGH, hBestAlly, sCastType, 'Heal ally ('..sLabel..'): '..J.Chat.GetNormName(hBestAlly)
 	end
 
 	return BOT_ACTION_DESIRE_NONE
@@ -2523,6 +2604,47 @@ X.ConsiderItemDesire["item_force_staff"] = function( hItem )
 			end			
 		end
 	end	
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+-- 7.42: Caduceus (Force Staff + Phylactery)
+X.ConsiderItemDesire["item_caduceus"] = function( hItem )
+
+	if bot:GetMana() < hItem:GetManaCost() then return BOT_ACTION_DESIRE_NONE end
+
+	local d, t, st, m = X.ConsiderItemDesire["item_force_staff"]( hItem )
+	if d > 0 then
+		return d, t, st, m
+	end
+
+	-- Enemy-targeted Empower Spell + Push has 850 base cast range in 7.42
+	local nEnemyCastRange = 850 + aetherRange
+	local nInRangeEnmyList = J.GetNearbyHeroes( bot, nEnemyCastRange, true, BOT_MODE_NONE )
+	local hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 900 )
+
+	for _, npcEnemy in pairs( nInRangeEnmyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and X.IsWithoutSpellShield( npcEnemy )
+		then
+			if J.CanKillTarget( npcEnemy, 175, DAMAGE_TYPE_MAGICAL )
+			then
+				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'unit', 'Caduceus斩杀:'..J.Chat.GetNormName( npcEnemy )
+			end
+
+			if J.IsGoingOnSomeone( bot )
+				and #hAllyList >= 1
+				and npcEnemy:IsFacingLocation( J.GetCenterOfUnits( hAllyList ), 40 )
+				and GetUnitToLocationDistance( npcEnemy, bot:GetLocation() ) > 350
+			then
+				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'unit', 'Caduceus拉回:'..J.Chat.GetNormName( npcEnemy )
+			end
+		end
+	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -2879,7 +3001,9 @@ end
 --天堂
 X.ConsiderItemDesire["item_heavens_halberd"] = function( hItem )
 
-	local nCastRange = 700 + aetherRange
+	if bot:GetMana() < hItem:GetManaCost() then return BOT_ACTION_DESIRE_NONE end
+
+	local nCastRange = 500 + aetherRange
 	local sCastType = 'unit'
 	local hEffectTarget = nil
 	local sCastMotive = nil
@@ -2982,34 +3106,24 @@ X.ConsiderItemDesire["item_helm_of_the_dominator"] = function( hItem )
 end
 
 
---大支配
+--大支配 (removed in 7.42)
 X.ConsiderItemDesire["item_helm_of_the_overlord"] = function( hItem )
 
-	return X.ConsiderItemDesire["item_helm_of_the_dominator"]( hItem )
+	return BOT_ACTION_DESIRE_NONE
 
 end
 
 
---挑战
+-- 7.42: Skypiercer (Heaven's Halberd + Sange + Talisman)
+X.ConsiderItemDesire["item_skypiercer"] = function( hItem )
+
+	return X.ConsiderItemDesire["item_heavens_halberd"]( hItem )
+
+end
+
+
+--挑战 (removed in 7.33)
 X.ConsiderItemDesire["item_hood_of_defiance"] = function( hItem )
-
-	if bot:HasModifier( 'modifier_item_pipe_barrier' )
-		or J.GetHP( bot ) > 0.88
-	then return BOT_ACTION_DESIRE_NONE end
-
-	local nCastRange = 1000
-	local sCastType = 'none'
-	local hEffectTarget = nil
-	local sCastMotive = nil
-	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-
-
-	if #nInRangeEnmyList > 0
-	then
-		hEffectTarget = bot
-		sCastMotive = '套盾'
-		return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -3707,23 +3821,8 @@ X.ConsiderItemDesire["item_moon_shard"] = function( hItem )
 
 end
 
---死灵书
+--死灵书 (removed)
 X.ConsiderItemDesire["item_necronomicon"] = function( hItem )
-
-	local nCastRange = 750
-	local sCastType = 'none'
-	local hEffectTarget = nil
-	local sCastMotive = nil
-	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-
-
-	if botTarget ~= nil and botTarget:IsAlive()
-		and J.IsInRange( bot, botTarget, 1000 )
-	then
-		hEffectTarget = botTarget
-		sCastMotive = "进攻"
-		return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -3731,17 +3830,17 @@ end
 
 X.ConsiderItemDesire["item_necronomicon_2"] = function( hItem )
 
-	return X.ConsiderItemDesire["item_necronomicon"]( hItem )
+	return BOT_ACTION_DESIRE_NONE
 
 end
 
 X.ConsiderItemDesire["item_necronomicon_3"] = function( hItem )
 
-	return X.ConsiderItemDesire["item_necronomicon"]( hItem )
+	return BOT_ACTION_DESIRE_NONE
 
 end
 
---否决
+--否决 (Purge Glimmer Cape / Ghost / Windrun / Aeon Disk / defensive buffs + continuous dispel!)
 X.ConsiderItemDesire["item_nullifier"] = function( hItem )
 
 	local nCastRange = 800 + aetherRange
@@ -3750,6 +3849,25 @@ X.ConsiderItemDesire["item_nullifier"] = function( hItem )
 	local sCastMotive = nil
 	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
+	-- Priority 1: Immediately purge high-value defensive buffs (Glimmer / Ghost / Aeon / Windrun / Necro Shroud)
+	for _, npcEnemy in pairs( nInRangeEnmyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnTargetAdvanced( npcEnemy )
+			and not npcEnemy:HasModifier( "modifier_item_nullifier_mute" )
+			and ( npcEnemy:HasModifier( "modifier_item_glimmer_cape_fade" )
+				or npcEnemy:HasModifier( "modifier_ghost_state" )
+				or npcEnemy:HasModifier( "modifier_item_ethereal_blade_ethereal" )
+				or npcEnemy:HasModifier( "modifier_necrolyte_sadist_active" )
+				or npcEnemy:HasModifier( "modifier_windrunner_windrun" )
+				or npcEnemy:HasModifier( "modifier_item_aeon_disk_buff" )
+				or npcEnemy:HasModifier( "modifier_item_solar_crest_armor_addition" ) )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy, sCastType, '净化防御状态:'..J.Chat.GetNormName( npcEnemy )
+		end
+	end
 
 	if J.IsGoingOnSomeone( bot )
 	then
@@ -4112,6 +4230,32 @@ X.ConsiderItemDesire["item_ultimate_scepter_roshan"] = function( hItem )
 
 	return BOT_ACTION_DESIRE_NONE
 
+end
+
+--炼金术士养A杖 (7.42: 对已有A杖队友施放会退还4200/5800金且不占格子，也可养给自己)
+X.ConsiderItemDesire["item_ultimate_scepter"] = function( hItem )
+	if botName ~= 'npc_dota_hero_alchemist' then
+		return BOT_ACTION_DESIRE_NONE
+	end
+	if hItem == nil or not hItem:IsFullyCastable() then
+		return BOT_ACTION_DESIRE_NONE
+	end
+	if J.IsRetreating(bot) then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	local CounterItems = require( GetScriptDirectory()..'/FunLib/aba_counter_items' )
+	-- Prefer nearby allies (<= 1300u; Action_UseAbilityOnEntity walks into 600u cast range cleanly)
+	-- when safe, or cast on self if no other eligible ally is within walking reach.
+	local enemiesClose = J.GetEnemiesNearLoc(bot:GetLocation(), 750)
+	local searchRange = (enemiesClose ~= nil and #enemiesClose > 0) and 600 or 1300
+	local targetAlly = CounterItems.PickAlchemistScepterRecipient(bot, searchRange)
+	if targetAlly ~= nil then
+		bot._alchBuyingGiftScepter = nil
+		return BOT_ACTION_DESIRE_HIGH, targetAlly, 'unit', '炼金养A杖'
+	end
+
+	return BOT_ACTION_DESIRE_NONE
 end
 
 --肉山魔晶
@@ -4539,7 +4683,7 @@ X.ConsiderItemDesire["item_essence_distiller"] = function( hItem )
 
 	if hItem:GetCurrentCharges() == 0 then return BOT_ACTION_DESIRE_NONE end
 
-	local nCastRange = 950 + aetherRange
+	local nCastRange = 850 + aetherRange
 	local sCastType = 'unit'
 	local hEffectTarget = nil
 	local sCastMotive = nil
@@ -4803,21 +4947,8 @@ X.ConsiderItemDesire["item_tango_single"] = function( hItem )
 
 end
 
---经验书
+--经验书 (removed)
 X.ConsiderItemDesire["item_tome_of_knowledge"] = function( hItem )
-
-	local nCastRange = 300
-	local sCastType = 'none'
-	local hEffectTarget = nil
-	local sCastMotive = nil
-	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-
-	if hItem:IsFullyCastable()
-	then
-		hEffectTarget = bot
-		sCastMotive = '读书'
-		return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -5069,7 +5200,7 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 
 	if bot:GetLevel() > 12 and bot:DistanceFromFountain() < 600 then nMinTPDistance = nMinTPDistance + 600 end
 
-	if nMode == BOT_MODE_LANING
+	if nMode == BOT_MODE_LANING and not J.IsInLaningPhase()
 	then
 		hEffectTarget, shouldTp = X.GetLaningTPLocation(bot, nMinTPDistance, botLocation)
 		sCastMotive = '出去发育'
@@ -5091,10 +5222,13 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		end
 	end
 
-	-- Go complete items
+	-- Go complete items (fix De Morgan bug: must use `and`, never `or`, so pushing/attacking bots never TP home mid-siege!)
 	if X.IsInvFull(bot) and X.GetNumStashItem(bot) >= 1
 	and (X.IsThereRecipeInStash(bot) or (bot:GetStashValue() >= 1000 and bot:GetGold() > 1100))
-	and (bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_TOP or bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_MID or bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_BOT or bot:GetActiveMode() ~= BOT_MODE_ATTACK)
+	and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_TOP
+	and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_MID
+	and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_BOT
+	and bot:GetActiveMode() ~= BOT_MODE_ATTACK
 	and not J.IsInTeamFight(bot, 1000)
 	and nEnemyCount == 0
 	then
@@ -5116,49 +5250,37 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 	end
 
-	-- Roshan
+	-- Roshan: only TP when TP genuinely beats walking straight to Roshan by >=6.0s (7.5s post-HG)!
+	-- After breaking a lane of High Ground, walking directly from enemy base to Roshan is often faster
+	-- than TPing back to our own tower + marching, AND saves 80s TP cooldown + gather delay.
 	if J.IsDoingRoshan(bot)
 	and nEnemyCount == 0
 	and not J.IsRoshanCloseToChangingSides()
 	then
-		local roshanLoc = J.GetCurrentRoshanLocation()
-		local targetLoc = J.GetNearbyLocationToTp(roshanLoc)
+		local roshDec = Strategy.EvaluateRoshanDecision(bot)
+		if roshDec ~= nil and roshDec.active and not roshDec.needHeal then
+			local roshLoc = roshDec.roshanLoc or J.GetCurrentRoshanLocation()
+			local destLoc = (roshDec.phase == "gather" and roshDec.stagingLoc) or roshLoc
+			local targetLoc = J.GetNearbyLocationToTp(destLoc)
 
-		local tpLocDist = GetUnitToLocationDistance(bot, targetLoc)
-		local roshanLocDist = GetUnitToLocationDistance(bot, roshanLoc)
+			local tpLocDist = GetUnitToLocationDistance(bot, targetLoc)
+			local destDist = GetUnitToLocationDistance(bot, destLoc)
+			local tpToDestDist = J.GetLocationToLocationDistance(targetLoc, destLoc)
+			local distToRosh = GetUnitToLocationDistance(bot, roshLoc)
+			local tpToRoshDist = J.GetLocationToLocationDistance(targetLoc, roshLoc)
 
-		if tpLocDist > 8000
-		and roshanLocDist > 8000
-		and roshanLocDist > tpLocDist
-		then
-			if botName == 'npc_dota_hero_furion'
-			then
-				local Teleportation = bot:GetAbilityByName('furion_teleportation')
-				if Teleportation:IsTrained()
-				and Teleportation:IsFullyCastable()
-				then
-					bot.useProphetTP = true
-					bot.ProphetTPLocation = targetLoc
-					return BOT_ACTION_DESIRE_NONE
-				end
-			end
+			local ms = math.max(300, bot:GetCurrentMovementSpeed() or 360)
+			local directWalkSec = distToRosh / ms
+			local tpTotalSec = 3.5 + (tpToRoshDist / ms) -- 3.0s channel + cast/multi-TP margin
+			local minTimeSavedSec = (roshDec.reason == "rosh_post_hg") and 7.5 or 6.0
 
-			return BOT_ACTION_DESIRE_HIGH, targetLoc, 'ground', 'tp_roshan'
-		end
-	end
+			local roshCommitted = Strategy.IsRoshanCommitted()
+			local minDist = roshCommitted and 4500 or 8000
 
-	--Tormentor
-	if bot:GetActiveMode() == BOT_MODE_SIDE_SHOP
-	and nEnemyCount == 0
-	and (not J.IsInTeamFight(bot, 1200)
-		or not J.IsGoingOnSomeone(bot)
-		or not J.IsDefending(bot))
-	then
-		local torLoc = J.GetTormentorLocation(team)
-		if GetUnitToLocationDistance(bot, torLoc) > 8000 then
-			hEffectTarget = J.GetNearbyLocationToTp(torLoc)
-			sCastMotive = 'tormentor'
-			if J.GetLocationToLocationDistance(bot:GetLocation(), hEffectTarget) > 4400
+			if tpLocDist > (roshCommitted and 2200 or 8000)
+			and destDist > minDist
+			and tpToDestDist + 1800 < destDist
+			and (directWalkSec - tpTotalSec) >= minTimeSavedSec
 			then
 				if botName == 'npc_dota_hero_furion'
 				then
@@ -5167,11 +5289,46 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 					and Teleportation:IsFullyCastable()
 					then
 						bot.useProphetTP = true
-						bot.ProphetTPLocation = hEffectTarget
+						bot.ProphetTPLocation = targetLoc
 						return BOT_ACTION_DESIRE_NONE
 					end
 				end
-				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+
+				return BOT_ACTION_DESIRE_HIGH, targetLoc, 'ground', 'tp_roshan'
+			end
+		end
+	end
+
+	-- Tormentor (TP to nearest allied staging tower when far or right after respawning; skip while refilling HP/MP <50%!)
+	if J.IsDoingTormentor(bot)
+	and nEnemyCount == 0
+	then
+		local torDec = Strategy.EvaluateTormentorDecision(bot)
+		if torDec ~= nil and torDec.active and not torDec.needHeal then
+			local destLoc = (torDec.phase == "gather" and torDec.stagingLoc) or torDec.tormentorLoc or J.GetTormentorLocation(team)
+			local distToDest = GetUnitToLocationDistance(bot, destLoc)
+			local minWalkDist = torDec.respawnedTP and 2400 or 3400
+			if distToDest > minWalkDist then
+				hEffectTarget = J.GetNearbyLocationToTp(destLoc)
+				local distToTp = J.GetLocationToLocationDistance(bot:GetLocation(), hEffectTarget)
+				local distTpToDest = J.GetLocationToLocationDistance(hEffectTarget, destLoc)
+				local minSavings = torDec.respawnedTP and 700 or 1200
+				sCastMotive = 'tormentor'
+				if distToTp > 1800 and (distTpToDest + minSavings < distToDest)
+				then
+					if botName == 'npc_dota_hero_furion'
+					then
+						local Teleportation = bot:GetAbilityByName('furion_teleportation')
+						if Teleportation:IsTrained()
+						and Teleportation:IsFullyCastable()
+						then
+							bot.useProphetTP = true
+							bot.ProphetTPLocation = hEffectTarget
+							return BOT_ACTION_DESIRE_NONE
+						end
+					end
+					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+				end
 			end
 		end
 	end
@@ -5236,6 +5393,16 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		if tpLoc ~= nil
 			and GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 600
 		then
+			local tpAmt = GetAmountAlongLane( nPushLane, tpLoc )
+			-- Never TP backwards toward our own base when our front wave just died!
+			if tpAmt ~= nil and botAmount ~= nil and tpAmt.amount <= botAmount.amount + 0.08 then
+				tpLoc = nil
+			end
+		end
+
+		if tpLoc ~= nil
+			and GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 600
+		then
 			hEffectTarget = tpLoc
 			sCastMotive = '前往推塔:'..sLane
 
@@ -5279,6 +5446,42 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		then
 			hEffectTarget = tpLoc
 			sCastMotive = '支援队友:'..J.Chat.GetNormName( target )
+
+			if botName == 'npc_dota_hero_furion'
+			then
+				local Teleportation = bot:GetAbilityByName('furion_teleportation')
+				if Teleportation:IsTrained()
+				and Teleportation:IsFullyCastable()
+				then
+					bot.useProphetTP = true
+					bot.ProphetTPLocation = hEffectTarget
+					return BOT_ACTION_DESIRE_NONE
+				end
+			end
+
+			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+		end
+	end
+
+	-- Support team_roam invasion responses over long distances via TP
+	if nMode == BOT_MODE_TEAM_ROAM
+		and nModeDesire >= BOT_MODE_DESIRE_MODERATE
+		and nEnemyCount == 0
+		and bot.teamRoamTPLocation ~= nil
+		and bot.teamRoamTPTime ~= nil
+		and GameTime() - bot.teamRoamTPTime <= 5
+	then
+		local bestTpLoc = J.GetNearbyLocationToTp( bot.teamRoamTPLocation )
+		if bestTpLoc ~= nil
+			and GetUnitToLocationDistance( bot, bestTpLoc ) > nMinTPDistance
+		then
+			tpLoc = bestTpLoc
+		end
+
+		if tpLoc ~= nil
+		then
+			hEffectTarget = tpLoc
+			sCastMotive = '支援入侵:团队游走TP'
 
 			if botName == 'npc_dota_hero_furion'
 			then
@@ -6043,6 +6246,8 @@ end
 
 X.ConsiderItemDesire["item_flayers_bota"] = function( hItem )
 
+	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
+
 	if J.IsGoingOnSomeone(bot) then
 		if  J.IsValidHero(botTarget)
 		and J.CanBeAttacked(botTarget)
@@ -6136,6 +6341,7 @@ end
 X.ConsiderItemDesire["item_metamorphic_mandible"] = function( hItem )
 
 	local nDuration = hItem:GetSpecialValueInt('duration')
+	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
 	if J.IsGoingOnSomeone(bot) then
 		if bot:WasRecentlyDamagedByAnyHero(2.0) then
@@ -6199,18 +6405,19 @@ X.ConsiderItemDesire["item_flicker"] = function( hItem )
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
-			and ( bot:IsSilenced() or bot:IsRooted() )
+			and bot:IsSilenced()
 		then
 			hEffectTarget = bot
-			sCastMotive = '驱散沉默或缠绕'
+			sCastMotive = '驱散沉默'
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end
 	end
 
 
+	-- Only use Flicker to blink while escaping if not hit by a player in last 3s (otherwise 7.42 blinks in place)
 	if J.IsRetreating( bot )
-		and bot:WasRecentlyDamagedByAnyHero( 3.0 )
 		and #nInRangeEnmyList >= 1
+		and ( not bot:WasRecentlyDamagedByAnyHero( 3.0 ) or bot:IsSilenced() )
 	then
 		hEffectTarget = bot
 		sCastMotive = "撤退"
@@ -6366,34 +6573,8 @@ X.ConsiderItemDesire["item_ex_machina"] = function( hItem )
 
 end
 
---风暴宝器
+--风暴宝器 (passive in 7.42)
 X.ConsiderItemDesire["item_stormcrafter"] = function( hItem )
-
-	local nCastRange = 300 + aetherRange
-	local sCastType = 'unit'
-	local hEffectTarget = nil
-	local sCastMotive = nil
-	local nInRangeEnmyList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
-
-
-	if J.CanCastOnNonMagicImmune( bot )
-		and #nInRangeEnmyList > 0
-	then
-		if bot:IsRooted()
-			or ( bot:GetPrimaryAttribute() == ATTRIBUTE_INTELLECT and bot:IsSilenced() )
-		then
-			hEffectTarget = bot
-			sCastMotive = '解缠绕:'..J.Chat.GetNormName( hEffectTarget )
-			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-		end
-
-		if J.IsUnitTargetProjectileIncoming( bot, 400 )
-		then
-			hEffectTarget = bot
-			sCastMotive = '防御弹道:'..J.Chat.GetNormName( hEffectTarget )
-			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-		end
-	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -6530,8 +6711,7 @@ X.ConsiderItemDesire["item_heavy_blade"] = function( hItem )
 		then
 			-- if botTarget:HasModifier("")
 				-- or botTarget:HasModifier("")
-			if botTarget:WasRecentlyDamagedByAnyHero( 3.0 )
-				and J.GetHP( botTarget ) < 0.7
+			if J.GetHP( botTarget ) < 0.7
 			then
 				hEffectTarget = botTarget
 				sCastMotive = "行巫之祸驱散敌军:"..J.Chat.GetNormName( botTarget )
@@ -6545,54 +6725,16 @@ X.ConsiderItemDesire["item_heavy_blade"] = function( hItem )
 
 end
 
---亡魂胸针
+--亡魂胸针 (passive Tier 3 neutral in 7.42)
 X.ConsiderItemDesire["item_revenants_brooch"] = function( hItem )
-
-	local nCastRange = bot:GetAttackRange() + 100
-	local sCastType = 'none'
-	local hEffectTarget = nil
-	local sCastMotive = nil
-	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-
-
-	if J.IsGoingOnSomeone( bot )
-	then
-		if J.IsValidHero( botTarget )
-			and J.IsInRange( bot, botTarget, nCastRange )
-		then
-			hEffectTarget = bot
-			sCastMotive = "亡魂胸针进攻:"..J.Chat.GetNormName( botTarget )
-			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-		end
-	end
 
 	return BOT_ACTION_DESIRE_NONE
 
 end
 
 
---怨灵之契
+--怨灵之契 (removed)
 X.ConsiderItemDesire["item_wraith_pact"] = function( hItem )
-
-	local nCastRange = 200 + aetherRange
-	local sCastType = 'ground'
-	local hEffectTarget = nil
-	local sCastMotive = nil
-	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-
-
-	if J.IsGoingOnSomeone( bot )
-	then
-		if J.IsValidHero( botTarget )
-			and botTarget:GetAttackTarget() ~= nil
-			and J.IsInRange( bot, botTarget, 900 )
-			and J.CanCastOnNonMagicImmune( botTarget )
-		then
-			hEffectTarget = J.GetFaceTowardDistanceLocation( bot, 200 )
-			sCastMotive = "怨灵之契进攻:"..J.Chat.GetNormName( botTarget )
-			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-		end
-	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -6607,25 +6749,8 @@ X.ConsiderItemDesire["item_boots_of_bearing"] = function( hItem )
 end
 
 
---新物品
+--新物品 (placeholder)
 X.ConsiderItemDesire["item_new"] = function( hItem )
-
-	local nCastRange = 300 + aetherRange
-	local sCastType = 'unit'
-	local hEffectTarget = nil
-	local sCastMotive = nil
-	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-
-
-	if J.IsGoingOnSomeone( bot )
-	then
-		if J.IsValidHero( botTarget )
-		then
-			hEffectTarget = botTarget
-			sCastMotive = "进攻:"..J.Chat.GetNormName( botTarget )
-			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-		end
-	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -6917,6 +7042,65 @@ X.ConsiderItemDesire['item_blood_grenade'] = function(item)
 	end
 
 	return BOT_ACTION_DESIRE_NONE, 0
+end
+
+-- 7.42: Bloodslinger (upgrade of Blood Grenade: 1200 range, 0 health cost, 30s CD)
+X.ConsiderItemDesire['item_bloodslinger'] = function( hItem )
+	local nCastRange = 1200 + aetherRange
+	local nRadius = 300
+	local nEnemyHeroes = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
+	local totalDmg = 50 + ( 15 * 5 )
+
+	for _, enemyHero in pairs( nEnemyHeroes )
+	do
+		if J.IsValidHero( enemyHero )
+			and J.CanCastOnNonMagicImmune( enemyHero )
+			and not J.IsSuspiciousIllusion( enemyHero )
+			and J.CanKillTarget( enemyHero, totalDmg, DAMAGE_TYPE_MAGICAL )
+		then
+			local nInRangeEnemy = J.GetEnemiesNearLoc( enemyHero:GetLocation(), nRadius )
+			if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+			then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( nInRangeEnemy ), 'ground', 'Bloodslinger斩杀'
+			end
+			return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation(), 'ground', 'Bloodslinger斩杀'
+		end
+	end
+
+	if J.IsGoingOnSomeone( bot )
+	then
+		for _, enemyHero in pairs( nEnemyHeroes )
+		do
+			if J.IsValidHero( enemyHero )
+				and J.CanCastOnNonMagicImmune( enemyHero )
+				and not J.IsSuspiciousIllusion( enemyHero )
+				and ( enemyHero == botTarget or J.IsChasingTarget( bot, enemyHero ) )
+			then
+				local nInRangeEnemy = J.GetEnemiesNearLoc( enemyHero:GetLocation(), nRadius )
+				if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+				then
+					return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( nInRangeEnemy ), 'ground', 'Bloodslinger追击'
+				end
+				return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation(), 'ground', 'Bloodslinger追击'
+			end
+		end
+	end
+
+	if J.IsRetreating( bot )
+	then
+		for _, enemyHero in pairs( nEnemyHeroes )
+		do
+			if J.IsValidHero( enemyHero )
+				and J.CanCastOnNonMagicImmune( enemyHero )
+				and not J.IsSuspiciousIllusion( enemyHero )
+				and J.IsInRange( bot, enemyHero, 700 )
+			then
+				return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation(), 'ground', 'Bloodslinger撤退减速'
+			end
+		end
+	end
+
+	return BOT_ACTION_DESIRE_NONE
 end
 
 local roshDeathTime = 0
@@ -7350,24 +7534,8 @@ X.ConsiderItemDesire["item_light_collector"] = function(hItem)
 	return BOT_ACTION_DESIRE_NONE
 end
 
--- Iron Talon
+-- Iron Talon (removed in 7.42)
 X.ConsiderItemDesire["item_iron_talon"] = function(hItem)
-	local nCastRange = 350
-
-	-- Only use it for creeps
-	if J.IsFarming(bot)
-	then
-		local nCreep = bot:GetNearbyNeutralCreeps(nCastRange)
-		if #nCreep <= 0 then return 0 end
-
-		local creepTarget = J.GetMostHpUnit(nCreep)
-		if J.CanBeAttacked(creepTarget)
-		and J.GetHP(creepTarget) > 0.5
-		then
-			return BOT_ACTION_DESIRE_HIGH, creepTarget, 'unit', nil
-		end
-	end
-
 	return BOT_ACTION_DESIRE_NONE
 end
 
@@ -7946,9 +8114,9 @@ X.ConsiderItemDesire["item_force_field"] = function(hItem)
 	return BOT_ACTION_DESIRE_NONE
 end
 
--- Pirate Hat
+-- Pirate Hat (removed in 7.42)
 X.ConsiderItemDesire['item_pirate_hat'] = function(hItem)
-	return X.ConsiderItemDesire["item_trusty_shovel"](hItem)
+	return BOT_ACTION_DESIRE_NONE
 end
 
 -- Mana Draught
@@ -8285,6 +8453,157 @@ X.ConsiderItemDesire["item_book_of_shadows"] = function( hItem )
 	return BOT_ACTION_DESIRE_NONE
 end
 
+-- Meteor Hammer & 7.42 Starforge (channeled AoE stun/building siege)
+X.ConsiderItemDesire["item_meteor_hammer"] = function( hItem )
+
+	if bot:GetMana() < hItem:GetManaCost()
+		or bot:WasRecentlyDamagedByAnyHero( 1.5 )
+		or J.IsRetreating( bot )
+	then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	local nCastRange = 600 + aetherRange
+	local nInRangeEnmyList = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
+
+	-- Channel onto already-disabled enemy heroes when team is unlikely to get interrupted
+	if #hNearbyEnemyHeroList <= 2
+	then
+		for _, npcEnemy in pairs( nInRangeEnmyList )
+		do
+			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.IsDisabled( npcEnemy )
+			then
+				return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'ground', '砸陨星控制:'..J.Chat.GetNormName( npcEnemy )
+			end
+		end
+	end
+
+	-- Channel onto enemy structures when safely pushing with no nearby enemy heroes
+	if #hNearbyEnemyHeroList == 0
+		and ( J.IsPushing( bot ) or nMode == BOT_MODE_ATTACK )
+	then
+		local nEnemyTowers = bot:GetNearbyTowers( nCastRange, true )
+		if J.IsValidBuilding( nEnemyTowers[1] ) and J.CanBeAttacked( nEnemyTowers[1] )
+		then
+			return BOT_ACTION_DESIRE_HIGH, nEnemyTowers[1]:GetLocation(), 'ground', '砸塔'
+		end
+		local nEnemyBarracks = bot:GetNearbyBarracks( nCastRange, true )
+		if J.IsValidBuilding( nEnemyBarracks[1] ) and J.CanBeAttacked( nEnemyBarracks[1] )
+		then
+			return BOT_ACTION_DESIRE_HIGH, nEnemyBarracks[1]:GetLocation(), 'ground', '砸兵营'
+		end
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+X.ConsiderItemDesire["item_starforge"] = function( hItem )
+
+	return X.ConsiderItemDesire["item_meteor_hammer"]( hItem )
+
+end
+
+-- 7.42: Greater Horn of Battle (Tormentor drop, usable from backpack, summons Mega Creep wave in every lane)
+X.ConsiderItemDesire["item_horn_of_battle_greater"] = function( hItem )
+
+	if bot:IsAlive() then
+		return BOT_ACTION_DESIRE_HIGH, bot, 'none', '召唤超级兵波次'
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+-- 7.42: Brick (Tier 2 neutral: destroys barriers and deals physical damage)
+X.ConsiderItemDesire["item_brick"] = function( hItem )
+
+	local nCastRange = 600 + aetherRange
+	local nInRangeEnmyList = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
+
+	-- Prioritize enemy with active damage barriers
+	for _, npcEnemy in pairs( nInRangeEnmyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and J.CanBeAttacked( npcEnemy )
+			and ( npcEnemy:HasModifier( 'modifier_abaddon_aphotic_shield' )
+				or npcEnemy:HasModifier( 'modifier_item_pipe_barrier' )
+				or npcEnemy:HasModifier( 'modifier_item_pavise_shield' )
+				or npcEnemy:HasModifier( 'modifier_item_glimmer_cape_fade' )
+				or npcEnemy:HasModifier( 'modifier_ember_spirit_flame_guard' )
+				or npcEnemy:HasModifier( 'modifier_tinker_defense_matrix' )
+				or npcEnemy:HasModifier( 'modifier_item_consecrated_wraps_auto_barrier' )
+				or npcEnemy:HasModifier( 'modifier_item_ash_legion_shield' )
+				or npcEnemy:HasModifier( 'modifier_frogmen_water_bubble' )
+				or npcEnemy:HasModifier( 'modifier_obsidian_destroyer_equilibrium_barrier' )
+				or npcEnemy:HasModifier( 'modifier_crystal_maiden_crystal_nova_barrier' ) )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'unit', 'Brick破盾:'..J.Chat.GetNormName( npcEnemy )
+		end
+	end
+
+	if J.IsGoingOnSomeone( bot )
+		and J.IsValidHero( botTarget )
+		and J.IsInRange( bot, botTarget, nCastRange )
+		and J.CanBeAttacked( botTarget )
+		and not J.IsSuspiciousIllusion( botTarget )
+	then
+		return BOT_ACTION_DESIRE_HIGH, botTarget, 'unit', 'Brick进攻:'..J.Chat.GetNormName( botTarget )
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+-- 7.42: Kobold Cup (Tier 1 neutral: +10% MS aura 1000u for 8s)
+X.ConsiderItemDesire["item_kobold_cup"] = function( hItem )
+
+	if bot:GetMana() < hItem:GetManaCost() then return BOT_ACTION_DESIRE_NONE end
+
+	if J.IsRetreating( bot ) and #hNearbyEnemyHeroList >= 1
+	then
+		return BOT_ACTION_DESIRE_HIGH, bot, 'none', 'KoboldCup撤退加速'
+	end
+
+	if J.IsGoingOnSomeone( bot )
+		and J.IsValidHero( botTarget )
+		and J.IsInRange( bot, botTarget, 1200 )
+	then
+		return BOT_ACTION_DESIRE_HIGH, bot, 'none', 'KoboldCup追击加速'
+	end
+
+	if J.GetMP( bot ) > 0.55
+		and ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsInTeamFight( bot, 1200 ) )
+	then
+		local nAllies = J.GetAlliesNearLoc( bot:GetLocation(), 950 )
+		if #nAllies >= 2 then
+			return BOT_ACTION_DESIRE_MODERATE, bot, 'none', 'KoboldCup团队加速'
+		end
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+-- 7.42: Red Ledger (Tier 1 neutral: refresh bounty hit list out of combat)
+X.ConsiderItemDesire["item_red_ledger"] = function( hItem )
+
+	if DotaTime() > 90
+		and #hNearbyEnemyHeroList == 0
+		and not J.IsRetreating( bot )
+		and not J.IsGoingOnSomeone( bot )
+	then
+		return BOT_ACTION_DESIRE_LOW, bot, 'none', 'RedLedger刷新悬赏名单'
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
 function X.IsTargetedByEnemy( building )
 
 	local heroList = GetUnitList( UNIT_LIST_ENEMY_HEROES )
@@ -8337,6 +8656,7 @@ local function UseGlyph()
 			and tower:GetHealth() / tower:GetMaxHealth() < 0.36
 			and tower:CanBeSeen()
 			and X.IsTargetedByEnemy(tower)
+			and not Strategy.IsTowerUndefendable(tower)
 		then
 			bot:ActionImmediate_Glyph( )
 			return
@@ -8384,7 +8704,17 @@ end
 
 function AbilityUsageThink()
 	if RefreshBotHandle() then return end
-	if bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+	-- Lifestealer Infest sets MODIFIER_STATE_INVULNERABLE + COMMAND_RESTRICTED + OUT_OF_GAME on `bot`,
+	-- while allied/enemy hero hosts never enter MinionThink. C++ CDOTA_Bot::UseAbilities still calls
+	-- AbilityUsageThink() while alive, and `life_stealer_consume` (UNRESTRICTED | IMMEDIATE) executes
+	-- cleanly via bot:Action_UseAbility(Consume), so exempt infested Lifestealer from IsInvulnerable().
+	local bInfestedLifestealer = botName == 'npc_dota_hero_life_stealer'
+		and bot:HasModifier('modifier_life_stealer_infest')
+	if (bot:IsInvulnerable() and not bInfestedLifestealer)
+		or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion()
+	then
+		return
+	end
 	if bot.lastAbilityFrameProcessTime == nil then bot.lastAbilityFrameProcessTime = DotaTime() end
 	if DotaTime() > 30 and (DotaTime() - bot.lastAbilityFrameProcessTime < (bot.frameProcessTime * (1 + Customize.ThinkLess))) and bot.isBear == nil then return end
 	bot.lastAbilityFrameProcessTime = DotaTime()
