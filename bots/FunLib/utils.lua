@@ -705,9 +705,9 @@ require(GetScriptDirectory().."/ts_libs/utils/json")
 ____exports.DebugMode = false
 ____exports.ScriptID = 3246316298
 ____exports.RadiantFountainTpPoint = Vector(-7172, -6652, 384)
-____exports.DireFountainTpPoint = Vector(6982, 6422, 392)
-____exports.RadiantRoshanLoc = Vector(-2984, 2349, 1092)
-____exports.DireRoshanLoc = Vector(2980, -2816, 1107)
+____exports.DireFountainTpPoint = Vector(6868, 6306, 384)
+____exports.RadiantRoshanLoc = Vector(-3194, 2395, 102)
+____exports.DireRoshanLoc = Vector(2860, -2765, 64)
 ____exports.BarrackList = {
     Barracks.TopMelee,
     Barracks.TopRanged,
@@ -717,8 +717,8 @@ ____exports.BarrackList = {
     Barracks.BotRanged
 }
 ____exports.WisdomRunes = {
-    [Team.Radiant] = Vector(-8126, -320, 256),
-    [Team.Dire] = Vector(8319, 266, 256)
+    [Team.Radiant] = Vector(-8088, 768, 39),
+    [Team.Dire] = Vector(8167, -1142, 38)
 }
 ____exports.BuggyHeroesDueToValveTooLazy = {
     [HeroName.Muerta] = true,
@@ -837,6 +837,7 @@ ____exports.ImportantSpells = {
     [HeroName.Pugna] = {"pugna_life_drain"},
     [HeroName.QueenOfPain] = {"queenofpain_sonic_wave"},
     [HeroName.Ringmaster] = {"ringmaster_wheel"},
+    [HeroName.Bex] = {"bex_howling_mass"},
     [HeroName.ShadowDeamon] = {"shadow_demon_disruption", "shadow_demon_demonic_cleanse", "shadow_demon_demonic_purge"},
     [HeroName.ShadowShaman] = {"shadow_shaman_mass_serpent_ward"},
     [HeroName.Silencer] = {"silencer_global_silence"},
@@ -2229,10 +2230,6 @@ function ____exports.MoveBotSafely(bot, targetPos)
     bot:Action_MoveToLocation(safeDestination)
 end
 local meaningfulActivities = {
-    ACTIVITY_RUN,
-    ACTIVITY_ATTACK,
-    ACTIVITY_ATTACK2,
-    ACTIVITY_ATTACK_EVENT,
     ACTIVITY_CAST_ABILITY_1,
     ACTIVITY_CAST_ABILITY_2,
     ACTIVITY_CAST_ABILITY_3,
@@ -2265,7 +2262,7 @@ function ____exports.IsBotThinkingMeaningfulAction(bot, thinkLess, ____type)
     elseif thinkLess > 10 then
         thinkLess = 10
     end
-    local cacheKey = (("IsBotThinkingMeaningfulAction" .. tostring(bot:GetPlayerID())) .. "_") .. ____type
+    local cacheKey = (("IsBotThinkingMeaningfulAction_" .. tostring(bot)) .. "_") .. ____type
     local cachedRes = ____exports.GetCachedVars(cacheKey, 0.11 * thinkLess)
     if cachedRes ~= nil then
         return cachedRes
@@ -2286,7 +2283,7 @@ function ____exports.IsBotThinkingMeaningfulAction(bot, thinkLess, ____type)
     end
     local numQueuedActions = bot:NumQueuedActions()
     if numQueuedActions > 0 then
-        for index = 1, numQueuedActions do
+        for index = 0, numQueuedActions - 1 do
             local actionType = bot:GetQueuedActionType(index)
             if actionType ~= BotActionType.None then
                 ____exports.SetCachedVars(cacheKey, true)

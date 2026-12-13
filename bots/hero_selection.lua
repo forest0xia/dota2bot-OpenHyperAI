@@ -822,7 +822,7 @@ local function handleCommand(inputStr, PlayerID, bTeamOnly)
 				print("Hero name not found or not supported! See: https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/71");
 			end
 
-		elseif subKey == "!pos" and GetGameState() == GAME_STATE_PRE_GAME then
+		elseif subKey == "!pos" and (GetGameState() == GAME_STATE_HERO_SELECTION or GetGameState() == GAME_STATE_STRATEGY_TIME or GetGameState() == GAME_STATE_PRE_GAME or (GetGameState() == GAME_STATE_GAME_IN_PROGRESS and DotaTime() < 30)) then
 			print("Selecting pos " .. subVal)
 			local sTeamNameLocal = GetTeamForPlayer(PlayerID) == TEAM_RADIANT and 'TEAM_RADIANT' or 'TEAM_DIRE'
 			local remainingPos = RemainingPos[sTeamNameLocal]
@@ -835,12 +835,28 @@ local function handleCommand(inputStr, PlayerID, bTeamOnly)
 				for index, id in pairs(teamPlayers) do
 					if Role.RoleAssignment[sTeamNameLocal][index] == role then
 						if IsPlayerBot(id) then
-							Role.RoleAssignment[sTeamNameLocal][playerIndex], Role.RoleAssignment[sTeamNameLocal][index] = role, Role.RoleAssignment[sTeamNameLocal][playerIndex]
+							local oldPlayerRole = Role.RoleAssignment[sTeamNameLocal][playerIndex]
+							Role.RoleAssignment[sTeamNameLocal][playerIndex], Role.RoleAssignment[sTeamNameLocal][index] = role, oldPlayerRole
+							-- Sync HeroPositions immediately so bots (including buggy heroes like Marci) update lane & role instantly
+							if Role.HeroPositions ~= nil then
+								Role.HeroPositions[PlayerID] = role
+								Role.HeroPositions[id] = oldPlayerRole
+							end
+							for mIdx = 1, 5 do
+								local m = GetTeamMember(mIdx)
+								if m ~= nil and not m:IsNull() then
+									local mPid = m:GetPlayerID()
+									if mPid == PlayerID then m.assignedRole = role
+									elseif mPid == id then m.assignedRole = oldPlayerRole end
+								end
+							end
 							if GetTeamForPlayer(PlayerID) == TEAM_DIRE then
-								tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[playerIndex]], tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[index]] =
-									tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[index]], tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[playerIndex]]
+								local li1 = CorrectDirePlayerIndexToLaneIndex[playerIndex] or playerIndex
+								local li2 = CorrectDirePlayerIndexToLaneIndex[index] or index
+								tLaneAssignList[sTeamNameLocal][li1], tLaneAssignList[sTeamNameLocal][li2] =
+									tLaneAssignList[sTeamNameLocal][li2], tLaneAssignList[sTeamNameLocal][li1]
 							else
-								tLaneAssignList[sTeamNameLocal][playerIndex], tLaneAssignList[sTeamNameLocal][index] = tLaneAssignList[sTeamNameLocal][index], tLaneAssignList[sTeamNameLocal][playerIndex]
+								AlignLanesBasedOnRoles(sTeamNameLocal)
 							end
 							print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..PlayerID..', idx: '..playerIndex..', new role: '..Role.RoleAssignment[sTeamNameLocal][playerIndex])
 							print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..id..', idx: '..index..', new role: '..Role.RoleAssignment[sTeamNameLocal][index])
@@ -854,7 +870,7 @@ local function handleCommand(inputStr, PlayerID, bTeamOnly)
 				print("Cannot select pos: " .. subVal..' (not available).')
 			end
 
-		elseif subKey:match("^!(%d+)pos$") ~= nil and GetGameState() == GAME_STATE_PRE_GAME then
+		elseif subKey:match("^!(%d+)pos$") ~= nil and (GetGameState() == GAME_STATE_HERO_SELECTION or GetGameState() == GAME_STATE_STRATEGY_TIME or GetGameState() == GAME_STATE_PRE_GAME or (GetGameState() == GAME_STATE_GAME_IN_PROGRESS and DotaTime() < 30)) then
 			local x, y = inputStr:match("^!(%d+)pos (%d+)$")
 			if x and y then
 				print("Swap position for #" .. x .. " to play pos " .. y)
@@ -867,20 +883,38 @@ local function handleCommand(inputStr, PlayerID, bTeamOnly)
 			if Utils.HasValue(remainingPos, y) then
 				local role = tonumber(y)
 				local playerIndex = PlayerID + 1
+				local targetPid = PlayerID
 				for idx, id in pairs(teamPlayers) do
-					if idx == tonumber(x) then playerIndex = idx end
+					if idx == tonumber(x) then
+						playerIndex = idx
+						targetPid = id
+					end
 				end
 				for index, id in pairs(teamPlayers) do
 					if Role.RoleAssignment[sTeamNameLocal][index] == role then
-						Role.RoleAssignment[sTeamNameLocal][playerIndex], Role.RoleAssignment[sTeamNameLocal][index] = role, Role.RoleAssignment[sTeamNameLocal][playerIndex]
-						if GetTeamForPlayer(PlayerID) == TEAM_DIRE then
-							tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[playerIndex]], tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[index]] =
-								tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[index]], tLaneAssignList[sTeamNameLocal][CorrectDirePlayerIndexToLaneIndex[playerIndex]]
-						else
-							tLaneAssignList[sTeamNameLocal][playerIndex], tLaneAssignList[sTeamNameLocal][index] =
-								tLaneAssignList[sTeamNameLocal][index], tLaneAssignList[sTeamNameLocal][playerIndex]
+						local oldPlayerRole = Role.RoleAssignment[sTeamNameLocal][playerIndex]
+						Role.RoleAssignment[sTeamNameLocal][playerIndex], Role.RoleAssignment[sTeamNameLocal][index] = role, oldPlayerRole
+						if Role.HeroPositions ~= nil then
+							Role.HeroPositions[targetPid] = role
+							Role.HeroPositions[id] = oldPlayerRole
 						end
-						print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..PlayerID..', idx: '..playerIndex..', new role: '..Role.RoleAssignment[sTeamNameLocal][playerIndex])
+						for mIdx = 1, 5 do
+							local m = GetTeamMember(mIdx)
+							if m ~= nil and not m:IsNull() then
+								local mPid = m:GetPlayerID()
+								if mPid == targetPid then m.assignedRole = role
+								elseif mPid == id then m.assignedRole = oldPlayerRole end
+							end
+						end
+						if GetTeamForPlayer(PlayerID) == TEAM_DIRE then
+							local li1 = CorrectDirePlayerIndexToLaneIndex[playerIndex] or playerIndex
+							local li2 = CorrectDirePlayerIndexToLaneIndex[index] or index
+							tLaneAssignList[sTeamNameLocal][li1], tLaneAssignList[sTeamNameLocal][li2] =
+								tLaneAssignList[sTeamNameLocal][li2], tLaneAssignList[sTeamNameLocal][li1]
+						else
+							AlignLanesBasedOnRoles(sTeamNameLocal)
+						end
+						print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..targetPid..', idx: '..playerIndex..', new role: '..Role.RoleAssignment[sTeamNameLocal][playerIndex])
 						print('Switch role ok. Team: '..sTeamNameLocal.. ' PID: '..id..', idx: '..index..', new role: '..Role.RoleAssignment[sTeamNameLocal][index])
 						break;
 					end

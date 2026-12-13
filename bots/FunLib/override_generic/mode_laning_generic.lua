@@ -12,8 +12,34 @@ function X.OnStart() end
 function X.OnEnd() end
 
 local assignedLane
+local lastAssignedRole
 local tangoDesire, tangoTarget, tangoSlot
 local fNextMovementTime = 0
+
+function X.GetBotTargetLane()
+	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then
+		return LANE_MID
+	end
+	local curPos = J.GetPosition(bot)
+	if assignedLane ~= nil and lastAssignedRole == curPos then
+		return assignedLane
+	end
+	lastAssignedRole = curPos
+	if GetTeam() == TEAM_RADIANT then
+		if curPos == 2 then assignedLane = LANE_MID
+		elseif curPos == 1 or curPos == 5 then assignedLane = LANE_BOT
+		elseif curPos == 3 or curPos == 4 then assignedLane = LANE_TOP
+		end
+	else
+		if curPos == 2 then assignedLane = LANE_MID
+		elseif curPos == 1 or curPos == 5 then assignedLane = LANE_TOP
+		elseif curPos == 3 or curPos == 4 then assignedLane = LANE_BOT
+		end
+	end
+	return assignedLane or bot:GetAssignedLane()
+end
+
+GetBotTargetLane = X.GetBotTargetLane
 
 function X.GetDesire()
 	tangoDesire, tangoTarget = ConsiderTango()
@@ -21,7 +47,7 @@ function X.GetDesire()
 		return BOT_MODE_DESIRE_ABSOLUTE
 	end
 
-	if not assignedLane then assignedLane = GetBotTargetLane() end
+	assignedLane = X.GetBotTargetLane()
 
 	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then return 1 end
 
@@ -37,23 +63,6 @@ function X.GetDesire()
 	return BOT_MODE_DESIRE_VERYLOW
 end
 
-function GetBotTargetLane()
-	if assignedLane then return assignedLane end
-
-	if GetTeam() == TEAM_RADIANT then
-		if J.GetPosition(bot) == 2 then assignedLane = LANE_MID
-		elseif J.GetPosition(bot) == 1 or J.GetPosition(bot) == 5 then assignedLane = LANE_BOT
-		elseif J.GetPosition(bot) == 3 or J.GetPosition(bot) == 4 then assignedLane = LANE_TOP
-		end
-	else
-		if J.GetPosition(bot) == 2 then assignedLane = LANE_MID
-		elseif J.GetPosition(bot) == 1 or J.GetPosition(bot) == 5 then assignedLane = LANE_TOP
-		elseif J.GetPosition(bot) == 3 or J.GetPosition(bot) == 4 then assignedLane = LANE_BOT
-		end
-	end
-	return assignedLane
-end
-
 --------------------------------------------------------------------
 -- Think (reference structure with local additions)
 --------------------------------------------------------------------
@@ -61,7 +70,7 @@ function X.Think()
 	if not bot:IsAlive() or J.CanNotUseAction(bot) or bot:IsUsingAbility() or bot:IsChanneling() or bot:IsDisarmed() then return end
 
 	local botAttackRange = bot:GetAttackRange()
-	local botAssignedLane = assignedLane or bot:GetAssignedLane()
+	local botAssignedLane = X.GetBotTargetLane()
 	local nAllyCreeps = bot:GetNearbyLaneCreeps(1200, false)
 	local nEnemyCreeps = bot:GetNearbyLaneCreeps(1200, true)
 	local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
@@ -105,16 +114,36 @@ function X.Think()
 		end
 	end
 
+	local bSupport = J.GetPosition(bot) >= 4
+
+	-- Supports deny first and leave the last hits to their core.
+	if bSupport then
+		local denyCreep = GetBestDenyCreep(nAllyCreeps)
+		if J.IsValid(denyCreep) then
+			bot:Action_AttackUnit(denyCreep, true)
+			return
+		end
+	end
+
 	-- Last-hit with support suppression (reference: lane partner check)
 	local hitCreep = GetBestLastHitCreep(nEnemyCreeps)
 	if J.IsValid(hitCreep) then
-		local nLanePartner = J.GetLanePartner(bot)
-		-- Support defers to core lane partner if partner is alive and nearby
-		if nLanePartner == nil
-		or J.IsCore(bot)
-		or (not J.IsCore(bot) and J.IsCore(nLanePartner)
-			and (not nLanePartner:IsAlive() or not J.IsInRange(bot, nLanePartner, 800)))
-		then
+		local bCanLastHit
+		if bSupport then
+			-- Supports only farm when no core is nearby to take the creep.
+			bCanLastHit = not J.IsThereNonSelfCoreNearby(1000)
+		else
+			local nLanePartner = J.GetLanePartner(bot)
+			-- Support defers to core lane partner if partner is alive and nearby
+			bCanLastHit = (
+				nLanePartner == nil
+				or J.IsCore(bot)
+				or (not J.IsCore(bot) and J.IsCore(nLanePartner)
+					and (not nLanePartner:IsAlive() or not J.IsInRange(bot, nLanePartner, 800)))
+			)
+		end
+
+		if bCanLastHit then
 			if GetUnitToUnitDistance(bot, hitCreep) > botAttackRange then
 				bot:Action_MoveToUnit(hitCreep)
 			else
@@ -124,11 +153,13 @@ function X.Think()
 		end
 	end
 
-	-- Deny
-	local denyCreep = GetBestDenyCreep(nAllyCreeps)
-	if J.IsValid(denyCreep) then
-		bot:Action_AttackUnit(denyCreep, true)
-		return
+	-- Deny (cores; supports already checked above)
+	if not bSupport then
+		local denyCreep = GetBestDenyCreep(nAllyCreeps)
+		if J.IsValid(denyCreep) then
+			bot:Action_AttackUnit(denyCreep, true)
+			return
+		end
 	end
 
 	-- Support harass: only when few enemy creeps nearby (low aggro risk)
@@ -186,16 +217,23 @@ function GetBestLastHitCreep(hCreepList)
 end
 
 function GetBestDenyCreep(hCreepList)
+	local fallbackCreep = nil
 	for _, creep in pairs(hCreepList) do
 		if J.IsValid(creep)
 		and J.GetHP(creep) < 0.49
 		and J.CanBeAttacked(creep)
 		and creep:GetHealth() <= bot:GetAttackDamage()
+		and string.find(creep:GetUnitName(), 'npc_dota_creep_')
 		then
-			return creep
+			-- Prefer a deny that can be executed immediately; otherwise keep
+			-- the first valid creep as a fallback.
+			if GetUnitToUnitDistance(bot, creep) <= bot:GetAttackRange() + 100 then
+				return creep
+			end
+			if fallbackCreep == nil then fallbackCreep = creep end
 		end
 	end
-	return nil
+	return fallbackCreep
 end
 
 function GetHarassTarget(hEnemyList)

@@ -1,6 +1,7 @@
 local X = {}
 
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 
 local bot = GetBot()
@@ -92,7 +93,7 @@ local function buildContext()
                     then
                         C.enemyNearbyExtra = C.enemyNearbyExtra + 1
                     end
-                    if string.find(name, 'tower') then
+                    if string.find(name, 'tower') and not Strategy.CanTankTowerDamage(bot, u) then
                         local towerDamage = bot:GetActualIncomingDamage(u:GetAttackDamage() * u:GetAttackSpeed() * 5.0, DAMAGE_TYPE_PHYSICAL) - botHealthRegen * 5.0
                         if towerDamage / botHealth >= 0.5 then
                             C.enemyNearbyExtra = C.enemyNearbyExtra + 1
@@ -122,6 +123,14 @@ function GetDesire()
     -- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.35 * (1 + Customize.ThinkLess))
     -- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
     local res = GetDesireHelper()
+    -- During 1st Tormentor hard lock, don't let low-mana / stash-item retreat hijack healthy bots
+    -- (<50% HP heal-at-fountain is already handled cleanly inside mode_side_shop_generic!)
+    if Strategy.GetTormentorLockLevel() == "hard"
+    and J.GetHP(bot) >= 0.45
+    and not bot:HasModifier('modifier_fountain_aura_buff')
+    and res > 0.85 then
+        res = 0.85
+    end
     -- J.Utils.SetCachedVars(cacheKey, res)
     return res
 end
@@ -140,6 +149,10 @@ function GetDesireHelper()
     or J.GetModifierTime(bot, "modifier_muerta_pierce_the_veil_buff") > 2
     or J.GetModifierTime(bot, 'modifier_dazzle_shallow_grave') > 3
     or J.GetModifierTime(bot, 'modifier_oracle_false_promise_timer') > 3
+    or (bot:GetUnitName() == 'npc_dota_hero_dark_willow'
+        and bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
+        and J.GetModifierTime(bot, 'modifier_dark_willow_shadow_realm_buff') > 0.75
+        and (bot:HasModifier('modifier_dark_willow_bedlam') or (bot:HasScepter() and J.GetHP(bot) > 0.35)))
     then
         return BOT_MODE_DESIRE_NONE
     end
@@ -178,6 +191,15 @@ function GetDesireHelper()
         end
     end
 
+    -- Don't abort Ursa solo Roshan mid-stack when lifesteal is sustaining him and no enemy heroes are present
+    if botName == 'npc_dota_hero_ursa'
+        and botActiveMode == BOT_MODE_ROSHAN
+        and botHP >= 0.22
+        and #nEnemyHeroes == 0
+    then
+        return BOT_MODE_DESIRE_NONE
+    end
+
     if DotaTime() < 0 and botHP < 1 then
         for _, enemy in pairs(nEnemyHeroes) do
             if J.IsValidHero(enemy) and not enemy:IsBot() then
@@ -188,6 +210,15 @@ function GetDesireHelper()
 
     if botHP < 0.3 and #nEnemyHeroes >= 2 and bot:WasRecentlyDamagedByAnyHero(1) then
         return RemapValClamped(botHP, 0.5, 0, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_ABSOLUTE)
+    end
+    -- Even vs a SINGLE fed enemy hero (e.g. raid-boss Undying on High Ground), a critically low bot (<26% HP)
+    -- taking hero damage must be able to beat 0.96 defend/roam locks and disengage to fountain (unless Ancient is dying!)
+    if botHP < 0.26 and #nEnemyHeroes >= 1 and bot:WasRecentlyDamagedByAnyHero(1.8) then
+        local ancientDying = hTeamAncient ~= nil and J.GetHP(hTeamAncient) < 0.45 and J.Utils.CountEnemyHeroesNear(hTeamAncient:GetLocation(), 1550) >= 1
+        local enemyAboutToDie = J.IsValidHero(nEnemyHeroes[1]) and J.GetHP(nEnemyHeroes[1]) < 0.14 and GetUnitToUnitDistance(bot, nEnemyHeroes[1]) <= bot:GetAttackRange() + 180
+        if not ancientDying and not enemyAboutToDie then
+            return RemapValClamped(botHP, 0.26, 0.08, 0.94, BOT_MODE_DESIRE_ABSOLUTE)
+        end
     end
     if X.LowChanceToRun() then
         return BOT_MODE_DESIRE_MODERATE
@@ -243,6 +274,15 @@ function GetDesireHelper()
             if botHP > 0.2 and botHealthRegen > 30 then botHP = 1 end
             if botHP < 0.3 and (#nEnemyHeroes == 0 and J.HasItem(bot, 'item_armlet')) then botHP = 1 end
         end
+    end
+
+    -- Clean post-push disband retreat: when enemy high-value cores are about to respawn
+    -- and our battered pushing squad disbanded, disengage cleanly to heal/reset!
+    if Strategy.ShouldDisbandLowHPPush(bot)
+        and botHP < 0.65
+        and bot:DistanceFromFountain() > 3500
+    then
+        return BOT_MODE_DESIRE_VERYHIGH
     end
 
     if ((botMP < 0.4) and bot:DistanceFromFountain() <= 4000 and not bTeamFight) then
@@ -306,18 +346,27 @@ function GetDesireHelper()
     local nAllyNearbyCount  = #nAllyHeroes
 
     local unseenCount = 0
+    local unseenScanRadius = J.IsPushing(bot) and 2200 or 2600
     for _, id in pairs(GetTeamPlayers(GetOpposingTeam())) do
         if IsHeroAlive(id) then
             local info = GetHeroLastSeenInfo(id)
             if info ~= nil then
                 local dInfo = info[1]
-                if dInfo ~= nil and GetUnitToLocationDistance(bot, dInfo.location) <= 3200 and dInfo.time_since_seen <= 5.0 then
+                if dInfo ~= nil and GetUnitToLocationDistance(bot, dInfo.location) <= unseenScanRadius and dInfo.time_since_seen <= 4.0 then
                     unseenCount = unseenCount + 1
                 end
             end
         end
     end
-    if unseenCount > #nEnemyHeroes then nEnemyNearbyCount = unseenCount end
+    if unseenCount > #nEnemyHeroes then
+        nEnemyNearbyCount = unseenCount
+        -- Keep ally comparison radius symmetric with unseen-enemy scan so pushing squads never panic-flee
+        -- from fogged enemies 2000u away behind towers when their teammates are grouped right behind them!
+        local symAllies = #J.GetAlliesNearLoc(botLocation, unseenScanRadius)
+        if symAllies > nAllyNearbyCount then
+            nAllyNearbyCount = symAllies
+        end
+    end
 
     -- apply single-pass extras (golem/tombstone/sun/tower danger; ally sun)
     nEnemyNearbyCount = nEnemyNearbyCount + C.enemyNearbyExtra
@@ -357,6 +406,16 @@ function GetDesireHelper()
         end
 
         if not bWeAreStronger and nEnemyNearbyCount >= nAllyNearbyCount then nDesire = nDesire + 0.25 end
+        -- Real NW + level + numbers combat-power awareness: back off proactively when severely outgunned!
+        -- Only exempt direct Ancient/T4 last-stand (<=1350u with enemies hitting Ancient) — NEVER blind T3 High Ground!
+        local localFight = Strategy.EvaluateLocalFight(bot, 1500)
+        local defendingAncient = hTeamAncient ~= nil
+            and GetUnitToUnitDistance(bot, hTeamAncient) <= 1350
+            and J.Utils.CountEnemyHeroesNear(hTeamAncient:GetLocation(), 1550) >= 1
+        if localFight.suicide and not defendingAncient then
+            local powerFear = RemapValClamped(localFight.ratio, 0.25, 0.68, 0.65, 0.35)
+            nDesire = nDesire + powerFear
+        end
         if nAllyNearbyCount >= nEnemyNearbyCount or bWeAreStronger then
             if bot:HasModifier('modifier_oracle_false_promise_timer') and J.GetModifierTime(bot, 'modifier_oracle_false_promise_timer') > 2.0 and J.IsUnitNearby(bot, nAllyHeroes, 1200, 'npc_dota_hero_oracle', true) then
                 nDesire = nDesire - 0.25
@@ -479,7 +538,7 @@ function X.RetreatWhenTowerTargetedDesire()
             end
         end
 
-        if nEnemyTowers[1]:GetAttackTarget() == bot then
+        if nEnemyTowers[1]:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1]) then
             return 0.9
         end
     end
@@ -572,7 +631,7 @@ function X.ShouldRun()
 			return 2;
 		end
 	end
-    if nEnemyTowers[1] ~= nil and botLevel < 16
+    if nEnemyTowers[1] ~= nil and botLevel < 16 and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
 	then
 		if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1
 		then
@@ -778,6 +837,134 @@ function X.ConsiderCompleteItem()
         end
     end
     return 0
+end
+
+-- ============================================================================
+-- Lua replication of CDOTA_BotMode_Retreat::Think (server.dll @ 0x1824b81c0)
+-- Ensures 100% Lua control with zero C++ fallback across all heroes!
+-- ============================================================================
+local function HasEnemyInvisThreat()
+	for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}) do
+		if J.IsValidHero(enemy) then
+			local n = enemy:GetUnitName() or ""
+			if n == 'npc_dota_hero_riki' or n == 'npc_dota_hero_bounty_hunter' or n == 'npc_dota_hero_clinkz'
+			or n == 'npc_dota_hero_nyx_assassin' or n == 'npc_dota_hero_weaver' or n == 'npc_dota_hero_mirana'
+			or n == 'npc_dota_hero_sand_king' or n == 'npc_dota_hero_templar_assassin' or n == 'npc_dota_hero_treant'
+			or n == 'npc_dota_hero_invoker' or n == 'npc_dota_hero_broodmother' then
+				return true
+			end
+			for slot = 0, 5 do
+				local it = enemy:GetItemInSlot(slot)
+				if it ~= nil then
+					local iname = it:GetName()
+					if iname == 'item_invis_sword' or iname == 'item_silver_edge' or iname == 'item_glimmer_cape' then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function FindNearbyHealingAlly(botLoc)
+	local bestAlly = nil
+	local bestDist = 3000
+	for _, ally in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES) or {}) do
+		if J.IsValidHero(ally) and ally ~= bot and not ally:IsIllusion() then
+			local d = GetUnitToUnitDistance(bot, ally)
+			if d < bestDist and d > 250 then
+				local hasHealItem = false
+				for slot = 0, 5 do
+					local it = ally:GetItemInSlot(slot)
+					if it ~= nil and (it:GetCooldownTimeRemaining() or 99) <= 2.0 then
+						local iname = it:GetName()
+						if iname == 'item_mekansm' or iname == 'item_guardian_greaves'
+						or iname == 'item_flask' or iname == 'item_spirit_vessel' or iname == 'item_urn_of_shadows' then
+							hasHealItem = true
+							break
+						end
+					end
+				end
+				if hasHealItem and #J.GetEnemiesNearLoc(ally:GetLocation(), 1400) == 0 then
+					bestDist = d
+					bestAlly = ally
+				end
+			end
+		end
+	end
+	return bestAlly
+end
+
+function Think()
+	if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsChanneling() or J.CanNotUseActionExceptQueue(bot) then
+		return
+	end
+
+	local fountain = J.GetTeamFountain()
+	if fountain == nil then return end
+	local botLoc = bot:GetLocation()
+	local distFountain = GetUnitToLocationDistance(bot, fountain)
+
+	-- 1. Inside fountain: drop duplicate/excess Gems (mirrors C++ 0x1824b81c0) & stay inside regen aura
+	if distFountain <= 600 then
+		local gems = {}
+		for slot = 0, 8 do
+			local it = bot:GetItemInSlot(slot)
+			if it ~= nil and it:GetName() == 'item_gem' then
+				gems[#gems + 1] = it
+			end
+		end
+		if #gems > 1 or (#gems == 1 and not HasEnemyInvisThreat() and bot:GetActiveModeDesire() < 0.5) then
+			bot:Action_DropItem(gems[#gems], fountain)
+			return
+		end
+		if distFountain > 220 then
+			bot:Action_MoveToLocation(fountain)
+		end
+		return
+	end
+
+	-- 2. Low-urgency retreat (<50% HP, desire <= 0.5): regroup toward a safe nearby ally with healing items (C++ 0x1824a5e40)
+	local curDesire = bot:GetActiveModeDesire() or 0
+	if curDesire <= 0.5 and J.GetHP(bot) < 0.50 then
+		local healer = FindNearbyHealingAlly(botLoc)
+		if healer ~= nil then
+			bot:Action_MoveToLocation(healer:GetLocation())
+			return
+		end
+	end
+
+	-- 3. Default retreat vector toward allied fountain, nudging slightly away from immediate close pursuers (<850u)
+	local targetLoc = fountain
+	local nearEnemies = bot:GetNearbyHeroes(850, true, BOT_MODE_NONE) or {}
+	if #nearEnemies > 0 then
+		local toFountain = J.VectorTowards(botLoc, fountain, 700)
+		local avgEnemyX, avgEnemyY, eCount = 0, 0, 0
+		for _, e in ipairs(nearEnemies) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) then
+				local el = e:GetLocation()
+				avgEnemyX = avgEnemyX + el.x
+				avgEnemyY = avgEnemyY + el.y
+				eCount = eCount + 1
+			end
+		end
+		if eCount > 0 then
+			local eCenter = Vector(avgEnemyX / eCount, avgEnemyY / eCount, botLoc.z)
+			local awayFromEnemy = J.VectorAway(botLoc, eCenter, 700)
+			-- Blend 70% toward fountain + 30% away from enemy cluster so we never run straight into pursuers
+			local blended = Vector(
+				toFountain.x * 0.7 + awayFromEnemy.x * 0.3,
+				toFountain.y * 0.7 + awayFromEnemy.y * 0.3,
+				botLoc.z
+			)
+			if IsLocationPassable(blended) then
+				targetLoc = blended
+			end
+		end
+	end
+
+	bot:Action_MoveToLocation(targetLoc)
 end
 
 return X

@@ -1,4 +1,6 @@
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
+local StackPull = require( GetScriptDirectory()..'/FunLib/aba_stack_pull')
 local Customize = require( GetScriptDirectory()..'/Customize/general' )
 
 local bot = GetBot()
@@ -27,8 +29,8 @@ local lastGankDecisionTime = 0
 local gankDecisionHoldTime = 30 -- 30s commitment to a gank decision (was 90s — too long, bots wasted laning time)
 local TwinGates = J.Utils.GameStates.twinGates
 local targetGate
-local gateWarp = bot:GetAbilityByName("twin_gate_portal_warp")
-local enableGateUsage = false -- twin_gate_portal_warp to be fixed
+local gateWarp = nil
+local enableGateUsage = false -- requires twin_gate_portal_warp pre-granted by Server VScript (FretBots/Buff)
 local arriveGankLocTime = 0
 local gankTimeAfterArrival = 15 -- 15s stay at gank location (was 33s — too long doing nothing)
 local gankGapTime = 3 * 60 -- 3 min between ganks (was 6 min — too restrictive)
@@ -41,6 +43,8 @@ local cachedTombstoneZombieSlowState = 0
 local nInRangeEnemy, nInRangeAlly, allyTowers, enemyTowers, trySeduce, shouldTempRetreat, botTarget, shouldGoBackToFountain, nInCloseRangeEnemy, nInCloseRangeAlly
 
 local tangoDesire, tangoTarget, tangoSlot
+local activeGankOrder = nil
+local activeStackPull = false
 
 local laneAndT1s = {
 	{LANE_TOP, TOWER_TOP_1},
@@ -62,6 +66,8 @@ function GetDesireHelper()
 
 	trySeduce = false
 	shouldTempRetreat = false
+	activeGankOrder = nil
+	activeStackPull = false
 	TPScroll = J.Utils.GetItemFromFullInventory(bot, 'item_tpscroll')
 	botTarget = J.GetProperTarget(bot)
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
@@ -76,6 +82,12 @@ function GetDesireHelper()
 	-- then
 	-- 	return BOT_ACTION_DESIRE_ABSOLUTE
 	-- end
+
+	-- Yield completely during 1st Tormentor hard lock (no roaming, tango micro, or ganks!)
+	local torLock = Strategy.GetTormentorLockLevel()
+	if torLock == "hard" then
+		return BOT_MODE_DESIRE_NONE
+	end
 
 	tangoDesire, tangoTarget = ConsiderUseTango()
 	if tangoDesire > 0 then
@@ -100,6 +112,11 @@ function GetDesireHelper()
 		return Clamp(bot:GetActiveModeDesire() + 0.2, 0, 1.1)
 	end
 
+	-- Yield non-fountain roaming during soft Tormentor or committed Roshan
+	if torLock ~= "none" or Strategy.IsRoshanCommitted() then
+		return BOT_MODE_DESIRE_NONE
+	end
+
 	-- unit special abilities
 	local specialRoaming = ConsiderHeroSpecificRoaming[botName]
 	if specialRoaming then
@@ -116,11 +133,32 @@ function GetDesireHelper()
 
 	-- general items or conditions.
 	local generalRoaming = ConsiderGeneralRoamingInConditions()
-	if generalRoaming then
-		if generalRoaming > 0 and generalRoaming <= 1 then
+	if generalRoaming and generalRoaming > 0 then
+		if generalRoaming <= 1 then
 			return Clamp(generalRoaming, 0, 0.99)
 		else
 			return generalRoaming
+		end
+	end
+
+	-- Support passing-by allied jungle stacking (:50+) & safelane Small Camp pulling
+	local spDesire, spReason = StackPull.GetDesire(bot)
+	if spDesire > 0 then
+		activeStackPull = true
+		bot._roamReason = spReason
+		return spDesire
+	end
+
+	-- Coordinated 2-3 hero gank & opposite-lane space-push / enemy-jungle invasion squad
+	if not J.IsInLaningPhase()
+	and not J.IsDefending(bot)
+	and not J.IsRetreating(bot)
+	and not Strategy.ShouldJoinPushCampaign(bot) then
+		local gankOrder = Strategy.GetBotGankOrder(bot)
+		if gankOrder ~= nil and gankOrder.active then
+			activeGankOrder = gankOrder
+			bot._roamReason = gankOrder.kind or "gank_squad"
+			return gankOrder.desire
 		end
 	end
 
@@ -139,14 +177,19 @@ function GetDesireHelper()
 end
 
 function Think()
-    if J.CanNotUseAction(bot) then return end
+    if J.CanNotUseActionExceptQueue(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roam") then return end
 
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
 
+	if activeStackPull and StackPull.HasActiveTask(bot) and StackPull.Think(bot) then
+		return
+	end
+
 	ThinkIndividualRoaming() -- unit special abilities
 	ThinkGeneralRoaming() -- general items or conditions.
 	ThinkActualGankingInLanes()
+	ThinkStrategyGankSquad()
 end
 
 function ThinkIndividualRoaming()
@@ -970,7 +1013,12 @@ function ThinkActualGankingInLanes()
 			then
 				print('Trying to use gate '..botName)
 				local distanceToGate = GetUnitToUnitDistance(bot, targetGate)
-				if distanceToGate > 350 then
+				if gateWarp == nil then
+					gateWarp = bot:GetAbilityByName("twin_gate_portal_warp")
+				end
+				if gateWarp == nil then
+					-- Interact ability not present on hero; fall back to normal travel
+				elseif distanceToGate > 350 then
 					bot:Action_MoveToLocation(targetGate:GetLocation())
 					return
 				elseif gateWarp:IsFullyCastable()
@@ -983,6 +1031,7 @@ function ThinkActualGankingInLanes()
 
 		if distanceToGankLoc > bot:GetAttackRange() + 300 and bot:WasRecentlyDamagedByAnyHero(1.5) then
 			bot:Action_MoveToLocation(targetLoc)
+			return
 		end
 		if distanceToGankLoc < 600 and DotaTime() - arriveGankLocTime > gankTimeAfterArrival * 1.1 then
 			arriveGankLocTime = DotaTime()
@@ -993,12 +1042,105 @@ function ThinkActualGankingInLanes()
 	end
 end
 
+function ThinkStrategyGankSquad()
+	local order = activeGankOrder
+	if order == nil or not order.active or order.targetLoc == nil then return end
+
+	-- Engage visible enemy hero if combat power favors us or they are low
+	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
+	local nearbyEnemies = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
+	if nearbyEnemies ~= nil and #nearbyEnemies > 0 then
+		if order.kind == "space_push" and localFight.ratio < 0.78 then
+			-- Enemies rotated to answer our space-making push -> back off safely without feeding!
+			local safeBack = J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 900)
+			bot:Action_MoveToLocation(safeBack)
+			return
+		end
+		local bestEnemy = nil
+		local bestDist = 99999
+		for _, e in ipairs(nearbyEnemies) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				if order.targetPid ~= nil and e:GetPlayerID() == order.targetPid then
+					bestEnemy = e
+					break
+				end
+				local d = GetUnitToUnitDistance(bot, e)
+				if d < bestDist then
+					bestDist = d
+					bestEnemy = e
+				end
+			end
+		end
+		if bestEnemy ~= nil and (localFight.ratio >= 0.82 or J.GetHP(bestEnemy) < 0.35) then
+			bot:SetTarget(bestEnemy)
+			bot:Action_AttackUnit(bestEnemy, true)
+			return
+		end
+	end
+
+	-- Pos 3/4/5 opposite-lane space-making pressure push: shove lane creeps & chip outer tower behind creeps!
+	if order.kind == "space_push" then
+		local enemyLaneCreeps = bot:GetNearbyLaneCreeps(1200, true)
+		if enemyLaneCreeps ~= nil and #enemyLaneCreeps > 0 and J.IsValid(enemyLaneCreeps[1]) and J.CanBeAttacked(enemyLaneCreeps[1]) then
+			bot:Action_AttackUnit(enemyLaneCreeps[1], true)
+			return
+		end
+		local enemyTowers = bot:GetNearbyTowers(1100, true)
+		if enemyTowers ~= nil and #enemyTowers > 0 and J.IsValidBuilding(enemyTowers[1]) and J.CanBeAttacked(enemyTowers[1]) then
+			if (enemyTowers[1]:GetAttackTarget() ~= bot and Strategy.HasAlliedMeleeCreepTankingTower(bot, enemyTowers[1]))
+			or Strategy.CanTankTowerDamage(bot, enemyTowers[1]) then
+				bot:Action_AttackUnit(enemyTowers[1], false)
+				return
+			else
+				local behind = J.VectorTowards(enemyTowers[1]:GetLocation(), J.GetTeamFountain(), 950)
+				bot:Action_MoveToLocation(behind)
+				return
+			end
+		end
+		local dist = GetUnitToLocationDistance(bot, order.targetLoc)
+		if order.shouldWaitForSquad and dist < 1200 then
+			local holdLoc = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 950)
+			bot:Action_MoveToLocation(holdLoc)
+			return
+		end
+		local pushPt = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 220)
+		bot:Action_AttackMove(pushPt)
+		return
+	end
+
+	-- Stage just outside vision until at least one squadmate closes in
+	local dist = GetUnitToLocationDistance(bot, order.targetLoc)
+	if order.shouldWaitForSquad and dist < 1100 then
+		local holdLoc = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 1050)
+		bot:Action_MoveToLocation(holdLoc)
+		return
+	end
+
+	-- Fast en-route neutral camp clear for cores rotating across map (<=480u & clearSec <= 3.8s)
+	if dist > 2200 and not order.shouldWaitForSquad and J.IsCore(bot) and #(nInRangeEnemy or {}) == 0 and J.GetHP(bot) >= 0.65 then
+		local fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 480, 3.8)
+		if fastNeutral ~= nil then
+			bot:Action_AttackUnit(fastNeutral, true)
+			return
+		end
+	end
+
+	if dist > 450 then
+		bot:Action_AttackMove(order.targetLoc)
+	else
+		bot:Action_AttackMove(order.targetLoc + RandomVector(350))
+	end
+end
+
 function OnStart()
 end
 
 function OnEnd()
 	laneToGank = nil
 	targetGate = nil
+	activeGankOrder = nil
+	activeStackPull = false
+	StackPull.OnEnd(bot)
 	if shouldGoBackToFountain and IsInHealthyState() then
 		shouldGoBackToFountain = false
 	end
@@ -1028,10 +1170,14 @@ function CheckLaneToGank(botPosition)
 		return BOT_ACTION_DESIRE_VERYHIGH
 	end
 
-	-- Cores should NOT gank during laning — they lose too much farm/XP
+	-- Cores should NOT gank during laning — they lose too much farm/XP;
+	-- and NEVER leave a lane empty (guarantee >=1 hero holding every lane during laning!)
 	local nPos = J.GetPosition(bot)
 	if J.IsInLaningPhase() then
 		if nPos == 1 or nPos == 2 then
+			return BOT_MODE_DESIRE_NONE
+		end
+		if Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
 			return BOT_MODE_DESIRE_NONE
 		end
 	end
@@ -1565,7 +1711,7 @@ function ConsiderGeneralRoamingInConditions()
 			bot:Action_AttackUnit(nInCloseRangeAlly[2], true)
 		else
 			local allyCreeps = bot:GetNearbyCreeps(1000, false)
-			if #allyCreeps >= 1 and J.IsValid(allyCreeps[1]) then
+			if #allyCreeps >= 1 and J.IsValid(allyCreeps[1]) and string.find(allyCreeps[1]:GetUnitName(), 'npc_dota_creep_') then
 				bot:Action_AttackUnit(allyCreeps[1], true)
 			end
 		end

@@ -75,6 +75,7 @@ const HeroPositions: HeroPositionMap = {
     [HeroName.NightStalker]: [25, 35, 55, 25, 0],
     [HeroName.NyxAssassin]: [0, 5, 40, 65, 20],
     [HeroName.Ringmaster]: [5, 20, 5, 50, 20],
+    [HeroName.Bex]: [0, 5, 15, 55, 50],
     [HeroName.OutworldDestroyer]: [5, 90, 5, 0, 0],
     [HeroName.OgreMagi]: [20, 55, 40, 40, 45],
     [HeroName.Omniknight]: [40, 5, 50, 30, 55],

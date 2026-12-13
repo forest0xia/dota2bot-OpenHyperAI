@@ -10,6 +10,7 @@ local Customize = require( GetScriptDirectory()..'/Customize/general' )
 local bot = GetBot();
 local X = {}
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy')
 local RB = Vector(-7174.000000, -6671.00000, 0.000000)
 local DB = Vector(7023.000000, 6450.000000, 0.000000)
 
@@ -120,6 +121,7 @@ function GetDesireHelper()
 	or J.IsInLaningPhase()
 	or (J.IsDoingRoshan(bot) and bNotClone)
 	or (J.IsDoingTormentor(bot) and bNotClone)
+	or (bNotClone and (Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() or Strategy.ShouldJoinPushCampaign(bot)))
     or DotaTime() < 50
     or ((botActiveMode == BOT_MODE_SECRET_SHOP
 		or botActiveMode == BOT_MODE_RUNE
@@ -312,6 +314,15 @@ function GetDesireHelper()
 	if allyKills > enemyKills + 20 and nAliveAllyCount >= 4
 	then return BOT_MODE_DESIRE_NONE; end
 
+	-- Immediately yield farming when assigned to defend, in a gank squad, or our high ground/Ancient is under attack
+	if Strategy.IsAssignedDefender(bot)
+	or Strategy.IsInGankSquad(bot)
+	or J.Utils.CountEnemyHeroesOnHighGround(team) >= 1
+	or (GetAncient(team) ~= nil and J.Utils.CountEnemyHeroesNear(GetAncient(team):GetLocation(), 2600) >= 1)
+	then
+		return BOT_MODE_DESIRE_NONE
+	end
+
 	local nAlliesCount = J.GetAllyCount(bot,1400);
 	if nAlliesCount >= 4
 	   or (bot:GetLevel() >= 23 and nAlliesCount >= 3)
@@ -360,11 +371,98 @@ function GetDesireHelper()
 		end
 	end
 
-	-- Gradual farm desire cap: ramps from 0.3 during laning to 0.6 by 20min (turbo: 14min)
-	-- Keeps jungle farming as a secondary priority — never dominant over teamfight/push/defend
+	-- Gradual farm desire cap: ramps from 0.35 during laning to 0.5 by 20min (turbo: 14min),
+	-- and yields cleanly ONLY when a committed team push campaign is active or team is strong enough to push.
+	local timeline = Strategy.GetPushTimelineState()
+	local hgEval = Strategy.EvaluateHighGroundPush()
+	local activeCamp = Strategy.GetActivePushCampaign()
+	local teamPower = Strategy.EvaluateTeamCombatPower()
+	local behindMid = Strategy.IsBehindMidGame()
+	local myPos = J.GetPosition(bot)
+	local carriesNeedFarm = Strategy.HasActiveCarryFarmers()
+
+	-- Role farm discipline: Pos 4/5 supports NEVER eat allied jungle while Pos 1/2 carries still need farm!
+	-- They may only catch an unclaimed pushed-in lane wave when no Pos 1/2/3 core is nearby.
+	if myPos >= 4 and carriesNeedFarm then
+		local unclaimedWave = bot:GetNearbyLaneCreeps(1100, true)
+		local coreNearby = false
+		if #unclaimedWave > 0 then
+			for i = 1, 5 do
+				local m = GetTeamMember(i)
+				if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and J.GetPosition(m) <= 3 then
+					if GetUnitToUnitDistance(m, bot) <= 2200 then
+						coreNearby = true
+						break
+					end
+				end
+			end
+		end
+		if #unclaimedWave > 0 and not coreNearby and J.GetHP(bot) > 0.45 then
+			hLaneCreepList = unclaimedWave
+			bot.farmLocation = J.GetCenterOfUnits(hLaneCreepList)
+			return 0.36
+		end
+		return BOT_MODE_DESIRE_NONE
+	end
+
 	local nFarmRampStart = J.IsModeTurbo() and 8 * 60 or 10 * 60
 	local nFarmRampEnd   = J.IsModeTurbo() and 14 * 60 or 20 * 60
-	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.3, 0.6)
+	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.35, 0.5)
+	local teamObj = Strategy.GetTeamObjective()
+	if (activeCamp ~= nil and activeCamp.active)
+	or hgEval.allowed
+	or (teamPower.ratio >= 0.88 and (timeline.pushT1Now or timeline.pushT2Now))
+	or (teamObj ~= nil and teamObj.active and not behindMid and not Strategy.CanBotDeviateFromTeamObjective(bot)) then
+		nFarmCap = math.min(nFarmCap, 0.34)
+	elseif behindMid and myPos <= 2 and Strategy.CanBotDeviateFromTeamObjective(bot) then
+		-- Mid-game behind: empower the designated carry deviator to efficiently rotate safe lane <-> safe jungle
+		nFarmCap = math.max(nFarmCap, 0.56)
+	elseif behindMid and myPos <= 2 then
+		-- Another player (e.g. human) already occupies the single deviator slot -> moderate farm cap
+		nFarmCap = math.min(nFarmCap, 0.44)
+	elseif behindMid and myPos == 3 then
+		-- Mid-game behind: Pos 3 prioritizes creating space with Pos 4/5 over passive jungling
+		nFarmCap = math.min(nFarmCap, 0.38)
+	end
+
+	-- Alchemist Radiance-is-a-farming-item discipline:
+	-- When holding naked Radiance without a real post-Radiance fighting item (Assault/BKB/Pipe/Shiva/SnY/Abyssal/etc.),
+	-- prioritize farming that 1st fighting item quickly unless defending HG or locked onto Roshan/Tormentor!
+	if botName == 'npc_dota_hero_alchemist'
+	and J.HasItem(bot, 'item_radiance')
+	and not (activeCamp ~= nil and activeCamp.active)
+	and not hgEval.allowed
+	and Strategy.GetTormentorLockLevel() == "none"
+	and not Strategy.IsRoshanCommitted() then
+		local okAlch, alchLib = pcall(require, GetScriptDirectory()..'/BotLib/hero_alchemist')
+		if okAlch and alchLib ~= nil and type(alchLib.HasPostRadianceFightingItem) == "function"
+		and not alchLib.HasPostRadianceFightingItem(bot) then
+			nFarmCap = math.max(nFarmCap, 0.56)
+		end
+	end
+
+	-- Pause farming to defend threatened Tier 3+/Base towers (even vs solo hero) or defendable Tier 2 towers
+	local team = GetTeam()
+	local t3PlusSlots = { TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }
+	for _, slot in pairs(t3PlusSlots) do
+		local tw = GetTower(team, slot)
+		if tw ~= nil and tw:IsAlive() then
+			local nEnemiesAtTower = J.GetLastSeenEnemiesNearLoc(tw:GetLocation(), 1600)
+			if #nEnemiesAtTower >= 1 then
+				return BOT_MODE_DESIRE_NONE
+			end
+		end
+	end
+	local t2Slots = { TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }
+	for _, slot in pairs(t2Slots) do
+		local tw = GetTower(team, slot)
+		if tw ~= nil and tw:IsAlive() and tw:GetHealth() < tw:GetMaxHealth() and not Strategy.IsTowerUndefendable(tw) then
+			local nEnemiesAtTower = J.GetLastSeenEnemiesNearLoc(tw:GetLocation(), 1400)
+			if #nEnemiesAtTower >= 2 then
+				return BOT_MODE_DESIRE_NONE
+			end
+		end
+	end
 
 	if GetGameMode() ~= GAMEMODE_MO
 	and J.Site.IsTimeToFarm(bot)
@@ -397,16 +495,19 @@ function GetDesireHelper()
 				and bot:GetNetWorth() < 15000
 			local nDeaths = GetHeroDeaths(bot:GetPlayerID())
 
-			if bEarlyGame and nDeaths < 5 then
-				-- Find the closest safe lane front to farm
+			-- When behind in mid-game, Pos 1/2 carries ALWAYS check safe lanes regardless of death count
+			-- so they alternate smoothly between safe lane waves and jungle camps!
+			if (bEarlyGame and nDeaths < 5) or (behindMid and myPos <= 2) then
+				-- Find the closest SAFE lane front to farm (dynamically bounded by our nearest standing
+				-- allied tower via Strategy.IsLaneLocationSafeToFarm, regardless of ahead or behind!)
 				local bestLane = nil
 				local bestDist = 99999
 				for _, lane in pairs({LANE_TOP, LANE_MID, LANE_BOT}) do
 					local laneFront = GetLaneFrontLocation(GetTeam(), lane, 0)
 					local dist = GetUnitToLocationDistance(bot, laneFront)
-					local nEnemiesAtLane = J.GetEnemiesNearLoc(laneFront, 1400)
-					-- Only consider safe lanes (no enemies or we're stronger)
-					if #nEnemiesAtLane == 0 and dist < bestDist then
+					local nEnemiesAtLane = J.GetLastSeenEnemiesNearLoc(laneFront, 1800)
+					local laneSafe = Strategy.IsLaneLocationSafeToFarm(lane, laneFront)
+					if #nEnemiesAtLane == 0 and laneSafe and dist < bestDist then
 						bestDist = dist
 						bestLane = lane
 					end
@@ -420,6 +521,10 @@ function GetDesireHelper()
 			end
 
 			-- Late game or dangerous lanes: farm jungle camps
+			-- Mid-game behind: Pos 3 leaves allied-half safe jungle camps to Pos 1/2 carries!
+			if behindMid and myPos == 3 and carriesNeedFarm then
+				return BOT_MODE_DESIRE_NONE
+			end
 			if preferedCamp == nil then preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp);end
 
 			if preferedCamp ~= nil then
@@ -451,7 +556,10 @@ function GetDesireHelper()
 		end
 	end
 
-	if not J.IsInLaningPhase() and (bCore or J.IsLateGame() or bot:GetLevel() >= 18) then
+	if not J.IsInLaningPhase() and (bCore or (not carriesNeedFarm and (J.IsLateGame() or bot:GetLevel() >= 18))) then
+		if behindMid and myPos == 3 and carriesNeedFarm then
+			return BOT_MODE_DESIRE_NONE
+		end
 		hLaneCreepList = bot:GetNearbyLaneCreeps(1600, true)
 		if preferedCamp == nil then preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp) end
 		return Min(BOT_MODE_DESIRE_LOW, nFarmCap)
@@ -475,7 +583,7 @@ function OnEnd()
 end
 
 function Think()
-	if J.CanNotUseAction(bot) then return end
+	if J.CanNotUseActionExceptQueue(bot) then return end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "farm") then return end
 	sec = math.floor(DotaTime()) % 60
 	if runMode
@@ -551,6 +659,50 @@ function Think()
 
 	hLaneCreepList = bot:GetNearbyLaneCreeps(900, true) -- always refresh to avoid stale data
 	if hLaneCreepList ~= nil and #hLaneCreepList > 0 and J.IsValid(hLaneCreepList[1]) then
+		-- Yield lane creeps to nearby human allies (pos 3+ unless no other core nearby)
+		local bHumanNearby = false
+		for _, ally in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+			if J.IsValidHero(ally) and not ally:IsBot() and GetUnitToUnitDistance(bot, ally) <= 700 then
+				bHumanNearby = true
+				break
+			end
+		end
+		if bHumanNearby and J.GetPosition(bot) > 2 and (J.GetPosition(bot) >= 4 or J.IsThereNonSelfCoreNearby(700)) then
+			local allyCreeps = bot:GetNearbyLaneCreeps(900, false)
+			local denyTarget = nil
+			for _, c in ipairs(allyCreeps) do
+				if J.IsValid(c)
+				and c:GetHealth() < 0.5 * c:GetMaxHealth()
+				and c:GetTeam() == bot:GetTeam()
+				and string.find(c:GetUnitName(), 'npc_dota_creep_')
+				then
+					if denyTarget == nil or c:GetHealth() < denyTarget:GetHealth() then
+						denyTarget = c
+					end
+				end
+			end
+			if J.IsValid(denyTarget) then
+				bot:SetTarget(denyTarget)
+				bot:Action_AttackUnit(denyTarget, true)
+				return
+			end
+			local nNeutrals = bot:GetNearbyNeutralCreeps(800)
+			local bHumanFarmingHere = false
+			for _, ally2 in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+				if J.IsValidHero(ally2) and not ally2:IsBot()
+				and #nNeutrals > 0
+				and GetUnitToUnitDistance(ally2, nNeutrals[1]) <= 700 then
+					bHumanFarmingHere = true
+					break
+				end
+			end
+			if #nNeutrals > 0 and not bHumanFarmingHere then
+				bot:Action_AttackUnit(nNeutrals[1], true)
+				return
+			end
+			bot:Action_MoveToLocation(GetLaneFrontLocation(GetTeam(), bot:GetAssignedLane(), -400))
+			return
+		end
 		local farmTarget = J.Site.GetFarmLaneTarget(hLaneCreepList);
 		local nSearchRange = bot:GetAttackRange() + 180
 		if nSearchRange > 1600 then nSearchRange = 1600 end
@@ -617,6 +769,15 @@ function Think()
 				break
 			end
 		end
+		-- Supports always yield camps near allied cores regardless of momentary attack state
+		if not bAllyFarming and J.GetPosition(bot) >= 4 then
+			for _, ally in pairs(nAllyNearCamp) do
+				if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() and J.IsCore(ally) then
+					bAllyFarming = true
+					break
+				end
+			end
+		end
 		if bAllyFarming and cDist > 400 then
 			-- Pick a different camp instead
 			J.Role['availableCampTable'], preferedCamp = J.Site.UpdateAvailableCamp(bot, preferedCamp, J.Role['availableCampTable']);
@@ -626,6 +787,40 @@ function Think()
 			targetFarmLoc = preferedCamp.cattr.location
 			cDist = GetUnitToLocationDistance(bot, targetFarmLoc)
 			nNeutrals = bot:GetNearbyCreeps(900, true)
+		end
+
+		-- Do not steal camps that a human ally is actively farming
+		local nearestNeutral = nil
+		local nearestDist = 99999
+		for _, neutral in ipairs(nNeutrals) do
+			if J.IsValid(neutral) and neutral:GetTeam() == TEAM_NEUTRAL then
+				local d = GetUnitToUnitDistance(bot, neutral)
+				if d < nearestDist then
+					nearestDist = d
+					nearestNeutral = neutral
+				end
+			end
+		end
+		if nearestNeutral ~= nil then
+			for _, ally in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+				if J.IsValidHero(ally) and not ally:IsBot()
+				and GetUnitToUnitDistance(ally, nearestNeutral) <= 700 then
+					return
+				end
+			end
+		end
+
+		-- Alchemist Radiance Double-Camp Farming & Opportunistic :53 Double-Stacking:
+		-- Pull adjacent neutral camp into Acid Spray midpoint so both camps burn simultaneously!
+		if botName == 'npc_dota_hero_alchemist' and J.HasItem(bot, 'item_radiance') then
+			local okAlch, alchLib = pcall(require, GetScriptDirectory()..'/BotLib/hero_alchemist')
+			if okAlch and alchLib ~= nil and type(alchLib.GetRadianceDoubleCampMove) == "function" then
+				local doubleLoc = alchLib.GetRadianceDoubleCampMove(bot)
+				if doubleLoc ~= nil then
+					bot:Action_MoveToLocation(doubleLoc)
+					return
+				end
+			end
 		end
 
 		if #nNeutrals >= 3 and cDist <= 600 and cDist > 240

@@ -105,6 +105,7 @@ export const HeroRolesMap: RolesMap = {
     [HeroName.Clockwerk]: { carry: 1, disabler: 2, durable: 1, escape: 0, initiator: 3, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.Riki]: { carry: 2, disabler: 1, durable: 0, escape: 2, initiator: 0, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.Ringmaster]: { carry: 0, disabler: 2, durable: 1, escape: 1, initiator: 0, jungler: 0, nuker: 0, support: 2, pusher: 0, ranged: 0, healer: 0 },
+    [HeroName.Bex]: { carry: 0, disabler: 2, durable: 1, escape: 0, initiator: 2, jungler: 0, nuker: 1, support: 2, pusher: 1, ranged: 1, healer: 0 },
     [HeroName.Rubick]: { carry: 1, disabler: 1, durable: 0, escape: 0, initiator: 0, jungler: 0, nuker: 1, support: 2, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.SandKing]: { carry: 1, disabler: 2, durable: 0, escape: 2, initiator: 3, jungler: 1, nuker: 2, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.ShadowDeamon]: { carry: 0, disabler: 2, durable: 0, escape: 0, initiator: 1, jungler: 0, nuker: 1, support: 2, pusher: 0, ranged: 1, healer: 0 },

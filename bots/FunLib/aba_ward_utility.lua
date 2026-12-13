@@ -1,6 +1,7 @@
 local X = {}
 
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
+local Camps = require(GetScriptDirectory()..'/FunLib/aba_camps')
 
 local nVisionRadius = 1600
 
@@ -70,14 +71,13 @@ local WardLocationsBeforeAllyTowerFall__Radiant = {
 
 	[TOWER_TOP_2] = {
 		[1] = { location = Vector(-7923.261719, 1820.198730), plant_time_obs = 0, plant_time_sentry = 0, },
-		[2] = { location = Vector(-4199.289062, 1328.263062), plant_time_obs = 0, plant_time_sentry = 0, },
+		[2] = { location = Vector(-4480.000000, 1460.000000), plant_time_obs = 0, plant_time_sentry = 0, },
 		[3] = { location = Vector(-4334.572266, -1036.464844), plant_time_obs = 0, plant_time_sentry = 0, },
-		[4] = { location = Vector(-4245.528320, 357.413574), plant_time_obs = 0, plant_time_sentry = 0, },
-		[5] = { location = Vector(-4562.793457, 1873.175537), plant_time_obs = 0, plant_time_sentry = 0, },
-		[6] = { location = Vector(-7579.524902, 493.309631), plant_time_obs = 0, plant_time_sentry = 0, },
-		[7] = { location = Vector(-3380.673828, 672.909180), plant_time_obs = 0, plant_time_sentry = 0, },
-		[8] = { location = Vector(-8416.000000, 2272.000000), plant_time_obs = 0, plant_time_sentry = 0, },
-		[9] = { location = Vector(-5152.000000, 2336.000000), plant_time_obs = 0, plant_time_sentry = 0, },
+		[4] = { location = Vector(-4562.793457, 1873.175537), plant_time_obs = 0, plant_time_sentry = 0, },
+		[5] = { location = Vector(-7579.524902, 493.309631), plant_time_obs = 0, plant_time_sentry = 0, },
+		[6] = { location = Vector(-3380.673828, 672.909180), plant_time_obs = 0, plant_time_sentry = 0, },
+		[7] = { location = Vector(-8416.000000, 2272.000000), plant_time_obs = 0, plant_time_sentry = 0, },
+		[8] = { location = Vector(-5152.000000, 2336.000000), plant_time_obs = 0, plant_time_sentry = 0, },
 	},
 	[TOWER_MID_2] = {
 		[1] = { location = Vector(-1288.532471, -4351.110352), plant_time_obs = 0, plant_time_sentry = 0, },
@@ -86,14 +86,12 @@ local WardLocationsBeforeAllyTowerFall__Radiant = {
 		[4] = { location = Vector(104.285484, -3576.448242), plant_time_obs = 0, plant_time_sentry = 0, },
 		[5] = { location = Vector(-3322.988037, -200.036987), plant_time_obs = 0, plant_time_sentry = 0, },
 		[6] = { location = Vector(-2458.159668, -1210.825439), plant_time_obs = 0, plant_time_sentry = 0, },
-		[7] = { location = Vector(-4245.528320, 357.413574), plant_time_obs = 0, plant_time_sentry = 0, },
 	},
 	[TOWER_BOT_2] = {
 		[1] = { location = Vector(2258.137207, -7110.736328), plant_time_obs = 0, plant_time_sentry = 0, },
 		[2] = { location = Vector(2049.426514, -8427.432617), plant_time_obs = 0, plant_time_sentry = 0, },
 		[3] = { location = Vector(2033.350830, -4917.041992), plant_time_obs = 0, plant_time_sentry = 0, },
-		[4] = { location = Vector(-682.876953, -7909.373047), plant_time_obs = 0, plant_time_sentry = 0, },
-		[5] = { location = Vector(361.339355, -4027.959473), plant_time_obs = 0, plant_time_sentry = 0, },
+		[4] = { location = Vector(361.339355, -4027.959473), plant_time_obs = 0, plant_time_sentry = 0, },
 	},
 
 	[TOWER_TOP_3] = {
@@ -106,7 +104,7 @@ local WardLocationsBeforeAllyTowerFall__Radiant = {
 	[TOWER_MID_3] = {
 		[1] = { location = Vector(-4377.171387, -3911.893555), plant_time_obs = 0, plant_time_sentry = 0, },
 		[2] = { location = Vector(-3888.701904, -1594.625244), plant_time_obs = 0, plant_time_sentry = 0, },
-		[3] = { location = Vector(-2414.402100 -3802.327637), plant_time_obs = 0, plant_time_sentry = 0, },
+		[3] = { location = Vector(-2414.402100, -3802.327637), plant_time_obs = 0, plant_time_sentry = 0, },
 		[4] = { location = Vector(-4334.572266, -1036.464844), plant_time_obs = 0, plant_time_sentry = 0, },
 		[5] = { location = Vector(-2706.345459, -1664.330566), plant_time_obs = 0, plant_time_sentry = 0, },
 		[6] = { location = Vector(-1288.418091, -4359.833496), plant_time_obs = 0, plant_time_sentry = 0, },
@@ -122,7 +120,7 @@ local WardLocationsBeforeAllyTowerFall__Radiant = {
 
 local WardLocationsAfterEnemyTowerFall__Radiant = {
 	[TOWER_TOP_1] = {
-		[1] = { location = Vector(-6141.217773, 7387.221680), plant_time_obs = 0, plant_time_sentry = 0, },
+		[1] = { location = Vector(-6141.217773, 7250.000000), plant_time_obs = 0, plant_time_sentry = 0, },
 		[2] = { location = Vector(-1520.533691, 7675.010742), plant_time_obs = 0, plant_time_sentry = 0, },
 		[3] = { location = Vector(-2108.795898, 4265.250000), plant_time_obs = 0, plant_time_sentry = 0, },
 		[4] = { location = Vector(-4082.341309, 7135.104492), plant_time_obs = 0, plant_time_sentry = 0, },
@@ -382,7 +380,7 @@ function X.GetAvailabeObserverWardSpots(bot)
 			end
 		end
 
-		return availableSpots
+		return X.FilterSpotsOutsideCampBoxes(availableSpots)
 	end
 
 	if J.IsEarlyGame() then
@@ -445,15 +443,18 @@ function X.GetAvailabeObserverWardSpots(bot)
 		end
 	end
 
+	local bAllowMidGameOffensiveWards = DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)
 	for i = 1, #nTowerList do
-		local t = GetTower(GetOpposingTeam(),  nTowerList[i])
-		if t == nil then
-			if (t == GetTower(GetOpposingTeam(), TOWER_TOP_2) and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_TOP_3) and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_MID_2) and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_MID_3) and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_BOT_2) and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
-			or (t == GetTower(GetOpposingTeam(), TOWER_BOT_3) and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
+		local towerSlot = nTowerList[i]
+		local t = GetTower(GetOpposingTeam(), towerSlot)
+		local isEnemyT1Slot = (towerSlot == TOWER_TOP_1 or towerSlot == TOWER_MID_1 or towerSlot == TOWER_BOT_1)
+		if t == nil or (bAllowMidGameOffensiveWards and isEnemyT1Slot) then
+			if (towerSlot == TOWER_TOP_2 and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
+			or (towerSlot == TOWER_TOP_3 and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
+			or (towerSlot == TOWER_MID_2 and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
+			or (towerSlot == TOWER_MID_3 and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
+			or (towerSlot == TOWER_BOT_2 and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
+			or (towerSlot == TOWER_BOT_3 and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
 			then
 				--
 			else
@@ -490,7 +491,7 @@ function X.GetAvailabeObserverWardSpots(bot)
 		end
 	end
 
-	return availableSpots
+	return X.FilterSpotsOutsideCampBoxes(availableSpots)
 end
 
 function X.GetClosestObserverWardSpot(bot, spots)
@@ -582,14 +583,15 @@ function X.GetPossibleSentryWardSpots(bot)
 		end
 
 		for i = 1, #nTowerList do
-			local t = GetTower(GetOpposingTeam(),  nTowerList[i])
+			local towerSlot = nTowerList[i]
+			local t = GetTower(GetOpposingTeam(), towerSlot)
 			if t == nil then
-				if (t == GetTower(GetOpposingTeam(), TOWER_TOP_2) and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_TOP_3) and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_MID_2) and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_MID_3) and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_BOT_2) and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
-				or (t == GetTower(GetOpposingTeam(), TOWER_BOT_3) and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
+				if (towerSlot == TOWER_TOP_2 and GetTower(GetOpposingTeam(), TOWER_TOP_1) ~= nil)
+				or (towerSlot == TOWER_TOP_3 and GetTower(GetOpposingTeam(), TOWER_TOP_2) ~= nil)
+				or (towerSlot == TOWER_MID_2 and GetTower(GetOpposingTeam(), TOWER_MID_1) ~= nil)
+				or (towerSlot == TOWER_MID_3 and GetTower(GetOpposingTeam(), TOWER_MID_2) ~= nil)
+				or (towerSlot == TOWER_BOT_2 and GetTower(GetOpposingTeam(), TOWER_BOT_1) ~= nil)
+				or (towerSlot == TOWER_BOT_3 and GetTower(GetOpposingTeam(), TOWER_BOT_2) ~= nil)
 				then
 					--
 				else
@@ -633,7 +635,7 @@ function X.GetPossibleSentryWardSpots(bot)
 		end
 	end
 
-	return possibleSpots
+	return X.FilterSpotsOutsideCampBoxes(possibleSpots)
 end
 
 function X.GetClosestSentryWardSpot(bot, spots)
@@ -685,6 +687,42 @@ function X.IsThereEnemySentry(vLocation, nRadius)
 	end
 
 	return false
+end
+
+-- Closest enemy observer/sentry ward that our team has true sight on and that the bot can attack.
+-- 7.42's pip-health wards take several hero hits, so callers should re-check every Think until dead.
+function X.GetEnemyWardInTrueSight(bot, nRadius)
+	if bot == nil or bot:IsNull() or not bot:IsAlive() then return nil end
+	nRadius = nRadius or 1200
+	local bestWard, bestDist = nil, math.huge
+	for _, ward in pairs(GetUnitList(UNIT_LIST_ENEMY_WARDS)) do
+		if J.IsValid(ward) and J.CanBeAttacked(ward) then
+			local sUnitName = ward:GetUnitName()
+			if sUnitName == "npc_dota_observer_wards" or sUnitName == "npc_dota_sentry_wards" then
+				local vLoc = ward:GetLocation()
+				local fDist = GetUnitToLocationDistance(bot, vLoc)
+				if fDist <= nRadius and fDist < bestDist and J.Site.IsLocationHaveTrueSight(vLoc) then
+					bestWard, bestDist = ward, fDist
+				end
+			end
+		end
+	end
+	return bestWard
+end
+
+-- 7.42: out-of-combat wards must not sit inside a neutral camp spawn box, otherwise they block
+-- the next spawn at the minute boundary. Combat sentries (placed from ability usage) are exempt.
+function X.FilterSpotsOutsideCampBoxes(spots)
+	if spots == nil then return spots end
+	local filtered = {}
+	for _, spot in pairs(spots) do
+		if spot ~= nil and spot.location ~= nil and Camps.GetBlockingCamp(spot.location, 20) == nil then
+			filtered[#filtered + 1] = spot
+		end
+	end
+	-- Never return an empty list: a suboptimal ward beats no ward at all.
+	if #filtered == 0 then return spots end
+	return filtered
 end
 
 return X

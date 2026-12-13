@@ -357,7 +357,7 @@ export const GetPosition = function (bot: Unit) {
     const playerId = bot.GetPlayerID();
     const unitName = bot.GetUnitName();
 
-    if ((role == null || GetGameState() === GameState.PreGame) && playerId != null) {
+    if ((role == null || GetGameState() === GameState.PreGame || DotaTime() < 30) && playerId != null) {
         const cRole = HeroPositions[playerId];
         if (cRole != null) {
             role = cRole;
@@ -392,7 +392,9 @@ export const GetPosition = function (bot: Unit) {
         }
         role = HeroPositions[playerId] != null ? HeroPositions[playerId] : GetPositionForCM(bot);
         print("[ERROR] Failed to match bot role for bot: " + unitName + ", PlayerID: " + playerId + ", set it to play pos: " + role);
-        print("Stack Trace:", debug.traceback());
+        if (debug !== undefined && debug.traceback !== undefined) {
+            print("Stack Trace:", debug.traceback());
+        }
         bot.assignedRole = role;
     }
 

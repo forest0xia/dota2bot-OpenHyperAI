@@ -62,6 +62,12 @@ local hHeroList = {
         is_good_to_morph_back = false,
         time_len = {8,8,8,8}
     },
+    ['npc_dota_hero_bex'] = {
+        engage_score = 3,
+        retreat_score = 2,
+        is_good_to_morph_back = false,
+        time_len = {16,14,12,10},
+    },
     ['npc_dota_hero_bloodseeker'] = {
         engage_score = 2,
         retreat_score = 1,

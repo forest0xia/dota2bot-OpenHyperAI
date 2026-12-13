@@ -17,6 +17,7 @@ export const hero_name_table: Record<HeroKey, HeroInfo> = {
     npc_dota_hero_bane: { urlName: "bane", visibleName: "Bane" },
     npc_dota_hero_batrider: { urlName: "batrider", visibleName: "Batrider" },
     npc_dota_hero_beastmaster: { urlName: "beastmaster", visibleName: "Beastmaster" },
+    npc_dota_hero_bex: { urlName: "bex-and-bogg", visibleName: "Bex & Bogg" },
     npc_dota_hero_bloodseeker: { urlName: "bloodseeker", visibleName: "Bloodseeker" },
     npc_dota_hero_bounty_hunter: { urlName: "bounty-hunter", visibleName: "Bounty Hunter" },
     npc_dota_hero_brewmaster: { urlName: "brewmaster", visibleName: "Brewmaster" },

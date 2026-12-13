@@ -493,6 +493,13 @@ local HeroPositions = {
         50,
         20
     },
+    [HeroName.Bex] = {
+        0,
+        5,
+        15,
+        55,
+        50
+    },
     [HeroName.OutworldDestroyer] = {
         5,
         90,
