@@ -450,7 +450,7 @@ ____exports.IsCampDangerous = function(bot, camp)
     if enemyCount > 0 and enemyCount >= allyCount then
         return true
     end
-    if ____exports.IsEnemyCamp(camp) and DotaTime() < (IsModeTurbo() and 8 * 60 or 14 * 60) and allyCount <= 1 then
+    if ____exports.IsEnemyCamp(camp) and DotaTime() < (IsModeTurbo() and 7 * 60 or 14 * 60) and allyCount <= 1 then
         return true
     end
     return false
@@ -740,7 +740,7 @@ ____exports.GetAroundAllyCount = function(bot, nRadius)
     return nCount
 end
 ____exports.IsInLaningPhase = function()
-    return IsModeTurbo() and DotaTime() < 8 * 60 or DotaTime() < 12 * 60
+    return DotaTime() < (IsModeTurbo() and 6 * 60 or 12 * 60)
 end
 ____exports.ConsiderIsTimeToFarm = {}
 ____exports.ConsiderIsTimeToFarm.npc_dota_hero_antimage = function()

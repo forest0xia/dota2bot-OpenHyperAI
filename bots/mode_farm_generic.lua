@@ -416,8 +416,8 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_NONE
 	end
 
-	local nFarmRampStart = J.IsModeTurbo() and 8 * 60 or 10 * 60
-	local nFarmRampEnd   = J.IsModeTurbo() and 14 * 60 or 20 * 60
+	local nFarmRampStart = J.IsModeTurbo() and 6 * 60 or 10 * 60
+	local nFarmRampEnd   = J.IsModeTurbo() and 10 * 60 or 20 * 60
 	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.35, 0.5)
 	local teamObj = Strategy.GetTeamObjective()
 	if (activeCamp ~= nil and activeCamp.active)
@@ -502,7 +502,7 @@ function GetDesireHelper()
 			-- Early game: prefer lane farming over jungle
 			-- Lane creeps give more gold/XP per minute than jungle camps,
 			-- especially before the bot has farming items.
-			local bEarlyGame = (J.IsModeTurbo() and DotaTime() < 18 * 60 or DotaTime() < 25 * 60)
+			local bEarlyGame = (DotaTime() < (J.IsModeTurbo() and 13 * 60 or 25 * 60))
 				and bot:GetNetWorth() < 15000
 			local nDeaths = GetHeroDeaths(bot:GetPlayerID())
 

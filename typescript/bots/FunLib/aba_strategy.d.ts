@@ -143,6 +143,7 @@ export function IsLaneLocationSafeToFarm(lane: Lane, loc: Vector): boolean;
 export function HasAlliedMeleeCreepTankingTower(bot: Unit, tower: Unit | null): boolean;
 export function CountAlliedWaveCreepsNear(loc: Vector | null, radius?: number): number;
 export function CanTankTowerDamage(bot: Unit, tower: Unit | null): boolean;
+export function IsSiegeTankOrHeartHolder(bot: Unit, refLoc?: Vector | null, tower?: Unit | null): LuaMultiReturn<[boolean, string]>;
 export function GetTeamObjective(): TeamObjectiveInfo;
 export function CanBotDeviateFromTeamObjective(bot: Unit): boolean;
 export function GetPushTimelineState(): PushTimelineState;

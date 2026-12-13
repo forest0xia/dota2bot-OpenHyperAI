@@ -256,8 +256,8 @@ local function EvaluatePoolCandidate(bot)
 		return nil, 0, "too_early", 0
 	end
 
-	-- After 30m (Turbo 20m), only supports passing close by grab lotuses
-	local lateCutoff = turbo and (20 * 60) or (30 * 60)
+	-- After 30m (Turbo 15m, matching Greater Lotus timing), only supports passing close by grab lotuses
+	local lateCutoff = turbo and (15 * 60) or (30 * 60)
 	local isLate = now >= lateCutoff
 	local myPos = J.GetPosition(bot)
 	if isLate and myPos <= 3 then

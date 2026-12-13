@@ -356,7 +356,7 @@ export const IsCampDangerous = function (bot: Unit, camp: any): boolean {
     }
 
     // Early game: avoid switching into deep enemy-side jungle camps
-    if (IsEnemyCamp(camp) && DotaTime() < (IsModeTurbo() ? 8 * 60 : 14 * 60) && allyCount <= 1) {
+    if (IsEnemyCamp(camp) && DotaTime() < (IsModeTurbo() ? 7 * 60 : 14 * 60) && allyCount <= 1) {
         return true;
     }
 
@@ -715,7 +715,7 @@ export const GetAroundAllyCount = function (bot: Unit, nRadius: number): number 
 };
 
 export const IsInLaningPhase = function (): boolean {
-    return (IsModeTurbo() && DotaTime() < 8 * 60) || DotaTime() < 12 * 60;
+    return DotaTime() < (IsModeTurbo() ? 6 * 60 : 12 * 60);
 };
 
 // Hero-specific farm considerations

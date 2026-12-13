@@ -247,7 +247,8 @@ function ____exports.GetPushDesireHelper(bot, lane)
     elseif isCampaignLane then
         nMaxDesire = math.max(nMaxDesire, 0.88)
     end
-    if jmz.GetHP(bot) < 0.45 then
+    local botHpNow = jmz.GetHP(bot)
+    if botHpNow < 0.35 or (botHpNow < 0.45 and not Strategy.IsSiegeTankOrHeartHolder(bot, bot:GetLocation())) then
         nMaxDesire = math.min(nMaxDesire, 0.25)
     end
     local timelineUrgent = laneTier == 1 and timeline.pushT1Now or laneTier == 2 and timeline.pushT2Now
@@ -274,7 +275,8 @@ function ____exports.GetPushDesireHelper(bot, lane)
     elseif botActiveMode == BotMode.PushTowerBot then
         bot.laneToPush = Lane.Bot
     end
-    local currentTime = gameState.currentTime
+    -- Use raw DotaTime() (NOT gameState.currentTime which is 2x in Turbo!) so Turbo thresholds are never double-halved
+    local currentTime = DotaTime()
     jmz.Utils.GameStates = jmz.Utils.GameStates or ({})
     jmz.Utils.GameStates.defendPings = jmz.Utils.GameStates.defendPings or ({pingedTime = GameTime()})
     if GameTime() - jmz.Utils.GameStates.defendPings.pingedTime <= 5 then
@@ -296,7 +298,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
         end
     end
     local nH = jmz.Utils.NumHumanBotPlayersInTeam(GetOpposingTeam())
-    local effectiveStartPushTime = timeline.isTurbo and 6 * 60 or StartToPushTime
+    local effectiveStartPushTime = timeline.isTurbo and 5 * 60 or StartToPushTime
     if nH > 0 and currentTime <= effectiveStartPushTime then
         return BOT_MODE_DESIRE_EXTRA_LOW
     end
@@ -337,10 +339,10 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local levelAdvantage = gameState.averageLevel - enemyAverageLevel
     local hasSignificantAdvantage = networthAdvantage > 15000 or levelAdvantage > 2
     local enemyDeadCount = 5 - gameState.aliveEnemyCount
-    local pickoffMinTime = timeline.isTurbo and 8 * 60 or 12 * 60
+    local pickoffMinTime = timeline.isTurbo and 6 * 60 or 12 * 60
     local hasPickoffAdvantage = enemyDeadCount >= 1 and aAliveCount > eAliveCount and currentTime >= pickoffMinTime
     local powerplayBonus = 0
-    if enemyDeadCount >= 2 and currentTime >= (timeline.isTurbo and 7 * 60 or 11 * 60) then
+    if enemyDeadCount >= 2 and currentTime >= (timeline.isTurbo and 5.5 * 60 or 11 * 60) then
         powerplayBonus = RemapValClamped(
             enemyDeadCount,
             2,
@@ -1379,7 +1381,8 @@ function ____exports.PushThink(bot, lane)
     local ourFrontDistToObj = jmz.GetDistance(ourLaneFront, objLoc)
     local enemiesNearOurWave = #getCachedEnemiesNearLoc(ourLaneFront, 1800)
     local distBotToObj = GetUnitToLocationDistance(bot, objLoc)
-    local mustEscortAlliedWave = laneTier <= 3 and frontAllyCreepCount == 0 and ourFrontDistToObj > 2800 and (enemiesNearOurWave >= 1 or distBotToObj > 2500)
+    local crossLaneHGBackdoorOff = laneTier == 3 and currentObj ~= nil and not ____exports.HasBackdoorProtect(currentObj) and distBotToObj <= 2400 and #alliesHere >= 2
+    local mustEscortAlliedWave = not crossLaneHGBackdoorOff and laneTier <= 3 and frontAllyCreepCount == 0 and ourFrontDistToObj > 2800 and (enemiesNearOurWave >= 1 or distBotToObj > 2500)
     local formationLoc = safeHoldLoc
     if hasValidCreepWave and frontRangedCreep ~= nil then
         formationLoc = stepBackAlongLane(

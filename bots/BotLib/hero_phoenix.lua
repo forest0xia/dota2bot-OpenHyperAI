@@ -209,6 +209,7 @@ function X.SkillsComplement()
         bot:Action_UseAbility(SunRayStop)
         bot.sun_ray_engage = false
         bot.sun_ray_heal_ally = false
+        bot.sun_ray_roshan = false
         return
     end
 
@@ -469,16 +470,36 @@ function X.ConsiderFireSpirits()
         end
     end
 
+    -- Helper: locate live Roshan / Tormentor within range even when Phoenix stands outside pit as ranged watcher!
+    local function FindLiveObjectiveCreep(maxRange, wantRoshan)
+        local nearNeutrals = bot:GetNearbyNeutralCreeps(math.min(maxRange, 1600)) or {}
+        for _, c in pairs(nearNeutrals) do
+            if J.IsValid(c) and c:IsAlive() and J.IsInRange(bot, c, maxRange) then
+                if (wantRoshan and J.IsRoshan(c)) or (not wantRoshan and J.IsTormentor(c)) then
+                    return c
+                end
+            end
+        end
+        for _, c in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
+            if J.IsValid(c) and c:IsAlive() and J.IsInRange(bot, c, maxRange) then
+                if (wantRoshan and J.IsRoshan(c)) or (not wantRoshan and J.IsTormentor(c)) then
+                    return c
+                end
+            end
+        end
+        return nil
+    end
+
     if J.IsDoingRoshan(bot)
     then
-        if  J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.CanBeAttacked(botTarget)
-        and J.GetHP(botTarget) > 0.25
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
-        and nHealth > 0.6
-        and not botTarget:HasModifier('modifier_phoenix_fire_spirit_burn')
+        local roshUnit = (J.IsRoshan(botTarget) and botTarget) or FindLiveObjectiveCreep(nCastRange, true)
+        if roshUnit ~= nil
+        and J.CanBeAttacked(roshUnit)
+        and J.GetHP(roshUnit) > 0.10
+        and J.IsInRange(bot, roshUnit, nCastRange)
+        and nHealth > 0.35
+        and not roshUnit:HasModifier('modifier_phoenix_fire_spirit_burn')
+        and #(J.GetAlliesNearLoc(roshUnit:GetLocation(), 950) or {}) >= 1
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -486,11 +507,13 @@ function X.ConsiderFireSpirits()
 
     if J.IsDoingTormentor(bot)
     then
-        if  J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
-        and nHealth > 0.7
-        and not botTarget:HasModifier('modifier_phoenix_fire_spirit_burn')
+        local torUnit = (J.IsTormentor(botTarget) and botTarget) or FindLiveObjectiveCreep(nCastRange, false)
+        if torUnit ~= nil
+        and J.CanBeAttacked(torUnit)
+        and J.IsInRange(bot, torUnit, nCastRange)
+        and nHealth > 0.45
+        and not torUnit:HasModifier('modifier_phoenix_fire_spirit_burn')
+        and #(J.GetAlliesNearLoc(torUnit:GetLocation(), 950) or {}) >= 1
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -644,34 +667,54 @@ function X.ConsiderFireSpiritsLaunch()
         end
     end
 
+    local function FindLaunchObjectiveCreep(maxRange, wantRoshan)
+        local nearNeutrals = bot:GetNearbyNeutralCreeps(math.min(maxRange, 1600)) or {}
+        for _, c in pairs(nearNeutrals) do
+            if J.IsValid(c) and c:IsAlive() and J.IsInRange(bot, c, maxRange) then
+                if (wantRoshan and J.IsRoshan(c)) or (not wantRoshan and J.IsTormentor(c)) then
+                    return c
+                end
+            end
+        end
+        for _, c in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
+            if J.IsValid(c) and c:IsAlive() and J.IsInRange(bot, c, maxRange) then
+                if (wantRoshan and J.IsRoshan(c)) or (not wantRoshan and J.IsTormentor(c)) then
+                    return c
+                end
+            end
+        end
+        return nil
+    end
+
     if J.IsDoingRoshan(bot)
     then
-        if J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.CanBeAttacked(botTarget)
-        and J.GetHP(botTarget) > 0.25
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
+        local roshUnit = (J.IsRoshan(botTarget) and botTarget) or FindLaunchObjectiveCreep(nCastRange, true)
+        if roshUnit ~= nil
+        and J.CanBeAttacked(roshUnit)
+        and J.GetHP(roshUnit) > 0.08
+        and J.IsInRange(bot, roshUnit, nCastRange)
+        and #(J.GetAlliesNearLoc(roshUnit:GetLocation(), 950) or {}) >= 1
         then
-            local eta = GetUnitToUnitDistance(bot, botTarget) / nSpeed
+            local eta = GetUnitToUnitDistance(bot, roshUnit) / math.max(nSpeed, 1)
             if DotaTime() > FireSpiritsLaunchTime + eta + 0.25
-            and eta > X.GetModifierTime(botTarget, 'modifier_phoenix_fire_spirit_burn') then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+            and (eta + 0.35) >= X.GetModifierTime(roshUnit, 'modifier_phoenix_fire_spirit_burn') then
+                return BOT_ACTION_DESIRE_HIGH, roshUnit:GetLocation()
             end
         end
     end
 
     if J.IsDoingTormentor(bot)
     then
-        if J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
-        and not botTarget:HasModifier('modifier_phoenix_fire_spirit_burn')
+        local torUnit = (J.IsTormentor(botTarget) and botTarget) or FindLaunchObjectiveCreep(nCastRange, false)
+        if torUnit ~= nil
+        and J.CanBeAttacked(torUnit)
+        and J.IsInRange(bot, torUnit, nCastRange)
+        and #(J.GetAlliesNearLoc(torUnit:GetLocation(), 950) or {}) >= 1
         then
-            local eta = GetUnitToUnitDistance(bot, botTarget) / nSpeed
+            local eta = GetUnitToUnitDistance(bot, torUnit) / math.max(nSpeed, 1)
             if DotaTime() > FireSpiritsLaunchTime + eta + 0.25
-            and eta > X.GetModifierTime(botTarget, 'modifier_phoenix_fire_spirit_burn') then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+            and (eta + 0.35) >= X.GetModifierTime(torUnit, 'modifier_phoenix_fire_spirit_burn') then
+                return BOT_ACTION_DESIRE_HIGH, torUnit:GetLocation()
             end
         end
     end
@@ -730,6 +773,7 @@ function X.ConsiderSunRay()
 
         if target ~= nil and #tInRangeAlly_attacking >= 2 then
             bot.sun_ray_engage = true
+            bot.sun_ray_roshan = false
             bot.sun_ray_target = target
             return BOT_ACTION_DESIRE_HIGH, target:GetLocation()
         end
@@ -739,6 +783,7 @@ function X.ConsiderSunRay()
     for _, allyHero in pairs(tInRangeAlly)
     do
         if J.IsValidHero(allyHero)
+        and allyHero ~= bot
         and J.IsCore(allyHero)
         and J.GetHP(allyHero) < 0.5
         and allyHero:WasRecentlyDamagedByAnyHero(3.5)
@@ -750,8 +795,48 @@ function X.ConsiderSunRay()
             or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
             or allyHero:HasModifier('modifier_enigma_black_hole_pull') then
                 bot.sun_ray_heal_ally = true
+                bot.sun_ray_roshan = false
                 bot.sun_ray_target = allyHero
                 return BOT_ACTION_DESIRE_HIGH, allyHero:GetLocation()
+            end
+        end
+    end
+
+    -- Roshan / Tormentor ally healing & boss max-HP burn from outside or inside the pit!
+    if (J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot))
+    and botHP > 0.42
+    and #tEnemyHeroes == 0
+    then
+        local wantRosh = J.IsDoingRoshan(bot)
+        local objUnit = nil
+        for _, c in pairs(bot:GetNearbyNeutralCreeps(math.min(nCastRange + 350, 1600)) or {}) do
+            if J.IsValid(c) and c:IsAlive() and ((wantRosh and J.IsRoshan(c)) or (not wantRosh and J.IsTormentor(c))) then
+                objUnit = c
+                break
+            end
+        end
+        if objUnit ~= nil then
+            local bestAlly = nil
+            local lowestHp = 0.78
+            for _, allyHero in pairs(tInRangeAlly) do
+                if J.IsValidHero(allyHero)
+                and allyHero ~= bot
+                and allyHero:IsAlive()
+                and not allyHero:IsIllusion()
+                and GetUnitToUnitDistance(allyHero, objUnit) <= 900
+                then
+                    local aHp = J.GetHP(allyHero)
+                    if aHp < lowestHp then
+                        lowestHp = aHp
+                        bestAlly = allyHero
+                    end
+                end
+            end
+            if bestAlly ~= nil then
+                bot.sun_ray_heal_ally = true
+                bot.sun_ray_roshan = true
+                bot.sun_ray_target = bestAlly
+                return BOT_ACTION_DESIRE_HIGH, bestAlly:GetLocation()
             end
         end
     end
@@ -769,6 +854,23 @@ function X.ConsiderSunRayStop()
 	local tAllyHeroes = J.GetAlliesNearLoc(bot:GetLocation(), 1600)
 	local tEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
     local botHP = J.GetHP(bot)
+
+    if bot.sun_ray_roshan then
+        if (X.IsBeingAttackedByRealHero(tEnemyHeroes, bot) and botHP < 0.30 and bot:WasRecentlyDamagedByAnyHero(2.0))
+        or botHP < 0.22
+        or (not J.IsDoingRoshan(bot) and not J.IsDoingTormentor(bot))
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+        if math.floor(DotaTime()) % 2 == 0 then
+            if J.IsValidHero(bot.sun_ray_target)
+            and not bot:IsFacingLocation(bot.sun_ray_target:GetLocation(), 60)
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
+        return BOT_ACTION_DESIRE_NONE
+    end
 
     if bot.sun_ray_engage then
         if (X.IsBeingAttackedByRealHero(tEnemyHeroes, bot) and botHP < 0.25 and bot:WasRecentlyDamagedByAnyHero(2.0))
@@ -812,6 +914,14 @@ function X.ConsiderToggleMovement()
     end
 
     local nBeamDistance = 1150
+
+    -- Never glide forward into the Roshan/Tormentor pit while healing allies from outside!
+    if bot.sun_ray_roshan then
+        if ToggleMovement:GetToggleState() == true then
+            return BOT_ACTION_DESIRE_HIGH, 'off'
+        end
+        return BOT_ACTION_DESIRE_NONE, ''
+    end
 
     if J.IsValidHero(bot.sun_ray_target) then
         if not J.IsInRange(bot, bot.sun_ray_target, nBeamDistance) then

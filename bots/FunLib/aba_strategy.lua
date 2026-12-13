@@ -918,6 +918,29 @@ function S.HasAlliedMeleeCreepTankingTower(bot, tower)
 	if (isRangedBot and closerLaneCreeps >= 1) or closerLaneCreeps >= 2 then
 		return true
 	end
+
+	-- 3) Cross-lane HG siege hero tank: when backdoor protection is OFF on an enemy base/HG tower
+	--    and another allied hero tank (highest-HP / Heart / Human) is stepping up inside tower range,
+	--    allow teammates behind them to help focus the tower instead of stalling outside range!
+	local enemyAnc = GetAncient(GetOpposingTeam())
+	local isBaseTower = enemyAnc ~= nil and GetUnitToUnitDistance(tower, enemyAnc) <= 3400
+	if isBaseTower
+	and not tower:HasModifier('modifier_backdoor_protection_active')
+	and not tower:HasModifier('modifier_backdoor_protection_in_base')
+	and not tower:HasModifier('modifier_fountain_glyph')
+	and not S.ShouldDisbandLowHPPush(bot) then
+		for i = 1, 5 do
+			local ally = GetTeamMember(i)
+			if ally ~= nil and not ally:IsNull() and ally ~= bot and ally:IsAlive() and not ally:IsIllusion() then
+				local aDist = GetUnitToUnitDistance(ally, tower)
+				if aDist <= 780 and (aDist <= botDistToTower + 60 or aDist <= 550) then
+					if J.GetHP(ally) >= 0.40 and (J.HasItem(ally, 'item_heart') or (not ally:IsBot()) or ally:GetHealth() >= (bot:GetHealth() or 0)) then
+						return true
+					end
+				end
+			end
+		end
+	end
 	return false
 end
 
@@ -940,25 +963,105 @@ function S.CountAlliedWaveCreepsNear(loc, radius)
 	return count
 end
 
--- Late-mid / late-game tower-tanking rule (User spec):
--- After 20:00 (Turbo 14:00), if a hero being attacked by `tower` has HP > 50% AND is losing
--- < 2% max HP per second compared to 1 second ago (e.g. Heart of Tarrasque / high armor),
--- do NOT flinch away from attacking the tower — UNLESS zero allied lane creeps remain nearby
--- (in which case Backdoor Protection activates so tanking becomes pointless).
+-- Shared Siege Tank / Heart of Tarrasque rule (mirrors Roshan highest-HP tanking):
+--   * Never overrides team-wide low-HP enemy-respawn disband (`S.ShouldDisbandLowHPPush`).
+--   * Holding Heart of Tarrasque (`item_heart`) at >=35% HP -> can stay & tank without retreating.
+--   * During an active grouped push/siege (>=2 allies nearby), the ally with the highest raw
+--     current HP (>=35% HP, >=550 raw HP) tanks steadily without peeling off!
+function S.IsSiegeTankOrHeartHolder(bot, refLoc, tower)
+	if bot == nil or bot:IsNull() or not bot:IsAlive() then return false, "invalid" end
+	if S.ShouldDisbandLowHPPush(bot) then return false, "team_disband" end
+
+	local curHp = J.GetHP(bot)
+	if curHp < 0.35 then return false, "low_hp" end
+
+	if J.HasItem(bot, 'item_heart') then
+		return true, "heart"
+	end
+
+	local rawHp = bot:GetHealth() or 0
+	if rawHp < 550 then return false, "low_raw_hp" end
+
+	local anchor = refLoc or (tower ~= nil and not tower:IsNull() and tower:GetLocation()) or bot:GetLocation()
+	if anchor == nil then return false, "no_anchor" end
+
+	local inPushContext = J.IsPushing(bot)
+		or (State.pushCampaign ~= nil and State.pushCampaign.active == true)
+		or (tower ~= nil and not tower:IsNull())
+	if not inPushContext then
+		return false, "not_pushing"
+	end
+
+	local nearbyPushingAllies = 0
+	local maxRawHp = rawHp
+	for i = 1, 5 do
+		local ally = GetTeamMember(i)
+		if ally ~= nil and not ally:IsNull() and ally:IsAlive() and not ally:IsIllusion() then
+			if GetUnitToLocationDistance(ally, anchor) <= 1600 then
+				nearbyPushingAllies = nearbyPushingAllies + 1
+				local aHp = ally:GetHealth() or 0
+				if aHp > maxRawHp then
+					maxRawHp = aHp
+				end
+			end
+		end
+	end
+
+	if nearbyPushingAllies >= 2 and (rawHp + 40) >= maxRawHp then
+		return true, "highest_hp"
+	end
+	return false, "not_highest"
+end
+
+-- Late-mid / late-game & cross-lane HG tower-tanking rule:
+--   1. Always respect Backdoor Protection, Glyph, Invulnerable, and team-wide enemy-respawn disband.
+--   2. Allow both normal wave-creep sieges AND cross-lane HG rotations (where creeps on another razed
+--      lane keep enemy base backdoor protection OFF even with 0 creeps on the current lane!).
+--   3. Heart of Tarrasque holder (>=35% HP) OR highest-current-HP grouped siege ally (>=35% HP,
+--      >=550 HP) OR >=20m (Turbo 10m) low-loss armor/regen (<2%/s, >50% HP) tanks steadily without flinching!
 function S.CanTankTowerDamage(bot, tower)
 	if bot == nil or bot:IsNull() or not bot:IsAlive() then return false end
 	if tower == nil or tower:IsNull() or not tower:IsAlive() then return false end
+	if S.ShouldDisbandLowHPPush(bot) then return false end
+
+	-- If backdoor protection / glyph / invulnerability is active -> never tank!
+	if tower:HasModifier('modifier_backdoor_protection_active')
+	or tower:HasModifier('modifier_fountain_glyph')
+	or tower:HasModifier('modifier_invulnerable') then
+		return false
+	end
 
 	local now = DotaTime()
-	local minTime = IsTurbo() and (14 * 60) or (20 * 60)
-	if now < minTime then return false end
-
+	local turbo = IsTurbo()
 	local curHp = J.GetHP(bot)
-	if curHp <= 0.50 then return false end
+	local towerLoc = tower:GetLocation()
+	local hasWaveCreeps = S.CountAlliedWaveCreepsNear(towerLoc, 1100) >= 1
 
-	-- If backdoor protection is active or zero allied lane creeps are near the tower -> allow retreat!
-	if tower:HasModifier('modifier_backdoor_protection_active') then return false end
-	if S.CountAlliedWaveCreepsNear(tower:GetLocation(), 1100) < 1 then
+	local enemyAnc = GetAncient(GetOpposingTeam())
+	local enemyAncLoc = enemyAnc and enemyAnc:GetLocation() or nil
+	local isBaseOrHGTower = (enemyAncLoc ~= nil) and (J.GetDistance(towerLoc, enemyAncLoc) <= 3400)
+	local isCrossLaneHGSiege = isBaseOrHGTower
+		and not tower:HasModifier('modifier_backdoor_protection_in_base')
+		and ((#J.GetAlliesNearLoc(towerLoc, 1600) >= 2) or (enemyAncLoc ~= nil and #J.GetAlliesNearLoc(enemyAncLoc, 3400) >= 2))
+
+	if not hasWaveCreeps and not isCrossLaneHGSiege then
+		return false
+	end
+
+	-- Rule 1: Heart of Tarrasque holder does not retreat from tower damage (>=35% HP)
+	if J.HasItem(bot, 'item_heart') and curHp >= 0.35 then
+		return true
+	end
+
+	-- Rule 2: Highest-current-HP ally in a grouped siege / cross-lane HG rotation tanks steadily
+	local siegeTankMinTime = turbo and (9 * 60) or (15 * 60)
+	if (now >= siegeTankMinTime or isCrossLaneHGSiege) and S.IsSiegeTankOrHeartHolder(bot, towerLoc, tower) then
+		return true
+	end
+
+	-- Rule 3: Late-mid / late-game low-loss tanking (<2% max HP/s, >50% HP)
+	local minTime = turbo and (10 * 60) or (20 * 60)
+	if now < minTime or curHp <= 0.50 then
 		return false
 	end
 
@@ -1000,8 +1103,8 @@ end
 function S.GetPushTimelineState()
 	local now = DotaTime()
 	local turbo = IsTurbo()
-	local t1Deadline = turbo and (10 * 60) or (14 * 60)
-	local t2Deadline = turbo and (14 * 60) or (20 * 60)
+	local t1Deadline = turbo and (7.5 * 60) or (14 * 60)
+	local t2Deadline = turbo and (11.5 * 60) or (20 * 60)
 	local enemyTeam = GetOpposingTeam()
 
 	local t1Standing = {
@@ -1732,7 +1835,7 @@ local function CanTeamTakeRoshanNow(now, isWindow)
 	if IsEnemyPressingAnyT2OrHGLane() or IsEnemyThreateningOurHighGround() then
 		return false
 	end
-	local stalemateMinTime = turbo and (12 * 60) or (18 * 60)
+	local stalemateMinTime = turbo and (9.5 * 60) or (18 * 60)
 	if now < stalemateMinTime then
 		return false
 	end
@@ -1762,7 +1865,7 @@ local function IsTeamRoshanReadyNow(now)
 	if now < (State.roshanAbortCooldownUntil or -100) then return false end
 	if (now % 300) >= 250 then return false end
 	local turbo = IsTurbo()
-	local minRoshTime = turbo and (10 * 60) or (14 * 60)
+	local minRoshTime = turbo and (8 * 60) or (14 * 60)
 	if now < minRoshTime then return false end
 
 	local aliveAllies = 0
@@ -1778,7 +1881,7 @@ local function IsTeamRoshanReadyNow(now)
 			longDeadEnemies = longDeadEnemies + 1
 		end
 	end
-	local stalemateNeeded = turbo and (3.5 * 60) or (5 * 60)
+	local stalemateNeeded = turbo and (2.5 * 60) or (5 * 60)
 	local isStalemate = State.stalemateSince ~= nil and (now - State.stalemateSince) >= stalemateNeeded
 	local isWindow = longDeadEnemies >= 2
 	if not (isStalemate or isWindow) then return false end
@@ -2260,7 +2363,7 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 		local attackerCount = #attackers
 
 		-- During laning phase, let standard laning + retreat handle normal 1v1 / 2v2 lanes on T1
-		local inLaningWindow = now < (turbo and (7 * 60) or (11 * 60))
+		local inLaningWindow = now < (turbo and (5.5 * 60) or (11 * 60))
 		if attackerCount == 0 or (inLaningWindow and tier == 1 and attackerCount <= 2) then
 			eval = {
 				decision = "no_heroes",
@@ -2515,7 +2618,7 @@ function S.IsBehindMidGame()
 	S.UpdateTracker()
 	local now = DotaTime()
 	local turbo = IsTurbo()
-	local startT = turbo and (7 * 60) or (10 * 60)
+	local startT = turbo and (5.5 * 60) or (10 * 60)
 	if now < startT or J.IsLateGame() then
 		return false
 	end
@@ -3759,9 +3862,9 @@ function S.GetTormentorLockLevel()
 		return "none"
 	end
 
-	-- First-Tormentor "hard" lock is ONLY valid during the early/mid first-spawn window (<=25m normal, <=13m turbo)
+	-- First-Tormentor "hard" lock is ONLY valid during the early/mid first-spawn window (<=25m normal, <=12.5m turbo)
 	-- and before 2 failed kill attempts (prevents underpowered lineups from hard-locking 10+ min on Tormentor!).
-	local firstHardCutoff = turbo and (13 * 60) or (25 * 60)
+	local firstHardCutoff = turbo and (12.5 * 60) or (25 * 60)
 	local eligibleForHard = (State.tormentorKilledCount == 0 and now <= firstHardCutoff and (State.tormentorFailCount or 0) < 2)
 
 	-- Never pull 5 heroes off an active High-Ground (T3+) push campaign for a non-hard bot-initiated Tormentor!
@@ -5587,9 +5690,39 @@ function S.EvaluateLaningThreat(bot)
 		end
 	end
 
+	-- Respect Bex & Bogg innate Madness stacks (modifier_bex_madness_tracker, berserk triggers at 100!):
+	-- Once stacks reach >= 50 during laning, back off / hold safe distance so stacks decay instead of feeding!
+	local madnessStacks = 0
+	if bot:HasModifier('modifier_bex_madness_tracker') then
+		local mIdx = bot:GetModifierByName('modifier_bex_madness_tracker')
+		if mIdx ~= nil and mIdx >= 0 then
+			madnessStacks = bot:GetModifierStackCount(mIdx) or 0
+		end
+	end
+	local bexClose = false
+	if madnessStacks >= 50 then
+		for _, e in pairs(nearbyEnemies) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and e:GetUnitName() == 'npc_dota_hero_bex' then
+				if GetUnitToUnitDistance(bot, e) <= 950 then
+					bexClose = true
+					if dangerousEnemy == nil then dangerousEnemy = e end
+					break
+				end
+			end
+		end
+	end
+
 	local posture = "confident"
+	local madnessCritical = (madnessStacks >= 75)
+		or (madnessStacks >= 55 and (enemyCount >= 1 or recentlyDamagedHero or botHp < 0.78))
+		or (madnessStacks >= 50 and bexClose)
+	if madnessStacks >= 50 then
+		lethalRatio = math.max(lethalRatio, 0.56 + (madnessStacks - 50) * 0.012)
+	end
+
 	local isCritical =
-		(enemyCount >= 1 and lethalRatio >= 0.85)
+		madnessCritical
+		or (enemyCount >= 1 and lethalRatio >= 0.85)
 		or (recentlyDamagedHero and enemyCount >= 1 and (
 			lethalRatio >= 0.60
 			or botHp < 0.36
@@ -5603,14 +5736,14 @@ function S.EvaluateLaningThreat(bot)
 		))
 
 	if isCritical then
-		posture = enemyLowKillable and "cautious" or "critical"
-	elseif enemyCount >= 1 and (
+		posture = (enemyLowKillable and not madnessCritical) and "cautious" or "critical"
+	elseif madnessStacks >= 50 or (enemyCount >= 1 and (
 		lethalRatio >= 0.46
 		or outnumbered
 		or enemyLvlLead >= 2
 		or botHp < 0.55
 		or enemyMuchHealthier
-	) then
+	)) then
 		posture = "cautious"
 	end
 
@@ -5625,6 +5758,7 @@ function S.EvaluateLaningThreat(bot)
 		creepDmg2s = creepDmg2s,
 		dangerousEnemy = dangerousEnemy,
 		inAllyTowerAura = inAllyTowerAura,
+		madnessStacks = madnessStacks,
 	}
 end
 
@@ -5662,8 +5796,8 @@ function S.EvaluateMidLaneSwap(chatBot, skipTrackerUpdate)
 	end
 	local now = DotaTime()
 	local turbo = IsTurbo()
-	local minSwapTime = turbo and (3.0 * 60) or (4.5 * 60)
-	local maxSwapTime = turbo and (7.5 * 60) or (11.5 * 60)
+	local minSwapTime = turbo and (2.5 * 60) or (4.5 * 60)
+	local maxSwapTime = turbo and (6.0 * 60) or (11.5 * 60)
 	if now < minSwapTime or now > maxSwapTime then
 		return false
 	end

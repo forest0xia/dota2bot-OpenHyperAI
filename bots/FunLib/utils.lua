@@ -1378,6 +1378,9 @@ function ____exports.HasAnyEffect(unit, ...)
     )
 end
 function ____exports.IsModeTurbo()
+    if GetGameMode and GetGameMode() == 23 then
+        return true
+    end
     for ____, u in ipairs(GetUnitList(UnitType.Allies)) do
         if u and u:GetUnitName() == "npc_dota_courier" and u:GetCurrentMovementSpeed() == 1100 then
             return true

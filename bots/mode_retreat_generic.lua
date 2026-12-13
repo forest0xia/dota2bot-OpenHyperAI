@@ -505,6 +505,19 @@ function GetDesireHelper()
     -- nDesire = nDesire + X.GetUnitDesire(1200) -- (left commented as original)
     nDesire = nDesire + X.RetreatWhenTowerTargetedDesire()
 
+    -- Siege / HG push highest-HP tank & Heart of Tarrasque rule:
+    -- If this bot is the highest-current-HP ally on an active push OR holds Heart of Tarrasque
+    -- (and team is NOT disbanding for low HP + enemy respawn, nor losing a suicide fight to enemy heroes),
+    -- do NOT peel off and retreat from chip/tower damage!
+    if J.IsPushing(bot)
+        and not Strategy.ShouldDisbandLowHPPush(bot)
+        and botHP >= 0.35
+        and (#nEnemyHeroes == 0 or not Strategy.EvaluateLocalFight(bot, 1500).suicide)
+        and Strategy.IsSiegeTankOrHeartHolder(bot, botLocation)
+    then
+        nDesire = math.min(nDesire, 0.25)
+    end
+
     return Min(nDesire, 1.0)
 end
 
@@ -692,7 +705,13 @@ function X.ShouldRun()
 			return 2.5;
 		end
 		
-		if  enemyAncientDistance > 2100
+		local safeWipeBasePush = (aliveEnemyCount == 0
+			and not nEnemyTowers[1]:HasModifier("modifier_invulnerable")
+			and not nEnemyTowers[1]:HasModifier("modifier_backdoor_protection_active")
+			and botHP >= 0.38
+			and #hAllyHeroList >= 2)
+		if  not safeWipeBasePush
+			and enemyAncientDistance > 2100
 			and enemyAncientDistance < GetUnitToUnitDistance(nEnemyTowers[1],enemyAncient) - rushEnemyTowerDistance
 		then
 			local nTarget = J.GetProperTarget(bot);

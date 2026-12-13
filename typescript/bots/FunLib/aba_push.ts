@@ -406,7 +406,8 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     // Reduce desire when low HP
-    if (jmz.GetHP(bot) < 0.45) {
+    const botHpNow = jmz.GetHP(bot);
+    if (botHpNow < 0.35 || (botHpNow < 0.45 && !Strategy.IsSiegeTankOrHeartHolder(bot, bot.GetLocation())[0])) {
         nMaxDesire = math.min(nMaxDesire, 0.25);
     }
 
@@ -441,7 +442,8 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     // Do not push too early (Turbo is faster-time environment)
-    const currentTime = gameState.currentTime;
+    // Use raw DotaTime() (NOT gameState.currentTime which is 2x in Turbo!) so Turbo thresholds are never double-halved
+    const currentTime = DotaTime();
 
     // Ignore push if someone just pinged "defend" recently
     (jmz.Utils as any)["GameStates"] = (jmz.Utils as any)["GameStates"] || {};
@@ -476,7 +478,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // Human opponents → delay high-commit pushes before early laning wraps up (faster in Turbo)
     const [nH] = jmz.Utils.NumHumanBotPlayersInTeam(GetOpposingTeam());
-    const effectiveStartPushTime = timeline.isTurbo ? 6 * 60 : StartToPushTime;
+    const effectiveStartPushTime = timeline.isTurbo ? 5 * 60 : StartToPushTime;
     if (nH > 0 && currentTime <= effectiveStartPushTime) {
         return BOT_MODE_DESIRE_EXTRA_LOW as BotModeDesire;
     }
@@ -531,10 +533,10 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // Powerplay boost: immediately convert 1-2+ enemy kills into coordinated tower push AFTER laning phase
     const enemyDeadCount = 5 - gameState.aliveEnemyCount;
-    const pickoffMinTime = timeline.isTurbo ? 8 * 60 : 12 * 60;
+    const pickoffMinTime = timeline.isTurbo ? 6 * 60 : 12 * 60;
     const hasPickoffAdvantage = enemyDeadCount >= 1 && aAliveCount > eAliveCount && currentTime >= pickoffMinTime;
     let powerplayBonus = 0;
-    if (enemyDeadCount >= 2 && currentTime >= (timeline.isTurbo ? 7 * 60 : 11 * 60)) {
+    if (enemyDeadCount >= 2 && currentTime >= (timeline.isTurbo ? 5.5 * 60 : 11 * 60)) {
         powerplayBonus = RemapValClamped(enemyDeadCount, 2, 4, 0.4, 1.0);
         nMaxDesire = 0.95;
     } else if (hasPickoffAdvantage) {
@@ -1345,7 +1347,14 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const ourFrontDistToObj = jmz.GetDistance(ourLaneFront, objLoc);
     const enemiesNearOurWave = getCachedEnemiesNearLoc(ourLaneFront, 1800).length;
     const distBotToObj = GetUnitToLocationDistance(bot, objLoc);
+    const crossLaneHGBackdoorOff =
+        laneTier === 3 &&
+        currentObj !== null &&
+        !HasBackdoorProtect(currentObj) &&
+        distBotToObj <= 2400 &&
+        alliesHere.length >= 2;
     const mustEscortAlliedWave =
+        !crossLaneHGBackdoorOff &&
         laneTier <= 3 &&
         frontAllyCreepCount === 0 &&
         ourFrontDistToObj > 2800 &&

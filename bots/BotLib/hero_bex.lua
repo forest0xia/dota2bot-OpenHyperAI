@@ -30,6 +30,7 @@ local X = {}
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -430,7 +431,8 @@ function X.SkillsComplement()
 		return
 	end
 
-	-- 1. During Howling Mass: execute the rolling horror combo (Blink -> W self -> Engorge -> Q -> Radial E)
+	-- 1. During Howling Mass: execute the rolling horror combo (Blink -> W -> Radial E -> Q -> Conditional Engorge)
+	--    Cast Radial E (360-deg Shriek) BEFORE Engorge so we never make enemies invulnerable before E + allies burst them!
 	if IsHowlingMassActive() then
 		-- 1a. Blink into enemy cluster during Howling Mass (NEVER while Engorging — break_distance = 425!)
 		if not IsEngorgingActive() then
@@ -450,14 +452,7 @@ function X.SkillsComplement()
 			end
 		end
 
-		-- 1c. Engorge (swallow nearby enemies for 2.0s + carry toward allies + +25 Madness on spit!)
-		local engorgeDesire = X.ConsiderEngorge()
-		if engorgeDesire > 0 then
-			bot:Action_UseAbility( Engorge )
-			return
-		end
-
-		-- 1d. Radial 360-deg Shriek (NO_TARGET during Howling Mass!)
+		-- 1c. Radial 360-deg Shriek (NO_TARGET during Howling Mass — main magic DPS + Madness generator!)
 		if not IsRadialShriekActive() then
 			local shriekDesire, _ = X.ConsiderShriekRadial()
 			if shriekDesire > 0 then
@@ -466,10 +461,17 @@ function X.SkillsComplement()
 			end
 		end
 
-		-- 1e. Cosmic Horrors (Q) on landing / nearby targets during Howling Mass
+		-- 1d. Cosmic Horrors (Q) on landing / nearby targets during Howling Mass
 		local qDesire, qLoc = X.ConsiderCosmicHorrors()
 		if qDesire > 0 and qLoc ~= nil then
 			bot:Action_UseAbilityOnLocation( CosmicHorrors, qLoc )
+			return
+		end
+
+		-- 1e. Conditional Engorge (swallowing makes enemies invulnerable to E + ally DPS — hold when ahead/bursting!)
+		local engorgeDesire = X.ConsiderEngorge()
+		if engorgeDesire > 0 then
+			bot:Action_UseAbility( Engorge )
 			return
 		end
 
@@ -674,6 +676,10 @@ end
 
 -- ============================================================================
 -- 2. ConsiderEngorge (Sub-ability during Howling Mass — 350 radius, 2.0s)
+--    Swallowed enemies become invulnerable/hidden, pausing Radial E & ally DPS!
+--    Therefore: HOLD when ahead & allies/E are bursting; USE to cancel channels,
+--    neutralize high-DPS enemy cores when behind/outnumbered, peel for a dying
+--    ally, trigger emergency barrier, or kidnap an isolated escaping core!
 -- ============================================================================
 function X.ConsiderEngorge()
 	if not IsHowlingMassActive() or IsEngorgingActive() then
@@ -686,10 +692,21 @@ function X.ConsiderEngorge()
 	local nRadius = Engorge:GetSpecialValueInt( 'radius' )
 	if nRadius == nil or nRadius <= 0 then nRadius = 350 end
 	local nEffectiveRadius = nRadius - 20 -- slight margin for 0.3s cast point
+	local botLoc = bot:GetLocation()
 
 	local nSwallowable = {}
 	local bHasChanneling = false
+	local bHasCoreThreat = false
+	local bSavingLowAlly = false
 	local nDyingSoonCount = 0
+
+	local nearbyAllies = J.GetAlliesNearLoc( botLoc, 750 ) or {}
+	local nHealthyBurstAllies = 0
+	for _, ally in pairs( nearbyAllies ) do
+		if J.IsValidHero( ally ) and ally ~= bot and ally:IsAlive() and not ally:IsIllusion() and J.GetHP( ally ) >= 0.35 then
+			nHealthyBurstAllies = nHealthyBurstAllies + 1
+		end
+	end
 
 	for _, enemy in pairs( nEnemyHeroes ) do
 		if IsValidLiveEnemyHero( enemy ) and J.IsInRange( bot, enemy, nEffectiveRadius ) then
@@ -697,10 +714,18 @@ function X.ConsiderEngorge()
 			if enemy:IsChanneling() then
 				bHasChanneling = true
 			end
-			-- Don't accidentally save a 1-hit dying enemy with 2.0s invulnerability!
-			local nAlliesHitting = J.GetAlliesNearLoc( enemy:GetLocation(), 650 )
-			if J.GetHP( enemy ) < 0.16 and #nAlliesHitting >= 2 then
+			local eHp = J.GetHP( enemy )
+			if eHp < 0.22 and nHealthyBurstAllies >= 1 then
 				nDyingSoonCount = nDyingSoonCount + 1
+			elseif J.IsCore( enemy ) and eHp >= 0.25 then
+				bHasCoreThreat = true
+			end
+			for _, ally in pairs( nearbyAllies ) do
+				if J.IsValidHero( ally ) and ally ~= bot and ally:IsAlive() and not ally:IsIllusion() and J.GetHP( ally ) < 0.38 then
+					if enemy:GetAttackTarget() == ally or J.IsInRange( enemy, ally, 500 ) then
+						bSavingLowAlly = true
+					end
+				end
 			end
 		end
 	end
@@ -709,25 +734,39 @@ function X.ConsiderEngorge()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	-- Interrupt dangerous channeling immediately (Black Hole, Freezing Field, TP, Fiend's Grip, etc.)
+	-- 1. Interrupt dangerous channeling immediately (Black Hole, Freezing Field, TP, Fiend's Grip, etc.)
 	if bHasChanneling then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	-- Multi-hero swallow (huge control + 25 Madness each + +350 barrier/hero with Lv20 left talent!)
-	if #nSwallowable >= 2 then
+	-- 2. Peel an attacker off a critically low ally (<38% HP)
+	if bSavingLowAlly and nDyingSoonCount == 0 then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	-- Single-hero swallow: avoid saving a 1-hit dying enemy; otherwise swallow core/high-Madness target to kidnap into allies!
-	if #nSwallowable == 1 and nDyingSoonCount == 0 then
+	-- 3. Emergency survival / Lv20 barrier trigger when Bex is getting focused low
+	if botHP < 0.38 and bot:WasRecentlyDamagedByAnyHero( 2.0 ) and nDyingSoonCount == 0 then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	-- 4. Behind / outnumbered fight: shut down high-DPS enemy core(s) for 2.0s & reposition them!
+	local areaFight = Strategy.EvaluateAreaFight( botLoc, 1300 )
+	local bBehindOrOutnumbered = (#nEnemyHeroes > #nAllyHeroes) or (areaFight ~= nil and areaFight.enemyCount >= 1 and areaFight.ratio < 0.92)
+	if bBehindOrOutnumbered and nDyingSoonCount == 0 then
+		if #nSwallowable >= 2 or bHasCoreThreat then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	-- 5. Kidnap an isolated escaping core when Radial Shriek is not actively melting them and allies aren't bursting them
+	if #nSwallowable == 1 and nDyingSoonCount == 0 and nHealthyBurstAllies <= 1 and not IsRadialShriekActive() then
 		local victim = nSwallowable[1]
-		local stacks = GetMadnessStacks( victim )
-		if J.IsCore( victim ) or stacks >= 50 or IsUnitMad( victim ) or botHP < 0.50 then
+		if J.IsCore( victim ) and J.GetHP( victim ) >= 0.25 and J.IsRunning( victim ) then
 			return BOT_ACTION_DESIRE_MODERATE
 		end
 	end
 
+	-- Ahead / winning fight while Radial E & allies can kill them directly -> HOLD Engorge!
 	return BOT_ACTION_DESIRE_NONE
 end
 

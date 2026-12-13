@@ -337,8 +337,11 @@ function GetDesire()
 				local vLocation = wisdom.spot[nShrineOfWisdomTeam].location
 				if bChecked == false then
 					if bot == X.GetWisdomAlly(vLocation) then
-						activeSubMode = "wisdom"
-						return X.GetWisdomDesire(vLocation)
+						local wisdomDesire = X.GetWisdomDesire(vLocation)
+						if wisdomDesire > 0 then
+							activeSubMode = "wisdom"
+							return wisdomDesire
+						end
 					end
 				end
 			end
@@ -1178,16 +1181,17 @@ function X.CouldBlink(vLocation)
 end
 
 function X.IsTeamMustSaveRune(nRune)
+	local enemyBountyTime = J.IsModeTurbo() and (6 * 60 + 45) or (10 * 60 + 45)
 	if GetTeam() == TEAM_DIRE then
 		return nRune == RUNE_BOUNTY_1
 			or nRune == RUNE_POWERUP_2
 			or (DotaTime() > 1 * 60 + 45 and nRune == RUNE_POWERUP_1)
-			or (DotaTime() > 10 * 60 + 45 and nRune == RUNE_BOUNTY_2)
+			or (DotaTime() > enemyBountyTime and nRune == RUNE_BOUNTY_2)
 	else
 		return nRune == RUNE_BOUNTY_2
 			or nRune == RUNE_POWERUP_1
 			or (DotaTime() > 1 * 60 + 45 and nRune == RUNE_POWERUP_2)
-			or (DotaTime() > 10 * 60 + 45 and nRune == RUNE_BOUNTY_1)
+			or (DotaTime() > enemyBountyTime and nRune == RUNE_BOUNTY_1)
 	end
 end
 
@@ -1228,9 +1232,15 @@ end
 
 local nMinuteLast = 0
 function X.GetCurrentWisdomTime()
-	local nMinuteCurr = math.floor(DotaTime() / 60)
-	if nMinuteCurr > nMinuteLast and nMinuteCurr % 7 == 0 then
-		nMinuteLast = nMinuteCurr
+	-- Patch 7.42 server.dll: dota_xp_fountain_activation_interval = 420s (7:00) in BOTH Normal & Turbo (2x XP in Turbo).
+	-- Compute floor(dt / 420) * 7 directly so skipping an exact minute tick can never miss a 7-min cycle!
+	local dt = DotaTime()
+	if dt < 420 then
+		return 0
+	end
+	local curSlot = math.floor(dt / 420) * 7
+	if curSlot > nMinuteLast then
+		nMinuteLast = curSlot
 	end
 	return nMinuteLast
 end
@@ -1255,6 +1265,18 @@ function X.GetWisdomDesire(vLocation)
 	if (J.IsDefending(bot) and botActiveModeDesire > 0.7)
 	or J.IsInTeamFight(bot, 1600) then
 		return 0
+	end
+
+	-- Don't walk away from a rune right at our feet (<=750u) that is already available or spawning in seconds!
+	for _, r in pairs(nRuneList) do
+		if not IsRuneBlacklisted(r) and not IsUnpickableOpeningRiverBounty(r) then
+			if GetUnitToLocationDistance(bot, GetRuneSpawnLocation(r)) <= 750 then
+				local st = GetRuneStatus(r)
+				if st == RUNE_STATUS_AVAILABLE or IsNearRuneRespawnWindow(r) then
+					return 0
+				end
+			end
+		end
 	end
 
 	local nDesire = 0

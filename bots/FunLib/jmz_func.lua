@@ -4416,24 +4416,17 @@ function J.GetNumOfTeamTotalKills( bEnemy )
 end
 
 function J.IsEarlyGame()
-	if DotaTime() < (J.IsModeTurbo() and 8 * 60 or 15 * 60) then
-		return true
-	end
-	return false
+	return DotaTime() < (J.IsModeTurbo() and 7.5 * 60 or 15 * 60)
 end
 
 function J.IsMidGame()
-	if DotaTime() > (J.IsModeTurbo() and 8 * 60 or 15 * 60) and DotaTime() < (J.IsModeTurbo() and 18 * 60 or 30 * 60) then
-		return true
-	end
-	return false
+	local t = DotaTime()
+	local bTurbo = J.IsModeTurbo()
+	return t >= (bTurbo and 7.5 * 60 or 15 * 60) and t < (bTurbo and 15 * 60 or 30 * 60)
 end
 
 function J.IsLateGame()
-	if DotaTime() > (J.IsModeTurbo() and 18 * 60 or 30 * 60) then
-		return true
-	end
-	return false
+	return DotaTime() >= (J.IsModeTurbo() and 15 * 60 or 30 * 60)
 end
 
 function J.DotProduct(A, B)
@@ -4685,7 +4678,10 @@ function J.GetClosestUnit(units)
 end
 
 function J.IsModeTurbo()
-	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIES))
+	if GetGameMode and GetGameMode() == 23 then
+		return true
+	end
+	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIES) or {})
 	do
 		if u ~= nil
 		and u:GetUnitName() == 'npc_dota_courier'
@@ -4697,7 +4693,7 @@ function J.IsModeTurbo()
 		end
 	end
 
-    return false
+	return false
 end
 
 function J.IsCore(bot)
@@ -5285,19 +5281,41 @@ function J.GetArmorReducers(hero)
 end
 
 local killTime = 0.0
+local roshKillCount = 0
 function J.IsRoshanAlive()
-	if GetRoshanKillTime() > killTime
-    then
-        killTime = GetRoshanKillTime()
-    end
+	local apiKill = GetRoshanKillTime()
+	if apiKill > killTime
+	then
+		killTime = apiKill
+		roshKillCount = roshKillCount + 1
+	end
 
-    if GetRoshanKillTime() == 0
-	or DotaTime() - killTime > (J.IsModeTurbo() and (6 * 60) or (11 * 60))
-    then
-        return true
-    end
+	if apiKill == 0 then
+		return true
+	end
 
-    return false
+	-- If a live Roshan unit is directly visible in the pit, immediately report alive (handles early random spawns!)
+	for _, c in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
+		if c ~= nil and not c:IsNull() and c:IsAlive() and string.find(c:GetUnitName() or '', 'roshan') ~= nil then
+			return true
+		end
+	end
+
+	-- Patch 7.42 Roshan respawn ceilings:
+	--   Normal: 8:00-11:00 (660s ceiling)
+	--   Turbo : 1st death 4:00-5:30 (330s), 2nd 3:30-5:00 (300s), 3rd 3:00-4:30 (270s), min cap 2:30-4:00 (240s)
+	local maxRespawn = 11 * 60
+	if J.IsModeTurbo() then
+		local kills = math.max(1, roshKillCount)
+		maxRespawn = math.max(4 * 60, (5.5 * 60) - 30 * (kills - 1))
+	end
+
+	if DotaTime() - killTime > maxRespawn
+	then
+		return true
+	end
+
+	return false
 end
 
 function J.HasEnoughDPSForRoshan(heroes)
@@ -5853,12 +5871,12 @@ function J.IsInLaningPhase()
 	local nTime = DotaTime()
 	local bTurbo = J.IsModeTurbo()
 
-	-- Hard time floor: always laning phase before 8min (turbo) / 10min (normal)
-	if bTurbo and nTime < 8 * 60 then return true end
+	-- Hard time floor: always laning phase before 6min (turbo) / 10min (normal)
+	if bTurbo and nTime < 6 * 60 then return true end
 	if not bTurbo and nTime < 10 * 60 then return true end
 
-	-- Soft extension: still laning up to 10min (turbo) / 14min (normal) if networth is low
-	if bTurbo and nTime < 10 * 60 and GetBot():GetNetWorth() < 8000 then return true end
+	-- Soft extension: still laning up to 8min (turbo) / 14min (normal) if networth is low
+	if bTurbo and nTime < 8 * 60 and GetBot():GetNetWorth() < 8000 then return true end
 	if not bTurbo and nTime < 14 * 60 and GetBot():GetNetWorth() < 8000 then return true end
 
 	return false

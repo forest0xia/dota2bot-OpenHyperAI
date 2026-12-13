@@ -175,10 +175,15 @@ modifier_omniknight_degen_aura_effect
 
 --]]
 
-local abilityQ = sAbilityList[1] and bot:GetAbilityByName( sAbilityList[1] ) or nil
-local abilityW = sAbilityList[2] and bot:GetAbilityByName( sAbilityList[2] ) or nil
-local abilityE = sAbilityList[3] and bot:GetAbilityByName( sAbilityList[3] ) or nil
-local abilityR = sAbilityList[6] and bot:GetAbilityByName( sAbilityList[6] ) or nil
+local function ResolveOmniAbilities()
+	local q = bot:GetAbilityByName( 'omniknight_purification' ) or (sAbilityList[1] and bot:GetAbilityByName( sAbilityList[1] )) or nil
+	local w = bot:GetAbilityByName( 'omniknight_martyr' ) or bot:GetAbilityByName( 'omniknight_repel' ) or (sAbilityList[2] and bot:GetAbilityByName( sAbilityList[2] )) or nil
+	local e = bot:GetAbilityByName( 'omniknight_hammer_of_purity' ) or (sAbilityList[3] and bot:GetAbilityByName( sAbilityList[3] )) or nil
+	local r = bot:GetAbilityByName( 'omniknight_guardian_angel' ) or (sAbilityList[6] and bot:GetAbilityByName( sAbilityList[6] )) or nil
+	return q, w, e, r
+end
+
+local abilityQ, abilityW, abilityE, abilityR = ResolveOmniAbilities()
 local abilityAS = sAbilityList[4] and bot:GetAbilityByName( sAbilityList[4] ) or nil
 local talent7 = sTalentList[7] and bot:GetAbilityByName( sTalentList[7] ) or nil
 
@@ -196,11 +201,8 @@ function X.SkillsComplement()
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
-	-- Re-fetch ability handles each tick for safety
-	abilityQ = sAbilityList[1] and bot:GetAbilityByName( sAbilityList[1] ) or nil
-	abilityW = sAbilityList[2] and bot:GetAbilityByName( sAbilityList[2] ) or nil
-	abilityE = sAbilityList[3] and bot:GetAbilityByName( sAbilityList[3] ) or nil
-	abilityR = sAbilityList[6] and bot:GetAbilityByName( sAbilityList[6] ) or nil
+	-- Re-fetch ability handles each tick for safety (explicit 7.42 names + sAbilityList fallback)
+	abilityQ, abilityW, abilityE, abilityR = ResolveOmniAbilities()
 
 	-- Cache per-tick variables
 	nKeepMana = 400
@@ -226,8 +228,12 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, true )
 
 		local rBeh = abilityR:GetBehavior()
+		local isUnitHandle = castRTarget ~= nil and (type(castRTarget) == "userdata" or type(castRTarget) == "table") and castRTarget.GetLocation ~= nil
 		if type(rBeh) == "number" and bit.band( rBeh, ABILITY_BEHAVIOR_POINT ) ~= 0 and castRTarget ~= nil then
-			bot:ActionQueue_UseAbilityOnLocation( abilityR, castRTarget )
+			local loc = isUnitHandle and castRTarget:GetLocation() or castRTarget
+			bot:ActionQueue_UseAbilityOnLocation( abilityR, loc )
+		elseif type(rBeh) == "number" and bit.band( rBeh, ABILITY_BEHAVIOR_UNIT_TARGET ) ~= 0 and isUnitHandle then
+			bot:ActionQueue_UseAbilityOnEntity( abilityR, castRTarget )
 		else
 			bot:ActionQueue_UseAbility( abilityR )
 		end
@@ -404,9 +410,11 @@ function X.ConsiderQ()
 		if npcAlly ~= nil
 			and npcAlly:IsAlive()
 			and not npcAlly:HasModifier( 'modifier_fountain_aura' )
+			and not npcAlly:HasModifier( 'modifier_fountain_aura_buff' )
 			and J.IsInRange( bot, npcAlly, nCastRange )
-			and ( J.GetHP( npcAlly ) < 0.15
-					or ( J.GetHP( npcAlly ) < 0.3 and npcAlly:WasRecentlyDamagedByAnyHero( 3.0 ) ) )
+			and ( J.GetHP( npcAlly ) < 0.25
+					or ( J.GetHP( npcAlly ) < 0.42 and npcAlly:WasRecentlyDamagedByAnyHero( 3.5 ) )
+					or ( J.GetHP( npcAlly ) < 0.55 and nMP >= 0.45 and ( J.IsDoingRoshan( bot ) or J.IsDoingTormentor( bot ) or J.IsPushing( bot ) ) ) )
 		then
 			hCastTarget = npcAlly
 			sCastMotive = 'Q-奶队友:'..J.Chat.GetNormName( hCastTarget )
@@ -504,42 +512,74 @@ function X.ConsiderQ()
 	end
 
 
-	--肉山
-	if J.IsDoingRoshan( bot ) and bot:GetMana() > 660
+	--肉山 (heal tanking/injured pit allies & deal pure AoE damage to Roshan; never gate on >660 flat mana!)
+	if J.IsDoingRoshan( bot ) and ( bot:GetMana() >= nManaCost + 80 or nMP >= 0.30 )
 	then
-		for _, npcAlly in pairs( hAllyList )
-		do
-			if npcAlly:GetMaxHealth() - npcAlly:GetHealth() > nDamage
-			then
-				local allyTarget = npcAlly:GetAttackTarget()
-				if J.IsRoshan( allyTarget )
-					and J.IsInRange( npcAlly, allyTarget, nRadius )
-				then
-					hCastTarget = npcAlly
-					sCastMotive = 'Q-肉山'..J.Chat.GetNormName( hCastTarget )
-					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+		local roshUnit = nil
+		for _, c in pairs( bot:GetNearbyNeutralCreeps( 1200 ) or {} ) do
+			if J.IsRoshan( c ) then
+				roshUnit = c
+				break
+			end
+		end
+		local bestAlly = nil
+		local bestScore = -1
+		for _, npcAlly in pairs( nInRangeAllyHeroList ) do
+			if J.IsValidHero( npcAlly ) and npcAlly:IsAlive() and not npcAlly:IsIllusion() then
+				local allyHp = J.GetHP( npcAlly )
+				local missingHp = npcAlly:GetMaxHealth() - npcAlly:GetHealth()
+				local adjRosh = (roshUnit ~= nil and J.IsInRange( npcAlly, roshUnit, nRadius ))
+					or (J.IsRoshan( npcAlly:GetAttackTarget() ) and J.IsInRange( npcAlly, npcAlly:GetAttackTarget(), nRadius ))
+				local needsHeal = (missingHp >= nDamage * 0.65) or (allyHp < 0.72) or (adjRosh and nMP >= 0.70 and missingHp >= nDamage * 0.35)
+				if needsHeal then
+					local sc = (adjRosh and 2.0 or 0.0) + (1.0 - allyHp) * 3.0 + (allyHp < 0.45 and 0.6 or 0.0)
+					if sc > bestScore then
+						bestScore = sc
+						bestAlly = npcAlly
+					end
 				end
 			end
+		end
+		if bestAlly ~= nil then
+			hCastTarget = bestAlly
+			sCastMotive = 'Q-肉山:'..J.Chat.GetNormName( hCastTarget )
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 		end
 	end
 
 
-	--折磨者
-	if J.IsDoingTormentor( bot ) and bot:GetMana() > 660
+	--折磨者 (heal injured squad & splash pure AoE onto Tormentor; never gate on >660 flat mana!)
+	if J.IsDoingTormentor( bot ) and ( bot:GetMana() >= nManaCost + 80 or nMP >= 0.30 )
 	then
-		for _, npcAlly in pairs( hAllyList )
-		do
-			if npcAlly:GetMaxHealth() - npcAlly:GetHealth() > nDamage
-			then
-				local allyTarget = npcAlly:GetAttackTarget()
-				if J.IsTormentor( allyTarget )
-					and J.IsInRange( npcAlly, allyTarget, nRadius )
-				then
-					hCastTarget = npcAlly
-					sCastMotive = 'Q-折磨者'..J.Chat.GetNormName( hCastTarget )
-					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+		local torUnit = nil
+		for _, c in pairs( bot:GetNearbyNeutralCreeps( 1200 ) or {} ) do
+			if J.IsTormentor( c ) then
+				torUnit = c
+				break
+			end
+		end
+		local bestAlly = nil
+		local bestScore = -1
+		for _, npcAlly in pairs( nInRangeAllyHeroList ) do
+			if J.IsValidHero( npcAlly ) and npcAlly:IsAlive() and not npcAlly:IsIllusion() then
+				local allyHp = J.GetHP( npcAlly )
+				local missingHp = npcAlly:GetMaxHealth() - npcAlly:GetHealth()
+				local adjTor = (torUnit ~= nil and J.IsInRange( npcAlly, torUnit, nRadius ))
+					or (J.IsTormentor( npcAlly:GetAttackTarget() ) and J.IsInRange( npcAlly, npcAlly:GetAttackTarget(), nRadius ))
+				local needsHeal = (missingHp >= nDamage * 0.60) or (allyHp < 0.75) or (adjTor and nMP >= 0.65 and missingHp >= nDamage * 0.35)
+				if needsHeal then
+					local sc = (adjTor and 2.0 or 0.0) + (1.0 - allyHp) * 3.0 + (allyHp < 0.45 and 0.6 or 0.0)
+					if sc > bestScore then
+						bestScore = sc
+						bestAlly = npcAlly
+					end
 				end
 			end
+		end
+		if bestAlly ~= nil then
+			hCastTarget = bestAlly
+			sCastMotive = 'Q-折磨者:'..J.Chat.GetNormName( hCastTarget )
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 		end
 	end
 
@@ -767,13 +807,13 @@ function X.ConsiderE()
 	end
 
 
-	--打肉的时候输出
+	--打肉的时候输出 (7.42 Hammer of Purity costs 0 mana — never gate on >= 600 mana!)
 	if bot:GetActiveMode() == BOT_MODE_ROSHAN
-		and bot:GetMana() >= 600
+		and bot:GetMana() >= nManaCost
 	then
 		local npcTarget = bot:GetAttackTarget()
 		if J.IsRoshan( npcTarget )
-			and J.IsInRange( npcTarget, bot, nCastRange )
+			and J.IsInRange( npcTarget, bot, nCastRange + 150 )
 		then
 			return BOT_ACTION_DESIRE_HIGH, npcTarget
 		end
@@ -781,11 +821,11 @@ function X.ConsiderE()
 
 	--折磨者
 	if J.IsDoingTormentor( bot )
-		and bot:GetMana() >= 600
+		and bot:GetMana() >= nManaCost
 	then
 		local npcTarget = bot:GetAttackTarget()
 		if J.IsTormentor( npcTarget )
-			and J.IsInRange( npcTarget, bot, nCastRange )
+			and J.IsInRange( npcTarget, bot, nCastRange + 150 )
 		then
 			return BOT_ACTION_DESIRE_HIGH, npcTarget
 		end
@@ -818,97 +858,124 @@ end
 
 function X.ConsiderR()
 
-
 	if abilityR == nil or not abilityR:IsFullyCastable() then return 0 end
 
 	local nRadius = abilityR:GetSpecialValueInt( 'radius' )
-	local nCastRange = nRadius
+	if nRadius == nil or nRadius <= 0 then nRadius = 700 end
 
-	if bot:HasScepter() then nCastRange = 1600 end
+	local bGlobal = bot:HasScepter()
+	local bSelfHasGA = bot:HasModifier( 'modifier_omniknight_guardian_angel' )
 
-	local hCastTarget = nil
-	local sCastMotive = nil
+	local function EvaluateClusterAround( centerUnit )
+		local allyList = J.GetAlliesNearLoc( centerUnit:GetLocation(), nRadius )
+		local enemyList = J.GetNearbyHeroes( centerUnit, 1400, true, BOT_MODE_NONE )
+		local realEnemies = {}
+		for _, e in pairs( enemyList or {} ) do
+			if J.IsValidHero( e ) and not J.IsSuspiciousIllusion( e ) then
+				table.insert( realEnemies, e )
+			end
+		end
+		if #realEnemies == 0 then return 0, 0, 0, nil, nil, 0 end
 
+		local hurtScore = 0
+		local hurtAllies = 0
+		local physAttackers = 0
+		local criticalAlly = nil
+		local retreatingHurtAlly = nil
+		local allySet = {}
 
-	-- Teamfight check FIRST (highest priority -- save multiple allies)
-	for i = 1, #GetTeamPlayers( GetTeam() )
-	do
-		local npcAlly = GetTeamMember( i )
-		if npcAlly ~= nil
-			and npcAlly:IsAlive()
-			and ( bot:HasScepter() or J.IsInRange( bot, npcAlly, 700 ) )
-		then
-			if J.IsInTeamFight( npcAlly, 1300 )
+		for _, allyHero in pairs( allyList or {} ) do
+			if J.IsValidHero( allyHero ) and allyHero:IsAlive() and not allyHero:IsIllusion()
+				and not allyHero:HasModifier( 'modifier_omniknight_guardian_angel' )
 			then
-				local allyList = J.GetAlliesNearLoc( npcAlly:GetLocation(), nCastRange )
-				local enemyList = J.GetNearbyHeroes(npcAlly,  1400, true, BOT_MODE_NONE )
-				if #enemyList >= 2
-					and ( #enemyList >= #allyList or #enemyList >= 3 )
-				then
-					local guardianCount = 0
-					for _, allyHero in pairs(allyList)
-					do
-						if allyHero:WasRecentlyDamagedByAnyHero(3.0)
-							and J.GetHP( allyHero ) < 0.8
-						then
+				allySet[allyHero] = true
+				local hp = J.GetHP( allyHero )
+				local recentHeroDmg = allyHero:WasRecentlyDamagedByAnyHero( 3.5 )
+				local underFocus = false
+				for _, e in pairs( realEnemies ) do
+					if (e:GetAttackTarget() == allyHero) or (J.IsInRange( e, allyHero, 650 ) and e:IsFacingLocation( allyHero:GetLocation(), 40 )) then
+						underFocus = true
+						break
+					end
+				end
 
-							guardianCount = guardianCount + 1
-
-							if J.GetHP( allyHero ) < 0.4 then guardianCount = guardianCount + 1 end
-
+				if recentHeroDmg or underFocus then
+					if hp < 0.82 then
+						hurtAllies = hurtAllies + 1
+						hurtScore = hurtScore + 1
+					end
+					if hp < 0.55 then
+						hurtScore = hurtScore + 1
+					end
+					if hp < 0.36 then
+						hurtScore = hurtScore + 1
+						if criticalAlly == nil or hp < J.GetHP( criticalAlly ) then
+							criticalAlly = allyHero
 						end
 					end
-
-					if guardianCount >= 2
-					then
-						hCastTarget = npcAlly
-						sCastMotive = 'R-团战辅助防御:'..J.Chat.GetNormName( hCastTarget )
-						return BOT_ACTION_DESIRE_HIGH, hCastTarget:GetLocation(), sCastMotive
+					if J.IsRetreating( allyHero ) and hp < 0.68 then
+						if retreatingHurtAlly == nil or hp < J.GetHP( retreatingHurtAlly ) then
+							retreatingHurtAlly = allyHero
+						end
 					end
 				end
 			end
 		end
-	end
 
-	-- Ally retreat check SECOND
-	for i = 1, #GetTeamPlayers( GetTeam() )
-	do
-		local npcAlly = GetTeamMember( i )
-		if npcAlly ~= nil
-			and npcAlly:IsAlive()
-			and ( bot:HasScepter() or J.IsInRange( bot, npcAlly, 700 ) )
-		then
-			if J.IsRetreating( npcAlly )
-				and npcAlly:WasRecentlyDamagedByAnyHero( 5.0 )
-			then
-				local attackModeAlly = J.GetNearbyHeroes(npcAlly,  nRadius, false, BOT_MODE_ATTACK )
-				local retreatModeAlly = J.GetNearbyHeroes(npcAlly,  nRadius, false, BOT_MODE_RETREAT )
-				if ( #attackModeAlly >= 2 or ( #attackModeAlly >= 1 and #retreatModeAlly >= 2 ) )
-				then
-					hCastTarget = npcAlly
-					sCastMotive = 'R-逃跑时辅助:'..J.Chat.GetNormName( hCastTarget )
-					return BOT_ACTION_DESIRE_HIGH, hCastTarget:GetLocation(), sCastMotive
+		for _, e in pairs( realEnemies ) do
+			if not J.IsDisabled( e ) and not e:IsDisarmed() then
+				local atkTgt = e:GetAttackTarget()
+				if (atkTgt ~= nil and allySet[atkTgt]) or J.IsInRange( centerUnit, e, 750 ) then
+					physAttackers = physAttackers + 1
 				end
 			end
 		end
+
+		return #realEnemies, hurtScore, hurtAllies, criticalAlly, retreatingHurtAlly, physAttackers
 	end
 
-	-- Self-defense while attacking LAST (lowest priority)
-	if J.IsGoingOnSomeone( bot )
-		and nHP < ( #hEnemyList >= 3 and 0.65 or 0.45 )
-		and bot:WasRecentlyDamagedByAnyHero( 4.0 )
-	then
-		if J.IsValidHero( botTarget )
-			and J.IsInRange( bot, botTarget, 500 )
-			and J.CanCastOnMagicImmune( botTarget )
-			and not J.IsSuspiciousIllusion( botTarget )
-			and not J.IsDisabled( botTarget )
-			and not botTarget:IsDisarmed()
-			and botTarget:GetAttackTarget() == bot
+	-- 1. Evaluate our immediate 700u aura (7.42 Guardian Angel is NO_TARGET around Omniknight!)
+	if not bSelfHasGA then
+		local nEnemies, hurtScore, hurtAllies, criticalAlly, retreatingHurtAlly, physAttackers = EvaluateClusterAround( bot )
+
+		-- 1a. Active teamfight / skirmish save (do NOT require J.IsInTeamFight() alone!)
+		if nEnemies >= 2 and ( hurtScore >= 2 or hurtAllies >= 2 or criticalAlly ~= nil or ( physAttackers >= 2 and hurtScore >= 1 ) ) then
+			local target = criticalAlly or bot
+			return BOT_ACTION_DESIRE_HIGH, target, 'R-团战物理免疫:'..J.Chat.GetNormName( target )
+		end
+
+		-- 1b. Large 3+ enemy clash where enemies are right on top of our squad
+		if nEnemies >= 3 and J.IsInTeamFight( bot, 1300 ) and ( hurtScore >= 1 or physAttackers >= 2 ) then
+			return BOT_ACTION_DESIRE_HIGH, bot, 'R-大型团战先手保护'
+		end
+
+		-- 1c. Retreat / disengage save (works even when the whole squad is retreating, #attackModeAlly == 0!)
+		if ( retreatingHurtAlly ~= nil or ( J.IsRetreating( bot ) and nHP < 0.65 and bot:WasRecentlyDamagedByAnyHero( 4.0 ) ) )
+			and ( nEnemies >= 2 or ( nEnemies >= 1 and physAttackers >= 1 and ( (retreatingHurtAlly and J.GetHP( retreatingHurtAlly ) < 0.45) or nHP < 0.45 ) ) )
 		then
-			hCastTarget = bot
-			sCastMotive = 'R-辅助攻击:'..J.Chat.GetNormName( botTarget )
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget:GetLocation(), sCastMotive
+			local target = retreatingHurtAlly or bot
+			return BOT_ACTION_DESIRE_HIGH, target, 'R-撤退保护:'..J.Chat.GetNormName( target )
+		end
+
+		-- 1d. 1v1 / solo self-defense before dying
+		if nHP < 0.42 and bot:WasRecentlyDamagedByAnyHero( 3.5 ) and physAttackers >= 1 then
+			return BOT_ACTION_DESIRE_HIGH, bot, 'R-危急自保'
+		end
+	end
+
+	-- 2. Aghanim's Scepter global save for distant allies anywhere on the map
+	if bGlobal then
+		for i = 1, #GetTeamPlayers( GetTeam() ) do
+			local npcAlly = GetTeamMember( i )
+			if npcAlly ~= nil and npcAlly ~= bot and npcAlly:IsAlive() and not npcAlly:IsIllusion() then
+				local nEnemies, hurtScore, hurtAllies, criticalAlly, retreatingHurtAlly, physAttackers = EvaluateClusterAround( npcAlly )
+				if ( nEnemies >= 2 and ( hurtScore >= 2 or hurtAllies >= 2 or criticalAlly ~= nil ) )
+					or ( retreatingHurtAlly ~= nil and nEnemies >= 2 and physAttackers >= 1 )
+				then
+					local target = criticalAlly or retreatingHurtAlly or npcAlly
+					return BOT_ACTION_DESIRE_HIGH, target, 'R-神杖全图保护:'..J.Chat.GetNormName( target )
+				end
+			end
 		end
 	end
 

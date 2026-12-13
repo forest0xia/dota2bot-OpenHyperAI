@@ -846,6 +846,9 @@ export function HasAnyEffect(unit: Unit, ...effects: string[]) {
 }
 
 export function IsModeTurbo(): boolean {
+    if (GetGameMode && GetGameMode() === 23) {
+        return true;
+    }
     for (const u of GetUnitList(UnitType.Allies)) {
         if (u && u.GetUnitName() === "npc_dota_courier" && u.GetCurrentMovementSpeed() === 1100) {
             return true;
