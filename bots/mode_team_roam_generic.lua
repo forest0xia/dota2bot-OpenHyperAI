@@ -161,7 +161,11 @@ function GetDesireHelper()
             vInvasionCenter = vInvasionCenter / nEnemiesInOurHalfTotal
         end
 
-        if nEnemiesNearBase >= 4 and J.IsLateGame() then
+        local ancLocPre = hAllyAncient and hAllyAncient:GetLocation() or bot:GetLocation()
+        local enemiesAtAncPre = hAllyAncient ~= nil and J.Utils.CountEnemyHeroesNear(ancLocPre, 1650) or 0
+        local hg3ManSkipRoam = Strategy.IsHighGround3ManActive() and not Strategy.IsAssignedDefender(bot) and enemiesAtAncPre == 0
+
+        if nEnemiesNearBase >= 4 and J.IsLateGame() and not hg3ManSkipRoam then
             -- Never override critical low-HP retreat (4-28% HP bots must heal in fountain, not suicide 1v5!)
             if J.GetHP(bot) < 0.30 and bot:WasRecentlyDamagedByAnyHero(2.0) then
                 return BOT_MODE_DESIRE_NONE
@@ -171,15 +175,15 @@ function GetDesireHelper()
                 bot.ohaInvasionUntil = GameTime() + 6
                 bot.ohaInvasionLoc = hAllyAncient:GetLocation()
             end
-            local ancLoc = hAllyAncient and hAllyAncient:GetLocation() or bot:GetLocation()
+            local ancLoc = ancLocPre
             local baseFight = Strategy.EvaluateAreaFight(ancLoc, 2400, bot)
-            local enemiesAtAnc = hAllyAncient ~= nil and J.Utils.CountEnemyHeroesNear(ancLoc, 1600) or 0
+            local enemiesAtAnc = enemiesAtAncPre
             -- If severely outnumbered/outpowered and Ancient itself isn't under direct siege, let aba_defend stage safely
             if baseFight.suicide and enemiesAtAnc == 0 and (hAllyAncient == nil or J.GetHP(hAllyAncient) > 0.50) then
                 return 0.70
             end
             return 0.93
-        elseif nEnemiesNearBase >= 2 then
+        elseif nEnemiesNearBase >= 2 and not hg3ManSkipRoam then
             if J.GetHP(bot) < 0.28 and bot:WasRecentlyDamagedByAnyHero(2.0) then
                 return BOT_MODE_DESIRE_NONE
             end
@@ -190,12 +194,13 @@ function GetDesireHelper()
             return 0.86
         end
 
-        if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil then
+        if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil and not hg3ManSkipRoam then
             return 0.65
         end
-        if not J.IsInLaningPhase() and nEnemiesInOurHalf >= 2 and vInvasionCenter ~= nil then
+        if not J.IsInLaningPhase() and nEnemiesInOurHalf >= 2 and vInvasionCenter ~= nil and not hg3ManSkipRoam then
             local invFight = Strategy.EvaluateAreaFight(vInvasionCenter, 1800, bot)
             local botDist = GetUnitToLocationDistance(bot, vInvasionCenter)
+            local isBehindFarmCarry = Strategy.IsTeamBehind() and J.GetPosition(bot) <= 2
 
             if invFight.ratio >= 0.75 and IsSupport and botDist <= 3500 and J.GetHP(bot) > 0.5 then
                 bot.teamRoamTPLocation = vInvasionCenter
@@ -205,7 +210,8 @@ function GetDesireHelper()
                 return 0.65
             end
 
-            if invFight.ratio >= 0.75 and IsHeroCore and J.GetPosition(bot) <= 3 and botDist <= 5000 then
+            local minInvRatio = isBehindFarmCarry and 1.12 or 0.75
+            if invFight.ratio >= minInvRatio and IsHeroCore and J.GetPosition(bot) <= 3 and botDist <= (isBehindFarmCarry and 2400 or 5000) then
                 local bIsNearestCore = true
                 local nAllySupportNear = 0
                 for _, ally in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
@@ -352,7 +358,15 @@ function GetDesireHelper()
         return BOT_ACTION_DESIRE_NONE
     elseif #nearbyAllies >= #nearbyEnemies then
         if IsHeroCore then
-            local botTarget, targetDesire = X.CarryFindTarget()
+            local avoidBehindFight = Strategy.IsTeamBehind()
+                and J.GetPosition(bot) <= 2
+                and not Strategy.IsAssignedDefender(bot)
+                and J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) == 0
+                and Strategy.EvaluateLocalFight(bot, 1500).ratio < 1.12
+            local botTarget, targetDesire = nil, 0
+            if not avoidBehindFight then
+                botTarget, targetDesire = X.CarryFindTarget()
+            end
             if botTarget ~= nil then
                 targetUnit = botTarget
                 bot:SetTarget(botTarget)
@@ -446,7 +460,8 @@ end
 function ConsiderHelpAlly()
     if J.GetHP(bot) < 0.3 then return nil, false end
 
-    local nRadius = 3500
+    local isBehindFarmCarry = Strategy.IsTeamBehind() and J.GetPosition(bot) <= 2 and not Strategy.IsAssignedDefender(bot)
+    local nRadius = isBehindFarmCarry and 1500 or 3500
     if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
         nRadius = 1400
     end
@@ -461,7 +476,8 @@ function ConsiderHelpAlly()
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestAlly:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestAlly:GetLocation(), 1600)
         local helpFight = Strategy.EvaluateAreaFight(nClosestAlly:GetLocation(), 1600, bot)
-        if helpFight.ratio < 0.72 then
+        local minHelpRatio = isBehindFarmCarry and 1.12 or 0.72
+        if helpFight.ratio < minHelpRatio then
             return nil, false
         end
 

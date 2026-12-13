@@ -695,8 +695,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         (bot as any)._defendReason = defenseEval.decision;
         return BotModeDesire.None;
     }
-    // If single/duo enemy push on T1/T2 and this bot was NOT assigned as a defender: stay farming!
-    if (defenseEval.decision === "defend_proportional" && !defenseEval.assigned) {
+    // If proportional T1/T2 defense OR manageable-deficit 3-man HG defense and this bot was NOT assigned: stay farming!
+    if ((defenseEval.decision === "defend_proportional" || defenseEval.decision === "defend_hg_3man") && !defenseEval.assigned) {
         (bot as any)._defendReason = "skip_unassigned_farm";
         return BotModeDesire.None;
     }
@@ -712,9 +712,10 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // Count enemies around Ancient/T4 (strictly inside base core) & on our high ground
     const enemiesAtAncient = ancient !== null ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), BASE_THREAT_RADIUS) : 0;
     const enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team);
+    const allowHGPanic = enemiesAtAncient >= 1 || buildingTier >= 4 || defenseEval.decision !== "defend_hg_3man" || defenseEval.assigned;
 
-    // Any enemy hero on our high ground or hitting Ancient/T3/Barracks → MUST DEFEND (n = +inf)
-    if (enemiesOnHG >= 1 || enemiesAtAncient >= 1 || (buildingTier >= 3 && defenseEval.attackerCount >= 1)) {
+    // Any enemy hero on our high ground or hitting Ancient/T3/Barracks → MUST DEFEND (respecting 3-man HG split!)
+    if (allowHGPanic && (enemiesOnHG >= 1 || enemiesAtAncient >= 1 || (buildingTier >= 3 && defenseEval.attackerCount >= 1))) {
         if (lane !== threatenedLane && !(buildingTier >= 3 && defenseEval.attackerCount >= 1)) {
             return BotModeDesire.VeryLow;
         }
@@ -1044,15 +1045,16 @@ export function DefendThink(bot: Unit, lane: Lane) {
         const ancient = GetAncient(nTeam);
         const enemiesAtAncientNow = ancient !== null ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), BASE_THREAT_RADIUS) : 0;
 
-        if (jmz.IsValidHero(enemiesNearHG[0])) {
+        const focusTarget = Strategy.GetHighGroundFocusTarget(bot, lane, hub) || enemiesNearHG[0];
+        if (jmz.IsValidHero(focusTarget)) {
             const hgFight = Strategy.EvaluateAreaFight(hub, 1800, bot);
-            const severelyOutmatched = hgFight.suicide && enemiesAtAncientNow === 0 && buildingTier < 4;
+            const alliesAtHG = jmz.GetAlliesNearLoc(hub, 1800) || [];
+            const targetDistToHub = GetUnitToLocationDistance(focusTarget, hub);
+            const canHoldAndBurst = alliesAtHG.length >= 2 && targetDistToHub <= 980 && hgFight.ratio >= 0.42;
+            const severelyOutmatched = hgFight.suicide && !canHoldAndBurst && enemiesAtAncientNow === 0 && buildingTier < 4;
 
             if (severelyOutmatched) {
-                // Outmatched on T3/Barracks (e.g. only 1-2 defenders alive vs fed enemy / 5-man push):
-                // Hold safely behind T3/Barracks toward fountain, kite if enemy dives close, and clear lane creeps from safe range
-                // while waiting for respawning teammates to regroup!
-                const closestEnemyDist = GetUnitToUnitDistance(bot, enemiesNearHG[0]);
+                const closestEnemyDist = GetUnitToUnitDistance(bot, focusTarget);
                 const safeHoldLoc = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 480);
                 if (closestEnemyDist < math.max(580, attackRange - 40) && (bot.WasRecentlyDamagedByAnyHero(2.5) || jmz.GetHP(bot) < 0.65)) {
                     const kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(bot.GetLocation(), 550);
@@ -1062,7 +1064,7 @@ export function DefendThink(bot: Unit, lane: Lane) {
                 const safeCreeps = bot.GetNearbyLaneCreeps(math.min(attackRange + 120, 900), true);
                 if (safeCreeps && safeCreeps.length > 0 && closestEnemyDist >= math.max(550, attackRange - 60)) {
                     for (const c of safeCreeps) {
-                        if (jmz.IsValid(c) && jmz.CanBeAttacked(c) && GetUnitToUnitDistance(c, enemiesNearHG[0]) >= 320) {
+                        if (jmz.IsValid(c) && jmz.CanBeAttacked(c) && GetUnitToUnitDistance(c, focusTarget) >= 320) {
                             bot.Action_AttackUnit(c, true);
                             return;
                         }
@@ -1074,10 +1076,13 @@ export function DefendThink(bot: Unit, lane: Lane) {
                 return;
             }
 
-            if (jmz.IsInRange(bot, enemiesNearHG[0], math.max(nSearchRange, 1200))) {
-                bot.Action_AttackUnit(enemiesNearHG[0], true);
+            bot.SetTarget(focusTarget);
+            if (targetDistToHub > 1280 && enemiesAtAncientNow === 0 && GetUnitToLocationDistance(bot, edgeInside) > 260) {
+                bot.Action_MoveToLocation(add(edgeInside, jmz.RandomForwardVector(110)));
+            } else if (jmz.IsInRange(bot, focusTarget, math.max(nSearchRange, 1200))) {
+                bot.Action_AttackUnit(focusTarget, true);
             } else {
-                bot.Action_AttackMove(enemiesNearHG[0].GetLocation());
+                bot.Action_AttackMove(focusTarget.GetLocation());
             }
             return;
         }

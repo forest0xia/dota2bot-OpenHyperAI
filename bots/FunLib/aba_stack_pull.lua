@@ -277,8 +277,11 @@ local function EvaluateSafelanePull(bot, bs)
 		return 0
 	end
 
-	-- Cooldown between pull attempts
-	if now - bs.lastPullDoneAt < 14.0 then
+	-- Cooldown between pull attempts (at most ~1 pull per minute so support keeps strong lane presence)
+	if now - bs.lastPullDoneAt < 35.0 then
+		return 0
+	end
+	if J.GetHP(bot) < 0.55 then
 		return 0
 	end
 

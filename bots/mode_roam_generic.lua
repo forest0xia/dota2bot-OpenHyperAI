@@ -1042,6 +1042,55 @@ function ThinkActualGankingInLanes()
 	end
 end
 
+local function TryMoveSmokeToMain(unit)
+	if unit == nil or unit:IsNull() then return nil, false end
+	local smokeItem, smokeSlot = nil, -1
+	for i = 0, 8 do
+		local it = unit:GetItemInSlot(i)
+		if it ~= nil and not it:IsNull() and it:GetName() == 'item_smoke_of_deceit' then
+			smokeItem = it
+			smokeSlot = i
+			break
+		end
+	end
+	if smokeItem == nil then return nil, false end
+	if smokeSlot >= 0 and smokeSlot <= 5 then
+		return smokeItem, true
+	end
+	-- Swap smoke out of backpack into an empty or least-expensive non-critical main slot
+	local targetMain = nil
+	for ms = 0, 5 do
+		if unit:GetItemInSlot(ms) == nil then
+			targetMain = ms
+			break
+		end
+	end
+	if targetMain == nil then
+		local minCost = 999999
+		for ms = 0, 5 do
+			local it = unit:GetItemInSlot(ms)
+			if it ~= nil then
+				local n = it:GetName()
+				if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem'
+				and not string.find(n, 'boots') and n ~= 'item_power_treads' and n ~= 'item_guardian_greaves' then
+					local c = GetItemCost(n) or 99999
+					if c < minCost then
+						minCost = c
+						targetMain = ms
+					end
+				end
+			end
+		end
+	end
+	if targetMain ~= nil then
+		unit:ActionImmediate_SwapItems(smokeSlot, targetMain)
+		if unit:DistanceFromFountain() > 0 and unit:DistanceFromSecretShop() > 0 then
+			unit._smokeSwapReadyAt = DotaTime() + 6.25
+		end
+	end
+	return smokeItem, false
+end
+
 function ThinkStrategyGankSquad()
 	local order = activeGankOrder
 	if order == nil or not order.active or order.targetLoc == nil then return end
@@ -1050,8 +1099,8 @@ function ThinkStrategyGankSquad()
 	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
 	local nearbyEnemies = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
 	if nearbyEnemies ~= nil and #nearbyEnemies > 0 then
-		if order.kind == "space_push" and localFight.ratio < 0.78 then
-			-- Enemies rotated to answer our space-making push -> back off safely without feeding!
+		if (order.kind == "space_push" or (order.isBehind and #nearbyEnemies >= 3)) and localFight.ratio < 0.78 then
+			-- Enemy team rotated/baited -> disengage cleanly without feeding!
 			local safeBack = J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 900)
 			bot:Action_MoveToLocation(safeBack)
 			return
@@ -1074,6 +1123,45 @@ function ThinkStrategyGankSquad()
 		if bestEnemy ~= nil and (localFight.ratio >= 0.82 or J.GetHP(bestEnemy) < 0.35) then
 			bot:SetTarget(bestEnemy)
 			bot:Action_AttackUnit(bestEnemy, true)
+			return
+		end
+	end
+
+	-- Pos 3/4/5 three-man Smoke of Deceit staging & coordinated pop out of enemy vision!
+	if order.wantSmoke and not order.isSmoked and order.smokeRallyLoc ~= nil then
+		local smokeItem, smokeInMain = nil, false
+		if order.smokeCarrierPid == bot:GetPlayerID() then
+			smokeItem, smokeInMain = TryMoveSmokeToMain(bot)
+		end
+		local neededGroup = math.min(order.squadCount or 2, 3)
+		local groupedEnough = (order.squadNearCarrier or 0) >= neededGroup
+		if groupedEnough and smokeItem ~= nil and smokeInMain and DotaTime() >= (bot._smokeSwapReadyAt or 0) then
+			local nearEn = bot:GetNearbyHeroes(1150, true, BOT_MODE_NONE) or {}
+			local nearTw = bot:GetNearbyTowers(1150, true) or {}
+			local safeToPop = (#nearEn == 0 and #nearTw == 0)
+			if safeToPop then
+				for _, allyHero in pairs(J.GetAllyList(bot, 1150) or {}) do
+					if J.IsValidHero(allyHero) then
+						local aEn = J.GetNearbyHeroes(allyHero, 1100, true, BOT_MODE_NONE) or {}
+						local aTw = allyHero:GetNearbyTowers(1100, true) or {}
+						if #aEn >= 1 or #aTw >= 1 then
+							safeToPop = false
+							break
+						end
+					end
+				end
+			end
+			if safeToPop and smokeItem:IsFullyCastable() then
+				bot:Action_UseAbility(smokeItem)
+				return
+			end
+		end
+		-- Rally squadmates together at smokeRallyLoc (and hold briefly while carrier swaps smoke out of backpack & pops!)
+		if GetUnitToLocationDistance(bot, order.smokeRallyLoc) > 260 then
+			bot:Action_MoveToLocation(order.smokeRallyLoc + RandomVector(90))
+			return
+		elseif not groupedEnough or (smokeItem ~= nil and DotaTime() < (bot._smokeSwapReadyAt or 0)) or order.smokeCarrierPid ~= bot:GetPlayerID() then
+			bot:Action_MoveToLocation(order.smokeRallyLoc + RandomVector(60))
 			return
 		end
 	end

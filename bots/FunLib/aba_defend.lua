@@ -938,7 +938,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         bot._defendReason = defenseEval.decision
         return BotModeDesire.None
     end
-    if defenseEval.decision == "defend_proportional" and not defenseEval.assigned then
+    if (defenseEval.decision == "defend_proportional" or defenseEval.decision == "defend_hg_3man") and not defenseEval.assigned then
         bot._defendReason = "skip_unassigned_farm"
         return BotModeDesire.None
     end
@@ -950,7 +950,8 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         BASE_THREAT_RADIUS
     ) or 0
     local enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team)
-    if enemiesOnHG >= 1 or enemiesAtAncient >= 1 or buildingTier >= 3 and defenseEval.attackerCount >= 1 then
+    local allowHGPanic = enemiesAtAncient >= 1 or buildingTier >= 4 or (defenseEval.decision ~= "defend_hg_3man" or defenseEval.assigned)
+    if allowHGPanic and (enemiesOnHG >= 1 or enemiesAtAncient >= 1 or buildingTier >= 3 and defenseEval.attackerCount >= 1) then
         if lane ~= threatenedLane and not (buildingTier >= 3 and defenseEval.attackerCount >= 1) then
             return BotModeDesire.VeryLow
         end
@@ -1351,11 +1352,17 @@ function ____exports.DefendThink(bot, lane)
             ancient:GetLocation(),
             BASE_THREAT_RADIUS
         ) or 0
-        if jmz.IsValidHero(enemiesNearHG[1]) then
+        local focusTarget = Strategy.GetHighGroundFocusTarget(bot, lane, hub) or enemiesNearHG[1]
+        if jmz.IsValidHero(focusTarget) then
             local hgFight = Strategy.EvaluateAreaFight(hub, 1800, bot)
-            local severelyOutmatched = hgFight.suicide and enemiesAtAncientNow == 0 and buildingTier < 4
+            local alliesAtHG = jmz.GetAlliesNearLoc(hub, 1800) or {}
+            local targetDistToHub = GetUnitToLocationDistance(focusTarget, hub)
+            -- 3+ defenders on High Ground with T3/HG advantage should step up & focus-burst an exposed enemy
+            -- stepping onto HG (<= 980u of hub) instead of hiding behind barracks!
+            local canHoldAndBurst = #alliesAtHG >= 2 and targetDistToHub <= 980 and hgFight.ratio >= 0.42
+            local severelyOutmatched = hgFight.suicide and not canHoldAndBurst and enemiesAtAncientNow == 0 and buildingTier < 4
             if severelyOutmatched then
-                local closestEnemyDist = GetUnitToUnitDistance(bot, enemiesNearHG[1])
+                local closestEnemyDist = GetUnitToUnitDistance(bot, focusTarget)
                 local safeHoldLoc = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 480)
                 if closestEnemyDist < math.max(580, attackRange - 40) and (bot:WasRecentlyDamagedByAnyHero(2.5) or jmz.GetHP(bot) < 0.65) then
                     local kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
@@ -1374,7 +1381,7 @@ function ____exports.DefendThink(bot, lane)
                 )
                 if safeCreeps and #safeCreeps > 0 and closestEnemyDist >= math.max(550, attackRange - 60) then
                     for ____, c in ipairs(safeCreeps) do
-                        if jmz.IsValid(c) and jmz.CanBeAttacked(c) and GetUnitToUnitDistance(c, enemiesNearHG[1]) >= 320 then
+                        if jmz.IsValid(c) and jmz.CanBeAttacked(c) and GetUnitToUnitDistance(c, focusTarget) >= 320 then
                             bot:Action_AttackUnit(c, true)
                             return
                         end
@@ -1388,14 +1395,19 @@ function ____exports.DefendThink(bot, lane)
                 end
                 return
             end
-            if jmz.IsInRange(
+            -- Hold High Ground discipline: lock team-shared focus target so ALL defenders dump spells & attacks together,
+            -- without chasing fleeing enemies far down the low-ground ramp!
+            bot:SetTarget(focusTarget)
+            if targetDistToHub > 1280 and enemiesAtAncientNow == 0 and GetUnitToLocationDistance(bot, edgeInside) > 260 then
+                bot:Action_MoveToLocation(add(edgeInside, jmz.RandomForwardVector(110)))
+            elseif jmz.IsInRange(
                 bot,
-                enemiesNearHG[1],
+                focusTarget,
                 math.max(nSearchRange, 1200)
             ) then
-                bot:Action_AttackUnit(enemiesNearHG[1], true)
+                bot:Action_AttackUnit(focusTarget, true)
             else
-                bot:Action_AttackMove(enemiesNearHG[1]:GetLocation())
+                bot:Action_AttackMove(focusTarget:GetLocation())
             end
             return
         end

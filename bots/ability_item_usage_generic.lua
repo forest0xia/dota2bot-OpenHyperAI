@@ -7120,9 +7120,11 @@ X.ConsiderItemDesire['item_smoke_of_deceit'] = function(item)
 		return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 	end
 
-	if (nInRangeEnemy ~= nil and #nInRangeEnemy == 0)
-	or (nInRangeTower ~= nil and #nInRangeTower == 0)
+	if (nInRangeEnemy ~= nil and #nInRangeEnemy >= 1)
+	or (nInRangeTower ~= nil and #nInRangeTower >= 1)
 	then
+		isThereEnemyNearby = true
+	else
 		for _, allyHero in pairs(nInRangeAlly)
 		do
 			if J.IsValidHero(allyHero)
@@ -7145,6 +7147,15 @@ X.ConsiderItemDesire['item_smoke_of_deceit'] = function(item)
 		local nMode = bot:GetActiveMode()
 		local timeOfDay = J.CheckTimeOfDay()
 		hEffectTarget = bot
+
+		local gankOrder = Strategy.GetBotGankOrder(bot)
+		if gankOrder ~= nil and gankOrder.active and gankOrder.wantSmoke then
+			local needed = math.min(gankOrder.squadCount or 2, 3)
+			if (gankOrder.squadNearCarrier or 0) >= needed then
+				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+			end
+			return BOT_ACTION_DESIRE_NONE
+		end
 
 		if #nInRangeAlly >= 2
 		and (nMode == BOT_MODE_ROAM

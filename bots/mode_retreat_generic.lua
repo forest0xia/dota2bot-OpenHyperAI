@@ -452,6 +452,17 @@ function GetDesireHelper()
             local powerFear = RemapValClamped(localFight.ratio, 0.25, 0.68, 0.65, 0.35)
             nDesire = nDesire + powerFear
         end
+        -- Behind-game farming core proactive dodge: peel out EARLY when an enemy core/group approaches
+        -- so enemy gank rotations whiff instead of catching our farming carry in open field!
+        if not defendingAncient
+            and not Strategy.IsAssignedDefender(bot)
+            and Strategy.IsTeamBehind()
+            and J.GetPosition(bot) <= 2
+            and localFight.ratio < 0.98
+            and Strategy.IsLocationThreatenedByEnemyCoreOrGroup(bot, botLocation, 2100)
+        then
+            nDesire = math.max(nDesire, 0.84)
+        end
         if nAllyNearbyCount >= nEnemyNearbyCount or bWeAreStronger then
             if bot:HasModifier('modifier_oracle_false_promise_timer') and J.GetModifierTime(bot, 'modifier_oracle_false_promise_timer') > 2.0 and J.IsUnitNearby(bot, nAllyHeroes, 1200, 'npc_dota_hero_oracle', true) then
                 nDesire = nDesire - 0.25

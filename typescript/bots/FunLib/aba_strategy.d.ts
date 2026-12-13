@@ -90,7 +90,21 @@ export interface GankOrder {
     targetLoc?: Vector | null;
     shouldWaitForSquad?: boolean;
     squadCount?: number;
+    wantSmoke?: boolean;
+    smokeCarrierPid?: number | null;
+    smokeRallyLoc?: Vector | null;
+    squadNearCarrier?: number;
+    isSmoked?: boolean;
+    is41Split?: boolean;
+    isBehind?: boolean;
     desire: number;
+}
+
+export interface BehindState {
+    isBehind: boolean;
+    manageableDeficit: boolean;
+    nwDeficit: number;
+    powerRatio: number;
 }
 
 export interface TeamEconomySummary {
@@ -156,7 +170,16 @@ export function GetHighGroundStagingStatus(lane: Lane, laneFrontLoc: Vector): Hi
 export function EvaluateTowerDefense(bot: Unit, lane: Lane, building: Unit | null, tier: number): TowerDefenseEval;
 export function IsTowerUndefendable(tower: Unit | null): boolean;
 export function IsAssignedDefender(bot: Unit): boolean;
+export function IsHighGround3ManActive(): boolean;
+export function GetHighGroundFocusTarget(bot: Unit, lane: Lane, hubLoc: Vector): Unit | null;
+export function GetBehindState(): BehindState;
+export function IsTeamBehind(): boolean;
 export function IsBehindMidGame(): boolean;
+export function GetEnemyCoreAndClusterZones(maxAge?: number): any[];
+export function IsLocationThreatenedByEnemyCoreOrGroup(bot: Unit, loc: Vector | null, customRadius?: number): boolean;
+export function GetSafeFarmScore(bot: Unit, loc: Vector | null, isLane?: boolean): LuaMultiReturn<[number, boolean]>;
+export function PickBestSafeNeutralCamp(bot: Unit, availableCampList: any[]): any | null;
+export function GetDefensiveWardBonus(bot: Unit, spotLoc: Vector | null): number;
 export function HasActiveCarryFarmers(): boolean;
 export function GetBotGankOrder(bot: Unit): GankOrder;
 export function IsInGankSquad(bot: Unit): boolean;

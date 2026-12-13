@@ -187,7 +187,13 @@ function Generic.GetDesire()
 	end
 
 	-- Counterattack enemy heroes attacking this bot within 1200u, gated by real combat power & anti-tower-dive!
+	-- When behind outside own High Ground, Pos 1/2 carries avoid unfavorable open-field teamfights!
 	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
+	local behindOpenFieldCarry = Strategy.IsTeamBehind()
+		and J.GetPosition(bot) <= 2
+		and not Strategy.IsAssignedDefender(bot)
+		and J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) == 0
+	local minRatio = behindOpenFieldCarry and 1.12 or 0.72
 	for _, enemy in ipairs(nEnemyHeroes) do
 		if J.IsValidHero(enemy)
 		and not J.IsSuspiciousIllusion(enemy)
@@ -197,11 +203,11 @@ function Generic.GetDesire()
 		then
 			local nAllyNear = J.GetAlliesNearLoc(botLocation, 1200)
 			local nEnemyNear = J.GetEnemiesNearLoc(botLocation, 1200)
-			local freeKill = J.GetHP(enemy) < 0.25 and botHP > 0.35
+			local freeKill = J.GetHP(enemy) < 0.25 and botHP > 0.35 and (not behindOpenFieldCarry or #nEnemyNear <= #nAllyNear)
 			if freeKill then
 				return GetActualDesire(0.92)
 			end
-			if localFight.ratio >= 0.72 and #nEnemyNear <= #nAllyNear + 1 and botHP > 0.28 then
+			if localFight.ratio >= minRatio and #nEnemyNear <= #nAllyNear + (behindOpenFieldCarry and 0 or 1) and botHP > 0.28 then
 				local atkDesire = (localFight.ratio >= 0.95) and 0.88 or 0.72
 				return GetActualDesire(atkDesire)
 			end

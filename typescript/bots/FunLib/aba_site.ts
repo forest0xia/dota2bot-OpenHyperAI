@@ -403,6 +403,13 @@ export const GetPosition = function (bot: Unit): number {
     if (bot.assignedRole) {
         return bot.assignedRole;
     }
+    const [okRole, roleMod] = pcall(require, GetScriptDirectory() + "/FunLib/aba_role");
+    if (okRole && roleMod !== null && typeof (roleMod as any).GetPosition === "function") {
+        const p = (roleMod as any).GetPosition(bot);
+        if (p !== null && p !== undefined) {
+            return p;
+        }
+    }
     return 1;
 };
 export const IsSpecialFarmer = function (bot: Unit): boolean {
@@ -634,6 +641,9 @@ export const IsModeSuitableToFarm = function (bot: Unit): boolean {
 
 export const IsTimeToFarm = function (bot: Unit): boolean {
     if (DotaTime() < 5 * 60 || DotaTime() > 90 * 60) {
+        return false;
+    }
+    if (GetPosition(bot) >= 4 && (bot.GetLevel() < 12 || DotaTime() < (IsModeTurbo() ? 12 * 60 : 22 * 60))) {
         return false;
     }
 
@@ -1080,6 +1090,10 @@ ConsiderIsTimeToFarm["npc_dota_hero_phantom_lancer"] = function () {
 
 // Naga Siren
 ConsiderIsTimeToFarm["npc_dota_hero_naga_siren"] = function () {
+    const bot = GetBot();
+    if (GetPosition(bot) >= 4 || bot.GetLevel() < 5) {
+        return false;
+    }
     return ConsiderIsTimeToFarm["npc_dota_hero_phantom_lancer"]();
 };
 

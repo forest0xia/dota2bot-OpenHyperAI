@@ -125,7 +125,8 @@ function GetDesireHelper()
     end
 
 	local inTeamPush = Strategy.ShouldJoinPushCampaign(bot) or J.Utils.IsTeamPushingSecondTierOrHighGround(bot)
-	local nMaxWardDist = inTeamPush and 1400 or ((DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4800 or 3200)
+	local isBehind = Strategy.IsTeamBehind()
+	local nMaxWardDist = inTeamPush and 1400 or (isBehind and 5200 or ((DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4800 or 3200))
 	if DotaTime() >= 0 and J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
 		nMaxWardDist = math.min(nMaxWardDist, 1400)
 	end
@@ -135,7 +136,7 @@ function GetDesireHelper()
 
     ObserverWard = FindWardInSlots({ 'item_ward_observer', 'item_ward_dispenser' })
 
-    -- Observer: posture-aware scoring (offensive -> enemy jungle/push vision; defensive -> own jungle + enemy jungle gank entries)
+    -- Observer: posture-aware scoring (offensive -> enemy jungle/push vision; behind -> defensive jungle/choke vision guarding carries)
     if IsWardPlanable(ObserverWard) then
         local hAvailabeObserverWardSpots = W.GetAvailabeObserverWardSpots(bot)
         local teamObj = Strategy.GetTeamObjective()
@@ -148,7 +149,10 @@ function GetDesireHelper()
                 local dBot = GetUnitToLocationDistance(bot, spot.location)
                 if dBot <= nMaxWardDist then
                     local score = dBot
-                    if myAnc ~= nil and enAnc ~= nil then
+                    if isBehind then
+                        -- Behind-game defensive vision: prioritize own jungle entries, river chokes, & paths between enemy cores and our farming carries!
+                        score = score - Strategy.GetDefensiveWardBonus(bot, spot.location)
+                    elseif myAnc ~= nil and enAnc ~= nil then
                         local dOur = J.GetDistance(spot.location, myAnc:GetLocation())
                         local dEn = J.GetDistance(spot.location, enAnc:GetLocation())
                         local inEnemyHalf = dEn < dOur

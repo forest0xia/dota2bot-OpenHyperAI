@@ -1164,37 +1164,44 @@ function ItemPurchaseThink()
 		end
 	end
 
-	-- Smoke of Deceit
-	if J.GetPosition(bot) == 5 and botWorth < 10000
-	and Utils.CountBackpackEmptySpace(bot) >= 2
-	and GetItemStockCount('item_smoke_of_deceit') > 1
+	-- Smoke of Deceit (reliable post-laning purchases by Pos 5, or Pos 4 backup, for 3/4/5 smoke ganks!)
+	local myPosSmoke = J.GetPosition(bot)
+	local hasFreeSmokeSlot = (Item.GetEmptyInventoryAmount(bot) >= 1) or (Utils.CountBackpackEmptySpace(bot) >= 1)
+	if (myPosSmoke == 5 or myPosSmoke == 4)
+	and hasFreeSmokeSlot
+	and GetItemStockCount('item_smoke_of_deceit') >= 1
 	and botGold >= GetItemCost('item_smoke_of_deceit')
-	and Item.GetEmptyInventoryAmount(bot) >= 3
 	and Item.GetItemCharges(bot, 'item_smoke_of_deceit') == 0
 	and botCourierValue == 0
 	then
-		if DotaTime() < 0
-		and not initSmoke
-		then
-			local hasSmoke = false
-			for _, allyHero in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES))
-			do
-				if J.IsValidHero(allyHero)
-				and J.IsNotSelf(bot, allyHero)
-				and J.HasItem(allyHero, 'item_smoke_of_deceit')
-				then
-					hasSmoke = true
+		local teamHasSmoke = false
+		local pos5CanBuy = false
+		for _, allyHero in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES))
+		do
+			if J.IsValidHero(allyHero) then
+				for s = 0, 8 do
+					local it = allyHero:GetItemInSlot(s)
+					if it ~= nil and not it:IsNull() and it:GetName() == 'item_smoke_of_deceit' then
+						teamHasSmoke = true
+						break
+					end
+				end
+				if myPosSmoke == 4 and J.IsNotSelf(bot, allyHero) and allyHero:IsAlive() and J.GetPosition(allyHero) == 5 then
+					if Item.GetEmptyInventoryAmount(allyHero) >= 1 or Utils.CountBackpackEmptySpace(allyHero) >= 1 then
+						pos5CanBuy = true
+					end
 				end
 			end
+		end
 
-			if not hasSmoke
-			then
+		if not teamHasSmoke then
+			if DotaTime() < 0 and not initSmoke and myPosSmoke == 5 and GetItemStockCount('item_smoke_of_deceit') > 1 then
+				initSmoke = true
 				bot:ActionImmediate_PurchaseItem('item_smoke_of_deceit')
-			end
-		else
-			if not J.IsInLaningPhase()
-			then
-				bot:ActionImmediate_PurchaseItem('item_smoke_of_deceit')
+			elseif not J.IsInLaningPhase() then
+				if myPosSmoke == 5 or not pos5CanBuy or GetItemStockCount('item_smoke_of_deceit') >= 2 then
+					bot:ActionImmediate_PurchaseItem('item_smoke_of_deceit')
+				end
 			end
 		end
 	end

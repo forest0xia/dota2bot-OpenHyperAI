@@ -489,6 +489,13 @@ ____exports.GetPosition = function(bot)
     if bot.assignedRole then
         return bot.assignedRole
     end
+    local okRole, roleMod = pcall(require, GetScriptDirectory() .. "/FunLib/aba_role")
+    if okRole and roleMod ~= nil and type(roleMod.GetPosition) == "function" then
+        local p = roleMod.GetPosition(bot)
+        if p ~= nil then
+            return p
+        end
+    end
     return 1
 end
 ____exports.IsSpecialFarmer = function(bot)
@@ -657,6 +664,10 @@ ____exports.IsModeSuitableToFarm = function(bot)
 end
 ____exports.IsTimeToFarm = function(bot)
     if DotaTime() < 5 * 60 or DotaTime() > 90 * 60 then
+        return false
+    end
+    local myPos = ____exports.GetPosition(bot)
+    if myPos >= 4 and (bot:GetLevel() < 12 or DotaTime() < (IsModeTurbo() and 12 * 60 or 22 * 60)) then
         return false
     end
     local botName = bot:GetUnitName()
@@ -1000,6 +1011,10 @@ ____exports.ConsiderIsTimeToFarm.npc_dota_hero_phantom_lancer = function()
     return false
 end
 ____exports.ConsiderIsTimeToFarm.npc_dota_hero_naga_siren = function()
+    local bot = GetBot()
+    if ____exports.GetPosition(bot) >= 4 or bot:GetLevel() < 5 then
+        return false
+    end
     return ____exports.ConsiderIsTimeToFarm.npc_dota_hero_phantom_lancer()
 end
 ____exports.ConsiderIsTimeToFarm.npc_dota_hero_razor = function()

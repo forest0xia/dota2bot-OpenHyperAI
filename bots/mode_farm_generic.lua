@@ -219,10 +219,15 @@ function GetDesireHelper()
 		end
 	end
 
+	local isBehindCore = Strategy.IsTeamBehind() and J.GetPosition(bot) <= 2
+
     if #nAllyHeroes_attacking > 0 then
-        local nInRangeEnemy = J.GetEnemiesNearLoc(J.GetCenterOfUnits(nAllyHeroes_attacking), 1200)
+        local atkCenter = J.GetCenterOfUnits(nAllyHeroes_attacking)
+        local nInRangeEnemy = J.GetEnemiesNearLoc(atkCenter, 1200)
         if #nAllyHeroes_attacking + 1 >= #nInRangeEnemy then
-            return BOT_MODE_DESIRE_NONE
+            if not isBehindCore or Strategy.EvaluateAreaFight(atkCenter, 1500, bot).ratio >= 1.12 then
+                return BOT_MODE_DESIRE_NONE
+            end
         end
     end
 
@@ -233,7 +238,7 @@ function GetDesireHelper()
             local nInRangeEnemy = J.GetEnemiesNearLoc(member:GetLocation(), 1200)
             for _, enemy in pairs(nInRangeEnemy) do
                 if J.IsValidHero(enemy)
-                and (J.IsChasingTarget(enemy, bot) or enemy:GetAttackTarget() == member and J.GetHP(member) < 0.4)
+                and (J.IsChasingTarget(enemy, bot) or (enemy:GetAttackTarget() == member and J.GetHP(member) < 0.4 and (not isBehindCore or Strategy.EvaluateAreaFight(member:GetLocation(), 1400, bot).ratio >= 1.10)))
                 then
                     return BOT_MODE_DESIRE_NONE
                 end
@@ -243,7 +248,8 @@ function GetDesireHelper()
 
     local vTeamFightLocation = J.GetTeamFightLocation(bot)
     if vTeamFightLocation ~= nil and GetUnitToLocationDistance(bot, vTeamFightLocation) < 2500 then
-        if bot:GetLevel() >= 18 or not J.IsCore(bot) then
+        if (bot:GetLevel() >= 18 or not J.IsCore(bot))
+        and (not isBehindCore or Strategy.EvaluateAreaFight(vTeamFightLocation, 1600, bot).ratio >= 1.12) then
             return BOT_MODE_DESIRE_NONE
         end
     end
@@ -326,10 +332,17 @@ function GetDesireHelper()
 	then return BOT_MODE_DESIRE_NONE; end
 
 	-- Immediately yield farming when assigned to defend, in a gank squad, or our high ground/Ancient is under attack
+	-- (During manageable-deficit 3-man HG defense, unassigned split-farming carries keep farming unless Ancient is threatened!)
+	local ourAncFarm = GetAncient(team)
+	local enemiesAtAncFarm = (ourAncFarm ~= nil) and J.Utils.CountEnemyHeroesNear(ourAncFarm:GetLocation(), 1650) or 0
+	local hg3ManSkip = Strategy.IsHighGround3ManActive() and not Strategy.IsAssignedDefender(bot) and enemiesAtAncFarm == 0
 	if Strategy.IsAssignedDefender(bot)
 	or Strategy.IsInGankSquad(bot)
-	or J.Utils.CountEnemyHeroesOnHighGround(team) >= 1
-	or (GetAncient(team) ~= nil and J.Utils.CountEnemyHeroesNear(GetAncient(team):GetLocation(), 2600) >= 1)
+	or enemiesAtAncFarm >= 1
+	or (not hg3ManSkip and (
+		J.Utils.CountEnemyHeroesOnHighGround(team) >= 1
+		or (ourAncFarm ~= nil and J.Utils.CountEnemyHeroesNear(ourAncFarm:GetLocation(), 2600) >= 1)
+	))
 	then
 		return BOT_MODE_DESIRE_NONE
 	end
@@ -426,13 +439,13 @@ function GetDesireHelper()
 	or (teamObj ~= nil and teamObj.active and not behindMid and not Strategy.CanBotDeviateFromTeamObjective(bot)) then
 		nFarmCap = math.min(nFarmCap, 0.34)
 	elseif behindMid and myPos <= 2 and Strategy.CanBotDeviateFromTeamObjective(bot) then
-		-- Mid-game behind: empower the designated carry deviator to efficiently rotate safe lane <-> safe jungle
-		nFarmCap = math.max(nFarmCap, 0.56)
+		-- Behind-game split-farm doctrine: empower Pos 1 & Pos 2 to safely split-farm opposite quadrants & dodge enemy cores
+		nFarmCap = math.max(nFarmCap, 0.62)
 	elseif behindMid and myPos <= 2 then
-		-- Another player (e.g. human) already occupies the single deviator slot -> moderate farm cap
-		nFarmCap = math.min(nFarmCap, 0.44)
+		-- Another player occupies deviator slot during an active counter-push -> moderate farm cap
+		nFarmCap = math.min(nFarmCap, 0.48)
 	elseif behindMid and myPos == 3 then
-		-- Mid-game behind: Pos 3 prioritizes creating space with Pos 4/5 over passive jungling
+		-- Mid-game behind: Pos 3 prioritizes creating space / 3-man smoke ganks with Pos 4/5 over passive jungling
 		nFarmCap = math.min(nFarmCap, 0.38)
 	end
 
@@ -452,9 +465,9 @@ function GetDesireHelper()
 		end
 	end
 
-	-- Pause farming to defend threatened Tier 3+/Base towers (even vs solo hero) or defendable Tier 2 towers
+	-- Pause farming to defend threatened Tier 3+/Base towers (unless unassigned carry during 3-man HG defense!) or defendable T2
 	local team = GetTeam()
-	local t3PlusSlots = { TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }
+	local t3PlusSlots = hg3ManSkip and { TOWER_BASE_1, TOWER_BASE_2 } or { TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }
 	for _, slot in pairs(t3PlusSlots) do
 		local tw = GetTower(team, slot)
 		if tw ~= nil and tw:IsAlive() then
@@ -464,13 +477,15 @@ function GetDesireHelper()
 			end
 		end
 	end
-	local t2Slots = { TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }
-	for _, slot in pairs(t2Slots) do
-		local tw = GetTower(team, slot)
-		if tw ~= nil and tw:IsAlive() and tw:GetHealth() < tw:GetMaxHealth() and not Strategy.IsTowerUndefendable(tw) then
-			local nEnemiesAtTower = J.GetLastSeenEnemiesNearLoc(tw:GetLocation(), 1400)
-			if #nEnemiesAtTower >= 2 then
-				return BOT_MODE_DESIRE_NONE
+	if not (behindMid and myPos <= 2) then
+		local t2Slots = { TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }
+		for _, slot in pairs(t2Slots) do
+			local tw = GetTower(team, slot)
+			if tw ~= nil and tw:IsAlive() and tw:GetHealth() < tw:GetMaxHealth() and not Strategy.IsTowerUndefendable(tw) then
+				local nEnemiesAtTower = J.GetLastSeenEnemiesNearLoc(tw:GetLocation(), 1400)
+				if #nEnemiesAtTower >= 2 then
+					return BOT_MODE_DESIRE_NONE
+				end
 			end
 		end
 	end
@@ -481,7 +496,7 @@ function GetDesireHelper()
 	and (bot:GetUnitName() ~= 'npc_dota_hero_lone_druid_bear' or (bot:HasScepter() and not J.IsValid(LoneDruid.hero)))
 	and (DotaTime() > 8 * 60 or bot:GetLevel() >= 8 or ( bot:GetAttackRange() < 220 and bot:GetLevel() >= 6 ))
 	and networthAdvantage < 6000
-	and not J.IsLateGame()
+	and (not J.IsLateGame() or (behindMid and myPos <= 2))
 	then
 		if J.GetDistanceFromEnemyFountain(bot) > 4000
 		then
@@ -506,21 +521,29 @@ function GetDesireHelper()
 				and bot:GetNetWorth() < 15000
 			local nDeaths = GetHeroDeaths(bot:GetPlayerID())
 
-			-- When behind in mid-game, Pos 1/2 carries ALWAYS check safe lanes regardless of death count
-			-- so they alternate smoothly between safe lane waves and jungle camps!
+			-- When behind, Pos 1/2 carries pick the SAFEST lane FAR from enemy cores/groups & split from each other!
 			if (bEarlyGame and nDeaths < 5) or (behindMid and myPos <= 2) then
-				-- Find the closest SAFE lane front to farm (dynamically bounded by our nearest standing
-				-- allied tower via Strategy.IsLaneLocationSafeToFarm, regardless of ahead or behind!)
 				local bestLane = nil
 				local bestDist = 99999
+				local bestSafeScore = -999999
 				for _, lane in pairs({LANE_TOP, LANE_MID, LANE_BOT}) do
 					local laneFront = GetLaneFrontLocation(GetTeam(), lane, 0)
 					local dist = GetUnitToLocationDistance(bot, laneFront)
 					local nEnemiesAtLane = J.GetLastSeenEnemiesNearLoc(laneFront, 1800)
 					local laneSafe = Strategy.IsLaneLocationSafeToFarm(lane, laneFront)
-					if #nEnemiesAtLane == 0 and laneSafe and dist < bestDist then
-						bestDist = dist
-						bestLane = lane
+					if #nEnemiesAtLane == 0 and laneSafe then
+						if behindMid and myPos <= 2 then
+							if not Strategy.IsLocationThreatenedByEnemyCoreOrGroup(bot, laneFront) then
+								local sc, isSafe = Strategy.GetSafeFarmScore(bot, laneFront, true)
+								if isSafe and sc > bestSafeScore then
+									bestSafeScore = sc
+									bestLane = lane
+								end
+							end
+						elseif dist < bestDist then
+							bestDist = dist
+							bestLane = lane
+						end
 					end
 				end
 
@@ -532,11 +555,20 @@ function GetDesireHelper()
 			end
 
 			-- Late game or dangerous lanes: farm jungle camps
-			-- Mid-game behind: Pos 3 leaves allied-half safe jungle camps to Pos 1/2 carries!
+			-- Behind-game: Pos 3 leaves allied-half safe jungle camps to Pos 1/2 carries!
 			if behindMid and myPos == 3 and carriesNeedFarm then
 				return BOT_MODE_DESIRE_NONE
 			end
-			if preferedCamp == nil then preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp);end
+			if behindMid and myPos <= 2 then
+				if preferedCamp ~= nil and preferedCamp.cattr ~= nil and Strategy.IsLocationThreatenedByEnemyCoreOrGroup(bot, preferedCamp.cattr.location) then
+					preferedCamp = nil
+				end
+				if preferedCamp == nil then
+					preferedCamp = Strategy.PickBestSafeNeutralCamp(bot, availableCamp)
+				end
+			elseif preferedCamp == nil then
+				preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp)
+			end
 
 			if preferedCamp ~= nil then
 				-- Don't farm a camp where an ally is already farming
@@ -572,7 +604,11 @@ function GetDesireHelper()
 			return BOT_MODE_DESIRE_NONE
 		end
 		hLaneCreepList = bot:GetNearbyLaneCreeps(1600, true)
-		if preferedCamp == nil then preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp) end
+		if behindMid and myPos <= 2 then
+			if preferedCamp == nil then preferedCamp = Strategy.PickBestSafeNeutralCamp(bot, availableCamp) end
+		elseif preferedCamp == nil then
+			preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp)
+		end
 		return Min(BOT_MODE_DESIRE_LOW, nFarmCap)
 	end
 

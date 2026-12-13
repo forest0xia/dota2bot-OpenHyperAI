@@ -131,6 +131,8 @@ local State = {
 	chatCooldown = {},   -- [key] = lastGameTime
 	undefendable = {},   -- [lane] = { untilTime, tower }
 	assignedDefenders = {}, -- [pid] = { lane, untilTime }
+	hg3ManDefense = nil, -- { active, lane, assignedIds, untilTime }
+	hgFocusTarget = {},  -- [lane] = { unit, pid, lockUntil }
 
 	gankPlan = nil,
 	lastGankPlanEval = -100,
@@ -1511,17 +1513,18 @@ function S.GetTeamObjective()
 	local posture = isOffensive and "offensive" or "defensive"
 	local obj = nil
 
-	-- 1. Base Defense (0 deviators)
+	-- 1. Base Defense (0 deviators unless manageable-deficit 3-man HG defense is active!)
 	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
 	or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2200) >= 1) then
+		local ancientDirectThreat = (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 1650) >= 1)
 		obj = {
 			active = true,
 			posture = "defensive",
 			type = "defend",
 			lane = LANE_MID,
-			targetTier = 4,
+			targetTier = ancientDirectThreat and 4 or 3,
 			loc = ourAnc and ourAnc:GetLocation() or J.GetTeamFountain(),
-			allowDeviator = false,
+			allowDeviator = (not ancientDirectThreat) and S.IsHighGround3ManActive(),
 		}
 	-- 2. Tormentor commitment (0 deviators)
 	elseif S.GetTormentorLockLevel() ~= "none" then
@@ -1644,6 +1647,25 @@ function S.CanBotDeviateFromTeamObjective(bot)
 	if not obj.allowDeviator then
 		return false
 	end
+
+	local pid = bot:GetPlayerID()
+	-- Manageable-deficit 3-man HG defense: unassigned split-farming carries stay out on safe map!
+	if obj.type == "defend" and S.IsHighGround3ManActive() then
+		return not S.IsAssignedDefender(bot)
+	end
+
+	-- Behind-game split-farm doctrine: when behind and NOT in an active committed team push campaign,
+	-- allow BOTH Pos 1 & Pos 2 cores (not assigned to defend/gank) to split-farm separate safe quadrants!
+	local behindState = S.GetBehindState()
+	local inActivePushCamp = (State.pushCampaign ~= nil and State.pushCampaign.active)
+	if behindState.isBehind and not inActivePushCamp and obj.type ~= "defend" then
+		local ally = State.allies[pid]
+		local myPos = (ally ~= nil and ally.pos) or J.GetPosition(bot)
+		if myPos <= 2 and not S.IsAssignedDefender(bot) and not S.IsInGankSquad(bot) then
+			return true
+		end
+	end
+
 	if obj.humanDeviating then
 		-- Human player already takes the team's single allowed deviator slot -> ALL 4 bots must stay united!
 		State.designatedDeviatorPid = nil
@@ -1651,7 +1673,6 @@ function S.CanBotDeviateFromTeamObjective(bot)
 	end
 
 	local now = DotaTime()
-	local pid = bot:GetPlayerID()
 	-- Keep sticky single designated deviator for 12s while alive & still eligible
 	if State.designatedDeviatorPid ~= nil and now < State.designatedDeviatorUntil then
 		local cur = State.allies[State.designatedDeviatorPid]
@@ -2365,6 +2386,9 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 		-- During laning phase, let standard laning + retreat handle normal 1v1 / 2v2 lanes on T1
 		local inLaningWindow = now < (turbo and (5.5 * 60) or (11 * 60))
 		if attackerCount == 0 or (inLaningWindow and tier == 1 and attackerCount <= 2) then
+			if State.hg3ManDefense ~= nil and State.hg3ManDefense.lane == lane then
+				State.hg3ManDefense = nil
+			end
 			eval = {
 				decision = "no_heroes",
 				attackerCount = 0,
@@ -2490,20 +2514,87 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 				local assignedIds = {}
 
 				if tier >= 3 then
-					for _, r in ipairs(botResponders) do
-						assignedIds[r.pid] = true
-						State.assignedDefenders[r.pid] = { lane = lane, untilTime = now + 2.0 }
+					local myTeamDef = GetTeam()
+					local ourAncDef = GetAncient(myTeamDef)
+					local enemiesAtAncDef = (ourAncDef ~= nil) and J.Utils.CountEnemyHeroesNear(ourAncDef:GetLocation(), 1650) or 0
+					local behindState = S.GetBehindState()
+
+					-- Count how many of our 3 lanes still have standing barracks (avoid leaving last lane to mega creeps)
+					local unrazedAlliedLanes = 0
+					for _, lnCheck in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+						local rSlots = LANE_RAX_SLOTS[lnCheck]
+						local b1 = GetBarracks(myTeamDef, rSlots[1])
+						local b2 = GetBarracks(myTeamDef, rSlots[2])
+						if (b1 ~= nil and b1:IsAlive()) or (b2 ~= nil and b2:IsAlive()) then
+							unrazedAlliedLanes = unrazedAlliedLanes + 1
+						end
 					end
-					eval = {
-						decision = "must_defend",
-						attackerCount = attackerCount,
-						attackerNW = attackerNW,
-						totalRespondNW = totalRespondNW,
-						botRespondNW = botRespondNW,
-						assignedIds = assignedIds,
-						undefendable = false,
-						needHuman = needHuman,
-					}
+
+					-- Check if we have at least one distant farming Pos 1/2 carry who can safely keep farming
+					local hasDistantFarmingCarry = false
+					for _, r in ipairs(botResponders) do
+						if r.ally.pos <= 2 and r.dist > 2800 then
+							hasDistantFarmingCarry = true
+							break
+						end
+					end
+
+					-- Manageable-deficit 3-man High-Ground defense:
+					-- When behind with a manageable deficit on T3/Barracks (Ancient/T4 safe, >=4 alive allies, >=2 lanes intact),
+					-- assign 3 defenders (Pos 3/4/5 + closest HG wave-clearers) to hold HG & focus-fire burst 1-2 enemies,
+					-- while letting 1-2 distant Pos 1/2 carries keep safely split-farming!
+					local use3ManHG = (tier == 3)
+						and (enemiesAtAncDef == 0)
+						and behindState.manageableDeficit
+						and ((#botResponders + #humanResponders) >= 4)
+						and (unrazedAlliedLanes >= 2)
+						and hasDistantFarmingCarry
+
+					if use3ManHG then
+						local slotsNeeded = math.max(1, 3 - (humanAlreadyThere and #humanResponders or 0))
+						table.sort(botResponders, function(x, y)
+							local px = x.dist + ((x.ally.pos <= 2 and x.dist > 2800) and 6500 or (x.ally.pos <= 2 and 600 or 0))
+							local py = y.dist + ((y.ally.pos <= 2 and y.dist > 2800) and 6500 or (y.ally.pos <= 2 and 600 or 0))
+							return px < py
+						end)
+						for idx = 1, math.min(slotsNeeded, #botResponders) do
+							local r = botResponders[idx]
+							assignedIds[r.pid] = true
+							State.assignedDefenders[r.pid] = { lane = lane, untilTime = now + 2.0 }
+						end
+						State.hg3ManDefense = {
+							active = true,
+							lane = lane,
+							assignedIds = assignedIds,
+							untilTime = now + 2.0,
+						}
+						eval = {
+							decision = "defend_hg_3man",
+							attackerCount = attackerCount,
+							attackerNW = attackerNW,
+							totalRespondNW = totalRespondNW,
+							botRespondNW = botRespondNW,
+							assignedIds = assignedIds,
+							undefendable = false,
+							needHuman = false,
+						}
+					else
+						State.hg3ManDefense = nil
+						for _, r in ipairs(botResponders) do
+							assignedIds[r.pid] = true
+							State.assignedDefenders[r.pid] = { lane = lane, untilTime = now + 2.0 }
+						end
+						eval = {
+							decision = "must_defend",
+							attackerCount = attackerCount,
+							attackerNW = attackerNW,
+							totalRespondNW = totalRespondNW,
+							botRespondNW = botRespondNW,
+							assignedIds = assignedIds,
+							undefendable = false,
+							needHuman = needHuman,
+						}
+					end
 				elseif attackerCount <= 2 then
 					local behindMid = S.IsBehindMidGame()
 					local carryPullPenalty = behindMid and 3600 or 2200
@@ -2565,6 +2656,8 @@ function S.EvaluateTowerDefense(bot, lane, building, tier)
 	local desire = 0
 	if eval.decision == "must_defend" then
 		desire = 0.96
+	elseif eval.decision == "defend_hg_3man" then
+		desire = isAssigned and 0.96 or 0
 	elseif eval.decision == "defend_group" and isAssigned then
 		desire = 0.86
 	elseif eval.decision == "defend_proportional" and isAssigned then
@@ -2612,27 +2705,381 @@ function S.IsAssignedDefender(bot)
 	return entry ~= nil and DotaTime() <= (entry.untilTime or -1)
 end
 
--- True in mid-game when behind: Pos 1/2 carries should rotate lane<->jungle to catch up,
--- while Pos 3/4/5 form a tempo/space-making squad (gank/defend/ward/opposite-lane pressure).
-function S.IsBehindMidGame()
+function S.IsHighGround3ManActive()
+	return State.hg3ManDefense ~= nil
+		and State.hg3ManDefense.active == true
+		and DotaTime() <= (State.hg3ManDefense.untilTime or -1)
+end
+
+-- Team-shared sticky High-Ground focus-fire target selector:
+-- Ensures all HG defenders (especially the 3-man HG squad) coordinate stuns, nukes, and attacks onto
+-- the EXACT SAME killable/exposed enemy stepping onto High Ground or hitting T3/Barracks!
+function S.GetHighGroundFocusTarget(bot, lane, hubLoc)
+	if bot == nil or hubLoc == nil then return nil end
+	S.UpdateTracker()
+	local now = DotaTime()
+	local myTeam = GetTeam()
+	local ourAnc = GetAncient(myTeam)
+	local ourAncLoc = ourAnc and ourAnc:GetLocation() or nil
+
+	local function IsUnkillableImmune(u)
+		return u:HasModifier('modifier_abaddon_borrowed_time')
+			or u:HasModifier('modifier_necrolyte_reapers_scythe')
+			or u:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
+			or u:HasModifier('modifier_ursa_enrage')
+			or u:HasModifier('modifier_item_aeon_disk_buff')
+			or u:HasModifier('modifier_oracle_false_promise_timer')
+			or u:HasModifier('modifier_dazzle_shallow_grave')
+	end
+
+	local prev = State.hgFocusTarget[lane]
+	local stickyPid = nil
+	if prev ~= nil and now <= (prev.lockUntil or -1) and prev.unit ~= nil and J.IsValidHero(prev.unit) and prev.unit:IsAlive() then
+		if J.CanBeAttacked(prev.unit) and not prev.unit:IsInvulnerable() and not IsUnkillableImmune(prev.unit) then
+			if GetUnitToLocationDistance(prev.unit, hubLoc) <= 1450 then
+				stickyPid = prev.pid
+			end
+		end
+	end
+
+	local enemies = J.GetEnemiesNearLoc(hubLoc, 1650) or {}
+	local bestTarget = nil
+	local bestScore = -999999
+	for _, e in ipairs(enemies) do
+		if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and e:IsAlive() and J.CanBeAttacked(e) and not e:IsInvulnerable() then
+			local dHub = GetUnitToLocationDistance(e, hubLoc)
+			local hpPct = J.GetHP(e)
+			local curHP = math.max(1, e:GetHealth() or 1000)
+			local score = 0
+
+			-- Heavily prioritize enemies actually stepping onto High Ground / inside tower range (<= 950u)
+			local onHG = (ourAncLoc ~= nil and GetUnitToLocationDistance(e, ourAncLoc) <= 4400)
+			if dHub <= 950 or onHG then
+				score = score + 450
+			elseif dHub > 1250 then
+				score = score - 360
+			end
+
+			-- Strongly prefer killable / burst-able targets over full-HP raid-boss tanks
+			score = score + (1 - hpPct) * 650 + (2400 / math.max(700, curHP)) * 320
+
+			-- Punish enemies actively hitting our T3/Barracks/Ancient
+			local atkT = e:GetAttackTarget()
+			if atkT ~= nil and not atkT:IsNull() and atkT:IsBuilding() and atkT:GetTeam() == myTeam then
+				score = score + 260
+			end
+
+			-- Bonus for killable high-NW cores
+			local eRec = State.enemies[e:GetPlayerID()]
+			if eRec ~= nil and eRec.nw >= 8000 and (curHP <= 2600 or hpPct < 0.72) then
+				score = score + 180
+			end
+
+			if IsUnkillableImmune(e) then
+				score = score - 1800
+			end
+
+			if stickyPid ~= nil and e:GetPlayerID() == stickyPid then
+				score = score + 260
+			end
+
+			if score > bestScore then
+				bestScore = score
+				bestTarget = e
+			end
+		end
+	end
+
+	if bestTarget ~= nil then
+		State.hgFocusTarget[lane] = {
+			unit = bestTarget,
+			pid = bestTarget:GetPlayerID(),
+			lockUntil = now + 2.2,
+		}
+	else
+		State.hgFocusTarget[lane] = nil
+	end
+	return bestTarget
+end
+
+-- Unified behind-game assessment (does NOT prematurely turn off when J.IsLateGame() triggers!)
+function S.GetBehindState()
 	S.UpdateTracker()
 	local now = DotaTime()
 	local turbo = IsTurbo()
 	local startT = turbo and (5.5 * 60) or (10 * 60)
-	if now < startT or J.IsLateGame() then
-		return false
+	if now < startT then
+		return { isBehind = false, manageableDeficit = false, nwDeficit = 0, powerRatio = 1.0 }
 	end
-	if State.pushCampaign ~= nil and State.pushCampaign.active then
+	if State.pushCampaign ~= nil and State.pushCampaign.active and not State.pushCampaign.isCounterPush then
+		return { isBehind = false, manageableDeficit = false, nwDeficit = 0, powerRatio = 1.0 }
+	end
+	local teamPower = S.EvaluateTeamCombatPower()
+	local nwDeficit = math.max(0, (State.totalEnemyNW or 0) - (State.totalAllyNW or 0))
+	local minDeficit = turbo and 3500 or 3000
+	local isBehind = (teamPower.ratio < 0.92) or (nwDeficit >= minDeficit)
+	local maxManageable = turbo and 15000 or 14000
+	local manageableDeficit = isBehind and (teamPower.ratio >= 0.64) and (nwDeficit <= maxManageable)
+	return {
+		isBehind = isBehind,
+		manageableDeficit = manageableDeficit,
+		nwDeficit = nwDeficit,
+		powerRatio = teamPower.ratio,
+	}
+end
+
+function S.IsTeamBehind()
+	return S.GetBehindState().isBehind
+end
+
+-- True when behind post-laning (not under direct Ancient siege):
+-- Pos 1/2 carries split-farm safe lanes/jungle avoiding enemy cores,
+-- while Pos 3/4/5 ward defensively, hold 3-man HG when manageable, or 3-man smoke gank split enemies!
+function S.IsBehindMidGame()
+	local behind = S.GetBehindState()
+	if not behind.isBehind then
 		return false
 	end
 	local myTeam = GetTeam()
 	local ourAncient = GetAncient(myTeam)
-	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
-	or (ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2400) >= 1) then
+	if ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 1650) >= 1 then
 		return false
 	end
-	local teamPower = S.EvaluateTeamCombatPower()
-	return teamPower.ratio < 0.92
+	if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1 and not S.IsHighGround3ManActive() then
+		return false
+	end
+	return true
+end
+
+-- Identify recently seen enemy cores & multi-hero clusters so behind carries dodge them and make rotations whiff!
+function S.GetEnemyCoreAndClusterZones(maxAge)
+	S.UpdateTracker()
+	local ageLimit = maxAge or 18.0
+	local aliveEnemies = {}
+	local sumNW = 0
+	for pid, enemy in pairs(State.enemies) do
+		if enemy.alive then
+			aliveEnemies[#aliveEnemies + 1] = enemy
+			sumNW = sumNW + (enemy.nw or 0)
+		end
+	end
+	table.sort(aliveEnemies, function(a, b) return (a.nw or 0) > (b.nw or 0) end)
+	local topCorePids = {}
+	for i = 1, math.min(2, #aliveEnemies) do
+		topCorePids[aliveEnemies[i].pid] = true
+	end
+	local avgNW = (#aliveEnemies > 0) and (sumNW / #aliveEnemies) or 0
+
+	local zones = {}
+	for _, enemy in ipairs(aliveEnemies) do
+		if enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= ageLimit then
+			local othersNear = 0
+			for _, other in ipairs(aliveEnemies) do
+				if other.pid ~= enemy.pid and other.lastLoc ~= nil and (other.lastLoc.x ~= 0 or other.lastLoc.y ~= 0) and other.lastSeenAgo <= ageLimit then
+					if J.GetDistance(enemy.lastLoc, other.lastLoc) <= 2200 then
+						othersNear = othersNear + 1
+					end
+				end
+			end
+			local isCore = (topCorePids[enemy.pid] == true) or (avgNW > 0 and enemy.nw >= avgNW * 1.15)
+			local isCluster = (othersNear >= 1)
+			zones[#zones + 1] = {
+				pid = enemy.pid,
+				loc = enemy.lastLoc,
+				isCore = isCore,
+				isCluster = isCluster,
+				clusterSize = othersNear + 1,
+				nw = enemy.nw,
+				age = enemy.lastSeenAgo,
+				radius = isCluster and 4000 or (isCore and 3600 or 2600),
+			}
+		end
+	end
+	return zones
+end
+
+function S.IsLocationThreatenedByEnemyCoreOrGroup(bot, loc, customRadius)
+	if loc == nil then return false end
+	local zones = S.GetEnemyCoreAndClusterZones(14.0)
+	local safeEnemies = 0
+	for _, enemy in pairs(State.enemies) do
+		if not enemy.alive then
+			safeEnemies = safeEnemies + 1
+		elseif enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 8.0 then
+			if J.GetDistance(enemy.lastLoc, loc) >= 4500 then
+				safeEnemies = safeEnemies + 1
+			end
+		end
+	end
+	if safeEnemies >= 4 then
+		return false
+	end
+	for _, z in ipairs(zones) do
+		if z.isCore or z.isCluster then
+			local r = customRadius or (z.isCluster and 3200 or 2800)
+			if J.GetDistance(loc, z.loc) <= r then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Scores a candidate farm spot (lane front or neutral camp) for behind-game split-farming:
+-- Higher = safer, further from enemy cores/groups, and better separated from our other farming cores!
+function S.GetSafeFarmScore(bot, loc, isLane)
+	if bot == nil or loc == nil then return -999999, false end
+	S.UpdateTracker()
+	local myTeam = GetTeam()
+	local ourAnc = GetAncient(myTeam)
+	local enAnc = GetAncient(GetOpposingTeam())
+	local botPid = bot:GetPlayerID()
+	local myPos = J.GetPosition(bot)
+	local score = 0
+	local isSafe = true
+
+	-- 1. Avoid recently seen enemy cores & enemy clusters; reward opposite-quadrant farm so enemy whiffs!
+	local zones = S.GetEnemyCoreAndClusterZones(18.0)
+	for _, z in ipairs(zones) do
+		local d = J.GetDistance(loc, z.loc)
+		if (z.isCore or z.isCluster) and d < 2600 then
+			score = score - 5200 - (2600 - d)
+			if z.age <= 12.0 then
+				isSafe = false
+			end
+		elseif d < z.radius then
+			local mult = z.isCluster and 1.35 or (z.isCore and 1.15 or 0.65)
+			score = score - (z.radius - d) * mult
+		else
+			-- Opposite side of map from enemy carry/group = huge safety & makes enemy rotations whiff
+			local weight = (z.isCore or z.isCluster) and 0.48 or 0.20
+			score = score + math.min(2400, (d - z.radius) * weight)
+		end
+	end
+
+	-- 2. Split-farm spread: keep Pos 1 and Pos 2 in DIFFERENT safe quadrants!
+	for pid, ally in pairs(State.allies) do
+		if pid ~= botPid and ally.alive and ally.pos <= 3 then
+			local allyFarmLoc = (ally.unit ~= nil and not ally.unit:IsNull() and ally.unit.farmLocation) or ally.loc
+			if allyFarmLoc ~= nil then
+				local dAlly = J.GetDistance(loc, allyFarmLoc)
+				if dAlly < 2400 then
+					score = score - 2600 - (2400 - dAlly) * 0.5
+					if ally.pos == 1 and myPos >= 2 then
+						score = score - 1400
+					end
+				end
+			end
+		end
+	end
+
+	-- 3. Fog safety: penalize enemy-half farming when enemies are missing in fog; reward allied-half safety
+	if ourAnc ~= nil and enAnc ~= nil then
+		local dOur = J.GetDistance(loc, ourAnc:GetLocation())
+		local dEn = J.GetDistance(loc, enAnc:GetLocation())
+		local inEnemyHalf = dEn < dOur
+		local missingAlive = 0
+		for _, enemy in pairs(State.enemies) do
+			if enemy.alive and enemy.lastSeenAgo > 8.0 then
+				missingAlive = missingAlive + 1
+			end
+		end
+		if inEnemyHalf and missingAlive >= 2 then
+			score = score - 2600
+		elseif not inEnemyHalf and dOur >= 1800 and dOur <= 7400 then
+			score = score + 850
+		end
+	end
+
+	-- 4. Distance tie-breaker (prefer closer among equally safe opposite-quadrant options)
+	local distBot = GetUnitToLocationDistance(bot, loc)
+	score = score - distBot * (isLane and 0.28 or 0.35)
+	return score, isSafe
+end
+
+-- Behind-game neutral camp selector: maximizes distance from enemy cores/clusters and splits Pos 1 vs Pos 2
+function S.PickBestSafeNeutralCamp(bot, availableCampList)
+	if bot == nil or availableCampList == nil or #availableCampList == 0 then return nil end
+	local botLvl = bot:GetLevel()
+	local bestCamp = nil
+	local bestScore = -999999
+	for _, camp in ipairs(availableCampList) do
+		if camp ~= nil and camp.cattr ~= nil and camp.cattr.location ~= nil then
+			local loc = camp.cattr.location
+			local isAncient = (camp.type == "ancient") or (J.Site ~= nil and J.Site.IsAncientCamp ~= nil and J.Site.IsAncientCamp(camp))
+			if botLvl >= 10 or not isAncient then
+				-- Never steal a camp another ally is already actively farming right next to
+				local occupied = false
+				for _, ally in pairs(J.GetAlliesNearLoc(loc, 850) or {}) do
+					if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() and J.IsFarming(ally) then
+						occupied = true
+						break
+					end
+				end
+				if not occupied then
+					local sc, isSafe = S.GetSafeFarmScore(bot, loc, false)
+					if isSafe and sc > bestScore then
+						bestScore = sc
+						bestCamp = camp
+					end
+				end
+			end
+		end
+	end
+	return bestCamp
+end
+
+-- Defensive observer ward scoring bonus when behind:
+-- Prioritize own jungle entrances / triangle / river chokes watching enemy carry & group approach paths!
+function S.GetDefensiveWardBonus(bot, spotLoc)
+	if bot == nil or spotLoc == nil then return 0 end
+	S.UpdateTracker()
+	local myTeam = GetTeam()
+	local ourAnc = GetAncient(myTeam)
+	local enAnc = GetAncient(GetOpposingTeam())
+	if ourAnc == nil or enAnc == nil then return 0 end
+
+	local dOur = J.GetDistance(spotLoc, ourAnc:GetLocation())
+	local dEn = J.GetDistance(spotLoc, enAnc:GetLocation())
+	local inEnemyHalf = dEn < dOur
+	local bonus = 0
+
+	if not inEnemyHalf and dOur >= 2000 and dOur <= 7400 then
+		bonus = bonus + 2200
+	elseif inEnemyHalf and dEn < 4200 and not J.IsRealInvisible(bot) then
+		-- Avoid suicidal deep enemy-half warding while behind
+		bonus = bonus - 2600
+	elseif inEnemyHalf then
+		bonus = bonus + 400
+	end
+
+	-- Extra priority if spot guards the approach toward our split-farming Pos 1/2 carries or spots enemy cores!
+	local zones = S.GetEnemyCoreAndClusterZones(20.0)
+	for _, ally in pairs(State.allies) do
+		if ally.alive and ally.pos <= 2 then
+			local carryLoc = (ally.unit ~= nil and not ally.unit:IsNull() and ally.unit.farmLocation) or ally.loc
+			if carryLoc ~= nil then
+				local dCarry = J.GetDistance(spotLoc, carryLoc)
+				if dCarry >= 1100 and dCarry <= 3600 then
+					bonus = bonus + 900
+					-- Even higher if spot sits between a recently-seen enemy core/cluster and our carry!
+					for _, z in ipairs(zones) do
+						if z.isCore or z.isCluster then
+							local dEnemyCarry = J.GetDistance(z.loc, carryLoc)
+							local dSpotEnemy = J.GetDistance(spotLoc, z.loc)
+							if dSpotEnemy < dEnemyCarry and dCarry < dEnemyCarry then
+								bonus = bonus + 850
+								break
+							end
+						end
+					end
+					break
+				end
+			end
+		end
+	end
+
+	return bonus
 end
 
 -- True while at least one Pos 1 or Pos 2 carry still needs farm (not yet 6-slotted)
@@ -2663,30 +3110,94 @@ local function CountOtherEnemiesNear(targetPid, loc, radius)
 	return c
 end
 
-local function BuildGankSquad(planKind, targetLoc, targetPower, behindMid)
+local function FindSmokeInAnySlot(unit)
+	if unit == nil or unit:IsNull() then return nil, -1 end
+	for i = 0, 8 do
+		local it = unit:GetItemInSlot(i)
+		if it ~= nil and not it:IsNull() and it:GetName() == 'item_smoke_of_deceit' then
+			return it, i
+		end
+	end
+	return nil, -1
+end
+
+local function ComputeSafeSmokeRallyLoc(squadList, targetLoc)
+	local myTeam = GetTeam()
+	local fountain = J.GetTeamFountain()
+	local sx, sy, cnt = 0, 0, 0
+	for _, pid in ipairs(squadList or {}) do
+		local ally = State.allies[pid]
+		if ally ~= nil and ally.alive and ally.loc ~= nil then
+			sx = sx + ally.loc.x
+			sy = sy + ally.loc.y
+			cnt = cnt + 1
+		end
+	end
+	local rally = (cnt > 0) and Vector(sx / cnt, sy / cnt, 128) or fountain
+	-- Ensure smoke rally point is safely outside enemy hero & tower break range (>= 1450u)
+	local unsafe = (targetLoc ~= nil and J.GetDistance(rally, targetLoc) < 1500)
+	if not unsafe then
+		for _, enemy in pairs(State.enemies) do
+			if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 12.0 then
+				if J.GetDistance(rally, enemy.lastLoc) < 1450 then
+					unsafe = true
+					break
+				end
+			end
+		end
+	end
+	if not unsafe then
+		local enTeam = GetOpposingTeam()
+		for _, slot in ipairs({ TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1, TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2, TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3 }) do
+			local tw = GetTower(enTeam, slot)
+			if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(rally, tw:GetLocation()) < 1450 then
+				unsafe = true
+				break
+			end
+		end
+	end
+	if unsafe and fountain ~= nil then
+		rally = J.VectorTowards(rally, fountain, 750)
+	end
+	return rally
+end
+
+local function BuildGankSquad(planKind, targetLoc, targetPower, behindMid, strictPos345)
 	local candidates = {}
+	local pos345Count = 0
 	for pid, ally in pairs(State.allies) do
 		if ally.alive and not ally.isHuman and ally.loc ~= nil
-		and ally.hp >= 0.60 and ally.mp >= 0.25
+		and ally.hp >= 0.55 and ally.mp >= 0.25
+		and not S.IsAssignedDefender(ally.unit) then
+			if ally.pos >= 3 then
+				pos345Count = pos345Count + 1
+			end
+		end
+	end
+
+	for pid, ally in pairs(State.allies) do
+		if ally.alive and not ally.isHuman and ally.loc ~= nil
+		and ally.hp >= 0.55 and ally.mp >= 0.25
 		and not S.IsAssignedDefender(ally.unit) then
 			local dist = J.GetDistance(ally.loc, targetLoc)
-			local maxDist = (planKind == "space_push") and 7200 or 6200
+			local maxDist = (planKind == "space_push") and 7200 or (behindMid and 7800 or 6200)
 			local allowThisRole = true
 			if planKind == "space_push" then
 				allowThisRole = (ally.pos >= 3)
-			elseif behindMid then
-				-- Never pull Pos 1 out of comeback farm; only include Pos 2 if right next to a free gank
+			elseif behindMid or strictPos345 then
+				-- Behind-game 3-man Pos 3/4/5 smoke-gank squad: NEVER pull Pos 1 out of split-farm;
+				-- keep Pos 2 farming too whenever Pos 3/4/5 can form the 3-man squad (or Pos 2 isn't right next to a free kill).
 				if ally.pos == 1 then
 					allowThisRole = false
-				elseif ally.pos == 2 and (planKind ~= "hunt_hero" or dist > 2200) then
+				elseif ally.pos == 2 and (strictPos345 or pos345Count >= 3 or planKind ~= "hunt_hero" or dist > 1800) then
 					allowThisRole = false
 				end
 			end
 			if allowThisRole and dist <= maxDist then
-				local roleBonus = (behindMid and ally.pos >= 3) and 1.80
+				local roleBonus = ((behindMid or strictPos345) and ally.pos >= 3) and 2.10
 					or ((ally.pos == 2 or ally.pos == 3 or ally.pos == 4) and 1.25 or 1.0)
 				local pwr = S.ComputeHeroPower(ally.nw, ally.level, ally.hp)
-				local score = (pwr * roleBonus) / (1 + dist / 2500)
+				local score = (pwr * roleBonus) / (1 + dist / 2800)
 				candidates[#candidates + 1] = { pid = pid, ally = ally, power = pwr, dist = dist, score = score }
 			end
 		end
@@ -2708,14 +3219,14 @@ local function BuildGankSquad(planKind, targetLoc, targetPower, behindMid)
 		squadBasePower = squadBasePower + c.power
 		local effPower = ApplyNumbersMultiplier(squadBasePower, #squadList, 1)
 		-- When behind or space-pushing, prefer gathering all 3 (Pos 3/4/5) for full 1.44x chain-CC power
-		if not behindMid and planKind ~= "space_push" and #squadList >= 2 and effPower >= targetPower * 1.25 then
+		if not behindMid and not strictPos345 and planKind ~= "space_push" and #squadList >= 2 and effPower >= targetPower * 1.25 then
 			break
 		end
 	end
 
 	local finalSquadPower = ApplyNumbersMultiplier(squadBasePower, #squadList, 1)
-	-- 3-man chain-CC squad can reliably pick off a lone higher-NW target (0.80 gate vs 1.05 for 2-man)
-	local requiredPowerRatio = (#squadList >= 3) and 0.80 or 1.05
+	-- 3-man chain-CC smoke squad can reliably pick off a lone higher-NW split-pusher (0.72 gate vs 1.05 for 2-man)
+	local requiredPowerRatio = (#squadList >= 3) and ((behindMid or strictPos345) and 0.72 or 0.80) or 1.05
 	if #squadList < 2 or (planKind ~= "space_push" and finalSquadPower < targetPower * requiredPowerRatio) then
 		return nil, nil, 0
 	end
@@ -2819,24 +3330,36 @@ local function RefreshGankPlan(bot)
 		end
 	end
 
-	local behindMid = S.IsBehindMidGame()
+	local behindMid = S.IsTeamBehind()
 	local teamPower = S.EvaluateTeamCombatPower()
 	local chosen = nil
 
-	-- Priority A: Visible / recently seen isolated high-NW farmer
-	-- Evaluate squad viability immediately; if too weak, FALL THROUGH to space_push / invade_jungle!
+	-- Priority A: Visible / recently seen isolated hero or 4-1 split-pusher!
+	-- When enemies split 4-1, prioritize assembling a Pos 3/4/5 3-man smoke gank squad to punish the lone hero!
 	local bestTarget = nil
 	local bestScore = -1
+	local bestIs41Split = false
 	for pid, enemy in pairs(State.enemies) do
-		if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 8.0 then
+		if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 10.0 then
 			local distToEnemyBase = J.GetDistance(enemy.lastLoc, enemyAncient:GetLocation())
-			if distToEnemyBase > 3600 then
-				local nearbyEnemyAllies = CountOtherEnemiesNear(pid, enemy.lastLoc, 2000)
+			if distToEnemyBase > 3200 then
+				local nearbyEnemyAllies = CountOtherEnemiesNear(pid, enemy.lastLoc, 2200)
 				if nearbyEnemyAllies <= 1 then
-					local score = enemy.nw * (nearbyEnemyAllies == 0 and 1.35 or 0.85)
+					local farVisibleEnemies = 0
+					for oPid, other in pairs(State.enemies) do
+						if oPid ~= pid and other.alive and other.lastLoc ~= nil and (other.lastLoc.x ~= 0 or other.lastLoc.y ~= 0) and other.lastSeenAgo <= 12.0 then
+							if J.GetDistance(other.lastLoc, enemy.lastLoc) >= 3400 then
+								farVisibleEnemies = farVisibleEnemies + 1
+							end
+						end
+					end
+					local is41Split = (nearbyEnemyAllies == 0) and (farVisibleEnemies >= 2)
+					local splitMul = is41Split and 1.70 or (nearbyEnemyAllies == 0 and 1.35 or 0.85)
+					local score = math.max(2500, enemy.nw) * splitMul
 					if score > bestScore then
 						bestScore = score
 						bestTarget = enemy
+						bestIs41Split = is41Split
 					end
 				end
 			end
@@ -2844,7 +3367,8 @@ local function RefreshGankPlan(bot)
 	end
 	if bestTarget ~= nil then
 		local tPower = S.ComputeHeroPower(bestTarget.nw, bestTarget.level, math.max(0.5, bestTarget.hp))
-		local sq, sqList, sqPow = BuildGankSquad("hunt_hero", bestTarget.lastLoc, tPower, behindMid)
+		local strict345 = behindMid or bestIs41Split
+		local sq, sqList, sqPow = BuildGankSquad("hunt_hero", bestTarget.lastLoc, tPower, behindMid, strict345)
 		if sq ~= nil then
 			chosen = {
 				kind = "hunt_hero",
@@ -2855,6 +3379,7 @@ local function RefreshGankPlan(bot)
 				squad = sq,
 				squadList = sqList,
 				squadPower = sqPow,
+				is41Split = bestIs41Split,
 			}
 		end
 	end
@@ -2951,6 +3476,28 @@ local function RefreshGankPlan(bot)
 		return nil
 	end
 
+	-- Detect Smoke of Deceit carrier inside the squad so 3-man Pos 3/4/5 squad rallies & pops smoke safely!
+	local smokeCarrierPid = nil
+	local alreadySmoked = false
+	if chosen.kind ~= "space_push" then
+		for _, mPid in ipairs(chosen.squadList or {}) do
+			local mate = State.allies[mPid]
+			if mate ~= nil and mate.unit ~= nil and not mate.unit:IsNull() then
+				if mate.unit:HasModifier('modifier_smoke_of_deceit') then
+					alreadySmoked = true
+				end
+				if smokeCarrierPid == nil then
+					local smokeIt = FindSmokeInAnySlot(mate.unit)
+					if smokeIt ~= nil then
+						smokeCarrierPid = mPid
+					end
+				end
+			end
+		end
+	end
+	local wantSmoke = (smokeCarrierPid ~= nil) and (not alreadySmoked) and (behindMid or chosen.is41Split or #(chosen.squadList or {}) >= 3)
+	local smokeRallyLoc = wantSmoke and ComputeSafeSmokeRallyLoc(chosen.squadList, chosen.targetLoc) or nil
+
 	State.gankPlan = {
 		kind = chosen.kind,
 		lane = chosen.lane,
@@ -2960,14 +3507,25 @@ local function RefreshGankPlan(bot)
 		squad = chosen.squad,
 		squadList = chosen.squadList,
 		squadPower = chosen.squadPower,
+		is41Split = chosen.is41Split == true,
+		wantSmoke = wantSmoke,
+		smokeCarrierPid = smokeCarrierPid,
+		smokeRallyLoc = smokeRallyLoc,
+		smokePopped = alreadySmoked,
+		smokeWaitUntil = wantSmoke and (now + 10.5) or -1,
 		createdAt = now,
-		expiresAt = now + (chosen.kind == "space_push" and 30.0 or (chosen.kind == "hunt_hero" and 24.0 or 20.0)),
+		expiresAt = now + (wantSmoke and 34.0 or (chosen.kind == "space_push" and 30.0 or (chosen.kind == "hunt_hero" and 24.0 or 20.0))),
 	}
 
 	if chosen.kind == "space_push" and chosen.lane ~= nil then
 		local fmt = Localization.Get('say_space_push')
 		if fmt then
 			SendTeamChatOnce(bot, 'space_push_call', string.format(fmt, GetLaneDisplayName(chosen.lane)), 55)
+		end
+	elseif wantSmoke then
+		local smokeMsg = Localization.Get('say_smoke_gank_squad') or Localization.Get('say_gank_squad')
+		if smokeMsg then
+			SendTeamChatOnce(bot, 'gank_squad_call', smokeMsg, 50)
 		end
 	else
 		local gankMsg = Localization.Get('say_gank_squad')
@@ -2995,6 +3553,20 @@ function S.GetBotGankOrder(bot)
 		return { active = false, desire = 0 }
 	end
 
+	local now = DotaTime()
+	local isSmoked = bot:HasModifier('modifier_smoke_of_deceit')
+	if isSmoked then
+		plan.smokePopped = true
+	else
+		for _, matePid in ipairs(plan.squadList) do
+			local mate = State.allies[matePid]
+			if mate ~= nil and mate.unit ~= nil and not mate.unit:IsNull() and mate.unit:HasModifier('modifier_smoke_of_deceit') then
+				plan.smokePopped = true
+				break
+			end
+		end
+	end
+
 	local distToTarget = GetUnitToLocationDistance(bot, plan.targetLoc)
 	local squadmatesNear = 0
 	for _, matePid in ipairs(plan.squadList) do
@@ -3008,8 +3580,32 @@ function S.GetBotGankOrder(bot)
 		end
 	end
 
+	local smokeActive = (plan.wantSmoke == true) and (not plan.smokePopped) and (now <= (plan.smokeWaitUntil or -1))
+	local rallyCenter = plan.smokeRallyLoc
+	if plan.smokeCarrierPid ~= nil then
+		local carrier = State.allies[plan.smokeCarrierPid]
+		if carrier ~= nil and carrier.alive and carrier.loc ~= nil then
+			-- Re-anchor rally around smoke carrier if carrier is already outside enemy vision
+			if J.GetDistance(carrier.loc, plan.targetLoc) >= 1450 then
+				rallyCenter = carrier.loc
+			end
+		else
+			smokeActive = false
+		end
+	end
+
+	local squadNearCarrier = 0
+	if rallyCenter ~= nil then
+		for _, matePid in ipairs(plan.squadList) do
+			local mate = State.allies[matePid]
+			if mate ~= nil and mate.alive and mate.loc ~= nil and J.GetDistance(mate.loc, rallyCenter) <= 1050 then
+				squadNearCarrier = squadNearCarrier + 1
+			end
+		end
+	end
+
 	local shouldWaitForSquad = (distToTarget < 1300) and (squadmatesNear == 0)
-	local desire = (plan.kind == "hunt_hero") and 0.78 or (plan.kind == "space_push" and 0.74 or 0.68)
+	local desire = (plan.kind == "hunt_hero") and (smokeActive and 0.82 or 0.78) or (plan.kind == "space_push" and 0.74 or 0.68)
 
 	return {
 		active = true,
@@ -3019,6 +3615,13 @@ function S.GetBotGankOrder(bot)
 		targetLoc = plan.targetLoc,
 		shouldWaitForSquad = shouldWaitForSquad,
 		squadCount = #plan.squadList,
+		wantSmoke = smokeActive,
+		smokeCarrierPid = plan.smokeCarrierPid,
+		smokeRallyLoc = rallyCenter,
+		squadNearCarrier = squadNearCarrier,
+		isSmoked = isSmoked,
+		is41Split = plan.is41Split == true,
+		isBehind = S.IsTeamBehind(),
 		desire = desire,
 	}
 end

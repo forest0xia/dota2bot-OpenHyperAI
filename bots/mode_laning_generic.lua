@@ -458,28 +458,45 @@ function Think()
 		end
 	end
 
-	-- 8. When lane has no creeps to interact with, clear adjacent side neutrals if uncontested.
-	if #(nEnemyCreeps or {}) == 0 and #(nAllyCreeps or {}) == 0 then
-		local nNeutrals = bot:GetNearbyNeutralCreeps(800)
-		if #nNeutrals > 0 and J.IsValid(nNeutrals[1]) then
-			local bHumanFarmingHere = false
-			local bCoreFarmingHere = false
-			for _, ally2 in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
-				if J.IsValidHero(ally2) then
-					local dToCamp = GetUnitToUnitDistance(ally2, nNeutrals[1])
-					if not ally2:IsBot() and dToCamp <= 700 then
-						bHumanFarmingHere = true
-						break
+	-- 8. When lane has no creeps to interact with, ONLY cores (Lv5+, healthy, actually near their lane)
+	-- may clear an adjacent side neutral camp. Pos 4/5 supports NEVER stop to jungle in LANING mode
+	-- (prevents Lv2/3 supports returning from pulls/bounty runes from getting trapped fighting neutrals!).
+	if not bSupport
+	and bot:GetLevel() >= 5
+	and J.GetHP(bot) >= 0.65
+	and #(nInRangeEnemy or {}) == 0
+	and #(nEnemyCreeps or {}) == 0
+	and #(nAllyCreeps or {}) == 0 then
+		local laneFrontLoc = GetLaneFrontLocation(GetTeam(), lane, 0)
+		if laneFrontLoc ~= nil and GetUnitToLocationDistance(bot, laneFrontLoc) <= 1600 then
+			local nNeutrals = bot:GetNearbyNeutralCreeps(800)
+			if #nNeutrals > 0 and J.IsValid(nNeutrals[1]) then
+				local cName = nNeutrals[1]:GetUnitName() or ""
+				local isHeavyEarly = bot:GetLevel() < 7 and (
+					string.find(cName, "ancient") ~= nil
+					or (nNeutrals[1]:GetMaxHealth() or 0) > 1100
+				)
+				if not isHeavyEarly then
+					local bHumanFarmingHere = false
+					local bCoreFarmingHere = false
+					for _, ally2 in ipairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
+						if J.IsValidHero(ally2) then
+							local dToCamp = GetUnitToUnitDistance(ally2, nNeutrals[1])
+							if not ally2:IsBot() and dToCamp <= 700 then
+								bHumanFarmingHere = true
+								break
+							end
+							if ally2 ~= bot and J.IsCore(ally2) and dToCamp <= 700 then
+								bCoreFarmingHere = true
+							end
+						end
 					end
-					if ally2 ~= bot and J.IsCore(ally2) and dToCamp <= 700 then
-						bCoreFarmingHere = true
+					if not bHumanFarmingHere and not bCoreFarmingHere then
+						bot:SetTarget(nNeutrals[1])
+						bot:Action_AttackUnit(nNeutrals[1], true)
+						return
 					end
 				end
-			end
-			if not bHumanFarmingHere and not (bSupport and bCoreFarmingHere) then
-				bot:SetTarget(nNeutrals[1])
-				bot:Action_AttackUnit(nNeutrals[1], true)
-				return
 			end
 		end
 	end
