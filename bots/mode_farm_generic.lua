@@ -659,6 +659,10 @@ function GetDesireHelper()
 				-- or defend on.
 				local laningLock = (bot:GetActiveMode() == BOT_MODE_LANING and not J.IsInLaningPhase())
 					or (not J.IsInLaningPhase() and bot:GetActiveModeDesire() < 0.3)
+					-- The farm mode itself: under level 8 IsModeSuitableToFarm turned the
+					-- active farm off every other frame - CK and SK (level 7 at 18:00 of
+					-- 9141863817) flipped farm>laning with "mode 17 at 0.68".
+					or bot:GetActiveMode() == BOT_MODE_FARM
 				if not J.Site.IsModeSuitableToFarm(bot) and not laningLock
 				then
 					return FarmNo(string.format('mode not suitable to farm: mode %d at %.2f, level %d', bot:GetActiveMode(), bot:GetActiveModeDesire(), bot:GetLevel()));
