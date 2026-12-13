@@ -1,9 +1,14 @@
 -- ============================================================================
 -- mode_evasive_maneuvers_generic.lua (Slot 19: BOT_MODE_EVASIVE_MANEUVERS)
--- Lua replication of CDOTA_BotMode_EvasiveManeuvers (server.dll @ 0x18247b2d0 / 0x18249a0a0):
+-- Safe Lua implementation of CDOTA_BotMode_EvasiveManeuvers:
 --   * evadeType = 0: Bloodseeker Rupture -> stop moving immediately
---   * evadeType = 1: Ground AOE / Avoidance Zones -> 12-angle passable exit vector (300..600u)
+--   * evadeType = 1: Persistent ground AOE debuffs -> 12-angle passable exit vector (320..600u)
+--     (NOTE: NEVER call GetAvoidanceZones() in Bot VM Lua! Verified in Dota 2 7.42 server.dll
+--      @ 0x2c4eb30 -> 0x2c12c71: GetAvoidanceZones omits a NULL check on resolved caster handle
+--      before `lea rcx, [rax+0xae0]`, causing an instant 0xC0000005 crash reading 0x00000b08
+--      whenever any avoidance zone has a NULL/expired caster!)
 --   * evadeType = 2: Incoming Enemy Linear Projectiles -> perpendicular normal side-step
+--     (Verified NULL-safe in 7.42 server.dll @ 0x2c51271: `test rsi, rsi; jz +0x10`.)
 -- ============================================================================
 
 local bot = GetBot()
@@ -162,13 +167,38 @@ local function EvaluateLinearProjectileDodge(botLoc)
 	return 0, nil
 end
 
+local GROUND_AOE_DEBUFFS = {
+	'modifier_jakiro_macropyre_burn',
+	'modifier_alchemist_acid_spray',
+	'modifier_sniper_shrapnel_slow',
+	'modifier_enigma_midnight_pulse',
+	'modifier_underlord_firestorm_burn',
+	'modifier_viper_nethertoxin',
+	'modifier_disruptor_static_storm',
+	'modifier_warlock_upheaval',
+	'modifier_sandking_sand_storm_slow',
+	'modifier_ancient_apparition_ice_vortex',
+}
+
+local function HasGroundAoeDebuff()
+	for i = 1, #GROUND_AOE_DEBUFFS do
+		if bot:HasModifier(GROUND_AOE_DEBUFFS[i]) then
+			return true
+		end
+	end
+	return false
+end
+
 function GetDesire()
 	if not bot:IsAlive() or bot:IsInvulnerable() or bot:IsIllusion() or bot:IsMagicImmune() then
 		evadeType = -1
 		dodgeTargetLoc = nil
+		zoneHoldLoc = nil
+		zoneHoldUntil = -90
 		return BOT_MODE_DESIRE_NONE
 	end
 
+	local prevEvadeType = evadeType
 	local bestDesire = 0
 	evadeType = -1
 	dodgeTargetLoc = nil
@@ -184,46 +214,34 @@ function GetDesire()
 		end
 	end
 
-	-- 2. evadeType = 1: Active Avoidance Zones (Sunstrike, Black Hole, Chronosphere, Macropyre, Shrapnel, etc.)
-	-- Apply entry/exit hysteresis so bots step cleanly 180u outside AOE rims instead of oscillating 3u across the edge!
+	-- 2. evadeType = 1: Crash-safe stationary ground AOE evasion (via bot debuffs, NEVER GetAvoidanceZones()).
+	-- Apply entry/exit hysteresis so bots step cleanly outside persistent ground zones instead of oscillating.
 	local now = DotaTime()
-	local wasEvadingZone = (bot:GetActiveMode() == BOT_MODE_EVASIVE_MANEUVERS and evadeType == 1)
-	local insideAnyZone = false
-	if GetAvoidanceZones ~= nil then
-		for _, zone in pairs(GetAvoidanceZones() or {}) do
-			if zone ~= nil and zone.location ~= nil and (zone.radius or 0) > 0 then
-				local isEnemyZone = (zone.caster == nil) or zone.caster:IsNull() or (zone.caster.GetTeam ~= nil and zone.caster:GetTeam() ~= bot:GetTeam())
-				if isEnemyZone then
-					local d = GetUnitToLocationDistance(bot, zone.location)
-					local triggerDist = wasEvadingZone and (zone.radius + 185) or (zone.radius + 45)
-					if d <= triggerDist then
-						insideAnyZone = true
-						local zDesire = 0.89
-						if zDesire > bestDesire then
-							bestDesire = zDesire
-							evadeType = 1
-							-- Keep the committed exit point steady while stepping out of the same zone
-							if wasEvadingZone and zoneHoldLoc ~= nil and J.GetDistance(zoneHoldLoc, zone.location) > zone.radius + 120
-							and J.GetDistance(botLoc, zoneHoldLoc) > 90 then
-								dodgeTargetLoc = zoneHoldLoc
-							else
-								dodgeTargetLoc = FindSafeExitFromZone(botLoc, zone.location, zone.radius)
-								zoneHoldLoc = dodgeTargetLoc
-							end
-							zoneHoldUntil = now + 0.85
-						end
-					end
-				end
+	local wasEvadingZone = (bot:GetActiveMode() == BOT_MODE_EVASIVE_MANEUVERS and prevEvadeType == 1)
+	local insideAnyZone = HasGroundAoeDebuff()
+		and (J.GetHP(bot) < 0.88 or bot:WasRecentlyDamagedByAnyHero(1.5))
+	if insideAnyZone then
+		local zDesire = 0.87
+		if zDesire > bestDesire then
+			bestDesire = zDesire
+			evadeType = 1
+			if wasEvadingZone and zoneHoldLoc ~= nil and J.GetDistance(botLoc, zoneHoldLoc) > 100 then
+				dodgeTargetLoc = zoneHoldLoc
+			else
+				local enemies = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE) or {}
+				local hazardCenter = (enemies[1] ~= nil and J.IsValidHero(enemies[1])) and enemies[1]:GetLocation() or botLoc
+				dodgeTargetLoc = FindSafeExitFromZone(botLoc, hazardCenter, 280)
+				zoneHoldLoc = dodgeTargetLoc
 			end
+			zoneHoldUntil = now + 0.85
 		end
-	end
-	if not insideAnyZone and wasEvadingZone and zoneHoldLoc ~= nil and now < zoneHoldUntil and J.GetDistance(botLoc, zoneHoldLoc) > 100 then
-		if 0.87 > bestDesire then
-			bestDesire = 0.87
+	elseif wasEvadingZone and zoneHoldLoc ~= nil and now < zoneHoldUntil and J.GetDistance(botLoc, zoneHoldLoc) > 100 then
+		if 0.85 > bestDesire then
+			bestDesire = 0.85
 			evadeType = 1
 			dodgeTargetLoc = zoneHoldLoc
 		end
-	elseif not insideAnyZone then
+	else
 		zoneHoldLoc = nil
 		zoneHoldUntil = -90
 	end

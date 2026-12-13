@@ -80,6 +80,17 @@ function GetDesireHelper()
 
 	if bot:IsAlive()
 	then
+		-- Never let legacy farm ShouldRun (desire=1.1!) override an active high-priority RETREAT
+		-- (where mode_retreat_generic uses defensive items, spells, and safe pathing), except Medusa gaze!
+		local isUrgentRetreat = bot:GetActiveMode() == BOT_MODE_RETREAT
+			and bot:GetActiveModeDesire() >= 0.70
+			and not bot:HasModifier('modifier_medusa_stone_gaze_facing')
+		if isUrgentRetreat then
+			runTime = 0;
+			runMode = false;
+			return BOT_MODE_DESIRE_NONE
+		end
+
 		if runTime ~= 0
 			and DotaTime() < runTime + shouldRunTime
 		then
@@ -1178,27 +1189,12 @@ function X.ShouldRun(bot)
 		return 3;
 	end
 
-	if botLevel < 6
-		and DotaTime() > 30
-		and DotaTime() < 8 * 60
-		and enemyFountainDistance < 8111
-	then
-		if botTarget ~= nil and botTarget:IsHero()
-		   and J.GetHP(botTarget) > 0.35
-		   and (  not J.IsInRange(bot,botTarget,bot:GetAttackRange() + 150) 
-				  or not J.CanKillTarget(botTarget, bot:GetAttackDamage() * 2.33, DAMAGE_TYPE_PHYSICAL) )
-		then
-			return 2.88;
-		end
-	end
-
-	-- 前期线上别顶着小兵打太凶
-	if botLevel < 5
-	and bot:WasRecentlyDamagedByCreep(1)
-	and J.GetHP(bot) < 0.7
-	and botTarget ~= nil
-	and J.GetHP(botTarget) > J.GetHP(bot) - 0.15 then
-		return 2;
+	-- Do not hijack active RETREAT or normal LANING wave-farming/CS with legacy FARM(1.1) flee locks!
+	-- (Legacy <8111u enemy-fountain & WasRecentlyDamagedByCreep blocks cancelled melee last-hits and
+	-- yanked Earthshaker/Juggernaut out of lane ~20 times in 5 minutes; laning safety is governed by
+	-- Strategy.EvaluateLaningThreat + mode_laning_generic + mode_retreat_generic.)
+	if botMode == BOT_MODE_RETREAT and bot:GetActiveModeDesire() >= 0.70 then
+		return 0
 	end
 
 	local nEnemyTowers = bot:GetNearbyTowers(898, true);
@@ -1216,6 +1212,8 @@ function X.ShouldRun(bot)
 	
 
 	if nEnemyTowers[1] ~= nil and botLevel < 16
+		and botMode ~= BOT_MODE_LANING
+		and botMode ~= BOT_MODE_RETREAT
 	then
 		if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1
 		then
@@ -1256,62 +1254,20 @@ function X.ShouldRun(bot)
 	end
 	
 
-	-- 前期谨慎冲塔
+	-- Early solo tower-dive guard: ONLY fire when actually taking tower shots outside LANING/RETREAT
+	-- (Old 1100-1200u proximity checks falsely triggered FARM(1.1) in the middle of Mid river at 100% HP!)
 	if botLevel <= 10 and DotaTime() > 0
-		and (#hEnemyHeroList > 0 or bot:GetHealth() < 700)
+		and botMode ~= BOT_MODE_LANING
+		and botMode ~= BOT_MODE_RETREAT
 	then
-		local nLongEnemyTowers = bot:GetNearbyTowers(1200, true);
-		if bot:GetAssignedLane() == LANE_MID
-		then
-			 nLongEnemyTowers = bot:GetNearbyTowers(1100, true);
-			 nEnemyTowers     = bot:GetNearbyTowers(980, true);
-		end
-		if ( botLevel <= 2 or DotaTime() < 2 * 60 )
-			and nLongEnemyTowers[1] ~= nil
-		then
-			return 2;
-		end
-		if ( botLevel <= 4 or DotaTime() < 3 * 60 )
-			and nEnemyTowers[1] ~= nil
-		then
-			return 2;
-		end
-		if botLevel <= 9
-			and nEnemyTowers[1] ~= nil
-			and nEnemyTowers[1]:CanBeSeen()
-			and nEnemyTowers[1]:GetAttackTarget() == bot
+		local nCloseEnemyTowers = bot:GetNearbyTowers(820, true);
+		if nCloseEnemyTowers[1] ~= nil
+			and nCloseEnemyTowers[1]:CanBeSeen()
+			and nCloseEnemyTowers[1]:GetAttackTarget() == bot
+			and not Strategy.CanTankTowerDamage(bot, nCloseEnemyTowers[1])
 			and #hAllyHeroList <= 1
 		then
-			return 2;
-		end
-	end
-
-	if  botLevel <= 10
-		and (#hEnemyHeroList > 0 or bot:GetHealth() < 700)
-	then
-		local nLongEnemyTowers = bot:GetNearbyTowers(999, true);
-		if bot:GetAssignedLane() == LANE_MID 
-		then 
-			 nLongEnemyTowers = bot:GetNearbyTowers(988, true); 
-			 nEnemyTowers     = bot:GetNearbyTowers(966, true); 
-		end
-		if ( botLevel <= 2 or DotaTime() < 2 * 60 )
-			and nLongEnemyTowers[1] ~= nil
-		then
-			return 1;
-		end	
-		if ( botLevel <= 4 or DotaTime() < 3 * 60 )
-			and nEnemyTowers[1] ~= nil
-		then
-			return 1;
-		end	
-		if botLevel <= 9
-			and nEnemyTowers[1] ~= nil
-			and nEnemyTowers[1]:CanBeSeen()
-			and nEnemyTowers[1]:GetAttackTarget() == bot
-			and #hAllyHeroList <= 1
-		then
-			return 1;
+			return 1.2;
 		end
 	end
 

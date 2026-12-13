@@ -213,18 +213,28 @@ local function MarkRuneUnpickable(nRune)
 	local unlockAt
 	if nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2 then
 		if dt < 110 then
-			-- 0:00 opening river bounty is not stored in legacy m_hPowerupRune; unlock right before 2:00 water rune
+			-- 0:00 opening river bounty is stored in m_hBountyRune_3/4 (not m_hPowerupRune_1); unlock right before 2:00 water rune
 			unlockAt = 116
 		else
 			local nextEven = (math.floor(dt / 120) + 1) * 120
 			unlockAt = math.max(dt + 25, nextEven - 4)
 		end
 	else
-		-- Bounty runes spawn every 3 minutes (180s)
-		local nextBounty = (math.floor(dt / 180) + 1) * 180
+		-- Patch 7.38+/7.42: Bounty runes spawn every 4 minutes (240s: 0:00, 4:00, 8:00, ...)
+		local nextBounty = (math.floor(dt / 240) + 1) * 240
 		unlockAt = math.max(dt + 35, nextBounty + 2)
 	end
 	GetRuneBlacklistTable()[nRune] = unlockAt
+end
+
+-- Valve server.dll hard limitation (verified in 7.42 server.dll @ 0x201ae29, 0x2c01ae4, 0x1f8ed50):
+-- At 0:00, river bounties are stored in m_hBountyRune_3/4 (+0x1d10/+0x1d14) while m_hPowerupRune_1 (+0x1d00)
+-- stays INVALID_EHANDLE and Action_PickUpRune rejects nRuneLoc >= teamData->runeInfo.Count() (4).
+-- Bots CAN pick up 0:00 jungle bounties (RUNE_BOUNTY_1/2), but CANNOT pick up 0:00 river bounties via Bot VM API.
+-- Skip 0:00 river bounty pickup attempts post-horn so bots never stall or miss wave 1 chasing an unpickable handle.
+local function IsUnpickableOpeningRiverBounty(nRune)
+	local dt = DotaTime()
+	return (nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2) and dt >= 0 and dt < 105
 end
 
 local function IsNearRuneRespawnWindow(nRune)
@@ -235,8 +245,19 @@ local function IsNearRuneRespawnWindow(nRune)
 	if nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2 then
 		return (m % 2 == 1 and s >= 48) or (m % 2 == 0 and s <= 4)
 	else
-		return (m % 3 == 2 and s >= 42) or (m % 3 == 0 and s <= 4)
+		-- Patch 7.38+/7.42: Bounty runes spawn every 4 minutes (0:00, 4:00, 8:00, ...)
+		return (m % 4 == 3 and s >= 42) or (m % 4 == 0 and s <= 4)
 	end
+end
+
+local function HasHumanTeammate()
+	for i = 1, 5 do
+		local member = GetTeamMember(i)
+		if member ~= nil and not member:IsNull() and not member:IsBot() then
+			return true
+		end
+	end
+	return false
 end
 
 --------------------------------------------------------------------
@@ -361,7 +382,7 @@ function GetDesire()
 		end
 
 		if rune.location ~= -1 then
-			if IsRuneBlacklisted(rune.location) then
+			if IsRuneBlacklisted(rune.location) or IsUnpickableOpeningRiverBounty(rune.location) then
 				activeSubMode = "none"
 				return BOT_MODE_DESIRE_NONE
 			end
@@ -369,6 +390,19 @@ function GetDesire()
 			rune.type = GetRuneType(rune.location)
 			rune.status = GetRuneStatus(rune.location)
 			local isOpeningBounty = IsOpeningBountyWindow(rune.location)
+			if isOpeningBounty and DotaTime() >= 0 and rune.status == RUNE_STATUS_AVAILABLE then
+				bot._openingBountySeenAvail = bot._openingBountySeenAvail or {}
+				bot._openingBountySeenAvail[rune.location] = true
+			end
+			local openingAlreadyConsumed = isOpeningBounty
+				and DotaTime() >= 0
+				and rune.status == RUNE_STATUS_MISSING
+				and bot._openingBountySeenAvail ~= nil
+				and bot._openingBountySeenAvail[rune.location] == true
+			if openingAlreadyConsumed then
+				activeSubMode = "none"
+				return BOT_MODE_DESIRE_NONE
+			end
 			local isRiverRune = IsRiverPowerSpot(rune.location)
 			local canTakeRiver, isDenySnatch = CanUnitTakeRiverRune(bot, rune.location)
 			local postLaning = not J.IsInLaningPhase()
@@ -427,19 +461,23 @@ function GetDesire()
 			local isOwnBounty = IsOwnTeamJungleBounty(rune.location)
 			local nearRespawn = IsNearRuneRespawnWindow(rune.location)
 			local canMoveOrHold = (rune.distance >= 240 or nearRespawn)
-			local bountySpawnWindow = (DotaTime() > 2 * 60 + 40)
-				and ((minute % 3 == 2 and second >= 42) or (minute % 3 == 0 and second <= 50))
+			-- Patch 7.38+/7.42: Bounty runes spawn every 4 minutes (0:00, 4:00, 8:00, ...)
+			local bountySpawnWindow = (DotaTime() > 3 * 60 + 40)
+				and ((minute % 4 == 3 and second >= 42) or (minute % 4 == 0 and second <= 50))
 			local powerPreWindow = (DotaTime() > 105)
 				and ((minute % 2 == 1 and second >= 48) or (minute % 2 == 0 and second <= 3))
 			local resDesire = BOT_MODE_DESIRE_NONE
 
-			-- Opening 0:00 4 Bounty Runes: hold on spot through the 0:00 horn spawn & grab promptly!
+			-- Opening 0:00 Jungle Bounty Runes (RUNE_BOUNTY_1/2): hold briefly until horn spawn & grab immediately,
+			-- then exit cleanly the instant it is consumed instead of idling until 00:04!
 			if isOpeningBounty and rune.status == RUNE_STATUS_AVAILABLE then
 				if X.IsEnemyPickRune(rune.location) then return BOT_MODE_DESIRE_NONE end
 				if rune.distance <= 2800 then
 					resDesire = X.GetScaledDesire(BOT_MODE_DESIRE_VERYHIGH, rune.distance, 3400)
 				end
-			elseif isOpeningBounty and DotaTime() >= 0 and DotaTime() <= 4.0 and rune.distance <= 800 then
+			elseif isOpeningBounty and DotaTime() >= 0 and DotaTime() <= 2.2
+			and (rune.location == RUNE_BOUNTY_1 or rune.location == RUNE_BOUNTY_2)
+			and rune.distance <= 800 then
 				resDesire = 0.90
 			elseif rune.location == RUNE_BOUNTY_1 or rune.location == RUNE_BOUNTY_2 then
 				if rune.status == RUNE_STATUS_AVAILABLE
@@ -459,9 +497,9 @@ function GetDesire()
 					end
 				elseif rune.status == RUNE_STATUS_UNKNOWN
 					and canMoveOrHold
-					and DotaTime() >= 162
+					and DotaTime() >= 222
 				then
-					-- Collect during respawn window (up to 5400u for own jungle) OR check missed fogged bounties
+					-- Collect during 4-min respawn window (up to 5400u for own jungle) OR check missed fogged bounties
 					-- sitting uncollected in our jungle/nearby so they NEVER sit in fog and stack!
 					if bountySpawnWindow
 					and ((isOwnBounty and (botPos >= 4 or postLaning) and rune.distance <= 5400)
@@ -470,17 +508,17 @@ function GetDesire()
 						resDesire = isOwnBounty
 							and Clamp(RemapValClamped(rune.distance, 0, 5400, 0.90, 0.79), 0.78, 0.90)
 							or X.GetScaledDesire(0.84, rune.distance, nProximityRadius * 2.2)
-					elseif DotaTime() >= 180
-					and ((isOwnBounty and (botPos >= 4 or postLaning) and rune.distance <= 3600)
-						or rune.distance <= 2200)
+					elseif DotaTime() >= 240
+					and ((isOwnBounty and (botPos >= 4 or postLaning) and rune.distance <= 5400)
+						or rune.distance <= 2400)
 					then
 						resDesire = isOwnBounty
-							and Clamp(RemapValClamped(rune.distance, 0, 3600, 0.88, 0.78), 0.77, 0.88)
+							and Clamp(RemapValClamped(rune.distance, 0, 5400, 0.88, 0.78), 0.77, 0.88)
 							or X.GetScaledDesire(0.82, rune.distance, 2600)
 					end
 				elseif rune.status == RUNE_STATUS_MISSING
 					and canMoveOrHold
-					and ((minute % 3 == 2 and second >= 42) or (minute % 3 == 0 and second <= 3))
+					and ((minute % 4 == 3 and second >= 42) or (minute % 4 == 0 and second <= 3))
 					and ((isOwnBounty and (botPos >= 4 or postLaning) and rune.distance <= 5400)
 						or rune.distance <= nProximityRadius * 1.8)
 				then
@@ -578,10 +616,11 @@ function Think()
 		if bot._pickupRuneStart == nil then
 			bot._pickupRuneStart = now
 		end
-		-- Guard against Valve's single m_hPowerupRune handle dragging bots all the way across the river
+		-- Guard against Valve's single m_hPowerupRune_1 handle dragging bots across the river toward the OTHER spot!
+		-- We only issue Action_PickUpRune when liveDist <= 260u, so walking > 480u away proves wrong handle immediately.
 		local targetRune = bot.rune and bot.rune.normal and bot.rune.normal.location or -1
-		local driftedTooFar = (targetRune ~= -1 and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(targetRune)) > 2000)
-		if now - bot._pickupRuneStart > 6.5 or driftedTooFar then
+		local driftedTooFar = (targetRune ~= -1 and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(targetRune)) > 480)
+		if now - bot._pickupRuneStart > 3.0 or driftedTooFar then
 			bot:Action_ClearActions(false)
 			if targetRune ~= -1 then
 				MarkRuneUnpickable(targetRune)
@@ -676,10 +715,17 @@ function Think()
 			return
 		end
 
-		-- Cover our pickable jungle bounty AND river 0:00 bounty spots before the horn!
+		-- Cover our pickable 0:00 jungle bounty (RUNE_BOUNTY_1/2) right until the horn!
+		-- For 0:00 river bounties (unpickable by Bot VM due to server.dll m_hBountyRune_3/4 gap):
+		-- if a human teammate is on our team, escort/contest the river spot until -1s;
+		-- otherwise head to lane by -4s so Mid/offlane arrive cleanly for Wave 1 instead of wasting time.
+		local hasHuman = HasHumanTeammate()
 		if GetTeam() == TEAM_RADIANT then
 			if botAssignedLane == LANE_BOT or botPos == 5 then
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_2) + RandomVector(40))
+				return
+			elseif not hasHuman and DotaTime() >= -4 then
+				bot:Action_MoveToLocation(GetLaneFrontLocation(GetTeam(), botAssignedLane or bot:GetAssignedLane(), -450))
 				return
 			elseif botAssignedLane == LANE_MID then
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_2) + RandomVector(50))
@@ -691,6 +737,9 @@ function Think()
 		else
 			if botAssignedLane == LANE_TOP or botPos == 5 then
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_1) + RandomVector(40))
+				return
+			elseif not hasHuman and DotaTime() >= -4 then
+				bot:Action_MoveToLocation(GetLaneFrontLocation(GetTeam(), botAssignedLane or bot:GetAssignedLane(), -450))
 				return
 			elseif botAssignedLane == LANE_MID then
 				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_1) + RandomVector(50))
@@ -868,6 +917,7 @@ function X.GetBestRune()
 		local canTakeRiver, isDenySnatch = CanUnitTakeRiverRune(bot, rune)
 
 		if (not isRiverRune or canTakeRiver)
+		and not IsUnpickableOpeningRiverBounty(rune)
 		and X.IsTheClosestAlly(bot, vRuneLocation, rune)
 		and not IsRuneBlacklisted(rune)
 		and not X.IsPingedByHumanPlayer(vRuneLocation, math.huge)
@@ -909,7 +959,7 @@ function X.IsTheClosestAlly(hUnit, vLocation, nRune)
 		end
 	end
 
-	local isOwnLaningBounty = IsOwnTeamJungleBounty(nRune) and DotaTime() >= 150 and J.IsInLaningPhase()
+	local isOwnLaningBounty = IsOwnTeamJungleBounty(nRune) and DotaTime() >= 210 and J.IsInLaningPhase()
 	local targetAlly = hUnit
 	local hPos = J.GetPosition(hUnit)
 	local hPenalty = (isOwnLaningBounty and hPos < 4) and 2800 or 0
@@ -1006,8 +1056,15 @@ function X.IsPowerRune(nRuneLoc)
 end
 
 function X.IsMissing(nRune)
+	-- Exit immediately once a 0:00 opening jungle bounty was seen available and consumed.
+	if DotaTime() >= 0 and DotaTime() <= 4.0
+	and bot._openingBountySeenAvail ~= nil
+	and bot._openingBountySeenAvail[nRune] == true
+	and GetRuneStatus(nRune) == RUNE_STATUS_MISSING then
+		return true
+	end
 	-- Never treat a rune as missing during the 0:00 horn spawn grace or active respawn arrival window!
-	if DotaTime() <= 4.0 or IsNearRuneRespawnWindow(nRune) then
+	if (DotaTime() <= 2.2 and (nRune == RUNE_BOUNTY_1 or nRune == RUNE_BOUNTY_2)) or IsNearRuneRespawnWindow(nRune) then
 		return false
 	end
 	local preSec = (nRune == RUNE_BOUNTY_1 or nRune == RUNE_BOUNTY_2) and 42 or 48
