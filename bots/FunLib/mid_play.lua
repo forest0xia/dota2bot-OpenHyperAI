@@ -308,7 +308,13 @@ function X.RoamDesire(bot)
 	local g = bot.midGank
 	if g then
 		local tgt = g.target
-		if tgt and tgt:CanBeSeen() and tgt:IsAlive() then g.lastSeen = t end
+		-- The target's handle can go invalid (it died, an illusion ended): end the gank.
+		if tgt == nil or tgt:IsNull() then
+			bot.midGank = nil
+			bot._gankNext = t + POST_TOWER_CHECK
+			return nil
+		end
+		if tgt:CanBeSeen() and tgt:IsAlive() then g.lastSeen = t end
 		local enemiesHere = RealHeroes(UNIT_LIST_ENEMY_HEROES, bot:GetLocation(), 1200)
 		local alliesHere = RealHeroes(UNIT_LIST_ALLIED_HEROES, bot:GetLocation(), 1400)
 		if t > g.untilT or t - g.lastSeen > 3 or not tgt:IsAlive()

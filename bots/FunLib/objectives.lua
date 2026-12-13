@@ -1373,6 +1373,10 @@ function X.CapPushWhenLosing(bot, desire, lane)
 	return desire
 end
 
+-- Defined below with the defend wrappers; declared here so PushDesire
+-- sees the local (it called a nil global: 20 errors at every start).
+local DropIfIdle
+
 -- For the push wrappers: max with the normal desire.
 function X.PushDesire(bot, lane)
 	if X.IdlePushLane(bot) == lane then return 0.55 end
@@ -1576,7 +1580,7 @@ end
 -- An idle bot (no income for 20 s, not moving) loses its assignment and the
 -- default push/defend desires are capped: Juggernaut stood hitting a watcher
 -- by a quiet tower, "idle for 20 s" three times in a row.
-local function DropIfIdle(bot)
+function DropIfIdle(bot)
 	if not X.IsIdle(bot) then return false end
 	-- Holding the base, or enemies around: waiting there is the point.
 	if GetUnitToLocationDistance(bot, GetAncient(GetTeam()):GetLocation()) < 4000 then return false end

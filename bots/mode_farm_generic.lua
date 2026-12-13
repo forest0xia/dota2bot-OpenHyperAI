@@ -852,7 +852,7 @@ function Think()
 			if nearest then
 				local newDist = GetUnitToLocationDistance(bot, nearest.cattr.location)
 				-- switch if we save >800 units or ETA improves a lot and danger isn’t worse
-				if newDist + 200 < oldDist and not J.Site.IsCampDangerous(bot, nearest) then
+				if newDist + 200 < oldDist and FarmPlan.IsSafe(bot, nearest) then
 					preferedCamp = nearest
 				end
 			end
