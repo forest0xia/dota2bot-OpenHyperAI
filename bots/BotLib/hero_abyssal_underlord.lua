@@ -399,12 +399,14 @@ function X.ConsiderFiendsGate()
         local nInRangeEnemy = J.GetEnemiesNearLoc(nTeamFightLocation, 1200)
 
         if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+        and #nInRangeAlly >= 1
         and #nInRangeAlly + 1 >= #nInRangeEnemy
         and #nInRangeEnemy >= 1
         then
             local targetLoc = J.GetCenterOfUnits(nInRangeAlly)
 
             if IsLocationPassable(targetLoc)
+            and GetUnitToLocationDistance(bot, targetLoc) >= 1550
             and not J.IsLocationInChrono(targetLoc)
             and not J.IsLocationInBlackHole(targetLoc)
             and not J.IsLocationInArena(targetLoc, 600)
@@ -429,12 +431,14 @@ function X.ConsiderFiendsGate()
 
 			if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and nInRangeEnemy ~= nil and nEnemyTowers ~= nil
+            and #nInRangeAlly >= 1
             and #nInRangeAlly >= #nTargetInRangeAlly
             and #nInRangeEnemy == 0 and #nEnemyTowers == 0
             then
                 local targetLoc = J.GetCenterOfUnits(nInRangeAlly)
 
                 if IsLocationPassable(targetLoc)
+                and GetUnitToLocationDistance(bot, targetLoc) >= 1550
                 and not J.IsLocationInChrono(targetLoc)
                 and not J.IsLocationInBlackHole(targetLoc)
                 and not J.IsLocationInArena(targetLoc, 600)
@@ -478,6 +482,7 @@ function X.ConsiderFiendsGate()
                     local targetLoc = allyHero:GetExtrapolatedLocation(1)
 
                     if IsLocationPassable(targetLoc)
+                    and GetUnitToLocationDistance(bot, targetLoc) >= 1550
                     and not J.IsLocationInChrono(targetLoc)
                     and not J.IsLocationInBlackHole(targetLoc)
                     and not J.IsLocationInArena(targetLoc, 600)
