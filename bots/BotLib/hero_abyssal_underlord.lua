@@ -15,7 +15,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,3,1,2,1,6,2,2,2,6,3,3,6},--pos3
+						{1,3,1,2,1,6,1,2,2,2,3,6,3,3,6},--pos3
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -46,17 +46,16 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tank_outfit",
-	"item_crimson_guard",
-	"item_heavens_halberd",
-	"item_lotus_orb",
+	"item_soul_ring",
+	"item_pipe",--
+	"item_ultimate_scepter",--
 	"item_aghanims_shard",
-	"item_gungir",--
+	"item_black_king_bar",--
+	"item_shivas_guard",--
 	"item_travel_boots",
-	"item_assault",
-	"item_heart",
-	"item_moon_shard",
-    "item_ultimate_scepter_2",
-	"item_travel_boots_2",
+	"item_octarine_core",--
+	"item_ultimate_scepter_2",
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_4'] = {
@@ -107,6 +106,9 @@ X['sSellList'] = {
 
 	"item_abyssal_blade",
 	"item_magic_wand",
+
+	"item_black_king_bar",
+	"item_soul_ring",
 
 	"item_shivas_guard",
 	"item_bracer",
@@ -163,6 +165,15 @@ function X.SkillsComplement()
     end
 end
 
+local function GetClampedCastLocation(vTargetLoc, nCastRange)
+    if vTargetLoc == nil or GetUnitToLocationDistance(bot, vTargetLoc) <= nCastRange
+    then
+        return vTargetLoc
+    end
+
+    return J.Site.GetXUnitsTowardsLocation(bot, vTargetLoc, nCastRange)
+end
+
 function X.ConsiderFirestorm()
     if not Firestorm:IsFullyCastable()
     then
@@ -180,7 +191,7 @@ function X.ConsiderFirestorm()
 
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
         then
-            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, nLocationAoE.targetloc, nCastRange)
+            return BOT_ACTION_DESIRE_HIGH, GetClampedCastLocation(nLocationAoE.targetloc, nCastRange)
         end
     end
 
@@ -201,19 +212,19 @@ function X.ConsiderFirestorm()
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
-                nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nCastRange + nRadius)
+                nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius)
 
                 if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
                 then
-                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetCenterOfUnits(nInRangeEnemy), nCastRange)
+                    return BOT_ACTION_DESIRE_HIGH, GetClampedCastLocation(J.GetCenterOfUnits(nInRangeEnemy), nCastRange)
                 end
 
-                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
+                return BOT_ACTION_DESIRE_HIGH, GetClampedCastLocation(botTarget:GetLocation(), nCastRange)
             end
 		end
 	end
 
-    if J.IsPushing(bot)
+    if J.IsPushing(bot) or J.IsDefending(bot)
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange + nRadius, true)
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
@@ -297,7 +308,7 @@ function X.ConsiderPitOfMalice()
         and enemyHero:IsChanneling()
         and not J.IsSuspiciousIllusion(enemyHero)
         then
-            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, enemyHero:GetLocation(), nCastRange)
+            return BOT_ACTION_DESIRE_HIGH, GetClampedCastLocation(enemyHero:GetLocation(), nCastRange)
         end
     end
 
@@ -315,14 +326,14 @@ function X.ConsiderPitOfMalice()
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
-                nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nCastRange + nRadius)
+                nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius)
 
                 if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
                 then
-                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetCenterOfUnits(nInRangeEnemy), nCastRange)
+                    return BOT_ACTION_DESIRE_HIGH, GetClampedCastLocation(J.GetCenterOfUnits(nInRangeEnemy), nCastRange)
                 end
 
-                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
+                return BOT_ACTION_DESIRE_HIGH, GetClampedCastLocation(botTarget:GetLocation(), nCastRange)
             end
 		end
 	end
@@ -366,17 +377,6 @@ function X.ConsiderPitOfMalice()
 		end
 	end
 
-    if J.IsDoingRoshan(bot)
-    then
-        if J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, 500)
-        and J.IsAttacking(bot)
-        then
-            return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
-        end
-    end
-
     return BOT_ACTION_DESIRE_NONE, 0
 end
 
@@ -386,10 +386,11 @@ function X.ConsiderFiendsGate()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
+    local nMinPortalDist = bot:HasScepter() and 1500 or 2500
     local nTeamFightLocation = J.GetTeamFightLocation(bot)
 
     if nTeamFightLocation ~= nil
-    and GetUnitToLocationDistance(bot, nTeamFightLocation) > 2500
+    and GetUnitToLocationDistance(bot, nTeamFightLocation) > nMinPortalDist
     and not J.IsGoingOnSomeone(bot)
     and not J.IsRetreating(bot)
     and not J.IsInLaningPhase()
@@ -417,13 +418,13 @@ function X.ConsiderFiendsGate()
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
-        and GetUnitToUnitDistance(bot, botTarget) > 2500
+        and GetUnitToUnitDistance(bot, botTarget) > nMinPortalDist
         and not J.IsSuspiciousIllusion(botTarget)
         and not J.IsInLaningPhase()
 		then
 			local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
             local nTargetInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, false, BOT_MODE_NONE)
+            local nInRangeEnemy = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
             local nEnemyTowers = bot:GetNearbyTowers(700, true)
 
 			if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
@@ -451,7 +452,7 @@ function X.ConsiderFiendsGate()
     do
         if J.IsValidHero(allyHero)
         and J.IsGoingOnSomeone(allyHero)
-        and GetUnitToUnitDistance(bot, allyHero) > 2500
+        and GetUnitToUnitDistance(bot, allyHero) > nMinPortalDist
         and not allyHero:IsIllusion()
         and not J.IsInLaningPhase()
         then
@@ -465,7 +466,7 @@ function X.ConsiderFiendsGate()
             and not J.IsSuspiciousIllusion(allyTarget)
             then
                 local nTargetInRangeAlly = J.GetNearbyHeroes(allyTarget, 800, false, BOT_MODE_NONE)
-                local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, false, BOT_MODE_NONE)
+                local nInRangeEnemy = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
                 local nEnemyTowers = bot:GetNearbyTowers(700, true)
 
                 if nAllyInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
@@ -474,7 +475,7 @@ function X.ConsiderFiendsGate()
                 and nInRangeEnemy ~= nil and nEnemyTowers ~= nil
                 and #nInRangeEnemy == 0 and #nEnemyTowers == 0
                 then
-                    local targetLoc = J.GetCenterOfUnits(allyHero:GetExtrapolatedLocation(1))
+                    local targetLoc = allyHero:GetExtrapolatedLocation(1)
 
                     if IsLocationPassable(targetLoc)
                     and not J.IsLocationInChrono(targetLoc)
