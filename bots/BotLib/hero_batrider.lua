@@ -44,7 +44,6 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
-    "item_double_branches",
     "item_faerie_fire",
 
     "item_bottle",
@@ -150,18 +149,16 @@ sRoleItemsBuyList['pos_5'] = {
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-Pos2SellList = {
-    "item_black_king_bar",
-    "item_bottle",
-    "item_hurricane_pike",
-    "item_magic_wand",
-    "item_devastator",
+local Pos2SellList = {
+    "item_dragon_lance",
     "item_wraith_band",
     "item_blink",
-    "item_branches",
+    "item_bottle",
+    "item_black_king_bar",
+    "item_magic_wand",
 }
 
-Pos3SellList = {
+local Pos3SellList = {
     "item_black_king_bar",
     "item_magic_wand",
     "item_hurricane_pike",
@@ -730,15 +727,6 @@ function CanDoBlinkLasso()
     and HasBlink()
     then
         local nManaCost = FlamingLasso:GetManaCost()
-        if Firefly:IsFullyCastable()
-        then
-            nManaCost = nManaCost + Firefly:GetManaCost()
-        end
-        if CanBKB()
-        then
-            nManaCost = nManaCost + BlackKingBar:GetManaCost()
-        end
-
         if bot:GetMana() >= nManaCost
         then
             return true
@@ -765,6 +753,7 @@ function HasBlink()
 
     if blink ~= nil
     and blink:IsFullyCastable()
+    and not bot:IsRooted()
 	then
         Blink = blink
         return true
