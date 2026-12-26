@@ -77,9 +77,9 @@ sRoleItemsBuyList['pos_3'] = {
     "item_ultimate_scepter_2",
     "item_octarine_core",
     "item_sheepstick",
+    "item_travel_boots_2",
     "item_cyclone",
     "item_wind_waker",
-    "item_travel_boots_2",
     "item_moon_shard",
 }
 
@@ -645,7 +645,6 @@ function X.ConsiderDemonicCleanse()
     do
         if J.IsValidHero(allyHero)
         and not allyHero:IsIllusion()
-        and not allyHero:HasModifier('modifier_shadow_demon_demonic_cleanse')
         and not allyHero:HasModifier('modifier_abaddon_borrowed_time')
         and not allyHero:HasModifier('modifier_dazzle_shallow_grave')
         and not allyHero:HasModifier('modifier_doom_bringer_doom')
