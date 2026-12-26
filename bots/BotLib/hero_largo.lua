@@ -143,13 +143,16 @@ X['sSellList'] = {
 	"item_black_king_bar",
 	"item_null_talisman",
 
+	"item_black_king_bar",
+	"item_magic_wand",
+
 	"item_lotus_orb",
 	"item_soul_ring",
 
 	"item_shivas_guard",
 	"item_urn_of_shadows",
 
-	"item_sheepstick",
+	"item_black_king_bar",
 	"item_spirit_vessel",
 
 	"item_travel_boots_2",
