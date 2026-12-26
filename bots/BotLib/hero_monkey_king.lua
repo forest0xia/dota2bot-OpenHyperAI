@@ -11,20 +11,20 @@ local tTalentTreeList = {
 						{--pos1
                             ['t25'] = {10, 0},
                             ['t20'] = {10, 0},
-                            ['t15'] = {0, 10},
+                            ['t15'] = {10, 0},
                             ['t10'] = {10, 0},
                         },
                         {--pos2
                             ['t25'] = {10, 0},
                             ['t20'] = {10, 0},
-                            ['t15'] = {0, 10},
+                            ['t15'] = {10, 0},
                             ['t10'] = {10, 0},
                         }
 }
 
 local tAllAbilityBuildList = {
-						{1,4,4,2,4,2,2,2,6,1,1,1,4,2,6,6},--pos1
-                        {4,1,4,2,4,1,4,1,1,6,2,2,2,2,6,6},--pos2
+						{1,4,2,2,2,6,2,1,1,1,6,4,4,4,6},--pos1
+                        {4,1,4,2,2,6,2,2,1,1,6,1,4,4,6},--pos2
 }
 
 local nAbilityBuildList
@@ -45,20 +45,18 @@ sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_double_branches",
     "item_quelling_blade",
-    "item_orb_of_frost",
-
-    "item_boots",
-    "item_orb_of_corrosion",
-    "item_power_treads",
+    "item_wraith_band",
     "item_magic_wand",
-    "item_echo_sabre",
-    "item_desolator",--
+    "item_power_treads",
+    "item_radiance",--
+    "item_ultimate_scepter",--
     "item_black_king_bar",--
-    "item_harpoon",--
-    "item_basher",
     "item_skadi",--
-    "item_travel_boots",
+    "item_witch_blade",
+    "item_devastator",--
+    "item_basher",
     "item_abyssal_blade",--
+    "item_travel_boots",
     "item_satanic",--
     "item_travel_boots_2",--
     "item_ultimate_scepter_2",
@@ -70,19 +68,19 @@ sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
     "item_quelling_blade",
-    "item_orb_of_frost",
-
+    "item_wraith_band",
+    "item_magic_wand",
     "item_power_treads",
     "item_orb_of_corrosion",
-    "item_magic_wand",
-    "item_echo_sabre",
-    "item_desolator",--
+    "item_radiance",--
+    "item_ultimate_scepter",--
     "item_black_king_bar",--
-    "item_harpoon",--
-    "item_basher",
     "item_skadi",--
-    "item_travel_boots",
+    "item_witch_blade",
+    "item_devastator",--
+    "item_basher",
     "item_abyssal_blade",--
+    "item_travel_boots",
     "item_satanic",--
     "item_travel_boots_2",--
     "item_ultimate_scepter_2",
@@ -99,11 +97,14 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-    "item_satanic",
-    "item_desolator"
+    "item_radiance",
+    "item_quelling_blade",
+    "item_ultimate_scepter",
+    "item_wraith_band",
+    "item_black_king_bar",
+    "item_magic_wand",
+    "item_skadi",
+    "item_orb_of_corrosion",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -168,17 +169,17 @@ function X.SkillsComplement()
         return
     end
 
-    TreeDanceDesire, TreeDanceTarget = X.ConsiderTreeDance()
-    if TreeDanceDesire > 0
-    then
-        bot:Action_UseAbilityOnTree(TreeDance, TreeDanceTarget)
-        return
-    end
-
     PrimalSpringDesire, PrimalSpringLocation = X.ConsiderPrimalSpring()
     if PrimalSpringDesire > 0
     then
         bot:Action_UseAbilityOnLocation(PrimalSpring, PrimalSpringLocation)
+        return
+    end
+
+    TreeDanceDesire, TreeDanceTarget = X.ConsiderTreeDance()
+    if TreeDanceDesire > 0
+    then
+        bot:Action_UseAbilityOnTree(TreeDance, TreeDanceTarget)
         return
     end
 
@@ -196,7 +197,7 @@ function X.ConsiderBoundlessStrike()
     local nCastRange = J.GetProperCastRange(false, bot, BoundlessStrike:GetCastRange())
     local nCastPoint = BoundlessStrike:GetCastPoint()
     local nRadius = BoundlessStrike:GetSpecialValueInt('strike_radius')
-    local nDamage = bot:GetAttackDamage() * (BoundlessStrike:GetSpecialValueInt('strike_crit_mult') / 100)
+    local nDamage = bot:GetAttackDamage() * (BoundlessStrike:GetSpecialValueInt('strike_crit_mult') / 100) + BoundlessStrike:GetSpecialValueInt('strike_flat_damage')
     local botTarget = J.GetProperTarget(bot)
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
@@ -217,7 +218,7 @@ function X.ConsiderBoundlessStrike()
                 return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
             end
 
-            if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
+            if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PHYSICAL)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
@@ -234,7 +235,7 @@ function X.ConsiderBoundlessStrike()
 
 		if nLocationAoE.count >= 2
 		then
-            local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+            local realEnemyCount = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
             if realEnemyCount ~= nil and #realEnemyCount >= 2
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -284,6 +285,12 @@ function X.ConsiderBoundlessStrike()
             and ((#nTargetInRangeAlly > #nInRangeAlly)
                 or (J.GetHP(bot) < 0.65 and bot:WasRecentlyDamagedByAnyHero(2.2)))
             then
+                if J.HasAghanimsShard(bot)
+                and BoundlessStrike ~= nil
+                and BoundlessStrike:GetAutoCastState()
+                then
+                    BoundlessStrike:ToggleAutoCast()
+                end
                 return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
             end
         end
@@ -412,6 +419,12 @@ function X.ConsiderBoundlessStrike()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
             then
+                if J.HasAghanimsShard(bot)
+                and BoundlessStrike ~= nil
+                and BoundlessStrike:GetAutoCastState()
+                then
+                    BoundlessStrike:ToggleAutoCast()
+                end
                 return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
             end
         end
@@ -426,6 +439,12 @@ function X.ConsiderTreeDance()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
+    if bot:HasModifier('modifier_monkey_king_bounce_perch')
+    and not J.IsRetreating(bot)
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
     local nCastRange = TreeDance:GetCastRange()
     local botTarget = J.GetProperTarget(bot)
 
@@ -436,7 +455,6 @@ function X.ConsiderTreeDance()
 	end
 
 	if J.IsGoingOnSomeone(bot)
-    and PrimalSpring:IsFullyCastable()
 	then
         local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
 
@@ -456,10 +474,26 @@ function X.ConsiderTreeDance()
             if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
             and nTrees ~= nil and #nTrees >= 1
-            and (IsLocationVisible(GetTreeLocation(nTrees[1]))
-			    or IsLocationPassable(GetTreeLocation(nTrees[1])))
             then
-                return BOT_ACTION_DESIRE_HIGH, nTrees[1]
+                local bestTree = nil
+                local bestDist = math.huge
+                for _, tree in pairs(nTrees) do
+                    local treeLoc = GetTreeLocation(tree)
+                    if GetUnitToLocationDistance(bot, treeLoc) <= nCastRange
+                    and (IsLocationVisible(treeLoc)
+                        or IsLocationPassable(treeLoc))
+                    then
+                        local dist = GetUnitToLocationDistance(botTarget, treeLoc)
+                        if dist < bestDist then
+                            bestDist = dist
+                            bestTree = tree
+                        end
+                    end
+                end
+
+                if bestTree ~= nil then
+                    return BOT_ACTION_DESIRE_HIGH, bestTree
+                end
             end
 		end
 	end
@@ -508,10 +542,16 @@ function X.ConsiderTreeDance()
             local nTrees = nNeutralCreeps[1]:GetNearbyTrees(nCastRange)
 
             if nTrees ~= nil and #nTrees >= 1
-            and (IsLocationVisible(GetTreeLocation(nTrees[1]))
-			    or IsLocationPassable(GetTreeLocation(nTrees[1])))
             then
-                return BOT_ACTION_DESIRE_HIGH, nTrees[1]
+                for _, tree in pairs(nTrees) do
+                    local treeLoc = GetTreeLocation(tree)
+                    if GetUnitToLocationDistance(bot, treeLoc) <= nCastRange
+                    and (IsLocationVisible(treeLoc)
+                        or IsLocationPassable(treeLoc))
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, tree
+                    end
+                end
             end
         end
 
@@ -521,10 +561,16 @@ function X.ConsiderTreeDance()
             local nTrees = nEnemyLaneCreeps[1]:GetNearbyTrees(nCastRange)
 
             if nTrees ~= nil and #nTrees >= 1
-            and (IsLocationVisible(GetTreeLocation(nTrees[1]))
-			    or IsLocationPassable(GetTreeLocation(nTrees[1])))
             then
-                return BOT_ACTION_DESIRE_HIGH, nTrees[1]
+                for _, tree in pairs(nTrees) do
+                    local treeLoc = GetTreeLocation(tree)
+                    if GetUnitToLocationDistance(bot, treeLoc) <= nCastRange
+                    and (IsLocationVisible(treeLoc)
+                        or IsLocationPassable(treeLoc))
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, tree
+                    end
+                end
             end
         end
     end
@@ -540,7 +586,10 @@ function X.ConsiderPrimalSpring()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nMaxDistance = PrimalSpring:GetSpecialValueInt('max_distance')
+    local nMaxDistance = PrimalSpring:GetCastRange()
+    if not nMaxDistance or nMaxDistance <= 0 then
+        nMaxDistance = 800
+    end
 	local nChannelTime = PrimalSpring:GetChannelTime()
 	local nRadius = PrimalSpring:GetSpecialValueInt('impact_radius')
 
@@ -549,7 +598,7 @@ function X.ConsiderPrimalSpring()
 		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nMaxDistance, nRadius, nChannelTime, 0)
 		if nLocationAoE.count >= 2
 		then
-            local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+            local realEnemyCount = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
             if realEnemyCount ~= nil and #realEnemyCount >= 2
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -684,7 +733,7 @@ function X.ConsiderWukongsCommand()
 		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius / 2, 1, 0)
 		if nLocationAoE.count >= 2
 		then
-            local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+            local realEnemyCount = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
             if realEnemyCount ~= nil and #realEnemyCount >= 2
             and not J.IsLocationInChrono(nLocationAoE.targetloc)
             and not J.IsLocationInBlackHole(nLocationAoE.targetloc)
@@ -699,7 +748,6 @@ function X.ConsiderWukongsCommand()
         local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         -- and J.IsCore(botTarget)
         and not J.IsSuspiciousIllusion(botTarget)
