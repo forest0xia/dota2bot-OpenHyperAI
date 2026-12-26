@@ -50,14 +50,13 @@ sRoleItemsBuyList['pos_1'] = {
 
     "item_wraith_band",
     "item_magic_wand",
-    "item_hand_of_midas",
     "item_power_treads",
     "item_echo_sabre",
     "item_blink",
-    "item_black_king_bar",--
     "item_aghanims_shard",
+    "item_harpoon",--
+    "item_black_king_bar",--
     "item_greater_crit",--
-    "item_butterfly",--
     "item_satanic",--
     "item_moon_shard",
     "item_swift_blink",--
@@ -77,52 +76,79 @@ sRoleItemsBuyList['pos_2'] = {
     "item_blink",
     "item_echo_sabre",
     "item_aghanims_shard",
+    "item_harpoon",--
     "item_black_king_bar",--
     "item_greater_crit",--
     "item_assault",--
     "item_moon_shard",
-    "item_satanic",--
     "item_swift_blink",--
     "item_travel_boots_2",--
+    "item_ultimate_scepter_2",
+}
 
+sRoleItemsBuyList['pos_3'] = {
+    "item_tango",
+    "item_quelling_blade",
+    "item_double_branches",
+
+    "item_magic_wand",
+    "item_power_treads",
+    "item_blink",
+    "item_echo_sabre",
+    "item_aghanims_shard",
+    "item_harpoon",--
+    "item_black_king_bar",--
+    "item_heart",--
+    "item_assault",--
+    "item_overwhelming_blink",--
+    "item_travel_boots_2",--
     "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_4'] = {
     "item_tango",
-    "item_quelling_blade",
-    "item_slippers",
-    "item_circlet",
+    "item_blood_grenade",
     "item_double_branches",
 
-    "item_wraith_band",
     "item_magic_wand",
-    "item_hand_of_midas",
-    "item_power_treads",
-    "item_echo_sabre",
+    "item_arcane_boots",
     "item_blink",
-    "item_black_king_bar",--
+    "item_force_staff",--
     "item_aghanims_shard",
-    "item_greater_crit",--
-    "item_butterfly",--
-    "item_satanic",--
-    "item_moon_shard",
-    "item_swift_blink",--
-    "item_travel_boots_2",--
+    "item_glimmer_cape",--
+    "item_mekansm",
+    "item_guardian_greaves",--
+    "item_black_king_bar",--
+    "item_overwhelming_blink",--
+    "item_sheepstick",--
     "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_4']
-
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_harpoon",
+    "item_quelling_blade",
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+    "item_black_king_bar",
+    "item_wraith_band",
 
+    "item_black_king_bar",
+    "item_bottle",
+
+    "item_greater_crit",
+    "item_magic_wand",
+
+    "item_heart",
+    "item_magic_wand",
+
+    "item_glimmer_cape",
+    "item_magic_wand",
+
+    "item_travel_boots_2",
+    "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -149,6 +175,7 @@ local Toss          = bot:GetAbilityByName("tiny_toss")
 local TreeGrab      = bot:GetAbilityByName("tiny_tree_grab")
 local TreeThrow     = bot:GetAbilityByName("tiny_toss_tree")
 local TreeVolley    = bot:GetAbilityByName("tiny_tree_channel")
+local Grow          = bot:GetAbilityByName("tiny_grow")
 
 local AvalancheDesire, AvalancheTarget
 local TossDesire, TossTarget
@@ -212,14 +239,14 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderAvalanche()
-    if not Avalanche:IsFullyCastable()
+    if not J.CanCastAbility(Avalanche)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	local nCastRange = J.GetProperCastRange(false, bot, Avalanche:GetCastRange())
 	local nRadius = Avalanche:GetSpecialValueInt('radius')
-	local nDamage = Avalanche:GetSpecialValueInt('value') * (1 + bot:GetSpellAmp())
+	local nDamage = Avalanche:GetSpecialValueInt('avalanche_damage') * (1 + bot:GetSpellAmp())
 	local nManaCost = Avalanche:GetManaCost()
 	local botTarget = J.GetProperTarget(bot)
 
@@ -358,13 +385,14 @@ function X.ConsiderAvalanche()
 end
 
 function X.ConsiderToss()
-    if not Toss:IsFullyCastable()
+    if not J.CanCastAbility(Toss)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	local nCastRange = J.GetProperCastRange(false, bot, Toss:GetCastRange())
-	local nDamage = Toss:GetSpecialValueInt('toss_damage') * (1 + bot:GetSpellAmp())
+	local nGrowBonus = (Grow ~= nil and Grow:IsTrained()) and Grow:GetSpecialValueInt('toss_bonus_damage') or 0
+	local nDamage = (Toss:GetSpecialValueInt('toss_damage') + nGrowBonus) * (1 + bot:GetSpellAmp())
 	local nRadius = Toss:GetSpecialValueInt('grab_radius')
 	local botTarget = J.GetProperTarget(bot)
 
@@ -474,7 +502,7 @@ function X.ConsiderToss()
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and ((#nInRangeEnemy > #nInRangeAlly)
-			or (J.GetHP(bot) and bot:WasRecentlyDamagedByAnyHero(2)))
+			or (J.GetHP(bot) < 0.55 and bot:WasRecentlyDamagedByAnyHero(2)))
 		and J.IsValidHero(nInRangeEnemy[1])
 		and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
 		and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
@@ -510,7 +538,7 @@ function X.ConsiderToss()
 end
 
 function X.ConsiderTreeGrab()
-	if not TreeGrab:IsFullyCastable()
+	if not J.CanCastAbility(TreeGrab)
 	or bot:HasModifier('modifier_tiny_tree_grab')
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
@@ -519,7 +547,7 @@ function X.ConsiderTreeGrab()
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,700, true, BOT_MODE_NONE)
 
 	if not J.IsRetreating(bot)
-	and bot:GetHealth() > 0.15
+	and J.GetHP(bot) > 0.15
 	and bot:DistanceFromFountain() > 800
 	and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
 	then
@@ -537,7 +565,7 @@ function X.ConsiderTreeGrab()
 end
 
 function X.ConsiderTreeThrow()
-	if not TreeThrow:IsFullyCastable()
+	if not J.CanCastAbility(TreeThrow)
 	or not bot:HasModifier('modifier_tiny_tree_grab')
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
@@ -636,8 +664,8 @@ function X.ConsiderTreeThrow()
 end
 
 function X.ConsiderTreeVolley()
-	if bot:HasScepter()
-	or not TreeVolley:IsFullyCastable()
+	if not bot:HasScepter()
+	or not J.CanCastAbility(TreeVolley)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -669,7 +697,6 @@ function X.ConsiderTreeVolley()
 		local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
-		and J.IsValidTarget(botTarget)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not botTarget:HasModifier('modifier_abaddon_aphotic_shield')
 		and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
@@ -728,7 +755,9 @@ function X.ConsiderBlinkToss()
 end
 
 function CanDoBlinkToss()
-    if Toss:IsFullyCastable()
+    if J.CanCastAbility(Toss)
+    and not bot:IsRooted()
+    and HasBlink()
     and Blink ~= nil and Blink:IsFullyCastable()
     then
         local manaCost = Toss:GetManaCost()
