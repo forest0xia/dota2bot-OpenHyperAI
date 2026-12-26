@@ -42,11 +42,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_black_king_bar",--
 	"item_mjollnir",--
 	"item_greater_crit",--
-	"item_satanic",--
-	"item_travel_boots",
-	"item_moon_shard",
-	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_satanic",--
+	"item_travel_boots_2",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -58,11 +58,11 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_black_king_bar",--
 	"item_mjollnir",--
 	"item_greater_crit",--
-	"item_hydras_breath",--
-	"item_travel_boots",
-	"item_moon_shard",
-	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_hydras_breath",--
+	"item_travel_boots_2",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
@@ -243,7 +243,6 @@ function X.ConsiderQ()
 
 	local nCastRange = 1600	--abilityQ:GetCastRange()
 	local nSkillLV = abilityQ:GetLevel()
-	local nDamage = abilityQ:GetSpecialValueInt( 'shrapnel_damage' ) * abilityQ:GetSpecialValueFloat( 'duration' )
 	local nRadius = abilityQ:GetAOERadius()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local botLocation = bot:GetLocation()
@@ -491,7 +490,6 @@ function X.ConsiderR()
 	if not abilityR:IsFullyCastable() then return 0 end
 
 	local nCastRange = abilityR:GetCastRange()
-	local nCastPoint = abilityR:GetCastPoint()
 	local nAttackRange = bot:GetAttackRange()
 	if nAttackRange > 1550 then nAttackRange = 1550 end
 	local nMagicDamage = abilityR:GetSpecialValueInt( 'damage' )
@@ -511,11 +509,11 @@ function X.ConsiderR()
 
 	if J.IsValid( nWeakestEnemyHeroInCastRange )
 	then
-		local nCombinedDamage = nWeakestEnemyHeroInCastRange:GetActualIncomingDamage( nMagicDamage, DAMAGE_TYPE_MAGICAL )
-			+ nWeakestEnemyHeroInCastRange:GetActualIncomingDamage( nAttackDamage, DAMAGE_TYPE_PHYSICAL )
+		local nDelay = X.GetCastPoint( bot, nWeakestEnemyHeroInCastRange )
+		local nCombinedDamage = X.GetAssassinateDamage( nWeakestEnemyHeroInCastRange, nMagicDamage, nAttackDamage, nDelay )
 		local nPredictedHealth = nWeakestEnemyHeroInCastRange:GetHealth()
-			+ nWeakestEnemyHeroInCastRange:GetHealthRegen() * nCastPoint
-		if nPredictedHealth <= nCombinedDamage
+			+ nWeakestEnemyHeroInCastRange:GetHealthRegen() * nDelay
+		if ( nCombinedDamage > 0 and nPredictedHealth <= nCombinedDamage )
 			or ( X.ShouldUseR( nTempTarget, nWeakestEnemyHeroInCastRange, nMagicDamage, nAttackDamage ) and ( bot:GetMana() > nKeepMana * 1.28 or bot:HasScepter() ) )
 		then
 			castRTarget = nWeakestEnemyHeroInCastRange
@@ -592,6 +590,75 @@ function X.GetCastPoint( bot, unit )
 
 end
 
+function X.HasAssassinateImmunity( target, nDelay )
+
+	if target:HasModifier( "modifier_abaddon_borrowed_time" )
+		and J.GetModifierTime( target, "modifier_abaddon_borrowed_time" ) >= nDelay
+	then
+		return true
+	end
+
+	if target:HasModifier( "modifier_dazzle_shallow_grave" )
+		and J.GetModifierTime( target, "modifier_dazzle_shallow_grave" ) >= nDelay
+	then
+		return true
+	end
+
+	if target:HasModifier( "modifier_oracle_false_promise_timer" )
+		and J.GetModifierTime( target, "modifier_oracle_false_promise_timer" ) >= nDelay
+	then
+		return true
+	end
+
+	if target:HasModifier( "modifier_templar_assassin_refraction_absorb" )
+		and J.GetModifierTime( target, "modifier_templar_assassin_refraction_absorb" ) >= nDelay
+	then
+		return true
+	end
+
+	return false
+end
+
+function X.GetAssassinateDamage( target, nMagicDamage, nAttackDamage, nDelay )
+
+	if X.HasAssassinateImmunity( target, nDelay )
+	then
+		return 0
+	end
+
+	local nAmpMagicDamage = nMagicDamage * ( 1 + bot:GetSpellAmp() )
+	local nPhysDmg = target:IsAttackImmune() and 0 or ( nAttackDamage or 0 )
+
+	local nEstMagic = target:GetActualIncomingDamage( nAmpMagicDamage, DAMAGE_TYPE_MAGICAL )
+	local nEstPhys = nPhysDmg > 0 and target:GetActualIncomingDamage( nPhysDmg, DAMAGE_TYPE_PHYSICAL ) or 0
+	local nCombinedDamage = nEstMagic + nEstPhys
+
+	if target:HasModifier( "modifier_medusa_mana_shield" )
+	then
+		local nMaxReduce = nCombinedDamage * 0.98
+		if target:GetMana() * 2.8 >= nMaxReduce
+		then
+			nCombinedDamage = nCombinedDamage * 0.04
+		else
+			nCombinedDamage = nCombinedDamage * 0.02 + nMaxReduce - target:GetMana() * 2.8
+		end
+	end
+
+	if target:GetUnitName() == "npc_dota_hero_bristleback"
+		and not target:IsFacingLocation( bot:GetLocation(), 120 )
+	then
+		nCombinedDamage = nCombinedDamage * 0.7
+	end
+
+	if target:HasModifier( "modifier_kunkka_ghost_ship_damage_delay" )
+	then
+		local buffTime = J.GetModifierTime( target, "modifier_kunkka_ghost_ship_damage_delay" )
+		if buffTime >= nDelay then nCombinedDamage = nCombinedDamage * 0.55 end
+	end
+
+	return nCombinedDamage
+end
+
 function X.IsAbiltyQCastedHere( nLoc, nRadius )
 
 	if J.GetLocationToLocationDistance( lastAbilityQLocation, nLoc ) > nRadius * 1.14
@@ -617,6 +684,13 @@ function X.ShouldUseR( nAttackTarget, nEnemy, nMagicDamage, nAttackDamage )
 
 	if J.IsValid( nEnemy )
 	then
+		local nDelay = X.GetCastPoint( bot, nEnemy )
+		if nEnemy:HasModifier( "modifier_abaddon_borrowed_time" )
+			and J.GetModifierTime( nEnemy, "modifier_abaddon_borrowed_time" ) >= nDelay
+		then
+			return false
+		end
+
 		local numPlayer =  GetTeamPlayers( GetTeam() )
 		for i = 1, #numPlayer
 		do
@@ -633,13 +707,24 @@ function X.ShouldUseR( nAttackTarget, nEnemy, nMagicDamage, nAttackDamage )
 			if J.IsValid( member )
 				and member:GetUnitName() == "npc_dota_hero_zuus"
 				and not J.CanNotUseAbility( member )
+				and not X.HasAssassinateImmunity( nEnemy, nDelay )
 			then
 				local zAbility = member:GetAbilityByName( "zuus_thundergods_wrath" )
 				if zAbility ~= nil and zAbility:IsFullyCastable()
 				then
-					local zAbilityDamage = zAbility:GetAbilityDamage()
-					if nEnemy:GetHealth() + 66 < nEnemy:GetActualIncomingDamage( zAbilityDamage + nMagicDamage, DAMAGE_TYPE_MAGICAL )
-						+ nEnemy:GetActualIncomingDamage( nAttackDamage or 0, DAMAGE_TYPE_PHYSICAL )
+					local zAbilityDamage = zAbility:GetAbilityDamage() * ( 1 + member:GetSpellAmp() )
+					local nSniperDamage = X.GetAssassinateDamage( nEnemy, nMagicDamage, nEnemy:IsAttackImmune() and 0 or ( nAttackDamage or 0 ), nDelay )
+					local nZeusDamage = nEnemy:GetActualIncomingDamage( zAbilityDamage, DAMAGE_TYPE_MAGICAL )
+					if nEnemy:HasModifier( "modifier_medusa_mana_shield" )
+					then
+						local nTotalRaw = nZeusDamage + nSniperDamage
+						local nMaxReduce = nTotalRaw * 0.98
+						if nEnemy:GetMana() * 2.8 >= nMaxReduce
+						then
+							nZeusDamage = nZeusDamage * 0.04
+						end
+					end
+					if nEnemy:GetHealth() + 66 < nZeusDamage + nSniperDamage
 					then
 						return true
 					end
@@ -658,9 +743,7 @@ function X.ConsiderAS()
 		abilityAS = bot:GetAbilityByName( 'sniper_concussive_grenade' )
 	end
 
-	if abilityAS == nil
-		or not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable()
+	if not J.CanCastAbility( abilityAS )
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
