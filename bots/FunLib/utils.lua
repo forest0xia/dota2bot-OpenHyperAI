@@ -2292,7 +2292,6 @@ function ____exports.IsBotThinkingMeaningfulAction(bot, thinkLess, ____type)
             end
         end
     end
-    ____exports.SetCachedVars(cacheKey, false)
     return false
 end
 return ____exports

@@ -2106,7 +2106,7 @@ export function IsBotThinkingMeaningfulAction(bot: Unit, thinkLess: number = 1, 
     //     return true;
     // }
 
-    // If none of the above conditions are met, the bot is not doing anything meaningful
-    SetCachedVars(cacheKey, false);
+    // If none of the above conditions are met, the bot is not doing anything meaningful.
+    // Do not cache `false` so queued ActionQueue_* combos added on the next tick are detected immediately.
     return false;
 }
