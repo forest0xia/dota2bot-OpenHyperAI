@@ -888,14 +888,14 @@ ____exports.HeroRolesMap = {
         healer = 0
     },
     [HeroName.NyxAssassin] = {
-        carry = 1,
+        carry = 0,
         disabler = 2,
         durable = 0,
         escape = 1,
         initiator = 2,
         jungler = 0,
         nuker = 2,
-        support = 0,
+        support = 2,
         pusher = 0,
         ranged = 0,
         healer = 0

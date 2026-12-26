@@ -8,10 +8,10 @@ local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {--pos4,5
-                        ['t25'] = {10, 0},
+                        ['t25'] = {0, 10},
                         ['t20'] = {10, 0},
                         ['t15'] = {10, 0},
-                        ['t10'] = {0, 10},
+                        ['t10'] = {10, 0},
 }
 
 local tAllAbilityBuildList = {
@@ -31,39 +31,38 @@ sRoleItemsBuyList['pos_4'] = {
 
     "item_magic_wand",
     "item_tranquil_boots",
-    "item_dagon_2",
+    "item_essence_distiller",
+    "item_consecrated_wraps",--
     "item_aghanims_shard",
-    "item_guardian_greaves",--
     "item_blink",
-    "item_force_staff",--
-    "item_boots_of_bearing",--
-    "item_octarine_core",--
+    "item_cyclone",
     "item_ultimate_scepter",
-    "item_dagon_5",--
-    "item_swift_blink",--
+    "item_boots_of_bearing",--
     "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_arcane_blink",--
     "item_wind_waker",--
+    "item_aeon_disk",--
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
     "item_double_tango",
     "item_double_branches",
+    "item_blood_grenade",
 
     "item_magic_wand",
     "item_arcane_boots",
-    "item_dagon_2",
-    "item_meteor_hammer",
-    "item_starforge",--
-    "item_pipe",
+    "item_consecrated_wraps",--
     "item_aghanims_shard",
-    "item_blink",
     "item_force_staff",--
-    "item_octarine_core",--
+    "item_blink",
+    "item_cyclone",
+    "item_guardian_greaves",--
     "item_ultimate_scepter",
-    "item_dagon_5",--
-    "item_swift_blink",--
     "item_ultimate_scepter_2",
+    "item_aeon_disk",--
+    "item_arcane_blink",--
     "item_wind_waker",--
     "item_moon_shard",
 }
@@ -74,16 +73,16 @@ sRoleItemsBuyList['pos_3'] = {
 
     "item_magic_wand",
     "item_tranquil_boots",
-    "item_dagon_2",
+    "item_essence_distiller",--
+    "item_consecrated_wraps",--
     "item_aghanims_shard",
     "item_blink",
-    "item_force_staff",--
+    "item_cyclone",
     "item_boots_of_bearing",--
-    "item_octarine_core",--
     "item_ultimate_scepter",
-    "item_dagon_5",--
-    "item_swift_blink",--
     "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_arcane_blink",--
     "item_wind_waker",--
     "item_moon_shard",
 }
@@ -94,22 +93,12 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-Pos4SellList = {
-	"item_magic_wand",
+X['sSellList'] = {
+    "item_blink", "item_magic_wand",
+    "item_cyclone", "item_magic_wand",
+    "item_ultimate_scepter", "item_magic_wand",
+    "item_aeon_disk", "item_essence_distiller",
 }
-
-Pos5SellList = {
-    "item_magic_wand",
-}
-
-X['sSellList'] = {}
-
-if sRole == "pos_4"
-then
-    X['sSellList'] = Pos4SellList
-else
-    X['sSellList'] = Pos5SellList
-end
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
 
@@ -196,7 +185,9 @@ function X.ConsiderImpale()
 
     local nCastRange = J.GetProperCastRange(false, bot, Impale:GetCastRange())
     local nCastPoint = Impale:GetCastPoint()
-    local nStunDuration = Impale:GetSpecialValueInt('duration')
+    local nStunDuration = Impale:GetSpecialValueFloat('duration')
+    local nSpeed = Impale:GetSpecialValueInt('speed')
+    if nSpeed <= 0 then nSpeed = 1600 end
     local nDamage = Impale:GetSpecialValueInt('impale_damage')
     local botTarget = J.GetProperTarget(bot)
 
@@ -218,7 +209,8 @@ function X.ConsiderImpale()
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             then
-                return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nCastPoint)
+                local nDelay = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+                return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nDelay)
             end
         end
     end
@@ -247,7 +239,8 @@ function X.ConsiderImpale()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
+                local nDelay = (GetUnitToUnitDistance(bot, nAllyInRangeEnemy[1]) / nSpeed) + nCastPoint
+                return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nDelay)
             end
         end
     end
@@ -257,12 +250,8 @@ function X.ConsiderImpale()
         local strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, false, nStunDuration)
         local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
 
-        if strongestTarget == nil
-        then
-            strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, true, nStunDuration)
-        end
-
 		if J.IsValidTarget(strongestTarget)
+        and J.CanCastOnNonMagicImmune(strongestTarget)
         and J.IsInRange(bot, strongestTarget, nCastRange)
         and not J.IsSuspiciousIllusion(strongestTarget)
         and not J.IsDisabled(strongestTarget)
@@ -279,7 +268,8 @@ function X.ConsiderImpale()
             if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
             then
-                return BOT_ACTION_DESIRE_HIGH, strongestTarget:GetExtrapolatedLocation(nCastPoint)
+                local nDelay = (GetUnitToUnitDistance(bot, strongestTarget) / nSpeed) + nCastPoint
+                return BOT_ACTION_DESIRE_HIGH, strongestTarget:GetExtrapolatedLocation(nDelay)
             end
 		end
 	end
@@ -303,7 +293,8 @@ function X.ConsiderImpale()
             and ((#nTargetInRangeAlly > #nInRangeAlly)
                 or (J.GetHP(bot) < 0.82 and bot:WasRecentlyDamagedByAnyHero(1.5)))
             then
-                return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
+                local nDelay = (GetUnitToUnitDistance(bot, nInRangeEnemy[1]) / nSpeed) + nCastPoint
+                return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetExtrapolatedLocation(nDelay)
             end
         end
     end
@@ -400,24 +391,38 @@ function X.ConsiderMindflare()
 
     if J.IsGoingOnSomeone(bot)
 	then
-        local weakestTarget = J.GetVulnerableWeakestUnit(bot, true, true, nCastRange)
-        local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
+        local bestTarget = nil
+        local maxMana = 0
+        for _, enemyHero in pairs(nEnemyHeroes)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+            then
+                local enemyMaxMana = enemyHero:GetMaxMana()
+                if enemyMaxMana > maxMana
+                then
+                    maxMana = enemyMaxMana
+                    bestTarget = enemyHero
+                end
+            end
+        end
 
-		if J.IsValidTarget(weakestTarget)
-        and not J.IsSuspiciousIllusion(weakestTarget)
-        and not weakestTarget:HasModifier('modifier_abaddon_borrowed_time')
-        and not weakestTarget:HasModifier('modifier_dazzle_shallow_grave')
-        and not weakestTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-        and not weakestTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
-		then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(weakestTarget, 800, false, BOT_MODE_NONE)
+        if bestTarget ~= nil
+        then
+            local nInRangeAlly = J.GetNearbyHeroes(bot, 800, false, BOT_MODE_NONE)
+            local nTargetInRangeAlly = J.GetNearbyHeroes(bestTarget, 800, false, BOT_MODE_NONE)
 
             if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
             then
-                return BOT_ACTION_DESIRE_HIGH, weakestTarget
+                return BOT_ACTION_DESIRE_HIGH, bestTarget
             end
-		end
+        end
 	end
 
     return BOT_ACTION_DESIRE_NONE, nil
@@ -425,9 +430,24 @@ end
 
 function X.ConsiderSpikedCarapace()
     if not SpikedCarapace:IsFullyCastable()
-    or bot:HasModifier('modifier_nyx_assassin_vendetta')
     then
         return BOT_ACTION_DESIRE_NONE
+    end
+
+    if bot:HasModifier('modifier_nyx_assassin_burrow')
+    then
+        local nRadius = Burrow and Burrow:GetSpecialValueInt('carapace_radius') or 350
+        if nRadius <= 0 then nRadius = 350 end
+        local nEnemyHeroes = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
+        for _, enemyHero in pairs(nEnemyHeroes)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
     end
 
     if J.IsUnitTargetProjectileIncoming(bot, 400)
@@ -474,8 +494,15 @@ function X.ConsiderUnBurrow()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1150, true, BOT_MODE_NONE)
     if #nEnemyHeroes < 1
+    then
+        return BOT_ACTION_DESIRE_HIGH
+    end
+
+    if J.IsRetreating(bot)
+    and J.GetHP(bot) < 0.25
+    and #nEnemyHeroes >= 1
     then
         return BOT_ACTION_DESIRE_HIGH
     end
