@@ -30,60 +30,57 @@ sRoleItemsBuyList['pos_4'] = {
     "item_double_tango",
     "item_double_branches",
     "item_blood_grenade",
-
     "item_magic_wand",
     "item_arcane_boots",
-    "item_aether_lens",--
     "item_blink",
-    nRandItem,--
-    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_aether_lens",
+    nRandItem,
+    "item_guardian_greaves",
     "item_ultimate_scepter",
-    "item_aeon_disk",--
-    "item_octarine_core",--
     "item_ultimate_scepter_2",
-    "item_arcane_blink",--
+    "item_aeon_disk",
+    "item_octarine_core",
+    "item_arcane_blink",
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	"item_tango",
-	"item_tango",
-	"item_double_branches",
-	"item_enchanted_mango",
-	"item_blood_grenade",
-
-	"item_magic_wand",
-	"item_boots",
-	"item_tranquil_boots",
-	"item_glimmer_cape",--
-    "item_pipe",--
-	-- "item_aether_lens",--
-	"item_aghanims_shard",
-	"item_force_staff",--
-	"item_boots_of_bearing",--
-	"item_cyclone",
-    "item_lotus_orb",--
-	"item_gungir",--
-	"item_wind_waker",--
-	"item_ultimate_scepter_2",
-	"item_moon_shard",
+    "item_double_tango",
+    "item_double_branches",
+    "item_enchanted_mango",
+    "item_blood_grenade",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_glimmer_cape",
+    "item_aghanims_shard",
+    "item_force_staff",
+    "item_aether_lens",
+    "item_blink",
+    "item_guardian_greaves",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_aeon_disk",
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-    "item_crystal_maiden_outfit",
---		"item_glimmer_cape",
+    "item_tango",
+    "item_double_branches",
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_blink",
     "item_aghanims_shard",
+    "item_aether_lens",
     "item_ultimate_scepter",
-    "item_force_staff",
-    "item_maelstrom",
-	"item_gungir",--
-    "item_cyclone",
-	"item_hurricane_pike",--
-    "item_sheepstick",--
-    "item_wind_waker",--
-    "item_moon_shard",
-    "item_octarine_core",--
     "item_ultimate_scepter_2",
+    "item_octarine_core",
+    "item_sheepstick",
+    "item_cyclone",
+    "item_wind_waker",
+    "item_travel_boots_2",
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -93,11 +90,13 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_cyclone",
-	"item_magic_wand",
-
-	"item_ultimate_scepter",
-	"item_magic_wand",
+    "item_blink", "item_blood_grenade",
+    "item_glimmer_cape", "item_blood_grenade",
+    "item_aether_lens", "item_null_talisman",
+    "item_blink", "item_magic_wand",
+    "item_ultimate_scepter", "item_magic_wand",
+    "item_cyclone", "item_magic_wand",
+    "item_travel_boots_2", "item_arcane_boots",
 }
 
 
@@ -378,13 +377,14 @@ function X.ConsiderDisseminate()
 		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
 
-		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
+		if nLocationAoE.count >= 2 and nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
 		then
 			if J.IsValidHero(nInRangeEnemy[1])
             and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
             and J.CanCastOnTargetAdvanced(nInRangeEnemy[1])
+            and J.IsInRange(bot, nInRangeEnemy[1], nCastRange)
 			then
-				return  BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
+				return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
 			end
 		end
 	end
@@ -435,7 +435,7 @@ function X.ConsiderShadowPoisonRelease()
             local spCount = J.GetModifierCount( enemyHero, "modifier_shadow_demon_shadow_poison" )
             local nDamage = ShadowPoison:GetSpecialValueFloat("stack_damage")
             if spCount >= 5
-            or (spCount > 0 and J.CanKillTarget( enemyHero, nDamage * spCount * multiplier[spCount], DAMAGE_TYPE_MAGICAL ))
+            or (spCount >= 1 and spCount <= 4 and J.CanKillTarget( enemyHero, nDamage * multiplier[spCount], DAMAGE_TYPE_MAGICAL ))
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -463,7 +463,7 @@ function X.ConsiderShadowPoison()
         and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-        and not botTarget:HasModifier('modifier_dazzle_shallow_graves')
+        and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
             if J.IsInRange(bot, botTarget, (nCastRange / 2) - 150)
@@ -548,7 +548,7 @@ function X.ConsiderDemonicPurge()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nCastRange = DemonicPurge:GetCastRange()
+    local nCastRange = J.GetProperCastRange(false, bot, DemonicPurge:GetCastRange())
     local nDuration = DemonicPurge:GetDuration()
 
     if J.IsInTeamFight(bot, 1200)
@@ -559,7 +559,7 @@ function X.ConsiderDemonicPurge()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidTarget(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnMagicImmune(enemyHero)
             and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
@@ -583,7 +583,7 @@ function X.ConsiderDemonicPurge()
         end
 
 		if J.IsValidTarget(strongestTarget)
-        and J.CanCastOnNonMagicImmune(strongestTarget)
+        and J.CanCastOnMagicImmune(strongestTarget)
         and J.CanCastOnTargetAdvanced(strongestTarget)
         and not J.IsSuspiciousIllusion(strongestTarget)
         and not J.IsDisabled(strongestTarget)
@@ -605,7 +605,7 @@ function X.ConsiderDemonicPurge()
         local strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, false, nDuration)
 
 		if J.IsValidTarget(strongestTarget)
-        and J.CanCastOnNonMagicImmune(strongestTarget)
+        and J.CanCastOnMagicImmune(strongestTarget)
         and J.CanCastOnTargetAdvanced(strongestTarget)
         and J.IsInRange(bot, strongestTarget, nCastRange + 150)
         -- and J.IsCore(strongestTarget)
@@ -629,33 +629,38 @@ function X.ConsiderDemonicPurge()
 end
 
 function X.ConsiderDemonicCleanse()
-    if not DemonicCleanse:IsTrained()
+    if DemonicCleanse == nil
+    or DemonicCleanse:IsHidden()
+    or not DemonicCleanse:IsTrained()
     or not DemonicCleanse:IsFullyCastable()
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, DemonicCleanse:GetCastRange())
+    local bInTeamFight = J.IsInTeamFight(bot, 1200)
+    local nInRangeAlly = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
 
-    if J.IsInTeamFight(bot, 1200)
-    then
-        local nInRangeAlly = J.GetEnemiesNearLoc(bot:GetLocation(), nCastRange + 200)
-        for _, allyHero in pairs(nInRangeAlly)
-        do
-            if J.IsValidHero(allyHero)
-            and J.IsDisabled(allyHero)
-            and J.IsTaunted(allyHero)
-            and not J.IsSuspiciousIllusion(allyHero)
-            and not allyHero:HasModifier('modifier_abaddon_borrowed_time')
-            and not allyHero:HasModifier('modifier_dazzle_shallow_grave')
-            and not allyHero:HasModifier('modifier_doom_bringer_doom')
-            and not allyHero:HasModifier('modifier_legion_commander_duel')
-            and not allyHero:HasModifier('modifier_enigma_black_hole_pull')
-            and not allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-            then
-                return BOT_ACTION_DESIRE_HIGH, enemyHero
-            end
+    for _, allyHero in pairs(nInRangeAlly)
+    do
+        if J.IsValidHero(allyHero)
+        and not allyHero:IsIllusion()
+        and not allyHero:HasModifier('modifier_shadow_demon_demonic_cleanse')
+        and not allyHero:HasModifier('modifier_abaddon_borrowed_time')
+        and not allyHero:HasModifier('modifier_dazzle_shallow_grave')
+        and not allyHero:HasModifier('modifier_doom_bringer_doom')
+        and not allyHero:HasModifier('modifier_legion_commander_duel')
+        and not allyHero:HasModifier('modifier_enigma_black_hole_pull')
+        and not allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+        and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+        and (J.IsDisabled(allyHero)
+            or allyHero:IsSilenced()
+            or allyHero:IsRooted()
+            or J.GetHP(allyHero) < 0.55)
+        and (bInTeamFight
+            or (J.IsRetreating(allyHero) and allyHero:WasRecentlyDamagedByAnyHero(2)))
+        then
+            return BOT_ACTION_DESIRE_HIGH, allyHero
         end
     end
 
