@@ -11,13 +11,13 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
 						['t25'] = {0, 10},
-						['t20'] = {10, 0},
+						['t20'] = {0, 10},
 						['t15'] = {0, 10},
 						['t10'] = {10, 0},
 }
 
 local tAllAbilityBuildList = {
-						{3,2,2,3,2,6,2,1,1,1,1,3,3,6,6},--pos2
+						{3,1,3,2,3,6,3,1,1,1,2,6,2,2,6},--pos2
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -36,17 +36,15 @@ sRoleItemsBuyList['pos_2'] = {
     "item_magic_wand",
 	"item_boots",
     "item_phase_boots",
+    "item_spirit_vessel",--
 	"item_mage_slayer",
-    "item_maelstrom",
 	"item_kaya_and_sange",--
-    "item_black_king_bar",--
-    "item_shivas_guard",--
-    "item_ultimate_scepter",
-    "item_mjollnir",--
-    "item_travel_boots",
     "item_aghanims_shard",
+    "item_black_king_bar",--
+    "item_ultimate_scepter",
+    "item_shivas_guard",--
+    "item_travel_boots",
     "item_ultimate_scepter_2",
-    "item_moon_shard",
     "item_octarine_core",--
     "item_travel_boots_2",--
 }
@@ -60,17 +58,15 @@ sRoleItemsBuyList['pos_3'] = {
     "item_magic_wand",
 	"item_boots",
     "item_phase_boots",
+    "item_spirit_vessel",--
 	"item_mage_slayer",
-    "item_maelstrom",
 	"item_kaya_and_sange",--
-    "item_black_king_bar",--
-    "item_shivas_guard",--
-    "item_ultimate_scepter",
-    "item_mjollnir",--
-    "item_travel_boots",
     "item_aghanims_shard",
+    "item_black_king_bar",--
+    "item_ultimate_scepter",
+    "item_shivas_guard",--
+    "item_travel_boots",
     "item_ultimate_scepter_2",
-    "item_moon_shard",
     "item_octarine_core",--
     "item_travel_boots_2",--
 }
@@ -87,9 +83,6 @@ X['sSellList'] = {
 	"item_ultimate_scepter",
 	"item_magic_wand",
 
-	"item_cyclone",
-	"item_magic_wand",
-	
 	"item_travel_boots",
 	"item_quelling_blade",
 }
@@ -127,6 +120,7 @@ local SleightChainsDesire, SCLocation
 
 local remnantCastTime = -100
 local remnantCastGap  = 0.5
+local remnantActivateGap = 0.5
 
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
@@ -159,6 +153,15 @@ function X.SkillsComplement()
 	then
 		bot:Action_UseAbilityOnLocation(FireRemnant, FireRemnantLocation)
 		remnantCastTime = DotaTime()
+		local nSpeed = bot:GetCurrentMovementSpeed() * (FireRemnant:GetSpecialValueInt('speed_multiplier') / 100)
+		if nSpeed ~= nil and nSpeed > 0
+		then
+			remnantActivateGap = GetUnitToLocationDistance(bot, FireRemnantLocation) / nSpeed
+			if remnantActivateGap < 0.25 then remnantActivateGap = 0.25 end
+			if remnantActivateGap > 1.0 then remnantActivateGap = 1.0 end
+		else
+			remnantActivateGap = 0.5
+		end
 		return
 	end
 
@@ -184,7 +187,9 @@ function X.ConsiderSearingChains()
 	end
 
 	local nRadius = SearingChains:GetSpecialValueInt('radius')
-	local nDamage = SearingChains:GetSpecialValueInt('damage_per_second')
+	local nDuration = SearingChains:GetSpecialValueFloat('duration')
+	if nDuration == nil or nDuration <= 0 then nDuration = 1.25 end
+	local nDamage = SearingChains:GetSpecialValueInt('damage_per_second') * nDuration
 	local nEnemyHeroes = J.GetAroundEnemyHeroList(nRadius)
 	local botTarget = J.GetProperTarget(bot)
 
@@ -302,7 +307,7 @@ function X.ConsiderSleightOfFist()
 		if J.IsValidHero(enemyHero)
 		and J.CanCastOnMagicImmune(enemyHero)
 		and J.IsInRange(bot, enemyHero, nCastRange)
-		and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
+		and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PHYSICAL)
 		and not J.IsSuspiciousIllusion(enemyHero)
 		then
 			return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
@@ -406,7 +411,7 @@ function X.ConsiderSleightOfFist()
 		end
 	end
 
-	if J.IsPushing(bot) or J.IsDefending(bot)
+	if (J.IsPushing(bot) or J.IsDefending(bot))
 	and nAbilityLevel >= 3
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
@@ -461,7 +466,7 @@ function X.ConsiderFlameGuard()
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and #nInRangeEnemy > #nInRangeAlly
-		and #nInRangeEnemy >= 2 or (J.GetHP(bot) < 0.7 and bot:WasRecentlyDamagedByAnyHero(2))
+		and (#nInRangeEnemy >= 2 or (J.GetHP(bot) < 0.7 and bot:WasRecentlyDamagedByAnyHero(2)))
 		then
 			return BOT_ACTION_DESIRE_MODERATE
 		end
@@ -496,7 +501,7 @@ function X.ConsiderActivateFireRemnant()
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	if DotaTime() < remnantCastTime + remnantCastGap + 1
+	if DotaTime() < remnantCastTime + remnantActivateGap
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -527,7 +532,7 @@ function X.ConsiderActivateFireRemnant()
 		end
 
 		if closestRemnantToTarget ~= nil
-		and nInRangeAlly ~= nil and nInRangeAlly ~= nil
+		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and ((#nInRangeAlly >= #nInRangeEnemy) or (#nInRangeEnemy > #nInRangeAlly and J.WeAreStronger(bot, 1200)))
 		then
 			return BOT_ACTION_DESIRE_HIGH, closestRemnantToTarget:GetLocation()
@@ -677,7 +682,7 @@ function X.ConsiderSleightChains()
 			local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 
 			if J.IsValidTarget(botTarget)
-			and J.CanCastOnMagicImmune(botTarget)
+			and J.CanCastOnNonMagicImmune(botTarget)
 			and J.IsInRange(bot, botTarget, nCastRange)
 			and not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 75)
 			and not J.IsSuspiciousIllusion(botTarget)
