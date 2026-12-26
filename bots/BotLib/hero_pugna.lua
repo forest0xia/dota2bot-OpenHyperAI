@@ -50,11 +50,8 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aghanims_shard",
 	"item_force_staff",--
 	"item_guardian_greaves",--
-	"item_cyclone",
-	"item_moon_shard",
-	"item_sheepstick",
-	"item_wind_waker",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -74,10 +71,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_force_staff",--
 	"item_blink",--
 	"item_guardian_greaves",--
-	"item_cyclone",
-	"item_moon_shard",
-	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -92,13 +87,11 @@ sRoleItemsBuyList['pos_1'] = {
     "item_travel_boots",
     "item_aghanims_shard",
     "item_cyclone",
-    "item_ultimate_scepter",
     "item_octarine_core",--
     "item_dagon_5",--
     "item_kaya_and_sange",--
     "item_crellas_crozier",--
     "item_ultimate_scepter_2",
-    "item_shivas_guard",
     "item_moon_shard",
     "item_travel_boots_2",--
     "item_wind_waker",--
@@ -118,13 +111,10 @@ sRoleItemsBuyList['pos_2'] = {
     "item_blink",--
     "item_aghanims_shard",
     "item_cyclone",
-    "item_ultimate_scepter",
     "item_octarine_core",--
     "item_dagon_5",--
-    "item_crellas_crozier",--
     "item_kaya_and_sange",--
     "item_ultimate_scepter_2",
-    "item_shivas_guard",
     "item_moon_shard",
     "item_travel_boots_2",--
     "item_wind_waker",--
@@ -134,7 +124,6 @@ sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
     "item_magic_stick",
-    "item_ring_of_protection",
 
     "item_magic_wand",
     "item_boots",
@@ -143,17 +132,13 @@ sRoleItemsBuyList['pos_3'] = {
     "item_consecrated_wraps",--
     "item_lotus_orb",--
     "item_veil_of_discord",
-    "item_crellas_crozier",--
-	"item_gungir",--
-    "item_bloodstone",--
-    "item_ultimate_scepter",
+    "item_aghanims_shard",
     "item_shivas_guard",--
-	"item_sheepstick",
     "item_travel_boots",
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
     "item_moon_shard",
     "item_travel_boots_2",--
-    "item_aghanims_shard",
-    "item_ultimate_scepter_2",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
@@ -163,8 +148,11 @@ X['sSellList'] = {
 	"item_glimmer_cape",
 	"item_magic_wand",
 
-	"item_guardian_greaves",
+	"item_consecrated_wraps",
 	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_bottle",
 
 }
 
@@ -211,6 +199,7 @@ modifier_pugna_decrepify
 modifier_pugna_nether_ward
 modifier_pugna_nether_ward_aura
 modifier_pugna_life_drain
+modifier_pugna_life_drain_caster
 
 --]]
 
@@ -230,12 +219,10 @@ local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
 local talent7Damage = 0
 
-local hCurrentDrainTarget = nil
-
 local function IsChannelingLifeDrain()
 	return bot:IsChanneling()
 		and ( ( abilityR ~= nil and bot:GetCurrentActiveAbility() == abilityR )
-			  or bot:HasModifier( 'modifier_pugna_life_drain' ) )
+			  or bot:HasModifier( 'modifier_pugna_life_drain_caster' ) )
 end
 
 local function CanNotUseAbility( hBot )
@@ -258,8 +245,6 @@ local function CanNotUseAbility( hBot )
 end
 
 function X.SkillsComplement()
-
-	if not IsChannelingLifeDrain() then hCurrentDrainTarget = nil end
 
 	if CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -319,7 +304,6 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		hCurrentDrainTarget = castRTarget
 		bot:ActionQueue_UseAbilityOnEntity( abilityR, castRTarget )
 		return
 
@@ -767,8 +751,7 @@ function X.ConsiderR()
 
 	if not abilityR:IsFullyCastable() then return 0 end
 
-	local bChannelingLifeDrain = IsChannelingLifeDrain()
-	if bChannelingLifeDrain and not bot:HasScepter() then return BOT_ACTION_DESIRE_NONE end
+	if IsChannelingLifeDrain() then return BOT_ACTION_DESIRE_NONE end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + aetherRange
@@ -791,7 +774,6 @@ function X.ConsiderR()
 				if J.IsValid( a )
 				and string.find( a:GetUnitName(), "nether_ward" )
 				and J.IsInRange( bot, a, nCastRange )
-				and ( not bChannelingLifeDrain or a ~= hCurrentDrainTarget )
 				then
 					return BOT_ACTION_DESIRE_HIGH, a, "R-NetherWard"
 				end
@@ -812,7 +794,6 @@ function X.ConsiderR()
 				and J.IsInRange( bot, npcAlly, nCastRange )
 				and J.GetHP( npcAlly ) < 0.55
 				and not npcAlly:HasModifier( 'modifier_ice_blast' )
-				and ( not bChannelingLifeDrain or npcAlly ~= hCurrentDrainTarget )
 			then
 				local nScore = 1 - J.GetHP( npcAlly )
 				if npcAlly:HasModifier( 'modifier_pugna_decrepify' )
@@ -839,7 +820,6 @@ function X.ConsiderR()
 			and J.CanCastOnNonMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and not IsInvalidDrainEnemy( botTarget )
-			and ( not bChannelingLifeDrain or botTarget ~= hCurrentDrainTarget )
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget, "R-Attack:"..J.Chat.GetNormName( botTarget )
 		end
@@ -860,7 +840,6 @@ function X.ConsiderR()
 					and J.CanCastOnNonMagicImmune( npcEnemy )
 					and J.CanCastOnTargetAdvanced( npcEnemy )
 					and not IsInvalidDrainEnemy( npcEnemy )
-					and ( not bChannelingLifeDrain or npcEnemy ~= hCurrentDrainTarget )
 				then
 					return BOT_ACTION_DESIRE_HIGH, npcEnemy, "R-Retreat:"..J.Chat.GetNormName( npcEnemy )
 				end
