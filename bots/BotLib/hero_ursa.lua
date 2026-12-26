@@ -27,29 +27,24 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
 	"item_tango",
-    "item_double_branches",
-    "item_faerie_fire",
-    "item_quelling_blade",
-	"item_circlet",
-
-    "item_magic_wand",
-    "item_phase_boots",
-    "item_lifesteal", -- Early Morbid Mask enables solo Roshan sneak & upgrades into Satanic
-	"item_diffusal_blade",
-    -- "item_bfury",--
-    "item_blink",
-    "item_basher",
-    "item_black_king_bar",--
-    "item_abyssal_blade",--
-    "item_ultimate_scepter",
-	"item_disperser",--
-    "item_satanic",--
-    "item_swift_blink",--
-    "item_ultimate_scepter_2",
-    "item_moon_shard",
-    "item_travel_boots",
-    "item_aghanims_shard",
-    "item_travel_boots_2",--
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_quelling_blade",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_bfury",--
+	"item_blink",
+	"item_basher",
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_abyssal_blade",--
+	"item_ultimate_scepter",
+	"item_satanic",--
+	"item_swift_blink",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_travel_boots",
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -65,7 +60,13 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 
 	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
+	"item_travel_boots_2",
+	"item_phase_boots",
 
 }
 
@@ -99,7 +100,20 @@ local OverpowerDesire
 local EnrageDesire
 
 function X.SkillsComplement()
-    if J.CanNotUseAbility(bot) then return end
+	if bot:IsAlive()
+	and bot:HasScepter()
+	and bot:IsStunned()
+	and not bot:IsSilenced()
+	and not bot:IsHexed()
+	and not bot:IsInvulnerable()
+	and J.CanCastAbility(Enrage)
+	and (J.GetHP(bot) < 0.70 or bot:WasRecentlyDamagedByAnyHero(1.5))
+	then
+		bot:Action_UseAbility(Enrage)
+		return
+	end
+
+	if J.CanNotUseAbility(bot) then return end
 
 	EnrageDesire = X.ConsiderEnrage()
     if EnrageDesire > 0
@@ -124,7 +138,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderEarthshock()
-	if not Earthshock:IsFullyCastable()
+	if not J.CanCastAbility(Earthshock)
 	or bot._ursaPrechargingRosh
 	or (J.IsDoingRoshan(bot) and bot:HasModifier('modifier_ursa_overpower'))
 	then
@@ -132,19 +146,22 @@ function X.ConsiderEarthshock()
 	end
 
 	local nRadius = Earthshock:GetSpecialValueInt('shock_radius')
-	local nLeapDuration = Earthshock:GetSpecialValueInt('hop_duration')
+	local nHopDistance = Earthshock:GetSpecialValueInt('hop_distance')
+	local nLeapRange = nRadius + math.max(0, nHopDistance - 50)
+	local nLeapDuration = Earthshock:GetSpecialValueFloat('hop_duration')
+	if nLeapDuration == nil or nLeapDuration <= 0 then nLeapDuration = 0.25 end
 	local nDamage = Earthshock:GetAbilityDamage()
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 	local botTarget = J.GetProperTarget(bot)
 
-	local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, nLeapRange, true, BOT_MODE_NONE)
 	local nEnemyTowers = bot:GetNearbyTowers(nRadius * 2, true)
 
 	for _, enemyHero in pairs(nEnemyHeroes)
 	do
 		if J.IsValidHero(enemyHero)
 		and J.CanCastOnNonMagicImmune(enemyHero)
-		and J.IsInRange(bot, enemyHero, nRadius)
+		and J.IsInRange(bot, enemyHero, nLeapRange)
 		and not J.IsSuspiciousIllusion(enemyHero)
 		and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
 		and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
@@ -168,7 +185,7 @@ function X.ConsiderEarthshock()
 		local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
-		and J.IsInRange(bot, botTarget, nRadius)
+		and J.IsInRange(bot, botTarget, nLeapRange)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not botTarget:HasModifier('modifier_enigma_black_hole_pull')
 		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
@@ -216,7 +233,7 @@ function X.ConsiderEarthshock()
 			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
 			and bot:IsFacingLocation(creep:GetLocation(), 15)
 			then
-				if J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL, 0.25)
+				if J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL, nLeapDuration)
 				then
 					bot:SetTarget(creep)
 					return BOT_ACTION_DESIRE_HIGH
@@ -249,7 +266,7 @@ function X.ConsiderEarthshock()
 end
 
 function X.ConsiderOverpower()
-	if not Overpower:IsFullyCastable()
+	if not J.CanCastAbility(Overpower)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -325,7 +342,7 @@ function X.ConsiderOverpower()
 end
 
 function X.ConsiderEnrage()
-	if not Enrage:IsFullyCastable()
+	if not J.CanCastAbility(Enrage)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
