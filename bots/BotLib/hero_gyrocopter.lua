@@ -49,9 +49,9 @@ sRoleItemsBuyList['pos_1'] = {
     "item_satanic",
     "item_greater_crit",
     "item_ultimate_scepter_2",
+    "item_travel_boots_2",
     "item_skadi",
     "item_monkey_king_bar",
-    "item_travel_boots_2",
     "item_moon_shard",
 }
 
@@ -86,7 +86,6 @@ X['sSellList'] = {
     "item_satanic", "item_falcon_blade",
     "item_travel_boots_2", "item_power_treads",
     "item_force_staff", "item_blood_grenade",
-    "item_glimmer_cape", "item_blood_grenade",
     "item_blink", "item_magic_wand",
 }
 
@@ -406,6 +405,7 @@ end
 
 function X.ConsiderFlakCannon()
     if not FlakCannon:IsFullyCastable()
+    or bot:IsDisarmed()
     then
         return BOT_ACTION_DESIRE_NONE
     end
