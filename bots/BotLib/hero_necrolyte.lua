@@ -18,21 +18,21 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
 						{--pos2
-							['t25'] = {0, 10},
+							['t25'] = {10, 0},
 							['t20'] = {10, 0},
-							['t15'] = {0, 10},
-							['t10'] = {0, 10},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
 						},
 						{--pos3
-							['t25'] = {0, 10},
+							['t25'] = {10, 0},
 							['t20'] = {10, 0},
-							['t15'] = {0, 10},
-							['t10'] = {0, 10},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
 						},
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,3,1,6,1,2,3,3,6,2,2,2,6},--pos2
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos2
 						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos3
 }
 
@@ -48,8 +48,6 @@ else
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 end
 
-local sHalberdPipe = RandomInt( 1, 2 ) == 1 and "item_heavens_halberd" or "item_pipe"
-
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_2'] = {
@@ -63,14 +61,13 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_bracer",
 	"item_boots",
 	"item_radiance",--
-	"item_kaya_and_sange",--
-	"item_aghanims_shard",
-	"item_heart",--
 	"item_travel_boots",
-	"item_ultimate_scepter",
+	"item_aghanims_shard",
+	"item_black_king_bar",--
+	"item_consecrated_wraps",--
 	"item_shivas_guard",--
-	"item_crellas_crozier",--
-	"item_octarine_core",--
+	"item_heart",--
+	"item_ultimate_scepter",
 	"item_moon_shard",
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
@@ -78,21 +75,26 @@ sRoleItemsBuyList['pos_2'] = {
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_mage_outfit",
-	"item_shadow_amulet",
-	"item_veil_of_discord",
-	sHalberdPipe,--
-	"item_glimmer_cape",--
-	"item_crellas_crozier",--
-	"item_shivas_guard",--
-	"item_kaya_and_sange",--
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_circlet",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_boots",
+	"item_radiance",--
+	"item_travel_boots",
 	"item_aghanims_shard",
+	"item_black_king_bar",--
+	"item_consecrated_wraps",--
+	"item_shivas_guard",--
 	"item_heart",--
-	"item_sheepstick",--
-	-- "item_wind_waker",--
+	"item_ultimate_scepter",
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
+	"item_ultimate_scepter_2",
+	"item_wind_waker",--
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
@@ -190,7 +192,7 @@ modifier_necrolyte_reapers_scythe_respawn_time
 
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
-local abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+local abilityAS = bot:GetAbilityByName( 'necrolyte_death_seeker' )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
 
@@ -275,7 +277,7 @@ function X.ConsiderW()
 
 	for i = 0, npcModifier
 	do
-		if bot:GetModifierName( i ) == "modifier_necrolyte_death_pulse_counter" then
+		if bot:GetModifierName( i ) == "modifier_necrolyte_sadist_counter" then
 			SadStack = bot:GetModifierStackCount( i )
 			break
 		end
@@ -301,28 +303,6 @@ function X.ConsiderW()
 	if J.IsWithoutTarget( bot ) and J.GetAttackProjectileDamageByRange( bot, 1600 ) >= bot:GetHealth()
 	then
 		return BOT_ACTION_DESIRE_MODERATE
-	end
-
-	if J.IsGoingOnSomeone( bot ) and false
-	then
-		local npcTarget = bot:GetTarget()
-		if J.IsValidHero( npcTarget )
-			and J.IsRunning( npcTarget )
-			and J.IsRunning( bot )
-			and bot:GetAttackTarget() == nil
-			and J.CanCastOnNonMagicImmune( npcTarget )
-			and J.IsInRange( npcTarget, bot, nRadius - 30 )
-			and ( J.GetHP( bot ) < 0.25
-				or ( not J.IsInRange( npcTarget, bot, 430 )
-					  and bot:IsFacingLocation( npcTarget:GetLocation(), 30 )
-					  and not npcTarget:IsFacingLocation( bot:GetLocation(), 120 ) ) )
-		then
-			local targetAllies = J.GetNearbyHeroes(npcTarget, 1000, false, BOT_MODE_NONE )
-			if targetAllies == nil then targetAllies = {} end
-			if #targetAllies == 1 then
-				return BOT_ACTION_DESIRE_MODERATE
-			end
-		end
 	end
 
 	return BOT_ACTION_DESIRE_NONE
@@ -457,7 +437,7 @@ function X.ConsiderQ()
 			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
 			if locationAoE.count >= 2 or botTarget:GetHealth() > nDamage
 			then
-				return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
+				return BOT_ACTION_DESIRE_HIGH
 			end
 		end
 	end
@@ -529,6 +509,7 @@ function X.ConsiderR()
 				and not J.IsHaveAegis( npcEnemy )
 				and not npcEnemy:HasModifier( "modifier_arc_warden_tempest_double" )
 				and npcEnemy:GetUnitName() ~= "npc_dota_hero_abaddon"
+				and J.IsInRange( bot, npcEnemy, nCastRange + 200 )
 			then
 				local EstDamage = X.GetEstDamage( bot, npcEnemy, nDamagePerHealth )
 				if J.CanKillTarget( npcEnemy, EstDamage, DAMAGE_TYPE_MAGICAL )
@@ -552,6 +533,7 @@ function X.ConsiderR()
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 			and npcEnemy:GetUnitName() ~= "npc_dota_hero_abaddon"
 			and not npcEnemy:HasModifier( "modifier_arc_warden_tempest_double" )
+			and J.IsInRange( bot, npcEnemy, nCastRange + 200 )
 		then
 			local EstDamage = X.GetEstDamage( bot, npcEnemy, nDamagePerHealth )
 			if J.CanCastOnNonMagicImmune( npcEnemy ) and J.CanKillTarget( npcEnemy, EstDamage, DAMAGE_TYPE_MAGICAL )
@@ -581,12 +563,12 @@ function X.GetEstDamage( bot, npcTarget, nDamagePerHealth )
 	local HealthBack =  npcTarget:GetHealthRegen() * 2
 
 	local EstDamage = ( targetMaxHealth - npcTarget:GetHealth() - HealthBack ) * nDamagePerHealth - HealthBack/MagicResistReduce
+	if EstDamage < 0 then EstDamage = 0 end
+	EstDamage = EstDamage * ( 1 + bot:GetSpellAmp() )
 
 	if bot:GetLevel() >= 9 then EstDamage = EstDamage + targetMaxHealth * 0.026 end
 	if bot:GetLevel() >= 12 then EstDamage = EstDamage + targetMaxHealth * 0.032 end
 	if bot:GetLevel() >= 18 then EstDamage = EstDamage + targetMaxHealth * 0.016 end
-
-	if bot:HasScepter() and J.GetHP( bot ) < 0.2 then EstDamage = EstDamage + targetMaxHealth * 0.3 end
 
 	if AroundTargetAllyCount >= 2 then EstDamage = EstDamage + targetMaxHealth * 0.08 * ( AroundTargetAllyCount - 1 ) end
 
@@ -646,6 +628,7 @@ function X.ConsiderAS()
 		for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 		do
 			if J.IsValid( npcEnemy )
+				and J.IsInRange( bot, npcEnemy, nCastRange )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
