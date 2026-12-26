@@ -670,7 +670,7 @@ function X.ConsiderTreeVolley()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	local nCastRange = J.GetProperCastRange(false, bot, TreeVolley:GetCastRange())
+	local nCastRange = TreeVolley:GetCastRange()
 	local nCastPoint = TreeVolley:GetCastPoint()
 	local nRadius = TreeVolley:GetSpecialValueInt('tree_grab_radius')
 	local nSplashRadius = TreeVolley:GetSpecialValueInt('splash_radius')
@@ -680,7 +680,7 @@ function X.ConsiderTreeVolley()
 	then
 		local nTrees = bot:GetNearbyTrees(nRadius)
 
-		if #nTrees >= 3
+		if nTrees ~= nil and #nTrees >= 3
 		then
 			local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nSplashRadius, nCastPoint, 0)
 
@@ -705,11 +705,12 @@ function X.ConsiderTreeVolley()
 		and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
 		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and #nInRangeAlly >= #nInRangeEnemy
+		and J.IsInRange(bot, botTarget, nCastRange)
 		and GetUnitToUnitDistance(bot, botTarget) >= 500
 		then
 			local nTrees = bot:GetNearbyTrees(nRadius)
 
-			if #nTrees >= 3
+			if nTrees ~= nil and #nTrees >= 3
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
 			end
@@ -722,14 +723,15 @@ end
 function X.ConsiderBlinkToss()
     if CanDoBlinkToss()
     then
-		local nCastRange = J.GetProperCastRange(false, bot, Toss:GetCastRange())
+		local nBlinkRange = 1150
+		local nTossRange = Toss:GetCastRange()
 		local nRadius = Toss:GetSpecialValueInt('grab_radius')
 		local botTarget = J.GetProperTarget(bot)
 
 		if J.IsGoingOnSomeone(bot)
 		then
-			local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+			local nInRangeAlly = J.GetNearbyHeroes(bot, nBlinkRange, false, BOT_MODE_NONE)
+			local nInRangeEnemy = J.GetNearbyHeroes(bot, nBlinkRange, true, BOT_MODE_NONE)
 
 			if J.IsValidTarget(botTarget)
 			and J.CanCastOnNonMagicImmune(botTarget)
@@ -739,19 +741,34 @@ function X.ConsiderBlinkToss()
 			and not botTarget:HasModifier('modifier_legion_commander_duel')
 			and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 			and #nInRangeAlly >= #nInRangeEnemy
-			and #nInRangeAlly >= 1
 			then
-				if J.IsInRange(bot, botTarget, nCastRange)
+				if J.IsInRange(bot, botTarget, nBlinkRange)
 				and GetUnitToUnitDistance(bot, botTarget) > nRadius
 				then
-					BlinkLocation = botTarget:GetLocation()
-					return BOT_ACTION_DESIRE_HIGH, nInRangeAlly[#nInRangeAlly]
+					local targetLoc = botTarget:GetLocation()
+					local hTossAlly = nil
+					for _, ally in pairs(nInRangeAlly)
+					do
+						if ally ~= bot
+						and J.IsValidHero(ally)
+						and not ally:IsIllusion()
+						and GetUnitToLocationDistance(ally, targetLoc) <= nTossRange
+						then
+							hTossAlly = ally
+						end
+					end
+
+					if hTossAlly ~= nil
+					then
+						BlinkLocation = targetLoc
+						return BOT_ACTION_DESIRE_HIGH, hTossAlly
+					end
 				end
 			end
 		end
     end
 
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 function CanDoBlinkToss()
