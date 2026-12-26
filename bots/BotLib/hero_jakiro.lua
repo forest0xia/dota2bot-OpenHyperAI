@@ -55,7 +55,6 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_glimmer_cape",
 	"item_aghanims_shard", -- Early 15m Shard: 0-mana independent Liquid Fire + Liquid Ice!
 	"item_boots_of_bearing",
-	"item_rod_of_atos",
 	"item_mjollnir",
 	"item_veil_of_discord",
 	"item_cyclone",
@@ -72,26 +71,27 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_mekansm",
 	"item_glimmer_cape",
 	"item_aghanims_shard", -- Early 15m Shard: dual-orb slow + burn + 0 mana!
+	"item_force_staff",
 	"item_guardian_greaves",
 	"item_spirit_vessel",
 	"item_ultimate_scepter",
 	"item_shivas_guard",
+	"item_ultimate_scepter_2",
 	"item_sheepstick",
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	"item_blood_grenade",
-	'item_mage_outfit',
-	'item_ancient_janggo',
-	'item_glimmer_cape',
-	'item_aghanims_shard', -- Early 15m Shard: dual-orb Liquid Fire + Liquid Ice!
-	'item_boots_of_bearing',
-	'item_pipe',
-	"item_shivas_guard",
-	'item_cyclone',
-	'item_sheepstick',
+	"item_priest_outfit",
+	"item_force_staff",
+	"item_glimmer_cape",
+	"item_aghanims_shard", -- Early 15m Shard: dual-orb Liquid Fire + Liquid Ice!
+	"item_mekansm",
+	"item_guardian_greaves",
+	"item_pipe",
+	"item_cyclone",
+	"item_sheepstick",
 	"item_wind_waker",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
@@ -164,30 +164,58 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 		end
 	end
 
+	local lateSlots = 0
+	local MAX_LATE_SLOTS = 3
+	local function AddLateSlot(it)
+		if it ~= nil and not added[it] and lateSlots < MAX_LATE_SLOTS then
+			added[it] = true
+			build[#build + 1] = it
+			lateSlots = lateSlots + 1
+			return true
+		end
+		return false
+	end
+
+	-- Collect situational counter items first so they replace Bloodthorn / Abyssal instead of exceeding 6 slots
+	local situational = {}
+	if (p.evasionCount or 0) >= 1 then
+		situational[#situational + 1] = "item_monkey_king_bar"
+	end
+	if (p.megaRegenCount or 0) >= 1 then
+		situational[#situational + 1] = "item_skadi"
+	end
+	if (p.liveGlimmerCount or 0) >= 2 or (p.glimmerSaveCount or 0) >= 3 then
+		situational[#situational + 1] = "item_nullifier"
+	end
+
+	local needBKB = ((p.hardDisableScore or 0) >= 2.0 or (p.magicBurstCount or 0) >= 2)
+	local bkbFirst = ((p.hardDisableScore or 0) >= 3.0 or (p.magicBurstCount or 0) >= 2)
+	local wantBasher = (MAX_LATE_SLOTS - (needBKB and 1 or 0) - #situational) >= 1
+
 	-- Squishy Int core vulnerable to initiation: prioritize BKB right after Hydra's Breath vs heavy disables/burst
-	if p.hardDisableScore >= 3.0 or p.magicBurstCount >= 2 then
-		AddUnique("item_black_king_bar")
-		AddUnique("item_basher")
+	if bkbFirst then
+		AddLateSlot("item_black_king_bar")
+		if wantBasher then
+			AddLateSlot("item_basher")
+		end
 	else
-		AddUnique("item_basher")
-		if p.hardDisableScore >= 2.0 then
-			AddUnique("item_black_king_bar")
+		if wantBasher then
+			AddLateSlot("item_basher")
+		end
+		if needBKB then
+			AddLateSlot("item_black_king_bar")
 		end
 	end
 
 	-- On-hit / counter scaling (Double Trouble doubles proc frequency for MKB / Bloodthorn / Basher!)
-	if p.evasionCount >= 1 then
-		AddUnique("item_monkey_king_bar")
-	end
-	if p.megaRegenCount >= 1 then
-		AddUnique("item_skadi")
-	end
-	if p.liveGlimmerCount >= 2 or p.glimmerSaveCount >= 3 then
-		AddUnique("item_nullifier")
+	for _, it in ipairs(situational) do
+		AddLateSlot(it)
 	end
 
-	AddUnique("item_bloodthorn")
-	AddUnique("item_abyssal_blade")
+	AddLateSlot("item_bloodthorn")
+	if added["item_basher"] then
+		AddUnique("item_abyssal_blade")
+	end
 	AddUnique("item_moon_shard")
 	AddUnique("item_ultimate_scepter_2")
 	AddUnique("item_travel_boots_2")
@@ -197,10 +225,31 @@ end
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_mjollnir",
+	"item_null_talisman",
+
 	"item_hydras_breath",
 	"item_null_talisman",
 
+	"item_shivas_guard",
+	"item_null_talisman",
+
+	"item_pipe",
+	"item_urn_of_shadows",
+
 	"item_basher",
+	"item_magic_wand",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_monkey_king_bar",
+	"item_magic_wand",
+
+	"item_skadi",
+	"item_magic_wand",
+
+	"item_nullifier",
 	"item_magic_wand",
 
 	"item_black_king_bar",
@@ -216,7 +265,7 @@ X['sSellList'] = {
 	'item_magic_wand',
 
 	"item_travel_boots_2",
-	"item_power_treads_int",
+	"item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -324,6 +373,7 @@ function X.ConsiderQ()
 	local manaCost = abilityQ:GetManaCost()
 	local nRadius = abilityQ:GetSpecialValueInt( "start_radius" )
 	local nDuration = abilityQ:GetDuration()
+	nDuration = (nDuration and nDuration > 0) and nDuration or 5
 	local nSpeed = abilityQ:GetSpecialValueInt( 'speed' )
 	local nDamage = abilityQ:GetSpecialValueInt( 'burn_damage' )
 
@@ -335,7 +385,7 @@ function X.ConsiderQ()
         if  J.IsValidHero(enemy)
         and J.IsInRange(bot, enemy, nCastRange)
         and J.CanCastOnNonMagicImmune(enemy)
-        and J.WillKillTarget(enemy, nDamage, DAMAGE_TYPE_MAGICAL, nDuration)
+        and J.WillKillTarget(enemy, nDamage * nDuration, DAMAGE_TYPE_MAGICAL, nDuration)
         and not enemy:HasModifier('modifier_abaddon_borrowed_time')
         and not enemy:HasModifier('modifier_dazzle_shallow_grave')
         and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -781,7 +831,8 @@ function X.ConsiderR()
 	if nCastRange > 1500 then nCastRange = 1500 end
 	local nCastPoint = abilityR:GetCastPoint()
 	local manaCost = abilityR:GetManaCost()
-	local nRadius = abilityR:GetSpecialValueInt( "path_radius" )
+	local nWidth = abilityR:GetSpecialValueInt( "path_width" )
+	local nRadius = (nWidth > 0) and math.floor(nWidth / 2) or 250
 	local nDamage = abilityR:GetSpecialValueInt( 'damage' )
 
 	local botTarget = J.GetProperTarget( bot )
