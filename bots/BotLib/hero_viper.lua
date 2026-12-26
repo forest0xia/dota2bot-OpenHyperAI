@@ -39,7 +39,7 @@ local tAllAbilityBuildList = {
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_2"
+if sRole == "pos_1" or sRole == "pos_2"
 then 
 	nAbilityBuildList = tAllAbilityBuildList[1]
 	nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[1] )
@@ -57,32 +57,31 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
 	"item_ranged_carry_outfit",
 	"item_dragon_lance",
-	"item_yasha",
-	"item_bloodthorn",
-	"item_aghanims_shard",
-	"item_manta",
-	"item_travel_boots",
-	sRandomItem_1,
 	"item_hurricane_pike",
+	"item_black_king_bar",
+	"item_manta",
+	"item_aghanims_shard",
+	"item_skadi",
+	"item_ultimate_scepter",
 	sRandomItem_2,
-	"item_hydras_breath",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",
-
 }
 
 sRoleItemsBuyList['pos_2'] = {
 	"item_mid_outfit",
 	"item_dragon_lance",
-	"item_yasha",
-	"item_bloodthorn",
-	"item_aghanims_shard",
-	"item_manta",
-	"item_travel_boots",
-	sRandomItem_1,
 	"item_hurricane_pike",
+	"item_black_king_bar",
+	"item_manta",
+	"item_aghanims_shard",
+	"item_skadi",
+	"item_ultimate_scepter",
 	sRandomItem_2,
-	"item_hydras_breath",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",
 }
@@ -118,11 +117,8 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
-	"item_quelling_blade",
-
-	"item_mage_slayer",--
 	"item_butterfly",
+	"item_mage_slayer",
 
 }
 
@@ -157,18 +153,6 @@ function X.SkillsComplement()
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	botTarget = J.GetProperTarget(bot)
-
-	if J.IsValidHero(botTarget) then
-		if not PoisonAttack:GetAutoCastState()
-		then
-			PoisonAttack:ToggleAutoCast()
-		end
-	else
-		if PoisonAttack:GetAutoCastState()
-		then
-			PoisonAttack:ToggleAutoCast()
-		end
-	end
 
 	ViperStrikeDesire, ViperStrikeTarget = X.ConsiderViperStrike()
 	if ViperStrikeDesire > 0
@@ -213,7 +197,7 @@ function X.SkillsComplement()
 	end
 
 	PoisonAttackDesire, PoisonAttackTarget = X.ConsiderPoisonAttack()
-	if PoisonAttackDesire > 0
+	if PoisonAttackDesire > 0 and PoisonAttackTarget ~= nil
 	then
 		bot:Action_UseAbilityOnEntity(PoisonAttack, PoisonAttackTarget)
 		return
@@ -266,7 +250,7 @@ function X.ConsiderPoisonAttack()
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
-			and J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMana() > ViperStrike:GetManaCost()
+			and J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost()
             then
                 if J.IsInRange(bot, botTarget, nAttackRange)
 				and not botTarget:IsAttackImmune()
@@ -274,7 +258,7 @@ function X.ConsiderPoisonAttack()
 					if not PoisonAttack:GetAutoCastState()
 					then
 						PoisonAttack:ToggleAutoCast()
-						return BOT_ACTION_DESIRE_HIGH, nil
+						return BOT_ACTION_DESIRE_NONE, nil
 					else
 						return BOT_ACTION_DESIRE_NONE, nil
 					end
@@ -313,13 +297,13 @@ function X.ConsiderPoisonAttack()
 			and J.GetMP(bot) > 0.25
 			then
 				PoisonAttack:ToggleAutoCast()
-				return BOT_ACTION_DESIRE_HIGH, nil
+				return BOT_ACTION_DESIRE_NONE, nil
 			else
 				if PoisonAttack:GetAutoCastState()
 				and J.GetMP(bot) < 0.25
 				then
 					PoisonAttack:ToggleAutoCast()
-					return BOT_ACTION_DESIRE_HIGH, nil
+					return BOT_ACTION_DESIRE_NONE, nil
 				end
 
 				return BOT_ACTION_DESIRE_NONE, nil
@@ -337,13 +321,13 @@ function X.ConsiderPoisonAttack()
 			and J.GetMP(bot) > 0.25
 			then
 				PoisonAttack:ToggleAutoCast()
-				return BOT_ACTION_DESIRE_HIGH, nil
+				return BOT_ACTION_DESIRE_NONE, nil
 			else
 				if PoisonAttack:GetAutoCastState()
 				and J.GetMP(bot) < 0.25
 				then
 					PoisonAttack:ToggleAutoCast()
-					return BOT_ACTION_DESIRE_HIGH, nil
+					return BOT_ACTION_DESIRE_NONE, nil
 				end
 
 				return BOT_ACTION_DESIRE_NONE, nil
@@ -401,7 +385,7 @@ function X.ConsiderNetherToxin()
 	then
 		if J.IsValidHero(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
-		and J.IsInRange(bot, botTarget, nCastRange)
+		and J.IsInRange(bot, botTarget, nCastRange + nRadius)
 		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		and not botTarget:HasModifier('modifier_viper_nethertoxin')
 		then
@@ -460,17 +444,16 @@ function X.ConsiderNetherToxin()
     end
 
 	if J.IsFarming(bot)
-	and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMana() > ViperStrike:GetManaCost()
+	and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost()
 	and nAbilityLevel >= 2
     then
 		if J.IsAttacking(bot)
 		then
 			local nNeutralCreeps = bot:GetNearbyNeutralCreeps(bot:GetAttackRange() + 200)
-			local nCreepCount = J.GetNearbyAroundLocationUnitCount(true, false, nRadius, J.GetCenterOfUnits(nNeutralCreeps))
-
 			if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
-			and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMana() > ViperStrike:GetManaCost()
+			and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost()
 			then
+				local nCreepCount = J.GetNearbyAroundLocationUnitCount(true, false, nRadius, J.GetCenterOfUnits(nNeutralCreeps))
 				if J.IsBigCamp(nNeutralCreeps)
 				or nNeutralCreeps[1]:IsAncientCreep()
 				then
@@ -489,11 +472,13 @@ function X.ConsiderNetherToxin()
 			end
 
 			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(bot:GetAttackRange() + 200, true)
-			nCreepCount = J.GetNearbyAroundLocationUnitCount(true, false, nRadius, J.GetCenterOfUnits(nEnemyLaneCreeps))
 			if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-			and nCreepCount >= 2
 			then
-				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+				local nCreepCount = J.GetNearbyAroundLocationUnitCount(true, false, nRadius, J.GetCenterOfUnits(nEnemyLaneCreeps))
+				if nCreepCount >= 2
+				then
+					return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+				end
 			end
 		end
     end
@@ -543,8 +528,10 @@ function X.ConsiderViperStrike()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidTarget(enemyHero)
+			and J.IsInRange(bot, enemyHero, nCastRange + 80)
+			and J.CanCastOnMagicImmune(enemyHero)
 			and J.CanCastOnTargetAdvanced(enemyHero)
-            and (nDamage + nDuration) < enemyHero:GetHealth()
+            and (nDamage * nDuration) < enemyHero:GetHealth()
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -576,27 +563,32 @@ function X.ConsiderViperStrike()
         end
 	end
 
-	if J.IsValidHero(nEnemysHerosInCastRange[1])
+	if not J.IsRetreating(bot)
+	and J.IsValidHero(nWeakestEnemyHeroInCastRange)
+	then
+		if nWeakestEnemyHeroInCastRange:GetHealth() < nWeakestEnemyHeroInCastRange:GetActualIncomingDamage(nDamage * nDuration, DAMAGE_TYPE_MAGICAL)
+		and J.CanCastOnMagicImmune(nWeakestEnemyHeroInCastRange)
+		and not J.IsSuspiciousIllusion(nWeakestEnemyHeroInCastRange)
+		and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_abaddon_borrowed_time')
+		and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_dazzle_shallow_grave')
+		and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_necrolyte_reapers_scythe')
+		and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_oracle_false_promise_timer')
+		and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_item_sphere_target')
+		then
+			return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInCastRange
+		end
+	end
+
+	if J.IsGoingOnSomeone(bot)
+	and J.IsValidHero(nEnemysHerosInCastRange[1])
 	and not J.IsSuspiciousIllusion(nEnemysHerosInCastRange[1])
 	then
 		if nWeakestEnemyHeroInCastRange ~= nil
 		then
-			if nWeakestEnemyHeroInCastRange:GetHealth() < nWeakestEnemyHeroInCastRange:GetActualIncomingDamage(nDamage * nDuration, DAMAGE_TYPE_MAGICAL)
-			and J.CanCastOnNonMagicImmune(nWeakestEnemyHeroInCastRange)
-			and not J.IsSuspiciousIllusion(nWeakestEnemyHeroInCastRange)
-			and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_abaddon_borrowed_time')
-			and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_dazzle_shallow_grave')
-			and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_necrolyte_reapers_scythe')
-			and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_oracle_false_promise_timer')
-			and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_item_sphere_target')
-			then
-				return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInCastRange
-			end
-
 			if J.IsValidHero(botTarget)
 			then
 				if J.IsInRange(bot, botTarget, nCastRange + 75)
-				and J.CanCastOnNonMagicImmune(botTarget)
+				and J.CanCastOnMagicImmune(botTarget)
 				and J.CanCastOnTargetAdvanced(botTarget)
 				and not J.IsSuspiciousIllusion(botTarget)
 				and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
@@ -607,7 +599,13 @@ function X.ConsiderViperStrike()
 				then
 					return BOT_ACTION_DESIRE_HIGH, botTarget
 				else
-					if J.CanCastOnTargetAdvanced(nWeakestEnemyHeroInCastRange)
+					if J.CanCastOnMagicImmune(nWeakestEnemyHeroInCastRange)
+					and J.CanCastOnTargetAdvanced(nWeakestEnemyHeroInCastRange)
+					and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_abaddon_borrowed_time')
+					and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_dazzle_shallow_grave')
+					and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_necrolyte_reapers_scythe')
+					and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_oracle_false_promise_timer')
+					and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_item_sphere_target')
 					then
 						return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInCastRange
 					end
@@ -615,7 +613,7 @@ function X.ConsiderViperStrike()
 			end
 		end
 
-		if J.CanCastOnNonMagicImmune(nEnemysHerosInCastRange[1])
+		if J.CanCastOnMagicImmune(nEnemysHerosInCastRange[1])
 		and J.CanCastOnTargetAdvanced(nEnemysHerosInCastRange[1])
 		and not nEnemysHerosInCastRange[1]:HasModifier('modifier_abaddon_borrowed_time')
 		and not nEnemysHerosInCastRange[1]:HasModifier('modifier_dazzle_shallow_grave')
