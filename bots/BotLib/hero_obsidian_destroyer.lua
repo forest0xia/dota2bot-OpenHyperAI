@@ -15,7 +15,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,1,3,2,2,6,2,1,1,1,6,3,3,3,6},--pos2
+						{2,1,3,1,1,6,1,3,3,3,6,2,2,2,6},--pos2
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -38,14 +38,14 @@ sRoleItemsBuyList['pos_2'] = {
     "item_black_king_bar",--
     "item_force_staff",
     "item_hurricane_pike",--
-    "item_aghanims_shard",
     "item_devastator",--
-    "item_travel_boots",
-    "item_moon_shard",
     "item_sheepstick",--
-    "item_arcane_blink",--
-    "item_travel_boots_2",--
+    "item_ultimate_scepter",--
+    "item_travel_boots",
+    "item_swift_blink",--
+    "item_moon_shard",
     "item_ultimate_scepter_2",
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
@@ -90,14 +90,47 @@ local AstralImprisonmentDesire, AstralImprisonmentTarget
 local SanitysEclipseDesire, SanitysEclipseLocation
 local ObjurgationDesire
 
+local function GetSpellManaReserve()
+    local nReserve = 0
+    if AstralImprisonment ~= nil and AstralImprisonment:IsTrained()
+    and AstralImprisonment:GetCooldownTimeRemaining() <= 3
+    then
+        nReserve = math.max(nReserve, AstralImprisonment:GetManaCost() or 0)
+    end
+    if Objurgation ~= nil and Objurgation:IsTrained()
+    and Objurgation:GetCooldownTimeRemaining() <= 3
+    then
+        nReserve = math.max(nReserve, Objurgation:GetManaCost() or 0)
+    end
+    if SanitysEclipse ~= nil and SanitysEclipse:IsTrained()
+    and SanitysEclipse:GetCooldownTimeRemaining() <= 5
+    then
+        nReserve = math.max(nReserve, SanitysEclipse:GetManaCost() or 0)
+    end
+    return nReserve
+end
+
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
 	if ArcaneOrb ~= nil and ArcaneOrb:IsTrained()
-	and ArcaneOrb:GetAutoCastState( ) == false
-	and bot:GetLevel() >= 9
 	then
-		ArcaneOrb:ToggleAutoCast()
+		local nManaReserve = GetSpellManaReserve()
+		local nCurMana = bot:GetMana()
+		local nMP = J.GetMP(bot)
+
+		if ArcaneOrb:GetAutoCastState()
+		then
+			if nCurMana < nManaReserve or nMP < 0.20
+			then
+				ArcaneOrb:ToggleAutoCast()
+			end
+		elseif bot:GetLevel() >= 7
+		and nMP > 0.25
+		and nCurMana >= nManaReserve + 100
+		then
+			ArcaneOrb:ToggleAutoCast()
+		end
 	end
 
     ObjurgationDesire = X.ConsiderObjurgation()
@@ -368,9 +401,8 @@ function X.ConsiderAstralImprisonment()
                 and J.CanCastOnNonMagicImmune(enemyHero)
                 and J.IsAttacking(enemyHero)
                 and not J.IsSuspiciousIllusion(enemyHero)
-                and (not enemyHero:IsDisarmed()
-                    or not enemyHero:IsStunned()
-                    or not enemyHero:IsHexed())
+                and not J.IsDisabled(enemyHero)
+                and not enemyHero:IsDisarmed()
                 then
                     return BOT_ACTION_DESIRE_HIGH, enemyHero
                 end
@@ -446,7 +478,38 @@ function X.ConsiderSanitysEclipse()
 
 	local nCastRange = SanitysEclipse:GetCastRange()
 	local nMultiplier = SanitysEclipse:GetSpecialValueFloat('damage_multiplier')
+	if nMultiplier == nil or nMultiplier <= 0 then nMultiplier = 0.35 end
     local nBaseDamage = SanitysEclipse:GetSpecialValueFloat('base_damage')
+    if nBaseDamage == nil or nBaseDamage <= 0 then nBaseDamage = 180 end
+    local nRadius = SanitysEclipse:GetSpecialValueInt('radius')
+    if nRadius == nil or nRadius <= 0 then nRadius = 500 end
+
+    if J.IsInTeamFight(bot, 1200)
+    then
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+        if nLocationAoE ~= nil and nLocationAoE.count >= 2 and nLocationAoE.targetloc ~= nil
+        then
+            local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
+            local nValidCount = 0
+            for _, enemyHero in pairs(nInRangeEnemy)
+            do
+                if J.IsValidTarget(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+                and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+                and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+                then
+                    nValidCount = nValidCount + 1
+                end
+            end
+
+            if nValidCount >= 2
+            then
+                return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+            end
+        end
+    end
 
     if J.IsGoingOnSomeone(bot)
 	then
@@ -467,7 +530,7 @@ function X.ConsiderSanitysEclipse()
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             then
                 local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
-                local nManaDiff = math.abs(bot:GetMana() - enemyHero:GetMana())
+                local nManaDiff = math.max(0, bot:GetMaxMana() - enemyHero:GetMaxMana())
                 local nDamage = nManaDiff * nMultiplier
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
@@ -489,13 +552,13 @@ function X.ConsiderObjurgation()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nBarrierPct = Objurgation:GetSpecialValueFloat('mana_pool_to_barrier_pct') / 100
-    local nBarrierFlat = Objurgation:GetSpecialValueFloat('barrier')
+    local nBarrierPct = Objurgation:GetSpecialValueFloat('mana_to_barrier') / 100
+    local nBarrierFlat = Objurgation:GetSpecialValueFloat('barrier_flat')
     local nBarrier = nBarrierFlat + bot:GetMana() * nBarrierPct
 
     if J.IsInTeamFight(bot, 1200)
     then
-        if J.GetHP(bot) < 0.7
+        if J.GetHP(bot) < 0.75
         and bot:WasRecentlyDamagedByAnyHero(2)
         then
             return BOT_ACTION_DESIRE_HIGH
@@ -503,6 +566,8 @@ function X.ConsiderObjurgation()
 
         local nInRangeEnemy = J.GetNearbyHeroes(bot, 800, true, BOT_MODE_NONE)
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
+        and J.GetHP(bot) < 0.85
+        and bot:WasRecentlyDamagedByAnyHero(2)
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -516,6 +581,8 @@ function X.ConsiderObjurgation()
         if J.IsValidTarget(botTarget)
         and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.IsInRange(bot, botTarget, bot:GetAttackRange() + 200)
+        and J.GetHP(bot) < 0.75
+        and bot:WasRecentlyDamagedByAnyHero(2)
         then
             return BOT_ACTION_DESIRE_HIGH
         end
