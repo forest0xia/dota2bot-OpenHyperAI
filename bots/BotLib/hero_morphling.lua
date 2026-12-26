@@ -94,10 +94,10 @@ X['sSellList'] = {
 	"item_wraith_band",
 
 	"item_butterfly",
-	"item_magic_wand",
-
-	"item_satanic",
 	"item_vladmir",
+
+	"item_skadi",
+	"item_dragon_lance",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -136,9 +136,9 @@ if bot.IsMorphling == nil then bot.IsMorphling = true end
 local nAGIRatio = 1
 local nSTRRatio = 1
 
-local AGI_BASE = 24
-local STR_BASE = 23
-local AGI_GROWTH_RATE = 3.9
+local AGI_BASE = 33
+local STR_BASE = 16
+local AGI_GROWTH_RATE = 4.2
 local STR_GROWTH_RATE = 2.8
 
 -- do similar thing as Rubick's
@@ -270,7 +270,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderWaveform()
-    if not J.CanCastAbility(Waveform) then
+    if not J.CanCastAbility(Waveform) or bot:IsRooted() then
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
