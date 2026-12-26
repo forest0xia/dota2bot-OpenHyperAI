@@ -29,51 +29,53 @@ sRoleItemsBuyList['pos_4'] = {
     "item_double_branches",
     "item_blood_grenade",
 
-    "item_boots",
     "item_magic_wand",
     "item_tranquil_boots",
-    "item_veil_of_discord",
+    "item_urn_of_shadows",
+    "item_spirit_vessel",--
     "item_aghanims_shard",
     "item_shivas_guard",--
-    "item_force_staff",--
     "item_boots_of_bearing",--
-    "item_cyclone",
     "item_refresher",--
-    "item_sheepstick",--
+    "item_cyclone",
     "item_wind_waker",--
+    "item_sheepstick",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
+    "item_double_tango",
+    "item_double_branches",
     "item_blood_grenade",
-	"item_mage_outfit",
-	"item_ancient_janggo",
-	"item_glimmer_cape",
-	"item_boots_of_bearing",
-	"item_pipe",
-    "item_ultimate_scepter",
-	"item_cyclone",
-	"item_shivas_guard",--
---	"item_wraith_pact",
+
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_pavise",
+    "item_solar_crest",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_force_staff",--
+    "item_shivas_guard",--
     "item_refresher",--
-	"item_sheepstick",
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
+    "item_aeon_disk",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
 }
 
 
 sRoleItemsBuyList['pos_2'] = {
-	"item_bristleback_outfit",
+    "item_bristleback_outfit",
     "item_hand_of_midas",
     "item_radiance",--
-	"item_kaya_and_sange",--
+    "item_kaya_and_sange",--
     "item_aghanims_shard",
-	"item_shivas_guard",--
-	"item_heart",--
-    "item_ultimate_scepter_2",
+    "item_shivas_guard",--
     "item_refresher",--
+    "item_travel_boots",
+    "item_heart",--
     "item_travel_boots_2",--
+    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -83,9 +85,20 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_shivas_guard",
+    "item_magic_wand",
 
-	"item_heart",--
+    "item_kaya_and_sange",
+    "item_quelling_blade",
+
+    "item_shivas_guard",
+    "item_bracer",
+
+    "item_shivas_guard",
     "item_hand_of_midas",
+
+    "item_travel_boots",
+    "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -147,15 +160,16 @@ function X.SkillsComplement()
     SupernovaDesire, SupernovaTarget, AllyCast = X.ConsiderSupernova()
     if SupernovaDesire > 0
     then
-        if string.find(GetBot():GetUnitName(), 'phoenix')
-        and bot:HasScepter()
-        and AllyCast
+        local bScepterCast = string.find(GetBot():GetUnitName(), 'phoenix') and bot:HasScepter() and AllyCast
+        if bScepterCast and SupernovaTarget ~= bot
         then
             bot:Action_UseAbilityOnEntity(Supernova, SupernovaTarget)
             return
         else
             -- use Fire Spirits before exploding
-            if J.CanCastAbility(FireSpirits) then
+            if J.CanCastAbility(FireSpirits)
+            and bot:GetMana() >= FireSpirits:GetManaCost() + Supernova:GetManaCost()
+            then
                 bot:ActionQueue_UseAbility(FireSpirits)
 
                 local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
@@ -171,10 +185,18 @@ function X.SkillsComplement()
                     end
                 end
 
-                bot:ActionQueue_UseAbility(Supernova)
+                if bScepterCast then
+                    bot:ActionQueue_UseAbilityOnEntity(Supernova, bot)
+                else
+                    bot:ActionQueue_UseAbility(Supernova)
+                end
                 return
             else
-                bot:Action_UseAbility(Supernova)
+                if bScepterCast then
+                    bot:Action_UseAbilityOnEntity(Supernova, bot)
+                else
+                    bot:Action_UseAbility(Supernova)
+                end
                 return
             end
         end
@@ -192,6 +214,9 @@ function X.SkillsComplement()
     if IcarusDiveStopDesire > 0
     then
         bot:Action_UseAbility(IcarusDiveStop)
+        bot.icarus_dive_kill = false
+        bot.icarus_dive_engage = false
+        bot.icarus_dive_retreat = false
         bot.icarus_dive_stuck = false
         return
     end
@@ -242,6 +267,11 @@ function X.ConsiderIcarusDive()
     then
         return BOT_ACTION_DESIRE_NONE
     end
+
+    bot.icarus_dive_kill = false
+    bot.icarus_dive_engage = false
+    bot.icarus_dive_retreat = false
+    bot.icarus_dive_stuck = false
 
     local nDiveLength = IcarusDive:GetSpecialValueInt('dash_length')
 	local nDiveWidth = IcarusDive:GetSpecialValueInt('dash_width')
@@ -338,7 +368,7 @@ end
 
 function X.ConsiderIcarusDiveStop()
     if not J.CanCastAbility(IcarusDiveStop)
-    or bot:HasModifier('modifier_phoenix_icarus_dive')
+    or not bot:HasModifier('modifier_phoenix_icarus_dive')
     or bot:HasModifier('modifier_phoenix_supernova_hiding')
     then
         return BOT_ACTION_DESIRE_NONE
@@ -424,7 +454,7 @@ function X.ConsiderFireSpirits()
                 for _, ally in pairs(tAllyHeroes) do
                     if J.IsValidHero(ally)
                     and not ally:IsIllusion()
-                    and (J.IsAttacking(target) == ally or (J.IsChasingTarget(target, ally)) or target:GetAttackTarget() == ally)
+                    and (J.IsChasingTarget(target, ally) or target:GetAttackTarget() == ally)
                     then
                         return BOT_ACTION_DESIRE_HIGH
                     end
@@ -533,7 +563,7 @@ function X.ConsiderFireSpiritsLaunch()
     local nCastRange = FireSpirits:GetCastRange()
 	local nRadius = FireSpirits:GetSpecialValueInt('radius')
     local nSpeed = FireSpirits:GetSpecialValueInt('spirit_speed')
-    local nDuration = FireSpirits:GetSpecialValueFloat('burn_duration')
+    local nDuration = FireSpirits:GetSpecialValueFloat('duration')
 	local nDamage = FireSpirits:GetSpecialValueInt('damage_per_second') * nDuration
     local botTarget = J.GetProperTarget(bot)
 
@@ -599,7 +629,7 @@ function X.ConsiderFireSpiritsLaunch()
                     for _, ally in pairs(tAllyHeroes) do
                         if J.IsValidHero(ally)
                         and not ally:IsIllusion()
-                        and (J.IsAttacking(target) == ally or (J.IsChasingTarget(target, ally)) or target:GetAttackTarget() == ally)
+                        and (J.IsChasingTarget(target, ally) or target:GetAttackTarget() == ally)
                         then
                             if nLocationAoE.count >= 2 then
                                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -959,8 +989,8 @@ function X.ConsiderSupernova()
         then
             if string.find(GetBot():GetUnitName(), 'phoenix') and bot:HasScepter()
             then
-                nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), nCastRange)
-                for _, allyHero in pairs(nInRangeAlly)
+                local nScepterAllies = J.GetAlliesNearLoc(bot:GetLocation(), nCastRange)
+                for _, allyHero in pairs(nScepterAllies)
                 do
                     if J.IsValidHero(allyHero)
                     and not J.IsAttacking(allyHero)
@@ -969,6 +999,10 @@ function X.ConsiderSupernova()
                     then
                         return BOT_ACTION_DESIRE_HIGH, allyHero, true
                     end
+                end
+
+                if not (#nInRangeAlly >= #nInRangeEnemy + 2) then
+                    return BOT_ACTION_DESIRE_HIGH, bot, true
                 end
             else
                 if not (#nInRangeAlly >= #nInRangeEnemy + 2) then
