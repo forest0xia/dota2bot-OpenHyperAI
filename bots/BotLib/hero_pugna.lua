@@ -24,7 +24,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,2,2,2,3,6,3,3,6},
+						{1,3,1,2,1,6,1,3,3,3,2,6,2,2,6},
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -43,9 +43,10 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_magic_wand",
 	"item_boots",
 	"item_arcane_boots",
-	"item_essence_distiller",--
 	"item_glimmer_cape",--
 	"item_aether_lens",--
+	"item_blink",--
+	"item_consecrated_wraps",--
 	"item_aghanims_shard",
 	"item_force_staff",--
 	"item_guardian_greaves",--
@@ -65,15 +66,15 @@ sRoleItemsBuyList['pos_5'] = {
 
 	"item_magic_wand",
 	"item_boots",
-	"item_tranquil_boots",
+	"item_arcane_boots",
 	"item_glimmer_cape",--
-	"item_pipe",--
 	"item_aether_lens",--
+	"item_consecrated_wraps",--
 	"item_aghanims_shard",
 	"item_force_staff",--
-	"item_boots_of_bearing",--
+	"item_blink",--
+	"item_guardian_greaves",--
 	"item_cyclone",
-    -- "item_lotus_orb",--
 	"item_moon_shard",
 	"item_sheepstick",--
 	"item_ultimate_scepter_2",
@@ -114,6 +115,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_kaya",
     "item_dagon_2",
     "item_travel_boots",
+    "item_blink",--
     "item_aghanims_shard",
     "item_cyclone",
     "item_ultimate_scepter",
@@ -136,7 +138,9 @@ sRoleItemsBuyList['pos_3'] = {
 
     "item_magic_wand",
     "item_boots",
-    "item_phase_boots",
+    "item_arcane_boots",
+    "item_blink",--
+    "item_consecrated_wraps",--
     "item_lotus_orb",--
     "item_veil_of_discord",
     "item_crellas_crozier",--
@@ -156,8 +160,11 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_glimmer_cape",
+	"item_magic_wand",
+
+	"item_guardian_greaves",
+	"item_magic_wand",
 
 }
 
@@ -169,6 +176,8 @@ X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalent
 
 X['bDeafaultAbility'] = false
 X['bDeafaultItem'] = true
+
+local hNetherWard = nil
 
 function X.MinionThink(hMinionUnit)
 
@@ -192,17 +201,10 @@ end
 "Ability1"		"pugna_nether_blast"
 "Ability2"		"pugna_decrepify"
 "Ability3"		"pugna_nether_ward"
-"Ability4"		"generic_hidden"
+"Ability4"		"pugna_oblivion_savant" -- innate: allows casting spells while channeling Life Drain
 "Ability5"		"generic_hidden"
 "Ability6"		"pugna_life_drain"
-"Ability10"		"special_bonus_movement_speed_20"
-"Ability11"		"special_bonus_hp_225"
-"Ability12"		"special_bonus_unique_pugna_4"
-"Ability13"		"special_bonus_unique_pugna_6"
-"Ability14"		"special_bonus_unique_pugna_1"
-"Ability15"		"special_bonus_unique_pugna_5"
-"Ability16"		"special_bonus_unique_pugna_2"
-"Ability17"		"special_bonus_unique_pugna_3"
+-- Talents (Ability10-Ability17) are queried dynamically via J.Skill.GetTalentList( bot )
 
 modifier_pugna_nether_blast_thinker
 modifier_pugna_decrepify
@@ -228,11 +230,38 @@ local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
 local talent7Damage = 0
 
-local hNetherWard = nil
+local hCurrentDrainTarget = nil
+
+local function IsChannelingLifeDrain()
+	return bot:IsChanneling()
+		and ( ( abilityR ~= nil and bot:GetCurrentActiveAbility() == abilityR )
+			  or bot:HasModifier( 'modifier_pugna_life_drain' ) )
+end
+
+local function CanNotUseAbility( hBot )
+	local bChannelingLifeDrain = IsChannelingLifeDrain()
+	return not hBot:IsAlive()
+		or J.HasQueuedAction( hBot )
+		or ( hBot:IsInvulnerable() and not hBot:HasModifier( 'modifier_fountain_invulnerability' ) and not hBot:HasModifier( 'modifier_dazzle_nothl_projection_soul_debuff' ) )
+		or hBot:IsCastingAbility()
+		or ( hBot:IsUsingAbility() and not bChannelingLifeDrain )
+		or ( hBot:IsChanneling() and not bChannelingLifeDrain )
+		or J.IsCommandRestricted( hBot )
+		or hBot:IsSilenced()
+		or ( hBot:IsStunned() and not hBot:HasModifier( 'modifier_dazzle_nothl_projection_soul_debuff' ) )
+		or hBot:IsHexed()
+		or hBot:IsNightmared()
+		or hBot:HasModifier( 'modifier_ringmaster_the_box_buff' )
+		or hBot:HasModifier( "modifier_doom_bringer_doom" )
+		or hBot:HasModifier( 'modifier_item_forcestaff_active' )
+		or hBot:HasModifier( 'modifier_chaos_knight_armageddon_charge' )
+end
 
 function X.SkillsComplement()
 
-	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
+	if not IsChannelingLifeDrain() then hCurrentDrainTarget = nil end
+
+	if CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
 	aetherRange = 0
@@ -247,7 +276,7 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
-	if talent7:IsTrained() then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
+	if talent7 ~= nil and talent7:IsTrained() then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
 
 
 	castQDesire, castQLocation, sMotive = X.ConsiderQ()
@@ -290,6 +319,7 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
+		hCurrentDrainTarget = castRTarget
 		bot:ActionQueue_UseAbilityOnEntity( abilityR, castRTarget )
 		return
 
@@ -306,7 +336,7 @@ function X.ConsiderQ()
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
 	local nRadius 	 = abilityQ:GetSpecialValueInt( "radius" )
-	local nCastPoint = abilityQ:GetCastPoint() + abilityQ:GetSpecialValueInt( "delay" )
+	local nCastPoint = abilityQ:GetCastPoint() + abilityQ:GetSpecialValueFloat( "delay" )
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( "blast_damage" ) + talent7Damage
 	local nDamageType = DAMAGE_TYPE_MAGICAL
@@ -616,14 +646,17 @@ function X.ConsiderW()
 			local nNearbyEnemyList = J.GetEnemyList( npcAlly, 1000 )
 			if #nNearbyEnemyList >= 2
 			then
-				for _, npcEnemy in pairs( hEnemyList )
-				do
-					if J.IsValidHero( npcEnemy )
-						and J.IsInRange( npcAlly, npcEnemy, npcEnemy:GetAttackRange() + 60 )
-						and ( npcEnemy:GetAttackTarget() == npcAlly
-								or J.IsInRange( npcAlly, npcEnemy, 500 ) )
-					then
-						return BOT_ACTION_DESIRE_HIGH, npcAlly, "W-protect:"..J.Chat.GetNormName( npcAlly )
+				if J.IsInRange( bot, npcAlly, nCastRange )
+				then
+					for _, npcEnemy in pairs( hEnemyList )
+					do
+						if J.IsValidHero( npcEnemy )
+							and J.IsInRange( npcAlly, npcEnemy, npcEnemy:GetAttackRange() + 60 )
+							and ( npcEnemy:GetAttackTarget() == npcAlly
+									or J.IsInRange( npcAlly, npcEnemy, 500 ) )
+						then
+							return BOT_ACTION_DESIRE_HIGH, npcAlly, "W-protect:"..J.Chat.GetNormName( npcAlly )
+						end
 					end
 				end
 			else
@@ -657,6 +690,23 @@ function X.ConsiderE()
 	local nDamage = abilityE:GetAbilityDamage()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
+
+	-- 7.42 single Nether Ward limit: avoid destroying an active ward already covering the fight
+	if J.IsValid( hNetherWard ) and hNetherWard:IsAlive()
+	then
+		local vFightLoc = bot:GetLocation()
+		if #nInRangeEnemyList >= 1
+		then
+			vFightLoc = J.GetCenterOfUnits( nInRangeEnemyList )
+		elseif J.IsValidHero( botTarget )
+		then
+			vFightLoc = botTarget:GetLocation()
+		end
+		if J.IsInLocRange( hNetherWard, vFightLoc, 1400 )
+		then
+			return BOT_ACTION_DESIRE_NONE
+		end
+	end
 
 	local vCastLocation = J.GetLocationTowardDistanceLocation( bot, J.GetTeamFountain(), nCastRange * 0.8 )
 
@@ -704,10 +754,21 @@ function X.ConsiderE()
 
 end
 
+local function IsInvalidDrainEnemy( target )
+	return J.CannotBeKilled( bot, target )
+		or J.HasForbiddenModifier( target )
+		or target:HasModifier( 'modifier_abaddon_borrowed_time' )
+		or target:HasModifier( 'modifier_item_aeon_disk_buff' )
+		or target:HasModifier( 'modifier_templar_assassin_refraction_absorb' )
+end
+
 function X.ConsiderR()
 
 
 	if not abilityR:IsFullyCastable() then return 0 end
+
+	local bChannelingLifeDrain = IsChannelingLifeDrain()
+	if bChannelingLifeDrain and not bot:HasScepter() then return BOT_ACTION_DESIRE_NONE end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + aetherRange
@@ -727,12 +788,47 @@ function X.ConsiderR()
 
 			for _, a in pairs(nAllyUnits)
 			do
-				if (string.find(a:GetUnitName(), "nether_ward"))
-				and J.IsInRange(bot, a, nCastRange)
+				if J.IsValid( a )
+				and string.find( a:GetUnitName(), "nether_ward" )
+				and J.IsInRange( bot, a, nCastRange )
+				and ( not bChannelingLifeDrain or a ~= hCurrentDrainTarget )
 				then
-					return BOT_ACTION_DESIRE_HIGH, a, "Nether Ward"..J.Chat.GetNormName( botTarget )
+					return BOT_ACTION_DESIRE_HIGH, a, "R-NetherWard"
 				end
 			end
+		end
+	end
+
+	-- Heal injured ally heroes (prioritizing Decrepified allies for 10/15/20/25% heal amp)
+	if nHP > 0.55
+	then
+		local npcBestHealAlly = nil
+		local nBestHealScore = -1
+		for _, npcAlly in pairs( hAllyList )
+		do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and not npcAlly:IsIllusion()
+				and J.IsInRange( bot, npcAlly, nCastRange )
+				and J.GetHP( npcAlly ) < 0.55
+				and not npcAlly:HasModifier( 'modifier_ice_blast' )
+				and ( not bChannelingLifeDrain or npcAlly ~= hCurrentDrainTarget )
+			then
+				local nScore = 1 - J.GetHP( npcAlly )
+				if npcAlly:HasModifier( 'modifier_pugna_decrepify' )
+				then
+					nScore = nScore + 1.0
+				end
+				if nScore > nBestHealScore
+				then
+					nBestHealScore = nScore
+					npcBestHealAlly = npcAlly
+				end
+			end
+		end
+		if npcBestHealAlly ~= nil
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcBestHealAlly, "R-Heal:"..J.Chat.GetNormName( npcBestHealAlly )
 		end
 	end
 
@@ -742,12 +838,14 @@ function X.ConsiderR()
 			and J.IsInRange( bot, botTarget, nCastRange )
 			and J.CanCastOnNonMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
+			and not IsInvalidDrainEnemy( botTarget )
+			and ( not bChannelingLifeDrain or botTarget ~= hCurrentDrainTarget )
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget, "R-Attack:"..J.Chat.GetNormName( botTarget )
 		end
 	end
 
-	if J.IsRetreating( bot )
+	if J.IsRetreating( bot ) and not bot:HasModifier( 'modifier_ice_blast' )
 	then
 		local nAttackAllyList = J.GetNearbyHeroes(bot, 1400, false, BOT_MODE_ATTACK )
 		local nDefendAllyList = J.GetNearbyHeroes(bot, 1600, false, BOT_MODE_DEFEND_ALLY )
@@ -761,6 +859,8 @@ function X.ConsiderR()
 					and J.IsInRange( bot, npcEnemy, nCastRange -100 )
 					and J.CanCastOnNonMagicImmune( npcEnemy )
 					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not IsInvalidDrainEnemy( npcEnemy )
+					and ( not bChannelingLifeDrain or npcEnemy ~= hCurrentDrainTarget )
 				then
 					return BOT_ACTION_DESIRE_HIGH, npcEnemy, "R-Retreat:"..J.Chat.GetNormName( npcEnemy )
 				end

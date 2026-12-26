@@ -99,7 +99,7 @@ export const HeroRolesMap: RolesMap = {
     [HeroName.PrimalBeast]: { carry: 0, disabler: 1, durable: 3, escape: 0, initiator: 3, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.Puck]: { carry: 1, disabler: 3, durable: 0, escape: 3, initiator: 3, jungler: 0, nuker: 2, support: 0, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.Pudge]: { carry: 1, disabler: 2, durable: 2, escape: 0, initiator: 2, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
-    [HeroName.Pugna]: { carry: 1, disabler: 0, durable: 0, escape: 0, initiator: 0, jungler: 0, nuker: 2, support: 0, pusher: 2, ranged: 1, healer: 1 },
+    [HeroName.Pugna]: { carry: 1, disabler: 0, durable: 0, escape: 0, initiator: 0, jungler: 0, nuker: 2, support: 2, pusher: 2, ranged: 1, healer: 1 },
     [HeroName.QueenOfPain]: { carry: 1, disabler: 0, durable: 0, escape: 3, initiator: 0, jungler: 0, nuker: 3, support: 0, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.Razor]: { carry: 2, disabler: 0, durable: 2, escape: 0, initiator: 0, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.Clockwerk]: { carry: 1, disabler: 2, durable: 1, escape: 0, initiator: 3, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
