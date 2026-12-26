@@ -8,19 +8,34 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {10, 0},
-						['t10'] = {10, 0},
+						{--pos1,2,3
+							['t25'] = {10, 0},
+							['t20'] = {0, 10},
+							['t15'] = {0, 10},
+							['t10'] = {0, 10},
+						},
+						{--pos4,5
+							['t25'] = {10, 0},
+							['t20'] = {0, 10},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
+						},
 }
 
 local tAllAbilityBuildList = {
+						{2,3,2,3,2,6,2,3,3,1,6,1,1,1,6},--pos1,2,3
 						{2,3,2,1,2,6,2,1,1,1,6,3,3,3,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = tAllAbilityBuildList[2]
+if sRole == 'pos_1' then nAbilityBuildList = tAllAbilityBuildList[1] end
+if sRole == 'pos_2' then nAbilityBuildList = tAllAbilityBuildList[1] end
+if sRole == 'pos_3' then nAbilityBuildList = tAllAbilityBuildList[1] end
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2])
+if sRole == 'pos_1' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
+if sRole == 'pos_2' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
+if sRole == 'pos_3' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
 
 local sRoleItemsBuyList = {}
 
@@ -41,12 +56,13 @@ sRoleItemsBuyList['pos_1'] = {
     "item_manta",--
     "item_harpoon",--
     "item_black_king_bar",--
+    "item_ultimate_scepter",
     "item_skadi",--
-    "item_aghanims_shard",
+    "item_ultimate_scepter_2",
     "item_bloodthorn",--
     "item_travel_boots_2",--
+    "item_aghanims_shard",
     "item_moon_shard",
-    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -62,72 +78,76 @@ sRoleItemsBuyList['pos_2'] = {
     "item_phase_boots",
     "item_echo_sabre",
     "item_manta",--
-    "item_assault",--
-    "item_harpoon",--
-    "item_aghanims_shard",
-    "item_basher",
-    "item_heart",--
     "item_ultimate_scepter",
-    "item_travel_boots",
-    "item_abyssal_blade",--
-    "item_travel_boots_2",--
+    "item_blink",
+    "item_harpoon",--
+    "item_black_king_bar",--
     "item_ultimate_scepter_2",
+    "item_assault",--
+    "item_travel_boots",
+    "item_overwhelming_blink",--
+    "item_travel_boots_2",--
+    "item_aghanims_shard",
     "item_moon_shard",
 }
+
 sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
     "item_quelling_blade",
+    "item_circlet",
 
-    "item_gloves",
+    "item_wraith_band",
     "item_magic_wand",
-    "item_orb_of_corrosion",
     "item_phase_boots",
-    "item_radiance",--
-    "item_consecrated_wraps",--
-    "item_crimson_guard",--
-    "item_assault",--
-    nUtility,--
     "item_ultimate_scepter",
-    "item_travel_boots",
-    "item_heart",--
+    "item_blink",
+    "item_vladmir",
+    "item_ristuls_devotion",--
+    "item_octarine_core",--
+    "item_assault",--
     "item_ultimate_scepter_2",
+    nUtility,--
+    "item_travel_boots",
+    "item_overwhelming_blink",--
     "item_travel_boots_2",--
     "item_aghanims_shard",
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_tank_outfit",
-	"item_echo_sabre",
-	"item_aghanims_shard",
-	"item_consecrated_wraps",--
-	"item_crimson_guard",
-	"item_ultimate_scepter",
-	"item_heavens_halberd",
-	"item_assault",
-	"item_travel_boots",
-	"item_moon_shard",
-	"item_sheepstick",
-	"item_ultimate_scepter_2",
-	"item_octarine_core",
-	"item_travel_boots_2",
+    "item_tango",
+    "item_double_branches",
+    "item_circlet",
+
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_vladmir",
+    "item_ultimate_scepter",
+    "item_blink",--
+    "item_glimmer_cape",--
+    "item_ristuls_devotion",--
+    "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_sheepstick",--
+    "item_travel_boots",
+    "item_travel_boots_2",--
+    "item_aghanims_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
-	"item_ancient_janggo",
-	"item_glimmer_cape",--
-	"item_boots_of_bearing",--
-	"item_pipe",--
-	"item_aghanims_shard",
-	"item_cyclone",
-    "item_shivas_guard",--
-	"item_sheepstick",--
-    "item_heart",--
-	"item_octarine_core",--
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
+    'item_mage_outfit',
+    "item_vladmir",
+    "item_glimmer_cape",--
+    "item_boots_of_bearing",--
+    "item_ultimate_scepter",
+    "item_pipe",--
+    "item_force_staff",--
+    "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_sheepstick",--
+    "item_aghanims_shard",
 }
 
 
@@ -135,20 +155,38 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 
 X['sSellList'] = {
-	"item_ultimate_scepter",
-	"item_magic_wand",
+    "item_ultimate_scepter",
+    "item_quelling_blade",
 
-	"item_assault",
-	"item_magic_wand",
+    "item_blink",
+    "item_wraith_band",
 
-    "item_heart",
-    "item_orb_of_corrosion",
-
-	"item_assault",
+    "item_blink",
     "item_bottle",
 
-	"item_assault",
-	"item_ancient_janggo",
+    "item_vladmir",
+    "item_null_talisman",
+
+    "item_ristuls_devotion",
+    "item_magic_wand",
+
+    "item_manta",
+    "item_wraith_band",
+
+    "item_black_king_bar",
+    "item_magic_wand",
+
+    "item_harpoon",
+    "item_orb_of_corrosion",
+
+    "item_assault",
+    "item_vladmir",
+
+    "item_sheepstick",
+    "item_vladmir",
+
+    "item_pipe",
+    "item_magic_wand",
 }
 
 
@@ -198,97 +236,209 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderMistCoil()
-    if not MistCoil:IsFullyCastable()
+    if not J.CanCastAbility(MistCoil)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	local nCastRange = MistCoil:GetCastRange()
-	local nDamage = MistCoil:GetSpecialValueInt('target_damage')
-	local nSelfDamage = MistCoil:GetSpecialValueInt('self_damage')
+	local nDamage = MistCoil:GetSpecialValueInt('damage_heal')
+	local nSelfDamagePct = MistCoil:GetSpecialValueInt('self_damage_pct')
+	local nSelfDamage = math.floor(nDamage * nSelfDamagePct / 100)
     local nDamageType = DAMAGE_TYPE_MAGICAL
-    local botTarget = J.GetProperTarget(bot)
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-
-    if J.HasAghanimsShard(bot)
+    local bHasScepter = bot:HasScepter()
+    local nRadius = bHasScepter and MistCoil:GetSpecialValueInt('effect_radius') or 0
+    if bHasScepter and (nRadius == nil or nRadius <= 0)
     then
-        nDamage = bot:GetAttackDamage()
-        nDamageType = DAMAGE_TYPE_PURE
+        nRadius = 400
+    end
+    local bHasBorrowedTime = bot:HasModifier('modifier_abaddon_borrowed_time')
+    local bSafeToCast = bHasBorrowedTime or (bot:GetHealth() > nSelfDamage + 120)
+    local bCanSaveAlly = bHasBorrowedTime or (bot:GetHealth() > nSelfDamage + 40)
+    local botTarget = J.GetProperTarget(bot)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+    local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+
+    if nAllyHeroes ~= nil
+    then
+        for _, allyHero in pairs(nAllyHeroes)
+        do
+            if J.IsValidHero(allyHero)
+            and J.IsNotSelf(bot, allyHero)
+            and J.IsInRange(bot, allyHero, nCastRange)
+            and not allyHero:IsInvulnerable()
+            and not allyHero:IsIllusion()
+            and allyHero:CanBeSeen()
+            then
+                if bCanSaveAlly
+                and (allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                    or allyHero:HasModifier('modifier_enigma_black_hole_pull'))
+                then
+                    return BOT_ACTION_DESIRE_HIGH, allyHero
+                end
+
+                if not allyHero:HasModifier('modifier_legion_commander_press_the_attack')
+                then
+                    if bCanSaveAlly
+                    and ((J.IsRetreating(allyHero) and J.GetHP(allyHero) < 0.6)
+                        or J.GetHP(allyHero) < 0.35)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, allyHero
+                    end
+
+                    if bSafeToCast
+                    and J.IsGoingOnSomeone(allyHero)
+                    then
+                        local allyTarget = allyHero:GetAttackTarget()
+
+                        if J.IsValidHero(allyTarget)
+                        and allyHero:IsFacingLocation(allyTarget:GetLocation(), 30)
+                        and J.IsInRange(allyHero, allyTarget, 600)
+                        and J.GetHP(allyHero) < 0.8
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, allyHero
+                        end
+                    end
+                end
+            end
+        end
     end
 
-    if J.IsGoingOnSomeone(bot) then
+    if bSafeToCast and nEnemyHeroes ~= nil
+    then
+        for _, enemyHero in pairs(nEnemyHeroes)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.IsInRange(bot, enemyHero, nCastRange)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnTargetAdvanced(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+            and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+            then
+                local nKillDamage = enemyHero:GetActualIncomingDamage(nDamage, nDamageType)
+                if bHasScepter and not enemyHero:IsAttackImmune()
+                then
+                    nKillDamage = nKillDamage + enemyHero:GetActualIncomingDamage(bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL)
+                end
+
+                if nKillDamage >= enemyHero:GetHealth()
+                then
+                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                end
+            end
+        end
+    end
+
+    if bHasScepter and bSafeToCast
+    then
+        if nEnemyHeroes ~= nil
+        then
+            local bestEnemyTarget = nil
+            local bestEnemyCount = 0
+            for _, enemyHero in pairs(nEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.IsInRange(bot, enemyHero, nCastRange)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                then
+                    local nNearEnemies = J.GetEnemiesNearLoc(enemyHero:GetLocation(), nRadius)
+                    local nValidCount = 0
+                    for _, nearEnemy in pairs(nNearEnemies)
+                    do
+                        if J.IsValidHero(nearEnemy)
+                        and J.CanCastOnNonMagicImmune(nearEnemy)
+                        then
+                            nValidCount = nValidCount + 1
+                        end
+                    end
+
+                    if nValidCount > bestEnemyCount
+                    then
+                        bestEnemyCount = nValidCount
+                        bestEnemyTarget = enemyHero
+                    end
+                end
+            end
+
+            if bestEnemyTarget ~= nil and bestEnemyCount >= 2
+            then
+                return BOT_ACTION_DESIRE_HIGH, bestEnemyTarget
+            end
+        end
+
+        if nAllyHeroes ~= nil
+        then
+            local bestAllyTarget = nil
+            local bestAllyCount = 0
+            for _, allyHero in pairs(nAllyHeroes)
+            do
+                if J.IsValidHero(allyHero)
+                and J.IsNotSelf(bot, allyHero)
+                and J.IsInRange(bot, allyHero, nCastRange)
+                and not allyHero:IsInvulnerable()
+                and not allyHero:IsIllusion()
+                and allyHero:CanBeSeen()
+                then
+                    local nNearAllies = J.GetAlliesNearLoc(allyHero:GetLocation(), nRadius)
+                    local nInjuredCount = 0
+                    for _, nearAlly in pairs(nNearAllies)
+                    do
+                        if J.IsValidHero(nearAlly)
+                        and not nearAlly:IsInvulnerable()
+                        and not nearAlly:IsIllusion()
+                        and J.GetHP(nearAlly) < 0.85
+                        then
+                            nInjuredCount = nInjuredCount + 1
+                        end
+                    end
+
+                    if nInjuredCount > bestAllyCount
+                    then
+                        bestAllyCount = nInjuredCount
+                        bestAllyTarget = allyHero
+                    end
+                end
+            end
+
+            if bestAllyTarget ~= nil and bestAllyCount >= 2
+            then
+                return BOT_ACTION_DESIRE_HIGH, bestAllyTarget
+            end
+        end
+    end
+
+    if bSafeToCast and J.IsGoingOnSomeone(bot)
+    then
         if J.IsValidHero(botTarget)
-        and J.CanCastOnMagicImmune(botTarget) then
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.CanCastOnTargetAdvanced(botTarget)
+        then
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
-    local nAllyHeroes = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-	for _, allyHero in pairs(nAllyHeroes)
-	do
-        if J.IsValidHero(allyHero)
-        and not allyHero:IsInvulnerable()
-        and not allyHero:IsIllusion()
-        and (allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            or allyHero:HasModifier('modifier_enigma_black_hole_pull'))
-        then
-            return BOT_ACTION_DESIRE_HIGH, allyHero
-        end
-
-		if J.IsValidHero(allyHero)
-		and J.IsInRange(bot, allyHero, nCastRange)
-		and not allyHero:HasModifier('modifier_legion_commander_press_the_attack')
-		and not allyHero:IsMagicImmune()
-		and not allyHero:IsInvulnerable()
-        and not allyHero:IsIllusion()
-		and allyHero:CanBeSeen()
-		then
-			if J.IsRetreating(allyHero)
-            and J.GetHP(allyHero) < 0.6
-			then
-				return BOT_ACTION_DESIRE_HIGH, allyHero
-			end
-
-			if J.IsGoingOnSomeone(allyHero)
-			then
-                local allyTarget = allyHero:GetAttackTarget()
-
-				if J.IsValidHero(allyTarget)
-				and allyHero:IsFacingLocation(allyTarget:GetLocation(), 30)
-				and J.IsInRange(allyHero, allyTarget, 300)
-                and J.GetHP(allyHero) < 0.8
-                and J.GetHP(bot) > 0.2
-				then
-					return BOT_ACTION_DESIRE_HIGH, allyHero
-				end
-			end
-		end
-	end
-
-    if not J.IsRetreating(bot)
+    if bSafeToCast
+    and not J.IsRetreating(bot)
     and nEnemyHeroes ~= nil
     and J.IsValidHero(nEnemyHeroes[1])
     and J.IsInRange(bot, nEnemyHeroes[1], nCastRange)
+    and J.GetHP(bot) > 0.6
     and J.GetMP(bot) > 0.25
 	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange + 200, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-
-        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-        and ((#nInRangeAlly == 0 and #nInRangeEnemy >= 1)
-            or (#nInRangeAlly >= 1
-                and J.GetHP(bot) < 0.25
-                and bot:WasRecentlyDamagedByAnyHero(1)
-                and not bot:HasModifier('modifier_abaddon_borrowed_time')))
-        and J.IsValidHero(nInRangeEnemy[1])
-        and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-        and not J.IsDisabled(nInRangeEnemy[1])
+        if J.CanCastOnNonMagicImmune(nEnemyHeroes[1])
+        and J.CanCastOnTargetAdvanced(nEnemyHeroes[1])
+        and not J.IsSuspiciousIllusion(nEnemyHeroes[1])
+        and not J.IsDisabled(nEnemyHeroes[1])
         then
-            return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
+            return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]
         end
 	end
 
-    if J.IsDoingRoshan(bot)
+    if bSafeToCast and J.IsDoingRoshan(bot)
     then
         if J.IsRoshan(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
@@ -299,27 +449,14 @@ function X.ConsiderMistCoil()
         end
     end
 
-    if J.IsDoingTormentor(bot)
+    if bSafeToCast and J.IsDoingTormentor(bot)
     then
         if J.IsTormentor(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, 400)
         and J.IsAttacking(bot)
         then
             return BOT_ACTION_DESIRE_HIGH, botTarget
-        end
-    end
-
-    for _, enemyHero in pairs(nEnemyHeroes)
-    do
-        if J.IsValidHero(enemyHero)
-        and J.CanCastOnMagicImmune(enemyHero)
-        and not J.IsSuspiciousIllusion(enemyHero)
-        and J.CanKillTarget(enemyHero, nDamage, nDamageType)
-        and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-        and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
-        and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
-        then
-            return BOT_ACTION_DESIRE_HIGH, enemyHero
         end
     end
 
