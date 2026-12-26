@@ -63,9 +63,9 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_aghanims_shard",
 	"item_skadi",
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	sRandomItem_2,
 	"item_travel_boots",
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",
 }
@@ -79,9 +79,9 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_aghanims_shard",
 	"item_skadi",
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	sRandomItem_2,
 	"item_travel_boots",
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",
 }
@@ -116,6 +116,9 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+
+	"item_black_king_bar",
+	"item_magic_wand",
 
 	"item_butterfly",
 	"item_mage_slayer",
@@ -250,7 +253,9 @@ function X.ConsiderPoisonAttack()
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
-			and J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost()
+			and (not ViperStrike:IsTrained()
+				or ViperStrike:GetCooldownTimeRemaining() >= 5
+				or J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost())
             then
                 if J.IsInRange(bot, botTarget, nAttackRange)
 				and not botTarget:IsAttackImmune()
@@ -284,6 +289,34 @@ function X.ConsiderPoisonAttack()
 		and not nInRangeEnemy[1]:IsInvulnerable()
 		then
 			return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
+		end
+	end
+
+	if J.IsLaning(bot)
+	and J.GetMP(bot) > 0.35
+	and (not ViperStrike:IsTrained()
+		or ViperStrike:GetCooldownTimeRemaining() >= 5
+		or J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost())
+	then
+		local nEnemyTowers = bot:GetNearbyTowers(700, true)
+		if nEnemyTowers == nil or #nEnemyTowers == 0
+		then
+			local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+			for _, enemyHero in pairs(nEnemyHeroes)
+			do
+				if J.IsValidHero(enemyHero)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and not enemyHero:IsAttackImmune()
+				and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+				and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+				and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+				and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+				and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+				then
+					return BOT_ACTION_DESIRE_MODERATE, enemyHero
+				end
+			end
 		end
 	end
 
@@ -568,6 +601,7 @@ function X.ConsiderViperStrike()
 	then
 		if nWeakestEnemyHeroInCastRange:GetHealth() < nWeakestEnemyHeroInCastRange:GetActualIncomingDamage(nDamage * nDuration, DAMAGE_TYPE_MAGICAL)
 		and J.CanCastOnMagicImmune(nWeakestEnemyHeroInCastRange)
+		and J.CanCastOnTargetAdvanced(nWeakestEnemyHeroInCastRange)
 		and not J.IsSuspiciousIllusion(nWeakestEnemyHeroInCastRange)
 		and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_abaddon_borrowed_time')
 		and not nWeakestEnemyHeroInCastRange:HasModifier('modifier_dazzle_shallow_grave')
@@ -640,8 +674,10 @@ function X.ConsiderViperStrike()
 end
 
 function X.ConsiderNosedive()
-	if not Nosedive:IsTrained()
+	if Nosedive == nil
+	or not Nosedive:IsTrained()
 	or not Nosedive:IsFullyCastable()
+	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
