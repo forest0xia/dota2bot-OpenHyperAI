@@ -43,12 +43,13 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_ultimate_scepter",
 	"item_invis_sword",
 	"item_silver_edge",--
+	"item_ultimate_scepter_2",
 	"item_nullifier",--
 	sCrimsonPipeHalberd,--
 	"item_overwhelming_blink",--
+	"item_travel_boots",
 	"item_travel_boots_2",--
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -71,6 +72,9 @@ X['sSellList'] = {
 
 	"item_invis_sword",
 	"item_magic_wand",
+
+	sCrimsonPipeHalberd,
+	"item_blade_mail",
 
 }
 
@@ -135,6 +139,22 @@ local castRDesire, castRTarget
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
 
+local function IsPressTheAttackPointTargeted()
+	if abilityW == nil or bit == nil or ABILITY_BEHAVIOR_POINT == nil then return false end
+	local wBeh = abilityW:GetBehavior()
+	return type( wBeh ) == "number" and bit.band( wBeh, ABILITY_BEHAVIOR_POINT ) ~= 0
+end
+
+local function QueuePressTheAttack( hTarget )
+	if hTarget == nil then return end
+	if IsPressTheAttackPointTargeted()
+	then
+		bot:ActionQueue_UseAbilityOnLocation( abilityW, hTarget:GetLocation() )
+	else
+		bot:ActionQueue_UseAbilityOnEntity( abilityW, hTarget )
+	end
+end
+
 
 function X.SkillsComplement()
 
@@ -163,23 +183,29 @@ function X.SkillsComplement()
 		bot:Action_ClearActions( false )
 
 		local nRemainingMana = bot:GetMana() - abilityR:GetManaCost()
+		local bInterruptChanneling = castRTarget ~= nil and castRTarget:IsChanneling()
 
-		--释放强攻给自己
-		if abilityW:IsTrained()
-			and abilityW:IsFullyCastable()
-			and nRemainingMana >= abilityW:GetManaCost()
+		if not bInterruptChanneling
 		then
-			nRemainingMana = nRemainingMana - abilityW:GetManaCost()
-			bot:ActionQueue_UseAbilityOnEntity( abilityW, bot )
-		end
+			--释放强攻给自己
+			if abilityW:IsTrained()
+				and abilityW:IsFullyCastable()
+				and not bot:IsMagicImmune()
+				and nRemainingMana >= abilityW:GetManaCost()
+			then
+				nRemainingMana = nRemainingMana - abilityW:GetManaCost()
+				QueuePressTheAttack( bot )
+			end
 
-		--释放压倒性优势获取攻速和护盾
-		if abilityQ:IsTrained()
-			and abilityQ:IsFullyCastable()
-			and nRemainingMana >= abilityQ:GetManaCost()
-		then
-			nRemainingMana = nRemainingMana - abilityQ:GetManaCost()
-			bot:ActionQueue_UseAbility( abilityQ )
+			--释放压倒性优势获取攻速和护盾
+			if abilityQ:IsTrained()
+				and abilityQ:IsFullyCastable()
+				and J.IsInRange( bot, castRTarget, 450 )
+				and nRemainingMana >= abilityQ:GetManaCost()
+			then
+				nRemainingMana = nRemainingMana - abilityQ:GetManaCost()
+				bot:ActionQueue_UseAbility( abilityQ )
+			end
 		end
 
 		--释放刃甲
@@ -216,7 +242,7 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
+		QueuePressTheAttack( castWTarget )
 		return
 	end
 	
@@ -231,8 +257,9 @@ function X.ConsiderQ()
 	if not abilityQ:IsFullyCastable() then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
-	local nCastRange = 600
-	local nRadius = 600
+	local nRadius = abilityQ:GetSpecialValueInt( 'radius' )
+	if nRadius == nil or nRadius <= 0 then nRadius = 600 end
+	local nCastRange = nRadius
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
@@ -505,6 +532,7 @@ function X.ConsiderR()
 		
 		--打断施法
 		if J.IsValidHero( npcEnemy )
+			and npcEnemy:CanBeSeen()
 			and npcEnemy:IsChanneling()
 			and not npcEnemy:IsInvulnerable()
 			and not J.IsSuspiciousIllusion( npcEnemy )
