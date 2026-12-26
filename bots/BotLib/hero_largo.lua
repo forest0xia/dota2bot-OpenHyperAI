@@ -46,7 +46,6 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_enchanted_mango",
 	"item_blood_grenade",
 	"item_priest_outfit",
-	"item_force_staff",
 	"item_mekansm",
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
@@ -77,7 +76,6 @@ sRoleItemsBuyList['pos_5'] = {
     "item_solar_crest",--
     "item_boots_of_bearing",--
     "item_black_king_bar",--
-    "item_octarine_core",--
     "item_sheepstick",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
@@ -99,8 +97,8 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_kaya_and_sange",--
 	"item_lotus_orb",--
 	"item_ultimate_scepter",
-	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
+	"item_shivas_guard",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -108,36 +106,34 @@ sRoleItemsBuyList['pos_3'] = {
 sRoleItemsBuyList['pos_2'] = {
 	"item_crystal_maiden_outfit",
     "item_kaya",
-	"item_force_staff",
 	"item_kaya_and_sange",--
 	"item_rod_of_atos",
 	"item_aghanims_shard",
 	"item_black_king_bar",--
 	"item_shivas_guard",--
-	"item_octarine_core",--
 	"item_gungir",--
-	"item_moon_shard",
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
+	"item_octarine_core",--
+	"item_moon_shard",
 	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = {
 	"item_crystal_maiden_outfit",
     "item_kaya",
-	"item_force_staff",
 	"item_kaya_and_sange",--
     "item_dagon_2",
 	"item_rod_of_atos",
 	"item_aghanims_shard",
 	"item_dagon_5",--
 	"item_black_king_bar",--
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_shivas_guard",--
 	-- "item_sheepstick",--
 	"item_gungir",--
 	"item_moon_shard",
-	"item_ultimate_scepter",
-	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
 
@@ -145,13 +141,19 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_null_talisman",
 
 	"item_lotus_orb",
 	"item_soul_ring",
 
 	"item_shivas_guard",
-	"item_magic_wand",
+	"item_urn_of_shadows",
+
+	"item_sheepstick",
+	"item_spirit_vessel",
+
+	"item_travel_boots_2",
+	"item_arcane_boots",
 }
 
 
@@ -423,7 +425,7 @@ function X.ConsiderCatchLick()
 			if  J.IsValid(creep)
             and J.CanBeAttacked(creep)
             and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
-			and (J.IsCore(bot) or not J.IsThereCoreInLocation(creep:GetLocation(), 650))
+			and (J.IsCore(bot) or not J.IsThereCoreNearby(800))
 			and not J.IsOtherAllysTarget(creep)
 			then
                 local sCreepName = creep:GetUnitName()
@@ -634,7 +636,14 @@ function X.ConsiderCroakOfGenius()
 end
 
 function X.ConsiderAmphibianRhapsody()
-    if not J.CanCastAbility(AmphibianRhapsody) then
+    if not AmphibianRhapsody or not AmphibianRhapsody:IsTrained() then
+        return BOT_ACTION_DESIRE_NONE
+    end
+
+    local bCanToggle = J.CanCastAbility(AmphibianRhapsody)
+    local bIsToggled = AmphibianRhapsody:GetToggleState()
+
+    if not bCanToggle and not bIsToggled then
         return BOT_ACTION_DESIRE_NONE
     end
 
@@ -642,8 +651,6 @@ function X.ConsiderAmphibianRhapsody()
     local bCanPlayDouble = AmphibianRhapsody:GetSpecialValueInt('double_song') > 0
     local fManaThreshold1 = J.GetManaThreshold(bot, 150, {CatchyLick, Frogstomp, CroakOfGenius})
     local botMP = J.GetMP(bot)
-
-    local bIsToggled = AmphibianRhapsody:GetToggleState()
 
     local bShouldHoldForFrogstomp = false
     if J.CanCastAbility(Frogstomp) then
@@ -762,7 +769,9 @@ function X.ConsiderAmphibianRhapsody()
                         if not bIsToggled then
                             return BOT_ACTION_DESIRE_HIGH
                         else
-                            if allyHero:GetCurrentMovementSpeed() <= 250 and not allyHero:IsRooted() then
+                            if bCanPlayDouble and X.IsGoodToHeal(allyHero) then
+                                X.Strum(HotfeetHustle, IslandElixir)
+                            elseif allyHero:GetCurrentMovementSpeed() <= 250 and not allyHero:IsRooted() then
                                 X.Strum(HotfeetHustle, nil)
                             else
                                 if X.IsGoodToHeal(allyHero) then
@@ -825,7 +834,7 @@ function X.ConsiderAmphibianRhapsody()
         end
     end
 
-	if bIsToggled and math.floor(DotaTime()) % 2 == 0 then
+	if bIsToggled and bCanToggle and math.floor(DotaTime()) % 2 == 0 then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
