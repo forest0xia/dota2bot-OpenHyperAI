@@ -40,7 +40,17 @@ if DOTA_UNIT_TARGET_TEAM_BOTH == nil then DOTA_UNIT_TARGET_TEAM_BOTH = 3 end
 
 
 function X.ConsiderStolenSpell(ability)
+    if ability == nil
+        or ability:GetName() == 'rubick_empty1'
+        or ability:GetName() == 'rubick_empty2'
+        or not ability:IsFullyCastable()
+    then
+        return false
+    end
+
     botTarget = J.GetProperTarget(bot)
+    local prevActionType = bot:GetCurrentActionType()
+    local prevQueuedActions = bot:NumQueuedActions()
 
     Abaddon.ConsiderStolenSpell(ability)
     AbyssalUnderlord.ConsiderStolenSpell(ability)
@@ -65,13 +75,13 @@ function X.ConsiderStolenSpell(ability)
     Clockwerk.ConsiderStolenSpell(ability)
     --D's next
 
+    if bot:GetCurrentActionType() ~= prevActionType
+        or bot:NumQueuedActions() > prevQueuedActions
+    then
+        return true
+    end
 
     -- default usage
-    if ability:GetName() == 'rubick_empty1' or ability:GetName() == 'rubick_empty2'
-        or not ability:IsFullyCastable()
-    then return end
-
-    -- print("Rubick considering default usage of the spell...")
     abilityProps = X.LoadAbilityProperties(ability)
     local castRDesire, castTarget, sMotive = X.ConsiderSpellBehavior(ability, abilityProps)
     if ( castRDesire > 0 )
@@ -80,15 +90,20 @@ function X.ConsiderStolenSpell(ability)
         J.SetQueuePtToINT( bot, true )
         if type(castTarget) == "table" then
             bot:ActionQueue_UseAbilityOnEntity(ability, castTarget)
+            return true
         elseif not abilityProps.isForUnitTarget and (abilityProps.isForSinglePoint or abilityProps.isForAOE) then
             bot:ActionQueue_UseAbilityOnLocation(ability, castTarget)
+            return true
         elseif abilityProps.isForUnitTarget then
             bot:ActionQueue_UseAbilityOnEntity(ability, castTarget)
+            return true
         elseif abilityProps.isForNoTarget then
             bot:ActionQueue_UseAbility(ability)
+            return true
         end
-        return
     end
+
+    return false
 end
 
 function X.ConsiderSpellBehavior(ability, props)
@@ -105,25 +120,21 @@ function X.ConsiderSpellBehavior(ability, props)
             and J.IsInRange(botTarget, bot, nCastRange)
             and J.IsAllowedToSpam(bot, nManaCost * 0.5) then
 
-            if not props.isForUnitTarget and (props.isForSinglePoint or props.isForAOE) then
-                print("Rubick using a point-target spell on enemy location...")
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), "打架"
-            end
-            if props.isForUnitTarget then
-                print("Rubick using a single-target spell on enemy hero...")
-                return BOT_ACTION_DESIRE_HIGH, botTarget, "打架"
-            end
-            if props.isForNoTarget then
-                print("Rubick using a no-target spell...")
-                return BOT_ACTION_DESIRE_HIGH, nil, "打架"
-            end
-
-            if props.isForAOE then
-                print("Rubick using an AoE spell...")
-                local nCanHurtEnemyAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+            if props.isForAOE and not props.isForUnitTarget and not props.isForNoTarget then
+                local aoeRadius = props.aoeRadius > 0 and props.aoeRadius or nRadius
+                local nCanHurtEnemyAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, aoeRadius, 0, 0)
                 if nCanHurtEnemyAoE.count >= 2 then
                     return BOT_ACTION_DESIRE_HIGH, nCanHurtEnemyAoE.targetloc, "打架"
                 end
+            end
+            if not props.isForUnitTarget and (props.isForSinglePoint or props.isForAOE) then
+                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), "打架"
+            end
+            if props.isForUnitTarget then
+                return BOT_ACTION_DESIRE_HIGH, botTarget, "打架"
+            end
+            if props.isForNoTarget then
+                return BOT_ACTION_DESIRE_HIGH, nil, "打架"
             end
         end
     end
@@ -146,7 +157,6 @@ function X.ConsiderSpellBehavior(ability, props)
             end
 
             if weakest then
-                print("Rubick using a supportive spell on ally...")
                 return BOT_ACTION_DESIRE_HIGH, weakest, "辅助技能"
             end
             lastCheck = DotaTime()

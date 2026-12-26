@@ -11,12 +11,13 @@ local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {--pos4,5
                         ['t25'] = {10, 0},
-                        ['t20'] = {0, 10},
-                        ['t15'] = {0, 10},
+                        ['t20'] = {10, 0},
+                        ['t15'] = {10, 0},
                         ['t10'] = {10, 0},
 }
 
 local tAllAbilityBuildList = {
+						{1,2,2,3,2,6,2,3,3,3,1,6,1,1,6},--pos4,5
 						{2,1,2,3,2,6,2,3,3,3,1,6,1,1,6},--pos4,5
 }
 
@@ -34,12 +35,13 @@ sRoleItemsBuyList['pos_2'] = {
     "item_bottle",
     "item_boots",
     "item_magic_wand",
-    "item_dagon_2",
+    "item_essence_distiller",
+    "item_blink",
+    "item_aether_lens",
     "item_travel_boots",
     "item_cyclone",
     "item_ultimate_scepter",
     "item_octarine_core",--
-    "item_dagon_5",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
     "item_shivas_guard",
@@ -57,17 +59,16 @@ sRoleItemsBuyList['pos_5'] = {
     "item_boots",
     "item_magic_wand",
     "item_arcane_boots",
-	"item_glimmer_cape",--
-	'item_pipe',--
+    "item_essence_distiller",
+    "item_glimmer_cape",--
     "item_aether_lens",
     "item_blink",
-    "item_ancient_janggo",
     "item_aghanims_shard",
+    "item_consecrated_wraps",
     "item_force_staff",--
+    "item_aeon_disk",
     "item_ultimate_scepter",
     "item_octarine_core",--
-    -- "item_cyclone",
-    -- "item_wind_waker",--
     "item_arcane_blink",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -83,17 +84,15 @@ sRoleItemsBuyList['pos_4'] = {
     "item_boots",
     "item_magic_wand",
     "item_arcane_boots",
-	"item_glimmer_cape",--
-    "item_aether_lens",
+    "item_essence_distiller",
     "item_blink",
-    "item_mekansm",
-    "item_guardian_greaves",--
-    "item_force_staff",--
+    "item_aether_lens",
     "item_aghanims_shard",
+    "item_consecrated_wraps",
+    "item_force_staff",--
+    "item_aeon_disk",
     "item_ultimate_scepter",
     "item_octarine_core",--
-    "item_cyclone",
-    -- "item_wind_waker",--
     "item_arcane_blink",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -147,10 +146,17 @@ sRoleItemsBuyList['pos_3'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_ultimate_scepter",
+	"item_magic_wand",
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_aeon_disk",
+	"item_magic_wand",
 
+	"item_octarine_core",
+	"item_arcane_boots",
+
+	"item_travel_boots_2",
+	"item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -194,7 +200,7 @@ function X.SkillsComplement()
     or bot:IsUsingAbility()
     or bot:IsCastingAbility())
     then
-        local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius + 300, true, BOT_MODE_NONE)
+        local nEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
         if nEnemyHeroes ~= nil and #nEnemyHeroes > 0 then
             return
         end
@@ -205,8 +211,8 @@ function X.SkillsComplement()
     StolenSpell2 = bot:GetAbilityInSlot(4)
 
     -- consider using whatever it has first
-    X.ConsiderStolenSpell1()
-    X.ConsiderStolenSpell2()
+    if X.ConsiderStolenSpell1() then return end
+    if X.ConsiderStolenSpell2() then return end
 
     -- consdier stealing
     SpellStealDesire, SpellStealTarget = X.ConsiderSpellSteal()
@@ -274,22 +280,26 @@ function X.ConsiderTelekinesis()
 	then
         local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
-        for _, allyHero in pairs(nInRangeAlly)
-        do
-            if J.IsValidHero(allyHero)
-            and J.IsCore(allyHero)
-            and not J.IsSuspiciousIllusion(allyHero)
-            and not allyHero:IsInvulnerable()
-            and not allyHero:IsAttackImmune()
-            and not allyHero:HasModifier('modifier_furion_sprout_damage')
-            and not allyHero:HasModifier('modifier_legion_commander_duel')
-            and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-            then
-                if allyHero:HasModifier('modifier_enigma_black_hole_pull')
-                or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+        if J.HasAghanimsShard(bot)
+        then
+            for _, allyHero in pairs(nInRangeAlly)
+            do
+                if J.IsValidHero(allyHero)
+                and J.IsCore(allyHero)
+                and J.IsInRange(bot, allyHero, nCastRange)
+                and not J.IsSuspiciousIllusion(allyHero)
+                and not allyHero:IsInvulnerable()
+                and not allyHero:IsAttackImmune()
+                and not allyHero:HasModifier('modifier_furion_sprout_damage')
+                and not allyHero:HasModifier('modifier_legion_commander_duel')
+                and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
                 then
-                    bot.isSaveUltLand = true
-                    return BOT_ACTION_DESIRE_HIGH, allyHero
+                    if allyHero:HasModifier('modifier_enigma_black_hole_pull')
+                    or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                    then
+                        bot.isSaveUltLand = true
+                        return BOT_ACTION_DESIRE_HIGH, allyHero
+                    end
                 end
             end
         end
@@ -398,12 +408,8 @@ function X.ConsiderTelekinesisLand()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nDistance = TelekinesisLand:GetSpecialValueInt('radius')
-    local nTalent8 = bot:GetAbilityByName('special_bonus_unique_rubick_8')
-    if nTalent8 ~= nil and nTalent8:IsTrained()
-    then
-        nDistance = nDistance + nTalent8:GetSpecialValueInt('value')
-    end
+    local nDistance = Telekinesis ~= nil and Telekinesis:GetSpecialValueInt('max_land_distance') or 0
+    if nDistance <= 0 then nDistance = 375 end
 
     local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
     local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
@@ -430,38 +436,43 @@ function X.ConsiderTelekinesisLand()
 
                 if not J.IsInRange(bot, bot.teleTarget, nDistance)
                 then
-                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, bot:GetLocation(), nDistance)
+                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot.teleTarget, bot:GetLocation(), nDistance)
                 end
             end
 
             if #nInRangeEnemy > #nInRangeAlly
             then
-                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEnemyFountain(), nDistance)
+                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot.teleTarget, J.GetEnemyFountain(), nDistance)
             end
         end
 
         if bot.isSaveUltLand ~= nil
         and bot.isSaveUltLand == true
         then
-            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), nDistance)
+            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot.teleTarget, J.GetTeamFountain(), nDistance)
         end
 
         if bot.isEngagingLand ~= nil
         and bot.isEngagingLand == true
         then
-            return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+            if J.IsInRange(bot, bot.teleTarget, nDistance)
+            then
+                return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+            end
+
+            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot.teleTarget, bot:GetLocation(), nDistance)
         end
 
         if bot.isRetreatLand ~= nil
         and bot.isRetreatLand == true
         then
-            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEnemyFountain(), nDistance)
+            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot.teleTarget, J.GetEnemyFountain(), nDistance)
         end
 
         if bot.isSaveAllyLand ~= nil
         and bot.isSaveAllyLand == true
         then
-            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), nDistance)
+            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot.teleTarget, J.GetEnemyFountain(), nDistance)
         end
     end
 
@@ -694,27 +705,25 @@ function X.ConsiderFadeBolt()
 end
 
 function X.ConsiderStolenSpell1()
-    if StolenSpell1:GetName() == 'rubick_empty1'
+    if StolenSpell1 == nil
+    or StolenSpell1:GetName() == 'rubick_empty1'
     or not StolenSpell1:IsFullyCastable()
     then
-        return BOT_ACTION_DESIRE_HIGH, 0, ''
+        return false
     end
 
-    R.ConsiderStolenSpell(StolenSpell1)
-
-    return BOT_ACTION_DESIRE_HIGH, 0, ''
+    return R.ConsiderStolenSpell(StolenSpell1)
 end
 
 function X.ConsiderStolenSpell2()
-    if StolenSpell2:GetName() == 'rubick_empty2'
+    if StolenSpell2 == nil
+    or StolenSpell2:GetName() == 'rubick_empty2'
     or not StolenSpell2:IsFullyCastable()
     then
-        return BOT_ACTION_DESIRE_HIGH, 0, ''
+        return false
     end
 
-    R.ConsiderStolenSpell(StolenSpell2)
-
-    return BOT_ACTION_DESIRE_HIGH, 0, ''
+    return R.ConsiderStolenSpell(StolenSpell2)
 end
 
 function X.ConsiderSpellSteal()
@@ -724,17 +733,17 @@ function X.ConsiderSpellSteal()
     end
     if DotaTime() - lastTimeStealSpell < 60 then
         -- or low cd high dmg spells
-        if StolenSpell1:IsFullyCastable() and StolenSpell1:IsUltimate() and not bot:HasScepter() then
+        if StolenSpell1 ~= nil and StolenSpell1:IsFullyCastable() and StolenSpell1:IsUltimate() and not bot:HasScepter() then
             return BOT_ACTION_DESIRE_NONE, nil
         end
-        if StolenSpell2:IsFullyCastable() and StolenSpell2:IsUltimate() then
+        if StolenSpell2 ~= nil and StolenSpell2:IsFullyCastable() and StolenSpell2:IsUltimate() then
             return BOT_ACTION_DESIRE_NONE, nil
         end
     end
-    if StolenSpell1:GetCooldownTimeRemaining() < 5 and StolenSpell1:GetAbilityDamage() >= 280 then
+    if StolenSpell1 ~= nil and StolenSpell1:GetCooldownTimeRemaining() < 5 and StolenSpell1:GetAbilityDamage() >= 280 then
         return BOT_ACTION_DESIRE_NONE, nil
     end
-    if StolenSpell2:GetCooldownTimeRemaining() < 5 and StolenSpell2:GetAbilityDamage() >= 280 then
+    if StolenSpell2 ~= nil and StolenSpell2:GetCooldownTimeRemaining() < 5 and StolenSpell2:GetAbilityDamage() >= 280 then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
@@ -756,26 +765,26 @@ function X.ConsiderSpellSteal()
             or enemyHero:GetLevel() > 10
             then
                 -- print("Rubick considering spell steal on a valid target enemy that casted an ability...")
-                local ss1Weight = SPL.GetSpellReplaceWeight(StolenSpell1) * 100
+                local ss1Weight = (StolenSpell1 ~= nil and SPL.GetSpellReplaceWeight(StolenSpell1:GetName()) or 1) * 100
                 local ranInt = RandomInt(1, 70)
                 -- print("Rubick considering spell steal on a valid target enemy that casted an ability: weight="..ss1Weight..", random int="..ranInt)
 
                 if bot:HasScepter()
                 then
-                    local ss2Weight = SPL.GetSpellReplaceWeight(StolenSpell2) * 100
+                    local ss2Weight = (StolenSpell2 ~= nil and SPL.GetSpellReplaceWeight(StolenSpell2:GetName()) or 1) * 100
 
-                    if ss1Weight * 100 >= ranInt
-                    and ss2Weight * 100 >= RandomInt(1, 70)
+                    if ss1Weight >= ranInt
+                    and ss2Weight >= RandomInt(1, 70)
                     then
                         return BOT_ACTION_DESIRE_HIGH, enemyHero
                     end
 
-                    if ss2Weight * 100 >= ranInt
+                    if ss2Weight >= ranInt
                     then
                         return BOT_ACTION_DESIRE_HIGH, enemyHero
                     end
                 else
-                    if ss1Weight * 100 >= ranInt
+                    if ss1Weight >= ranInt
                     then
                         return BOT_ACTION_DESIRE_HIGH, enemyHero
                     end
