@@ -81,9 +81,9 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aether_lens",
 	"item_shivas_guard",
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_sheepstick",
 	"item_lotus_orb",
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
@@ -102,13 +102,13 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_cyclone",
 	"item_shivas_guard",
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_sheepstick",
 	"item_wind_waker",
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
--- Pos 3 Tempo Offlane Caster (DP-style Ult Dive): Arcane -> Consecrated Wraps -> Blink -> Shard -> Shiva's -> BKB -> Aghs -> Octarine -> Hex / Refresher
+-- Pos 3 Tempo Offlane Caster (DP-style Ult Dive): Arcane -> Consecrated Wraps -> Blink -> Shard -> Shiva's -> BKB -> Aghs -> Octarine -> Hex
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_double_branches",
@@ -120,15 +120,14 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_shivas_guard",
 	"item_black_king_bar",
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_octarine_core",
 	"item_sheepstick",
-	"item_refresher",
-	"item_ultimate_scepter_2",
 	"item_travel_boots_2",
 	"item_moon_shard",
 }
 
--- Pos 2 / 1 Mid Tempo Caster: Null -> Arcane -> Blink -> Shard -> Shiva's -> BKB -> Aghs -> Octarine -> Hex / Refresher
+-- Pos 2 / 1 Mid Tempo Caster: Null -> Arcane -> Blink -> Shard -> Shiva's -> BKB -> Aghs -> Octarine -> Hex
 sRoleItemsBuyList['pos_2'] = {
 	"item_tango",
 	"item_double_branches",
@@ -140,10 +139,9 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_shivas_guard",
 	"item_black_king_bar",
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_octarine_core",
 	"item_sheepstick",
-	"item_refresher",
-	"item_ultimate_scepter_2",
 	"item_travel_boots_2",
 	"item_moon_shard",
 }
@@ -194,10 +192,9 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 		end
 
 		table.insert(build, "item_ultimate_scepter")
+		table.insert(build, "item_ultimate_scepter_2")
 		table.insert(build, "item_octarine_core")
 		table.insert(build, "item_sheepstick")
-		table.insert(build, "item_refresher")
-		table.insert(build, "item_ultimate_scepter_2")
 		table.insert(build, "item_travel_boots_2")
 		table.insert(build, "item_moon_shard")
 		return build
@@ -226,19 +223,21 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 	table.insert(build, "item_aghanims_shard")
 	table.insert(build, "item_aether_lens")
 
+	local boughtCyclone = false
 	if (p.hardDisableScore or 0) >= 2.8 then
 		table.insert(build, "item_lotus_orb")
 	elseif pos == 5 then
 		table.insert(build, "item_cyclone")
+		boughtCyclone = true
 	end
 
 	table.insert(build, "item_shivas_guard")
 	table.insert(build, "item_ultimate_scepter")
+	table.insert(build, "item_ultimate_scepter_2")
 	table.insert(build, "item_sheepstick")
-	if pos == 5 then
+	if pos == 5 and boughtCyclone then
 		table.insert(build, "item_wind_waker")
 	end
-	table.insert(build, "item_ultimate_scepter_2")
 	table.insert(build, "item_moon_shard")
 	return build
 end
@@ -248,10 +247,13 @@ X['sBuyList'] = sRoleItemsBuyList[sRole] or sRoleItemsBuyList['pos_4']
 -- Paired { triggerItem, itemToSell } format required by item_purchase_generic.lua
 X['sSellList'] = {
 	"item_blink", "item_blood_grenade",
+	"item_glimmer_cape", "item_blood_grenade",
+	"item_force_staff", "item_blood_grenade",
 	"item_shivas_guard", "item_null_talisman",
 	"item_shivas_guard", "item_wind_lace",
 	"item_black_king_bar", "item_magic_wand",
 	"item_ultimate_scepter", "item_magic_wand",
+	"item_ultimate_scepter", "item_aether_lens",
 	"item_sheepstick", "item_consecrated_wraps",
 	"item_sheepstick", "item_aether_lens",
 	"item_travel_boots_2", "item_arcane_boots",
@@ -807,7 +809,9 @@ function X.ConsiderEldritchGrasp()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	local nCastRange = EldritchGrasp:GetCastRange()
+	local nRawCastRange = EldritchGrasp:GetCastRange()
+	if nRawCastRange == nil or nRawCastRange <= 0 then nRawCastRange = 700 end
+	local nCastRange = J.GetProperCastRange( false, bot, nRawCastRange )
 	if nCastRange == nil or nCastRange <= 0 then nCastRange = 700 end
 	local nTentacleRange = EldritchGrasp:GetSpecialValueInt( 'tentacle_range' )
 	if nTentacleRange == nil or nTentacleRange <= 0 then nTentacleRange = 475 end
@@ -906,7 +910,9 @@ function X.ConsiderCosmicHorrors()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	local nCastRange = CosmicHorrors:GetCastRange()
+	local nRawCastRange = CosmicHorrors:GetCastRange()
+	if nRawCastRange == nil or nRawCastRange <= 0 then nRawCastRange = 900 end
+	local nCastRange = J.GetProperCastRange( false, bot, nRawCastRange )
 	if nCastRange == nil or nCastRange <= 0 then nCastRange = 900 end
 	local nMinRange = CosmicHorrors:GetSpecialValueInt( 'min_range' )
 	if nMinRange == nil or nMinRange <= 0 then nMinRange = 200 end
@@ -1037,7 +1043,9 @@ function X.ConsiderShriekCone()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	local nCastRange = Shriek:GetCastRange()
+	local nRawCastRange = Shriek:GetCastRange()
+	if nRawCastRange == nil or nRawCastRange <= 0 then nRawCastRange = 1100 end
+	local nCastRange = J.GetProperCastRange( false, bot, nRawCastRange )
 	if nCastRange == nil or nCastRange <= 0 then nCastRange = 1100 end
 	local nConeEndWidth = Shriek:GetSpecialValueInt( 'projectile_width_end' )
 	if nConeEndWidth == nil or nConeEndWidth <= 0 then nConeEndWidth = 300 end
@@ -1049,7 +1057,15 @@ function X.ConsiderShriekCone()
 	-- 1. Multi-hero cone blast in teamfights
 	local nAoE = bot:FindAoELocation( true, true, bot:GetLocation(), nCastRange - 100, nConeEndWidth * 0.85, 0.3, 0 )
 	if nAoE ~= nil and nAoE.count >= 2 then
-		return BOT_ACTION_DESIRE_HIGH, nAoE.targetloc
+		local nValidCount = 0
+		for _, enemy in pairs( nEnemyHeroes ) do
+			if IsValidLiveEnemyHero( enemy ) and GetUnitToLocationDistance( enemy, nAoE.targetloc ) <= nConeEndWidth then
+				nValidCount = nValidCount + 1
+			end
+		end
+		if nValidCount >= 2 then
+			return BOT_ACTION_DESIRE_HIGH, nAoE.targetloc
+		end
 	end
 
 	-- 2. Single priority target (especially rooted by Q, latched by W, stunned, or >=40 Madness!)
@@ -1106,7 +1122,9 @@ function X.ConsiderTendril()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	local nCastRange = Tendril:GetCastRange()
+	local nRawCastRange = Tendril:GetCastRange()
+	if nRawCastRange == nil or nRawCastRange <= 0 then nRawCastRange = 900 end
+	local nCastRange = J.GetProperCastRange( false, bot, nRawCastRange )
 	if nCastRange == nil or nCastRange <= 0 then nCastRange = 900 end
 	local nAttackRange = Tendril:GetSpecialValueInt( 'attack_range' )
 	if nAttackRange == nil or nAttackRange <= 0 then nAttackRange = 800 end
