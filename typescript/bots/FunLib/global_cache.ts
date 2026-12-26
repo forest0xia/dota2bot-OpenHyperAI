@@ -51,9 +51,11 @@ interface GlobalLocationState {
     tormentorWaitingLocation: Vector;
 }
 
-// Global cache storage
-const globalCache: Record<string, GlobalCacheEntry> = {};
+// Global cache storage (double-buffered for O(1) epoch rotation)
+let currentCache: Record<string, GlobalCacheEntry> = {};
+let previousCache: Record<string, GlobalCacheEntry> = {};
 const GLOBAL_CACHE_TTL = 0.5; // 500ms TTL for global cache
+const SPATIAL_CACHE_CELL_SIZE = 256; // Grid cell size in Dota units for spatial cache quantization
 
 // Specific cache objects
 let globalGameStateCache: GlobalGameState | null = null;
@@ -115,9 +117,6 @@ export function getGlobalUnitState(): GlobalUnitState {
         return globalUnitStateCache;
     }
 
-    // Import jmz here to avoid circular dependencies
-    const jmz = require("bots/FunLib/jmz_func");
-
     globalUnitStateCache = {
         lastUpdate: now,
         enemyBuildings: GetUnitList(UnitType.EnemyBuildings),
@@ -139,9 +138,6 @@ export function getGlobalLocationState(): GlobalLocationState {
         return globalLocationStateCache;
     }
 
-    // Import jmz here to avoid circular dependencies
-    const jmz = require("bots/FunLib/jmz_func");
-
     const team = GetTeam();
 
     globalLocationStateCache = {
@@ -161,19 +157,37 @@ export function getGlobalLocationState(): GlobalLocationState {
     return globalLocationStateCache;
 }
 
+function getValidCacheEntry(key: string, ttl: number, now: number): GlobalCacheEntry | undefined {
+    const current = currentCache[key];
+    if (current !== undefined) {
+        if (now - current.lastUpdate < ttl) {
+            return current;
+        }
+        return undefined;
+    }
+
+    const previous = previousCache[key];
+    if (previous !== undefined && now - previous.lastUpdate < ttl) {
+        currentCache[key] = previous;
+        return previous;
+    }
+
+    return undefined;
+}
+
 /**
  * Generic cache function for arbitrary data
  */
 export function getCachedData<T>(key: string, ttl: number, fetchFn: () => T): T {
     const now = DotaTime();
-    const cached = globalCache[key];
+    const cached = getValidCacheEntry(key, ttl, now);
 
-    if (cached && now - cached.lastUpdate < ttl) {
+    if (cached) {
         return cached.data as T;
     }
 
     const data = fetchFn();
-    globalCache[key] = {
+    currentCache[key] = {
         lastUpdate: now,
         data: data,
     };
@@ -182,26 +196,19 @@ export function getCachedData<T>(key: string, ttl: number, fetchFn: () => T): T 
 }
 
 /**
- * Clear old cache entries to prevent memory leaks
+ * Rotate cache epochs in O(1) time to prevent memory leaks without per-key deletion sweeps
  */
 export function cleanupGlobalCache(): void {
-    const now = DotaTime();
-    const maxAge = 10; // 10 seconds max age
-
-    Object.keys(globalCache).forEach(key => {
-        if (now - globalCache[key].lastUpdate > maxAge) {
-            delete globalCache[key];
-        }
-    });
+    previousCache = currentCache;
+    currentCache = {};
 }
 
 /**
  * Clear all caches (useful for testing or when game state changes significantly)
  */
 export function clearAllCaches(): void {
-    Object.keys(globalCache).forEach(key => {
-        delete globalCache[key];
-    });
+    currentCache = {};
+    previousCache = {};
     globalGameStateCache = null;
     globalUnitStateCache = null;
     globalLocationStateCache = null;
@@ -211,22 +218,46 @@ export function clearAllCaches(): void {
  * Get cached allies near location
  */
 export function getCachedAlliesNearLoc(location: Vector, radius: number): Unit[] {
-    const key = `allies_${Math.floor(location.x)}_${Math.floor(location.y)}_${radius}_${Math.floor(DotaTime() * 2)}`;
-    return getCachedData(key, 0.5, () => {
-        const jmz = require("bots/FunLib/jmz_func");
-        return jmz.GetAlliesNearLoc(location, radius);
-    });
+    const now = DotaTime();
+    const cellX = Math.floor(location.x / SPATIAL_CACHE_CELL_SIZE);
+    const cellY = Math.floor(location.y / SPATIAL_CACHE_CELL_SIZE);
+    const key = `allies_${cellX}_${cellY}_${radius}`;
+    const cached = getValidCacheEntry(key, GLOBAL_CACHE_TTL, now);
+
+    if (cached) {
+        return cached.data as Unit[];
+    }
+
+    const data = jmz.GetAlliesNearLoc(location, radius);
+    currentCache[key] = {
+        lastUpdate: now,
+        data: data,
+    };
+
+    return data;
 }
 
 /**
  * Get cached enemies near location
  */
 export function getCachedEnemiesNearLoc(location: Vector, radius: number): Unit[] {
-    const key = `enemies_${Math.floor(location.x)}_${Math.floor(location.y)}_${radius}_${Math.floor(DotaTime() * 2)}`;
-    return getCachedData(key, 0.5, () => {
-        const jmz = require("bots/FunLib/jmz_func");
-        return jmz.GetEnemiesNearLoc(location, radius);
-    });
+    const now = DotaTime();
+    const cellX = Math.floor(location.x / SPATIAL_CACHE_CELL_SIZE);
+    const cellY = Math.floor(location.y / SPATIAL_CACHE_CELL_SIZE);
+    const key = `enemies_${cellX}_${cellY}_${radius}`;
+    const cached = getValidCacheEntry(key, GLOBAL_CACHE_TTL, now);
+
+    if (cached) {
+        return cached.data as Unit[];
+    }
+
+    const data = jmz.GetEnemiesNearLoc(location, radius);
+    currentCache[key] = {
+        lastUpdate: now,
+        data: data,
+    };
+
+    return data;
 }
 
 // Auto-cleanup every 30 seconds
