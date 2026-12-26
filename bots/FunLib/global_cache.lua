@@ -20,7 +20,8 @@ local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local currentCache = {}
 local previousCache = {}
 local GLOBAL_CACHE_TTL = 0.5
-local SPATIAL_CACHE_CELL_SIZE = 256
+local VALID_ALLIED_HEROES_KEY = "valid_allied_heroes"
+local VALID_ENEMY_HEROES_KEY = "valid_enemy_heroes"
 local globalGameStateCache = nil
 local globalUnitStateCache = nil
 local globalLocationStateCache = nil
@@ -142,33 +143,69 @@ function ____exports.clearAllCaches()
     globalUnitStateCache = nil
     globalLocationStateCache = nil
 end
---- Get cached allies near location
-function ____exports.getCachedAlliesNearLoc(location, radius)
-    local now = DotaTime()
-    local cellX = math.floor(location.x / SPATIAL_CACHE_CELL_SIZE)
-    local cellY = math.floor(location.y / SPATIAL_CACHE_CELL_SIZE)
-    local key = (((("allies_" .. tostring(cellX)) .. "_") .. tostring(cellY)) .. "_") .. tostring(radius)
-    local cached = getValidCacheEntry(key, GLOBAL_CACHE_TTL, now)
+local function getCachedValidAlliedHeroes(now)
+    local cached = getValidCacheEntry(VALID_ALLIED_HEROES_KEY, GLOBAL_CACHE_TTL, now)
     if cached then
         return cached.data
     end
-    local data = jmz.GetAlliesNearLoc(location, radius)
-    currentCache[key] = {lastUpdate = now, data = data}
-    return data
+    local allies = {}
+    local teamPlayers = GetTeamPlayers(GetTeam())
+    do
+        local i = 1
+        while i <= #teamPlayers do
+            local member = GetTeamMember(i)
+            if member ~= nil and member:IsAlive() then
+                allies[#allies + 1] = member
+            end
+            i = i + 1
+        end
+    end
+    currentCache[VALID_ALLIED_HEROES_KEY] = {lastUpdate = now, data = allies}
+    return allies
 end
---- Get cached enemies near location
-function ____exports.getCachedEnemiesNearLoc(location, radius)
-    local now = DotaTime()
-    local cellX = math.floor(location.x / SPATIAL_CACHE_CELL_SIZE)
-    local cellY = math.floor(location.y / SPATIAL_CACHE_CELL_SIZE)
-    local key = (((("enemies_" .. tostring(cellX)) .. "_") .. tostring(cellY)) .. "_") .. tostring(radius)
-    local cached = getValidCacheEntry(key, GLOBAL_CACHE_TTL, now)
+local function getCachedValidEnemyHeroes(now)
+    local cached = getValidCacheEntry(VALID_ENEMY_HEROES_KEY, GLOBAL_CACHE_TTL, now)
     if cached then
         return cached.data
     end
-    local data = jmz.GetEnemiesNearLoc(location, radius)
-    currentCache[key] = {lastUpdate = now, data = data}
-    return data
+    local enemies = {}
+    for ____, enemyHero in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
+        if jmz.IsValidHero(enemyHero) and not jmz.IsSuspiciousIllusion(enemyHero) and not jmz.IsMeepoClone(enemyHero) and not enemyHero:HasModifier("modifier_arc_warden_tempest_double") then
+            enemies[#enemies + 1] = enemyHero
+        end
+    end
+    currentCache[VALID_ENEMY_HEROES_KEY] = {lastUpdate = now, data = enemies}
+    return enemies
+end
+--- Get cached allies near location (zero spatial error via cached valid hero list + exact distance filter)
+function ____exports.getCachedAlliesNearLoc(location, radius)
+    if location == nil or radius == nil then
+        return {}
+    end
+    local now = DotaTime()
+    local validAllies = getCachedValidAlliedHeroes(now)
+    local result = {}
+    for ____, ally in ipairs(validAllies) do
+        if ally:IsAlive() and GetUnitToLocationDistance(ally, location) <= radius then
+            result[#result + 1] = ally
+        end
+    end
+    return result
+end
+--- Get cached enemies near location (zero spatial error via cached valid hero list + exact distance filter)
+function ____exports.getCachedEnemiesNearLoc(location, radius)
+    if location == nil or radius == nil then
+        return {}
+    end
+    local now = DotaTime()
+    local validEnemies = getCachedValidEnemyHeroes(now)
+    local result = {}
+    for ____, enemy in ipairs(validEnemies) do
+        if jmz.IsValidHero(enemy) and GetUnitToLocationDistance(enemy, location) <= radius then
+            result[#result + 1] = enemy
+        end
+    end
+    return result
 end
 local lastCleanupTime = 0
 function ____exports.autoCleanupCache()

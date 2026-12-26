@@ -55,7 +55,8 @@ interface GlobalLocationState {
 let currentCache: Record<string, GlobalCacheEntry> = {};
 let previousCache: Record<string, GlobalCacheEntry> = {};
 const GLOBAL_CACHE_TTL = 0.5; // 500ms TTL for global cache
-const SPATIAL_CACHE_CELL_SIZE = 256; // Grid cell size in Dota units for spatial cache quantization
+const VALID_ALLIED_HEROES_KEY = "valid_allied_heroes";
+const VALID_ENEMY_HEROES_KEY = "valid_enemy_heroes";
 
 // Specific cache objects
 let globalGameStateCache: GlobalGameState | null = null;
@@ -214,50 +215,89 @@ export function clearAllCaches(): void {
     globalLocationStateCache = null;
 }
 
-/**
- * Get cached allies near location
- */
-export function getCachedAlliesNearLoc(location: Vector, radius: number): Unit[] {
-    const now = DotaTime();
-    const cellX = Math.floor(location.x / SPATIAL_CACHE_CELL_SIZE);
-    const cellY = Math.floor(location.y / SPATIAL_CACHE_CELL_SIZE);
-    const key = `allies_${cellX}_${cellY}_${radius}`;
-    const cached = getValidCacheEntry(key, GLOBAL_CACHE_TTL, now);
-
+function getCachedValidAlliedHeroes(now: number): Unit[] {
+    const cached = getValidCacheEntry(VALID_ALLIED_HEROES_KEY, GLOBAL_CACHE_TTL, now);
     if (cached) {
         return cached.data as Unit[];
     }
 
-    const data = jmz.GetAlliesNearLoc(location, radius);
-    currentCache[key] = {
-        lastUpdate: now,
-        data: data,
-    };
+    const allies: Unit[] = [];
+    const teamPlayers = GetTeamPlayers(GetTeam());
+    for (let i = 1; i <= teamPlayers.length; i++) {
+        const member = GetTeamMember(i);
+        if (member != null && member.IsAlive()) {
+            allies.push(member);
+        }
+    }
 
-    return data;
+    currentCache[VALID_ALLIED_HEROES_KEY] = {
+        lastUpdate: now,
+        data: allies,
+    };
+    return allies;
+}
+
+function getCachedValidEnemyHeroes(now: number): Unit[] {
+    const cached = getValidCacheEntry(VALID_ENEMY_HEROES_KEY, GLOBAL_CACHE_TTL, now);
+    if (cached) {
+        return cached.data as Unit[];
+    }
+
+    const enemies: Unit[] = [];
+    for (const enemyHero of GetUnitList(UnitType.EnemyHeroes)) {
+        if (
+            jmz.IsValidHero(enemyHero) &&
+            !jmz.IsSuspiciousIllusion(enemyHero) &&
+            !jmz.IsMeepoClone(enemyHero) &&
+            !enemyHero.HasModifier("modifier_arc_warden_tempest_double")
+        ) {
+            enemies.push(enemyHero);
+        }
+    }
+
+    currentCache[VALID_ENEMY_HEROES_KEY] = {
+        lastUpdate: now,
+        data: enemies,
+    };
+    return enemies;
 }
 
 /**
- * Get cached enemies near location
+ * Get cached allies near location (zero spatial error via cached valid hero list + exact distance filter)
  */
-export function getCachedEnemiesNearLoc(location: Vector, radius: number): Unit[] {
-    const now = DotaTime();
-    const cellX = Math.floor(location.x / SPATIAL_CACHE_CELL_SIZE);
-    const cellY = Math.floor(location.y / SPATIAL_CACHE_CELL_SIZE);
-    const key = `enemies_${cellX}_${cellY}_${radius}`;
-    const cached = getValidCacheEntry(key, GLOBAL_CACHE_TTL, now);
-
-    if (cached) {
-        return cached.data as Unit[];
+export function getCachedAlliesNearLoc(location: Vector, radius: number): Unit[] {
+    if (location == null || radius == null) {
+        return [];
     }
 
-    const data = jmz.GetEnemiesNearLoc(location, radius);
-    currentCache[key] = {
-        lastUpdate: now,
-        data: data,
-    };
+    const now = DotaTime();
+    const validAllies = getCachedValidAlliedHeroes(now);
+    const result: Unit[] = [];
+    for (const ally of validAllies) {
+        if (ally.IsAlive() && GetUnitToLocationDistance(ally, location) <= radius) {
+            result.push(ally);
+        }
+    }
+    return result;
+}
 
-    return data;
+/**
+ * Get cached enemies near location (zero spatial error via cached valid hero list + exact distance filter)
+ */
+export function getCachedEnemiesNearLoc(location: Vector, radius: number): Unit[] {
+    if (location == null || radius == null) {
+        return [];
+    }
+
+    const now = DotaTime();
+    const validEnemies = getCachedValidEnemyHeroes(now);
+    const result: Unit[] = [];
+    for (const enemy of validEnemies) {
+        if (jmz.IsValidHero(enemy) && GetUnitToLocationDistance(enemy, location) <= radius) {
+            result.push(enemy);
+        }
+    }
+    return result;
 }
 
 // Auto-cleanup every 30 seconds
