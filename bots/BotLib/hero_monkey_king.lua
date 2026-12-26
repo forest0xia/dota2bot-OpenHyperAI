@@ -54,12 +54,12 @@ sRoleItemsBuyList['pos_1'] = {
     "item_skadi",--
     "item_witch_blade",
     "item_devastator",--
+    "item_ultimate_scepter_2",
     "item_basher",
     "item_abyssal_blade",--
     "item_travel_boots",
     "item_satanic",--
     "item_travel_boots_2",--
-    "item_ultimate_scepter_2",
     "item_moon_shard",
     "item_aghanims_shard",
 }
@@ -78,12 +78,12 @@ sRoleItemsBuyList['pos_2'] = {
     "item_skadi",--
     "item_witch_blade",
     "item_devastator",--
+    "item_ultimate_scepter_2",
     "item_basher",
     "item_abyssal_blade",--
     "item_travel_boots",
     "item_satanic",--
     "item_travel_boots_2",--
-    "item_ultimate_scepter_2",
     "item_moon_shard",
     "item_aghanims_shard",
 }
@@ -105,6 +105,8 @@ X['sSellList'] = {
     "item_magic_wand",
     "item_skadi",
     "item_orb_of_corrosion",
+    "item_satanic",
+    "item_radiance",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -285,12 +287,6 @@ function X.ConsiderBoundlessStrike()
             and ((#nTargetInRangeAlly > #nInRangeAlly)
                 or (J.GetHP(bot) < 0.65 and bot:WasRecentlyDamagedByAnyHero(2.2)))
             then
-                if J.HasAghanimsShard(bot)
-                and BoundlessStrike ~= nil
-                and BoundlessStrike:GetAutoCastState()
-                then
-                    BoundlessStrike:ToggleAutoCast()
-                end
                 return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
             end
         end
@@ -419,12 +415,6 @@ function X.ConsiderBoundlessStrike()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
             then
-                if J.HasAghanimsShard(bot)
-                and BoundlessStrike ~= nil
-                and BoundlessStrike:GetAutoCastState()
-                then
-                    BoundlessStrike:ToggleAutoCast()
-                end
                 return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
             end
         end
@@ -455,12 +445,16 @@ function X.ConsiderTreeDance()
 	end
 
 	if J.IsGoingOnSomeone(bot)
+    and PrimalSpring ~= nil
+    and PrimalSpring:IsCooldownReady()
+    and bot:GetMana() >= PrimalSpring:GetManaCost()
 	then
         local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
+        and not J.IsInRange(bot, botTarget, 450)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
@@ -533,6 +527,9 @@ function X.ConsiderTreeDance()
 
     if J.IsFarming(bot)
     and J.GetMP(bot) > 0.35
+    and PrimalSpring ~= nil
+    and PrimalSpring:IsCooldownReady()
+    and bot:GetMana() >= PrimalSpring:GetManaCost()
     then
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
         if nNeutralCreeps ~= nil
@@ -748,6 +745,7 @@ function X.ConsiderWukongsCommand()
         local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
+        and J.CanCastOnMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         -- and J.IsCore(botTarget)
         and not J.IsSuspiciousIllusion(botTarget)
