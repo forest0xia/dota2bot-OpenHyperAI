@@ -23,7 +23,7 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
-local utilityItems = {"item_crimson_guard", "item_pipe", "item_heavens_halberd"}
+local utilityItems = {"item_assault", "item_crimson_guard", "item_pipe", "item_heavens_halberd"}
 local sCrimsonPipeHalberd = utilityItems[RandomInt(1, #utilityItems)]
 
 local sRoleItemsBuyList = {}
@@ -39,13 +39,15 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_blade_mail",
 	"item_blink",
 	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_invis_sword",
+	"item_silver_edge",--
+	"item_nullifier",--
 	sCrimsonPipeHalberd,--
-	"item_assault",--
-	"item_greater_crit",--
 	"item_overwhelming_blink",--
 	"item_travel_boots_2",--
 	"item_moon_shard",
-	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
 }
 
@@ -63,6 +65,12 @@ X['sSellList'] = {
 
 	"item_black_king_bar",
 	"item_quelling_blade",
+
+	"item_ultimate_scepter",
+	"item_bracer",
+
+	"item_invis_sword",
+	"item_magic_wand",
 
 }
 
@@ -118,8 +126,6 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local talent5 = bot:GetAbilityByName( sTalentList[5] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
@@ -154,31 +160,39 @@ function X.SkillsComplement()
 	then
 		J.SetReportMotive( bDebugMode, sMotive )
 
-		--J.SetQueuePtToINT( bot, true )
-		
-		--释放强攻给自己 (7.41: abilities can now be used during Duel)
+		bot:Action_ClearActions( false )
+
+		local nRemainingMana = bot:GetMana() - abilityR:GetManaCost()
+
+		--释放强攻给自己
 		if abilityW:IsTrained()
 			and abilityW:IsFullyCastable()
-			and bot:GetMana() > abilityW:GetManaCost() + abilityR:GetManaCost()
+			and nRemainingMana >= abilityW:GetManaCost()
 		then
-			if talent5:IsTrained()
-			then
-				bot:ActionQueue_UseAbilityOnLocation( abilityW, bot:GetLocation() )
-			else
-				bot:ActionQueue_UseAbilityOnEntity( abilityW, bot )
-			end
+			nRemainingMana = nRemainingMana - abilityW:GetManaCost()
+			bot:ActionQueue_UseAbilityOnEntity( abilityW, bot )
 		end
-			
+
+		--释放压倒性优势获取攻速和护盾
+		if abilityQ:IsTrained()
+			and abilityQ:IsFullyCastable()
+			and nRemainingMana >= abilityQ:GetManaCost()
+		then
+			nRemainingMana = nRemainingMana - abilityQ:GetManaCost()
+			bot:ActionQueue_UseAbility( abilityQ )
+		end
+
 		--释放刃甲
 		local abilityBM = J.IsItemAvailable( "item_blade_mail" )
-		if abilityBM ~= nil 
+		if abilityBM ~= nil
 			and abilityBM:IsFullyCastable()
-			and bot:GetMana() > abilityBM:GetManaCost() + abilityR:GetManaCost()
+			and nRemainingMana >= abilityBM:GetManaCost()
 		then
+			nRemainingMana = nRemainingMana - abilityBM:GetManaCost()
 			bot:ActionQueue_UseAbility( abilityBM )
 		end
 
-		bot:Action_UseAbilityOnEntity( abilityR, castRTarget )
+		bot:ActionQueue_UseAbilityOnEntity( abilityR, castRTarget )
 		return
 	end
 	
@@ -202,12 +216,7 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		if talent5:IsTrained()
-		then
-			bot:ActionQueue_UseAbilityOnLocation( abilityW, castWTarget:GetLocation() )
-		else
-			bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
-		end
+		bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
 		return
 	end
 	
@@ -226,9 +235,12 @@ function X.ConsiderQ()
 	local nRadius = 600
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetSpecialValueInt( 'damage' ) * 2
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
+	local nInRangeCreepList = bot:GetNearbyCreeps( nRadius, true )
+	local nDamage = abilityQ:GetSpecialValueInt( 'damage' )
+		+ #nInRangeEnemyList * abilityQ:GetSpecialValueInt( 'damage_per_hero' )
+		+ #nInRangeCreepList * abilityQ:GetSpecialValueInt( 'damage_per_unit' )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
 	local sCastMotive = nil
@@ -298,24 +310,6 @@ function X.ConsiderQ()
 	end
 
 
-	--撤退前加速
-	if J.IsRetreating( bot ) 
-		and not bot:HasModifier( 'modifier_legion_commander_overwhelming_odds' )
-	then
-		for _, npcEnemy in pairs( nInRangeEnemyList )
-		do
-			if J.IsValid( npcEnemy )
-				and bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
-				--and bot:IsFacingLocation( npcEnemy:GetLocation(), 40 )
-			then
-				hCastTarget = npcEnemy:GetLocation()
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, 'Q-撤退'..J.Chat.GetNormName( npcEnemy )
-			end
-		end
-	end
-
-
 	--打钱
 	if J.IsFarming( bot )
 		and nSkillLV >= 3
@@ -323,7 +317,7 @@ function X.ConsiderQ()
 	then
 		if J.IsValid( botTarget )
 			and botTarget:GetTeam() == TEAM_NEUTRAL
-			and J.IsInRange( bot, botTarget, 1000 )
+			and J.IsInRange( bot, botTarget, nRadius )
 			and ( botTarget:GetMagicResist() < 0.4 or nMP > 0.9 )
 		then
 			local nShouldHurtCount = nMP > 0.55 and 3 or 4
@@ -481,7 +475,6 @@ function X.ConsiderR()
 	then
 		if J.IsValidHero( botTarget )
 			and botTarget:CanBeSeen()
-			and not botTarget:IsMagicImmune()
 			and not botTarget:IsInvulnerable()
 			and not J.IsSuspiciousIllusion( botTarget )
 			and not J.HasForbiddenModifier( botTarget )
@@ -511,9 +504,12 @@ function X.ConsiderR()
 	do 
 		
 		--打断施法
-		if npcEnemy:IsChanneling()
-			and not npcEnemy:IsMagicImmune()
-			and npcEnemy:IsBot()
+		if J.IsValidHero( npcEnemy )
+			and npcEnemy:IsChanneling()
+			and not npcEnemy:IsInvulnerable()
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and not J.HasForbiddenModifier( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange + 150 )
 		then
 			hCastTarget = npcEnemy
 			sCastMotive = 'R-打断'..J.Chat.GetNormName( hCastTarget )
@@ -523,7 +519,6 @@ function X.ConsiderR()
 		--保守的决斗
 		if J.IsValidHero( npcEnemy )
 			and npcEnemy:CanBeSeen()
-			and not npcEnemy:IsMagicImmune()
 			and not npcEnemy:IsInvulnerable()
 			and not J.IsSuspiciousIllusion( npcEnemy )
 			and not J.HasForbiddenModifier( npcEnemy )
