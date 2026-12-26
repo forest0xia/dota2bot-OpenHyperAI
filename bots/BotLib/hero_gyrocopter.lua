@@ -7,60 +7,87 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
+local isSupportRole = (sRole == 'pos_4' or sRole == 'pos_5')
+
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {0, 10},
-						['t15'] = {10, 0},
-						['t10'] = {10, 0},
+    {--pos1,2,3
+        ['t25'] = {0, 10},
+        ['t20'] = {0, 10},
+        ['t15'] = {10, 0},
+        ['t10'] = {10, 0},
+    },
+    {--pos4,5
+        ['t25'] = {10, 0},
+        ['t20'] = {10, 0},
+        ['t15'] = {0, 10},
+        ['t10'] = {0, 10},
+    },
 }
 
 local tAllAbilityBuildList = {
-						{2,3,3,2,3,6,3,2,2,1,6,1,1,1,6},--pos1
+    {2,3,3,1,3,6,3,2,2,2,6,1,1,1,6},--pos1,2,3
+    {1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = isSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild(isSupportRole and tTalentTreeList[2] or tTalentTreeList[1])
 
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_quelling_blade",
-    "item_enchanted_mango",
     "item_double_branches",
-
     "item_magic_wand",
     "item_falcon_blade",
     "item_power_treads",
     "item_lesser_crit",
     "item_ultimate_scepter",
-    "item_black_king_bar",--
-    "item_satanic",--
-    "item_greater_crit",--
-    "item_skadi",--
-    "item_moon_shard",
-    "item_monkey_king_bar",--
-    "item_ultimate_scepter_2",
-    "item_travel_boots_2",--
     "item_aghanims_shard",
+    "item_black_king_bar",
+    "item_satanic",
+    "item_greater_crit",
+    "item_ultimate_scepter_2",
+    "item_skadi",
+    "item_monkey_king_bar",
+    "item_travel_boots_2",
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
-
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
-
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_aghanims_shard",
+    "item_force_staff",
+    "item_glimmer_cape",
+    "item_blink",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_black_king_bar",
+    "item_lotus_orb",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+    "item_black_king_bar", "item_quelling_blade",
+    "item_ultimate_scepter", "item_magic_wand",
+    "item_satanic", "item_falcon_blade",
+    "item_travel_boots_2", "item_power_treads",
+    "item_force_staff", "item_blood_grenade",
+    "item_glimmer_cape", "item_blood_grenade",
+    "item_blink", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -128,9 +155,10 @@ function X.ConsiderRocketBarrage()
     end
 
 	local nRadius = RocketBarrage:GetSpecialValueInt('radius')
-    local nDamage = RocketBarrage:GetSpecialValueInt('value')
+    local nDamage = RocketBarrage:GetSpecialValueInt('rocket_damage')
     local nRocketsPerSecond = RocketBarrage:GetSpecialValueInt('rockets_per_second')
-    local nDuration = 3
+    local nDuration = RocketBarrage:GetSpecialValueFloat('barrage_duration')
+    if nDuration == nil or nDuration <= 0 then nDuration = 3 end
     local nAbilityLevel = RocketBarrage:GetLevel()
     local nMana = bot:GetMana() / bot:GetMaxMana()
     local botTarget = J.GetProperTarget(bot)
@@ -173,11 +201,13 @@ function X.ConsiderRocketBarrage()
 
 		if J.IsValidTarget(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nRadius)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
-        and nInRangeAlly ~= nil and nInRangeEnemy
+        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+        and #nInRangeEnemy >= 1
         and #nInRangeAlly >= #nInRangeEnemy
         and nCreeps ~= nil and #nCreeps <= 1
 		then
@@ -248,7 +278,10 @@ function X.ConsiderHomingMissile()
 
 	local nCastRange = HomingMissile:GetCastRange()
     local nLaunchDelay = HomingMissile:GetSpecialValueFloat('pre_flight_time')
-	local nDamage = HomingMissile:GetAbilityDamage()
+	local nDamage = HomingMissile:GetSpecialValueInt('hit_damage')
+    if nDamage == nil or nDamage <= 0 then
+        nDamage = HomingMissile:GetAbilityDamage()
+    end
     local nMana = bot:GetMana() / bot:GetMaxMana()
     local botTarget = J.GetProperTarget(bot)
 
@@ -292,6 +325,7 @@ function X.ConsiderHomingMissile()
 
         if J.IsValidHero(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
         and not J.IsDisabled(botTarget)
         and not J.IsTaunted(botTarget)
@@ -396,18 +430,21 @@ function X.ConsiderFlakCannon()
         local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
+        and not botTarget:IsAttackImmune()
+        and J.IsInRange(bot, botTarget, nRadius)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
-        and nInRangeAlly ~= nil and nInRangeEnemy
+        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+        and #nInRangeEnemy >= 1
         and #nInRangeAlly >= #nInRangeEnemy
 		then
             if #nInRangeEnemy == 1
             then
                 return BOT_ACTION_DESIRE_LOW
-            else
+            elseif #nInRangeEnemy >= 2
+            then
                 return BOT_ACTION_DESIRE_HIGH
             end
 		end
@@ -452,7 +489,7 @@ function X.ConsiderCallDown()
 	local nCastRange = CallDown:GetCastRange()
 	local nCastPoint = CallDown:GetCastPoint()
 	local nRadius = CallDown:GetSpecialValueInt('radius')
-    local nDamage = CallDown:GetSpecialValueInt('damage_first')
+    local nDamage = CallDown:GetSpecialValueInt('damage')
 
 	if J.IsInTeamFight(bot, 1200)
 	then
