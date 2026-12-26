@@ -68,8 +68,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_aether_lens",--
 	"item_consecrated_wraps",--
 	"item_aghanims_shard",
-	"item_force_staff",--
 	"item_blink",--
+	"item_force_staff",--
 	"item_guardian_greaves",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
@@ -131,7 +131,6 @@ sRoleItemsBuyList['pos_3'] = {
     "item_blink",--
     "item_consecrated_wraps",--
     "item_lotus_orb",--
-    "item_veil_of_discord",
     "item_aghanims_shard",
     "item_shivas_guard",--
     "item_travel_boots",
