@@ -39,9 +39,9 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_aghanims_shard",
 	"item_abyssal_blade",--
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_satanic",--
 	"item_swift_blink",--
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots",
 	"item_travel_boots_2",--
@@ -61,12 +61,6 @@ X['sSellList'] = {
 
 	"item_black_king_bar",
 	"item_magic_wand",
-
-	"item_travel_boots",
-	"item_phase_boots",
-
-	"item_travel_boots_2",
-	"item_phase_boots",
 
 }
 
@@ -108,6 +102,7 @@ function X.SkillsComplement()
 	and not bot:IsInvulnerable()
 	and J.CanCastAbility(Enrage)
 	and (J.GetHP(bot) < 0.70 or bot:WasRecentlyDamagedByAnyHero(1.5))
+	and (#(J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE) or {}) >= 1 or J.IsDoingRoshan(bot))
 	then
 		bot:Action_UseAbility(Enrage)
 		return
@@ -147,7 +142,7 @@ function X.ConsiderEarthshock()
 
 	local nRadius = Earthshock:GetSpecialValueInt('shock_radius')
 	local nHopDistance = Earthshock:GetSpecialValueInt('hop_distance')
-	local nLeapRange = nRadius + math.max(0, nHopDistance - 50)
+	local nLeapRange = bot:IsRooted() and nRadius or (nRadius + math.max(0, nHopDistance - 50))
 	local nLeapDuration = Earthshock:GetSpecialValueFloat('hop_duration')
 	if nLeapDuration == nil or nLeapDuration <= 0 then nLeapDuration = 0.25 end
 	local nDamage = Earthshock:GetAbilityDamage()
