@@ -119,7 +119,8 @@ X['sSellList'] = {
     "item_black_king_bar", "item_wraith_band",
     "item_black_king_bar", "item_bottle",
     "item_harpoon", "item_magic_wand",
-    "item_refresher", "item_magic_wand",
+    "item_glimmer_cape", "item_magic_wand",
+    "item_guardian_greaves", "item_magic_wand",
     "item_pipe", "item_magic_wand",
 }
 
@@ -192,7 +193,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB()
+        if CanBKB(ReversePolarity:GetManaCost() + Skewer:GetManaCost())
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -211,7 +212,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB()
+        if CanBKB(Skewer:GetManaCost())
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -228,7 +229,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB()
+        if CanBKB(ReversePolarity:GetManaCost())
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -244,7 +245,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB()
+        if CanBKB(HornToss:GetManaCost() + Skewer:GetManaCost())
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -553,7 +554,7 @@ function X.ConsiderEmpower()
 end
 
 function X.ConsiderSkewer()
-    if not Skewer:IsFullyCastable()
+    if not J.CanCastAbility(Skewer) or bot:IsRooted()
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -690,9 +691,7 @@ function X.ConsiderReversePolarity()
 end
 
 function X.ConsiderHornToss()
-    if HornToss == nil
-    or not HornToss:IsTrained()
-    or not HornToss:IsFullyCastable()
+    if not J.CanCastAbility(HornToss)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -915,9 +914,7 @@ function X.ConsiderBlinkForHornTossSkewer()
 end
 
 function CanDoBlinkHornTossSkewer()
-    if HornToss ~= nil
-    and HornToss:IsTrained()
-    and HornToss:IsFullyCastable()
+    if J.CanCastAbility(HornToss)
     and Skewer:IsFullyCastable()
     and HasBlink()
     then
@@ -935,6 +932,8 @@ function CanDoBlinkHornTossSkewer()
 end
 
 function HasBlink()
+    if bot:IsRooted() then return false end
+
     local blink = nil
 
     for i = 0, 5
@@ -959,7 +958,7 @@ function HasBlink()
     return false
 end
 
-function CanBKB()
+function CanBKB(nComboMana)
     local bkb = nil
 
     for i = 0, 5
@@ -976,6 +975,7 @@ function CanBKB()
 
     if bkb ~= nil
     and bkb:IsFullyCastable()
+    and bot:GetMana() >= (nComboMana or 0) + bkb:GetManaCost()
 	then
         BlackKingBar = bkb
         return true
