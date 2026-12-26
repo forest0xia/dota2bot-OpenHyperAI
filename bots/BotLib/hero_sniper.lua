@@ -36,19 +36,15 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
 	"item_ranged_carry_outfit",
 	"item_dragon_lance",
-	"item_mask_of_madness",
-	"item_aghanims_shard",
 	"item_maelstrom",
-    "item_force_staff",
+	"item_aghanims_shard",
 	"item_hurricane_pike",--
-	"item_ultimate_scepter",
-	"item_travel_boots",
-	"item_monkey_king_bar",--
+	"item_black_king_bar",--
 	"item_mjollnir",--
-	"item_broken_satanic",--
+	"item_greater_crit",--
+	"item_satanic",--
+	"item_travel_boots",
 	"item_moon_shard",
-	"item_hydras_breath",--
-	"item_skadi",--
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
 }
@@ -56,19 +52,15 @@ sRoleItemsBuyList['pos_1'] = {
 sRoleItemsBuyList['pos_2'] = {
 	"item_mid_outfit",
 	"item_dragon_lance",
-	"item_mask_of_madness",
-	"item_aghanims_shard",
 	"item_maelstrom",
-    "item_force_staff",
+	"item_aghanims_shard",
 	"item_hurricane_pike",--
-	"item_ultimate_scepter",
-	"item_travel_boots",
-	"item_monkey_king_bar",--
+	"item_black_king_bar",--
 	"item_mjollnir",--
-	"item_broken_satanic",--
-	"item_moon_shard",
+	"item_greater_crit",--
 	"item_hydras_breath",--
-	"item_skadi",--
+	"item_travel_boots",
+	"item_moon_shard",
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
 }
@@ -82,11 +74,14 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_mjollnir",
+	"item_black_king_bar",
 	"item_magic_wand",
 
-	"item_greater_crit", 
-	"item_hand_of_midas",
+	"item_greater_crit",
+	"item_wraith_band",
+
+	"item_travel_boots",
+	"item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -140,7 +135,7 @@ modifier_sniper_assassinate
 
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
-local abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+local abilityAS = bot:GetAbilityByName( 'sniper_concussive_grenade' )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
 
@@ -159,7 +154,6 @@ function X.SkillsComplement()
 
 
 	X.ConsiderTarget()
-	J.ConsiderForMkbDisassembleMask( bot )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -249,7 +243,7 @@ function X.ConsiderQ()
 
 	local nCastRange = 1600	--abilityQ:GetCastRange()
 	local nSkillLV = abilityQ:GetLevel()
-	local nDamage = ( 15 + 20 * ( nSkillLV -1 ) ) * 11
+	local nDamage = abilityQ:GetSpecialValueInt( 'shrapnel_damage' ) * abilityQ:GetSpecialValueFloat( 'duration' )
 	local nRadius = abilityQ:GetAOERadius()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local botLocation = bot:GetLocation()
@@ -258,17 +252,17 @@ function X.ConsiderQ()
 	local nEnemysHeroesInSkillRange = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 
 	local nCanHurtCreepsLocationAoE = bot:FindAoELocation( true, false, botLocation, nCastRange, nRadius, 0.8, 0 )
-	local nCanHurtCreepCount = nCanHurtCreepsLocationAoE.count
-	if nCanHurtCreepsLocationAoE == nil
-		or J.GetInLocLaneCreepCount( bot, 1600, nRadius, nCanHurtCreepsLocationAoE.targetloc ) <= 2	--检查半径内是否真的有小兵
+	local nCanHurtCreepCount = 0
+	if nCanHurtCreepsLocationAoE ~= nil
+		and J.GetInLocLaneCreepCount( bot, 1600, nRadius, nCanHurtCreepsLocationAoE.targetloc ) > 2	--检查半径内是否真的有小兵
 	then
-		 nCanHurtCreepCount = 0
+		nCanHurtCreepCount = nCanHurtCreepsLocationAoE.count
 	end
 	local nCanHurtHeroLocationAoE = bot:FindAoELocation( true, true, botLocation, nCastRange, nRadius-30, 0.8, 0 )
 
 	--对多个敌方英雄使用
 	if #nEnemysHeroesInSkillRange >= 2
-		and ( nCanHurtHeroLocationAoE.cout ~= nil and nCanHurtHeroLocationAoE.cout >= 2 )
+		and ( nCanHurtHeroLocationAoE ~= nil and nCanHurtHeroLocationAoE.count >= 2 )
 		and bot:GetActiveMode() ~= BOT_MODE_LANING
 		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or ( bot:GetActiveMode() == BOT_MODE_RETREAT and bot:GetActiveModeDesire() < 0.6 ) )
 		and not X.IsAbiltyQCastedHere( nCanHurtHeroLocationAoE.targetloc, nRadius )
@@ -341,7 +335,8 @@ function X.ConsiderQ()
 		and not bot:IsInvisible()
 	then
 		local nCanHurtHeroLocationAoENearby = bot:FindAoELocation( true, true, botLocation, nCastRange - 400, nRadius, 1.5, 0 )
-		if nCanHurtHeroLocationAoENearby.count >= 2
+		if nCanHurtHeroLocationAoENearby ~= nil
+			and nCanHurtHeroLocationAoENearby.count >= 2
 			and not X.IsAbiltyQCastedHere( nCanHurtHeroLocationAoENearby.targetloc, nRadius )
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtHeroLocationAoENearby.targetloc
@@ -389,7 +384,7 @@ function X.ConsiderQ()
 			and not J.CanKillTarget( botTarget, bot:GetAttackDamage() * 3.88 , DAMAGE_TYPE_PHYSICAL )
 		then
 			local nAoE = bot:FindAoELocation( true, false, botLocation, nCastRange, nRadius, 0.8, 0 )
-			if nAoE.count >= 5
+			if nAoE ~= nil and nAoE.count >= 5
 			then
 				return BOT_ACTION_DESIRE_HIGH, nAoE.targetloc
 			end
@@ -430,7 +425,8 @@ function X.ConsiderQ()
 		if #nNeutralCreeps >= 3
 		then
 			local nFarmAoE = bot:FindAoELocation( true, false, botLocation, nCastRange, nRadius, 0.8, 0 )
-			if nFarmAoE.count >= 3
+			if nFarmAoE ~= nil
+				and nFarmAoE.count >= 3
 				and not X.IsAbiltyQCastedHere( nFarmAoE.targetloc, nRadius )
 			then
 				return BOT_ACTION_DESIRE_HIGH, nFarmAoE.targetloc
@@ -441,17 +437,20 @@ function X.ConsiderQ()
 	return 0
 end
 
--- 7.41: Take Aim now has passive attack range (160/240/320/400)
--- plus an active component that grants bonus range (75/150/225/300) for a duration.
+-- 7.42: Take Aim has passive attack range (160/240/320/400)
+-- plus an active component that grants bonus range (75/150/225/300) with a 65% self-slow.
 function X.ConsiderE()
 
 	if not abilityE:IsFullyCastable()
 		or bot:IsDisarmed()
-	then return 0 end
+		or J.IsRetreating( bot )
+	then return BOT_ACTION_DESIRE_NONE end
+
+	local nCloseEnemies = J.GetNearbyHeroes( bot, 400, true, BOT_MODE_NONE )
+	if #nCloseEnemies > 0 then return BOT_ACTION_DESIRE_NONE end
 
 	local nAttackRange = bot:GetAttackRange()
-	local nSkillLV = abilityE:GetLevel()
-	local nDamage = bot:GetAttackDamage()
+	local nActiveBonusRange = abilityE:GetSpecialValueInt( 'active_attack_range_bonus' )
 
 	local npcTarget = bot:GetAttackTarget()
 	
@@ -473,6 +472,17 @@ function X.ConsiderE()
 		end
 	end
 
+	if J.IsGoingOnSomeone( bot )
+		and nActiveBonusRange > 0
+		and J.IsValidHero( botTarget )
+		and not botTarget:IsAttackImmune()
+		and J.CanBeAttacked( botTarget )
+		and not J.IsInRange( bot, botTarget, nAttackRange )
+		and J.IsInRange( bot, botTarget, nAttackRange + nActiveBonusRange )
+	then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
 	return BOT_ACTION_DESIRE_NONE
 end
 
@@ -484,8 +494,8 @@ function X.ConsiderR()
 	local nCastPoint = abilityR:GetCastPoint()
 	local nAttackRange = bot:GetAttackRange()
 	if nAttackRange > 1550 then nAttackRange = 1550 end
-	local nDamage	 = abilityR:GetAbilityDamage()
-	local nDamageType = DAMAGE_TYPE_MAGICAL
+	local nMagicDamage = abilityR:GetSpecialValueInt( 'damage' )
+	local nAttackDamage = bot:GetAttackDamage()
 
 	local nEnemysHerosCanSeen = GetUnitList( UNIT_LIST_ENEMY_HEROES )
 	local nEnemysHerosInAttackRange = J.GetNearbyHeroes(bot, math.min(nAttackRange + 50, 1600), true, BOT_MODE_NONE )
@@ -500,11 +510,17 @@ function X.ConsiderR()
 	local castRTarget = nil
 
 	if J.IsValid( nWeakestEnemyHeroInCastRange )
-		and ( J.WillMagicKillTarget( bot, nWeakestEnemyHeroInCastRange, nDamage, nCastPoint )
-			or ( X.ShouldUseR( nTempTarget, nWeakestEnemyHeroInCastRange, nDamage ) and ( bot:GetMana() > nKeepMana * 1.28 or bot:HasScepter() ) ) )
 	then
-		castRTarget = nWeakestEnemyHeroInCastRange
-		return BOT_ACTION_DESIRE_HIGH, castRTarget
+		local nCombinedDamage = nWeakestEnemyHeroInCastRange:GetActualIncomingDamage( nMagicDamage, DAMAGE_TYPE_MAGICAL )
+			+ nWeakestEnemyHeroInCastRange:GetActualIncomingDamage( nAttackDamage, DAMAGE_TYPE_PHYSICAL )
+		local nPredictedHealth = nWeakestEnemyHeroInCastRange:GetHealth()
+			+ nWeakestEnemyHeroInCastRange:GetHealthRegen() * nCastPoint
+		if nPredictedHealth <= nCombinedDamage
+			or ( X.ShouldUseR( nTempTarget, nWeakestEnemyHeroInCastRange, nMagicDamage, nAttackDamage ) and ( bot:GetMana() > nKeepMana * 1.28 or bot:HasScepter() ) )
+		then
+			castRTarget = nWeakestEnemyHeroInCastRange
+			return BOT_ACTION_DESIRE_HIGH, castRTarget
+		end
 	end
 
 	if J.IsValid( nChannelingEnemyHeroInCastRange )
@@ -590,7 +606,7 @@ end
 --1, 该目标为队友准备攻击的目标且自己没有攻击范围内的攻击目标
 --2, 能与宙斯合力击杀目标
 
-function X.ShouldUseR( nAttackTarget, nEnemy, nDamage )
+function X.ShouldUseR( nAttackTarget, nEnemy, nMagicDamage, nAttackDamage )
 	if J.IsRetreating( bot )
 		or ( J.IsValidHero( nAttackTarget ) and J.CanBeAttacked( nAttackTarget )
 			and ( GetUnitToUnitDistance( bot, nAttackTarget ) <= bot:GetAttackRange() -300
@@ -622,7 +638,8 @@ function X.ShouldUseR( nAttackTarget, nEnemy, nDamage )
 				if zAbility ~= nil and zAbility:IsFullyCastable()
 				then
 					local zAbilityDamage = zAbility:GetAbilityDamage()
-					if nEnemy:GetHealth() + 66 < nEnemy:GetActualIncomingDamage( zAbilityDamage + nDamage, DAMAGE_TYPE_MAGICAL )
+					if nEnemy:GetHealth() + 66 < nEnemy:GetActualIncomingDamage( zAbilityDamage + nMagicDamage, DAMAGE_TYPE_MAGICAL )
+						+ nEnemy:GetActualIncomingDamage( nAttackDamage or 0, DAMAGE_TYPE_PHYSICAL )
 					then
 						return true
 					end
@@ -637,8 +654,13 @@ end
 
 function X.ConsiderAS()
 
-	if not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable() 
+	if abilityAS == nil then
+		abilityAS = bot:GetAbilityByName( 'sniper_concussive_grenade' )
+	end
+
+	if abilityAS == nil
+		or not abilityAS:IsTrained()
+		or not abilityAS:IsFullyCastable()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
