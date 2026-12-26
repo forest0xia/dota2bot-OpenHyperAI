@@ -15,18 +15,15 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-    ["pos_2"]= {1,3,1,2,1,6,1,2,2,6,2,3,3,3,6},
-    ["pos_3"]= {1,3,1,2,1,6,1,2,2,6,2,3,3,3,6},
-    ["pos_4"]= {1,3,1,2,1,6,1,2,3,3,6,3,2,6,2},
-    ["pos_5"]= {1,3,1,2,1,6,1,2,3,3,6,3,2,6,2},
+    ["pos_2"]= {1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},
+    ["pos_3"]= {1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},
+    ["pos_4"]= {1,3,1,2,1,6,1,2,3,3,6,3,2,2,6},
+    ["pos_5"]= {1,3,1,2,1,6,1,2,3,3,6,3,2,2,6},
 }
 
-local nAbilityBuildList = tAllAbilityBuildList[sRole] or {1,3,2,2,2,6,2,3,3,3,1,6,1,1,6}
+local nAbilityBuildList = tAllAbilityBuildList[sRole] or {1,3,2,2,2,6,2,3,3,3,6,1,1,1,6}
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
-
-local sUtility = {"item_lotus_orb", "item_heavens_halberd"}
-local nUtility = sUtility[RandomInt(1, #sUtility)]
 
 local sRoleItemsBuyList = {}
 
@@ -40,13 +37,12 @@ sRoleItemsBuyList['pos_3'] = {
     "item_magic_wand",
     "item_power_treads",
     "item_blink",
-    "item_crimson_guard",
     "item_echo_sabre",
     "item_black_king_bar",--
     "item_harpoon",--
-    nUtility,--
-    "item_sheepstick",--
+    "item_refresher",--
     "item_aghanims_shard",
+    "item_sheepstick",--
     "item_travel_boots",
     "item_arcane_blink",--
     "item_travel_boots_2",--
@@ -70,7 +66,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_black_king_bar",--
     "item_harpoon",--
     "item_greater_crit",--
-    "item_sheepstick",--
+    "item_refresher",--
     "item_aghanims_shard",
     "item_travel_boots",
     "item_moon_shard",
@@ -80,37 +76,37 @@ sRoleItemsBuyList['pos_2'] = {
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_guardian_greaves",--
+    "item_double_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+    "item_magic_wand",
+    "item_arcane_boots",
     "item_blink",
-    "item_echo_sabre",
-    "item_black_king_bar",--
-    "item_sheepstick",--
+    "item_force_staff",--
+    "item_glimmer_cape",--
+    "item_guardian_greaves",--
     "item_aghanims_shard",
-    "item_travel_boots",
+    "item_black_king_bar",--
+    "item_refresher",--
     "item_arcane_blink",--
-    "item_travel_boots_2",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_pipe",--
+    "item_double_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_glimmer_cape",--
     "item_blink",
-    "item_echo_sabre",
-    "item_black_king_bar",--
-    "item_sheepstick",--
+    "item_force_staff",--
+    "item_pipe",--
+    "item_guardian_greaves",--
     "item_aghanims_shard",
-    "item_travel_boots",
+    "item_refresher",--
     "item_arcane_blink",--
-    "item_travel_boots_2",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -118,9 +114,13 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+    "item_echo_sabre", "item_quelling_blade",
+    "item_black_king_bar", "item_bracer",
+    "item_black_king_bar", "item_wraith_band",
+    "item_black_king_bar", "item_bottle",
+    "item_harpoon", "item_magic_wand",
+    "item_refresher", "item_magic_wand",
+    "item_pipe", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -150,13 +150,39 @@ local ReversePolarityDesire
 
 local Blink
 local BlinkLocation
+local BlackKingBar
 
 local BlinkRPDesire
 
 local BlinkSkewerDesire
 local BlinkRPSkewerDesire
+local BlinkHornTossSkewerDesire
 
 if bot.shouldBlink == nil then bot.shouldBlink = false end
+
+local function GetPostBlinkSkewerLocation(blinkLoc)
+    local nDist = Skewer:GetSpecialValueInt('range')
+    local targetLoc = J.GetEscapeLoc()
+    local nearestDist = math.huge
+    local nAllies = J.GetAlliesNearLoc(blinkLoc, 1200)
+
+    for _, allyHero in pairs(nAllies)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and not allyHero:IsIllusion()
+        then
+            local d = GetUnitToLocationDistance(allyHero, blinkLoc)
+            if d > 50 and d < nearestDist
+            then
+                nearestDist = d
+                targetLoc = allyHero:GetLocation()
+            end
+        end
+    end
+
+    return J.VectorTowards(blinkLoc, targetLoc, nDist)
+end
 
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
@@ -175,12 +201,7 @@ function X.SkillsComplement()
         bot:ActionQueue_Delay(0.1)
         bot:ActionQueue_UseAbility(ReversePolarity)
         bot:ActionQueue_Delay(0.3)
-
-        SkewerDesire, SkewerLocation = X.ConsiderSkewer2()
-        if SkewerDesire > 0
-        then
-            bot:ActionQueue_UseAbilityOnLocation(Skewer, SkewerLocation)
-        end
+        bot:ActionQueue_UseAbilityOnLocation(Skewer, GetPostBlinkSkewerLocation(BlinkLocation))
 
         return
     end
@@ -197,12 +218,7 @@ function X.SkillsComplement()
 
         bot:ActionQueue_UseAbilityOnLocation(Blink, BlinkLocation)
         bot:ActionQueue_Delay(0.1)
-
-        SkewerDesire, SkewerLocation = X.ConsiderSkewer2()
-        if SkewerDesire > 0
-        then
-            bot:ActionQueue_UseAbilityOnLocation(Skewer, SkewerLocation)
-        end
+        bot:ActionQueue_UseAbilityOnLocation(Skewer, GetPostBlinkSkewerLocation(BlinkLocation))
 
         return
     end
@@ -234,21 +250,10 @@ function X.SkillsComplement()
         end
 
         bot:ActionQueue_UseAbilityOnLocation(Blink, BlinkLocation)
-
-        HornTossDesire = X.ConsiderHornToss()
-        if HornTossDesire > 0
-        then
-            bot:ActionQueue_UseAbility(HornToss)
-            return
-        end
-
+        bot:ActionQueue_Delay(0.1)
+        bot:ActionQueue_UseAbility(HornToss)
         bot:ActionQueue_Delay(0.6)
-
-        SkewerDesire, SkewerLocation = X.ConsiderSkewer2()
-        if SkewerDesire > 0
-        then
-            bot:ActionQueue_UseAbilityOnLocation(Skewer, SkewerLocation)
-        end
+        bot:ActionQueue_UseAbilityOnLocation(Skewer, GetPostBlinkSkewerLocation(BlinkLocation))
 
         return
     end
@@ -440,7 +445,7 @@ function X.ConsiderShockwave()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
             then
                 local nDelay = (GetUnitToUnitDistance(bot, nAllyInRangeEnemy[1]) / nSpeed) + nCastPoint
-                return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nDelay + nCastPoint)
+                return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nDelay)
             end
         end
     end
@@ -566,7 +571,7 @@ function X.ConsiderSkewer()
 	end
 
 	if J.IsGoingOnSomeone(bot)
-    and (not CanDoBlinkSkewer() or not CanDoBlinkRPSkewer() or not CanDoBlinkHornTossSkewer())
+    and (not CanDoBlinkSkewer() and not CanDoBlinkRPSkewer() and not CanDoBlinkHornTossSkewer())
 	then
         local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
@@ -635,7 +640,7 @@ function X.ConsiderReversePolarity()
 	local nDamage = ReversePolarity:GetSpecialValueInt('polarity_damage')
 
     if J.IsInTeamFight(bot, 1200)
-    and (not CanDoBlinkRP() or not CanDoBlinkRPSkewer())
+    and (not CanDoBlinkRP() and not CanDoBlinkRPSkewer())
 	then
 		local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
 
@@ -685,7 +690,8 @@ function X.ConsiderReversePolarity()
 end
 
 function X.ConsiderHornToss()
-    if not HornToss:IsTrained()
+    if HornToss == nil
+    or not HornToss:IsTrained()
     or not HornToss:IsFullyCastable()
     then
         return BOT_ACTION_DESIRE_NONE
@@ -745,7 +751,7 @@ function X.ConsiderBlinkRP()
     if CanDoBlinkRP()
     then
         local nCastRange = 1199
-        local nCastPoint = Skewer:GetCastPoint() + ReversePolarity:GetCastPoint()
+        local nCastPoint = ReversePolarity:GetCastPoint()
         local nRadius = ReversePolarity:GetSpecialValueInt('pull_radius')
 
         if J.IsInTeamFight(bot, 1200)
@@ -808,40 +814,6 @@ function X.ConsiderBlinkForSkewer()
             then
                 BlinkLocation = botTarget:GetLocation()
                 return BOT_ACTION_DESIRE_HIGH
-            end
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE
-end
-
-function X.ConsiderSkewer2()
-    local nRadius = Skewer:GetSpecialValueInt('skewer_radius')
-    local nDist = Skewer:GetSpecialValueInt('range')
-
-    local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
-    local nInRangeEnemy = J.GetNearbyHeroes(bot,800, true, BOT_MODE_NONE)
-    local nInRangeEnemy2 = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
-
-    for _, enemyHero in pairs(nInRangeEnemy2)
-    do
-        if J.IsValidHero(enemyHero)
-        and J.CanCastOnNonMagicImmune(enemyHero)
-        and not J.IsSuspiciousIllusion(enemyHero)
-        and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
-        and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
-        and nInRangeAlly ~= nil and nInRangeEnemy
-        and #nInRangeAlly >= #nInRangeEnemy
-        then
-            if J.IsEnemyBetweenMeAndLocation(bot, J.GetEscapeLoc(), nDist)
-            and J.IsInRange(bot, enemyHero, nRadius)
-            then
-                if #nInRangeAlly >= 1
-                then
-                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, nInRangeAlly[#nInRangeAlly]:GetLocation(), nDist)
-                else
-                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nDist)
-                end
             end
         end
     end
@@ -943,12 +915,13 @@ function X.ConsiderBlinkForHornTossSkewer()
 end
 
 function CanDoBlinkHornTossSkewer()
-    if (HornToss:IsTrained() and HornToss:IsFullyCastable())
+    if HornToss ~= nil
+    and HornToss:IsTrained()
+    and HornToss:IsFullyCastable()
     and Skewer:IsFullyCastable()
-    and ReversePolarity:IsFullyCastable()
     and HasBlink()
     then
-        local nManaCost = Skewer:GetManaCost() + ReversePolarity:GetManaCost() + HornToss:GetManaCost()
+        local nManaCost = Skewer:GetManaCost() + HornToss:GetManaCost()
 
         if bot:GetMana() >= nManaCost
         then
@@ -1003,7 +976,6 @@ function CanBKB()
 
     if bkb ~= nil
     and bkb:IsFullyCastable()
-    and bot:GetMana() >= 75
 	then
         BlackKingBar = bkb
         return true
