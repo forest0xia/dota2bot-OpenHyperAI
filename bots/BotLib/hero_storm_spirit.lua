@@ -11,8 +11,8 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
 						['t25'] = {0, 10},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
+						['t20'] = {10, 0},
+						['t15'] = {10, 0},
 						['t10'] = {10, 0},
 }
 
@@ -27,19 +27,26 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_2'] = {
-	"item_crystal_maiden_outfit",
-	"item_falcon_blade",
-    "item_witch_blade",
-    "item_kaya_and_sange",--
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+
+	"item_bottle",
+	"item_magic_wand",
+	"item_power_treads",
+	"item_soul_ring",
+	"item_witch_blade",
+	"item_kaya_and_sange",--
+	"item_black_king_bar",--
 	"item_devastator",--
-    "item_black_king_bar",--
-    "item_ultimate_scepter",
-    "item_shivas_guard",--
-    "item_aghanims_shard",
-    "item_sheepstick",--
-    "item_moon_shard",
-    "item_ultimate_scepter_2",
-    "item_travel_boots_2",--
+	"item_ultimate_scepter",
+	"item_shivas_guard",--
+	"item_aghanims_shard",
+	"item_sheepstick",--
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -108,11 +115,17 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_shivas_guard",
+	"item_kaya_and_sange",
 	"item_magic_wand",
 
-	"item_cyclone",
-	"item_magic_wand",
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_ultimate_scepter",
+	"item_soul_ring",
+
+	"item_travel_boots",
+	"item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -136,6 +149,12 @@ local StaticRemnant 	= bot:GetAbilityByName( "storm_spirit_static_remnant" )
 local ElectricVortex 	= bot:GetAbilityByName( "storm_spirit_electric_vortex" )
 local Overload 			= bot:GetAbilityByName( "storm_spirit_overload" )
 local BallLightning 	= bot:GetAbilityByName( "storm_spirit_ball_lightning" )
+
+local function IsStaticRemnantPointTargeted()
+	if StaticRemnant == nil then return false end
+	local beh = StaticRemnant:GetBehavior()
+	return type(beh) == "number" and bit.band(beh, ABILITY_BEHAVIOR_POINT) ~= 0
+end
 
 local StaticRemnantDesire, StaticRemnantLocation
 local ElectricVortexDesire, ElectricVortexTarget
@@ -175,12 +194,16 @@ function X.SkillsComplement()
 			return
 		else
 			if J.CanCastAbility(StaticRemnant)
-			and StaticRemnant:GetManaCost() + ElectricVortex:GetManaCost() > bot:GetMana() + 150
+			and bot:GetMana() >= StaticRemnant:GetManaCost() + ElectricVortex:GetManaCost() + 150
 			then
 				J.SetQueuePtToINT(bot, true)
 				bot:ActionQueue_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)
 				bot:ActionQueue_Delay(0.3 + 0.77)
-				bot:ActionQueue_UseAbility(StaticRemnant)
+				if IsStaticRemnantPointTargeted() and ElectricVortexTarget ~= nil then
+					bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, ElectricVortexTarget:GetLocation())
+				else
+					bot:ActionQueue_UseAbility(StaticRemnant)
+				end
 				return
 			else
 				bot:Action_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)
@@ -193,7 +216,11 @@ function X.SkillsComplement()
 	if StaticRemnantDesire > 0
 	then
 		J.SetQueuePtToINT(bot, true)
-		bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, StaticRemnantLocation)
+		if IsStaticRemnantPointTargeted() and StaticRemnantLocation ~= nil then
+			bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, StaticRemnantLocation)
+		else
+			bot:ActionQueue_UseAbility(StaticRemnant)
+		end
 		return
 	end
 
@@ -211,8 +238,8 @@ function X.ConsiderStaticRemnant()
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nCastRange = 800
 	local nRadius = StaticRemnant:GetSpecialValueInt('static_remnant_radius')
+	local nCastRange = IsStaticRemnantPointTargeted() and 800 or nRadius
 	local nAbilityLevel = StaticRemnant:GetLevel()
 	local nManaAfter = J.GetManaAfter(StaticRemnant:GetManaCost())
 	local nDamage = StaticRemnant:GetSpecialValueInt('static_remnant_damage')
@@ -406,6 +433,14 @@ function X.ConsiderOverload()
 		local nInRangeAlly = bot:GetNearbyHeroes(nActivationRadius, false, BOT_MODE_NONE)
 
 		if #nInRangeAlly >= 2
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+
+		if J.IsValidTarget(botTarget)
+		and J.CanBeAttacked(botTarget)
+		and J.IsInRange(bot, botTarget, bot:GetAttackRange())
+		and not J.IsSuspiciousIllusion(botTarget)
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
