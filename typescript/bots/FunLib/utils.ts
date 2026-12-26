@@ -451,10 +451,11 @@ export function GetCachedVars(key: string, withinTime: number) {
     // Not helpful for now. Disable it.
     // return null;
 
-    if (!GameStates.cachedVars || !GameStates.cachedVars[key]) {
+    if (!GameStates.cachedVars || GameStates.cachedVars[key] === undefined) {
         return null;
     }
-    if (DotaTime() - GameStates.cachedVars[`${key}-Time`] <= withinTime) {
+    const cachedTime = GameStates.cachedVars[`${key}-Time`];
+    if (cachedTime !== undefined && DotaTime() - cachedTime <= withinTime) {
         return GameStates.cachedVars[key];
     }
     return null;

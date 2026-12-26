@@ -1064,10 +1064,11 @@ function ____exports.SetCachedVars(key, value)
     ____exports.GameStates.cachedVars[key .. "-Time"] = DotaTime()
 end
 function ____exports.GetCachedVars(key, withinTime)
-    if not ____exports.GameStates.cachedVars or not ____exports.GameStates.cachedVars[key] then
+    if not ____exports.GameStates.cachedVars or ____exports.GameStates.cachedVars[key] == nil then
         return nil
     end
-    if DotaTime() - ____exports.GameStates.cachedVars[key .. "-Time"] <= withinTime then
+    local cachedTime = ____exports.GameStates.cachedVars[key .. "-Time"]
+    if cachedTime ~= nil and DotaTime() - cachedTime <= withinTime then
         return ____exports.GameStates.cachedVars[key]
     end
     return nil
