@@ -37,8 +37,8 @@ sRoleItemsBuyList['pos_4'] = {
     "item_blink",
     "item_cyclone",
     "item_ultimate_scepter",
-    "item_boots_of_bearing",--
     "item_ultimate_scepter_2",
+    "item_boots_of_bearing",--
     "item_octarine_core",--
     "item_arcane_blink",--
     "item_wind_waker",--
@@ -95,9 +95,7 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
     "item_blink", "item_magic_wand",
-    "item_cyclone", "item_magic_wand",
-    "item_ultimate_scepter", "item_magic_wand",
-    "item_aeon_disk", "item_essence_distiller",
+    "item_octarine_core", "item_essence_distiller",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -183,7 +181,7 @@ function X.ConsiderImpale()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nCastRange = J.GetProperCastRange(false, bot, Impale:GetCastRange())
+    local nCastRange = bot:HasModifier('modifier_nyx_assassin_burrow') and Impale:GetCastRange() or J.GetProperCastRange(false, bot, Impale:GetCastRange())
     local nCastPoint = Impale:GetCastPoint()
     local nStunDuration = Impale:GetSpecialValueFloat('duration')
     local nSpeed = Impale:GetSpecialValueInt('speed')
@@ -370,7 +368,7 @@ function X.ConsiderMindflare()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nCastRange = J.GetProperCastRange(false, bot, Mindflare:GetCastRange())
+    local nCastRange = bot:HasModifier('modifier_nyx_assassin_burrow') and Mindflare:GetCastRange() or J.GetProperCastRange(false, bot, Mindflare:GetCastRange())
 	local nDmgPct = Mindflare:GetSpecialValueInt('max_mana_as_damage_pct')
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
@@ -378,6 +376,7 @@ function X.ConsiderMindflare()
     do
         if J.IsValidHero(enemyHero)
         and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.CanCastOnTargetAdvanced(enemyHero)
         and J.CanKillTarget(enemyHero, enemyHero:GetMaxMana() * (nDmgPct / 100), DAMAGE_TYPE_MAGICAL)
         and not J.IsSuspiciousIllusion(enemyHero)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
@@ -397,6 +396,7 @@ function X.ConsiderMindflare()
         do
             if J.IsValidHero(enemyHero)
             and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -468,7 +468,7 @@ function X.ConsiderSpikedCarapace()
 end
 
 function X.ConsiderBurrow()
-    if bot:HasModifier('modifier_nyx_assassin_burrow') or not J.CanBeCast(Burrow)
+    if bot:HasModifier('modifier_nyx_assassin_burrow') or not J.CanCastAbility(Burrow)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -489,7 +489,7 @@ function X.ConsiderBurrow()
 end
 
 function X.ConsiderUnBurrow()
-    if not bot:HasModifier('modifier_nyx_assassin_burrow') or not J.CanBeCast(UnBurrow)
+    if not bot:HasModifier('modifier_nyx_assassin_burrow') or not J.CanCastAbility(UnBurrow)
     then
         return BOT_ACTION_DESIRE_NONE
     end
