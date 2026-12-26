@@ -41,11 +41,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_orchid",
 	"item_black_king_bar",--
 	"item_aghanims_shard",
-	"item_skadi",--
 	"item_harpoon",--
 	"item_bloodthorn",--
 	"item_overwhelming_blink",--
 	"item_travel_boots",
+	"item_skadi",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
@@ -63,8 +63,8 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_harpoon",--
 	"item_assault",--
 	"item_overwhelming_blink",--
-	"item_heart",--
 	"item_travel_boots",
+	"item_heart",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
@@ -91,7 +91,7 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_glimmer_cape",--
 	"item_force_staff",--
 	"item_pipe",--
-	"item_lotus_orb",--
+	"item_guardian_greaves",--
 	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
 }
@@ -108,8 +108,17 @@ X['sSellList'] = {
 	"item_black_king_bar",
 	"item_magic_wand",
 
+	"item_glimmer_cape",
+	"item_magic_wand",
+
+	"item_force_staff",
+	"item_urn_of_shadows",
+
 	'item_travel_boots',
 	'item_armlet',
+
+	'item_travel_boots',
+	'item_power_treads',
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -209,7 +218,7 @@ function X.SkillsComplement()
 	then
 		J.SetQueuePtToINT( bot, false )
 		bot:ActionQueue_UseAbilityOnLocation( abilityD, castDLocation )
-		fArmageddonLockUntil = DotaTime() + 1.2
+		fArmageddonLockUntil = DotaTime() + 1.4
 		return
 	end
 
@@ -386,7 +395,7 @@ function X.ConsiderW()
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + 50 )
-			and ( not J.IsInRange( bot, botTarget, 200 ) or not botTarget:HasModifier( 'modifier_chaos_knight_reality_rift' ) )
+			and ( not J.IsInRange( bot, botTarget, 200 ) or not botTarget:HasModifier( 'modifier_chaos_knight_reality_rift_debuff' ) )
 			and ( ( bIgnoreMagicImmune and J.CanCastOnMagicImmune( botTarget ) ) or J.CanCastOnNonMagicImmune( botTarget ) )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and not J.IsDisabled( botTarget )
