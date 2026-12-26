@@ -12,13 +12,13 @@ local tTalentTreeList = {
                             ['t25'] = {10, 0},
                             ['t20'] = {10, 0},
                             ['t15'] = {0, 10},
-                            ['t10'] = {10, 0},
+                            ['t10'] = {0, 10},
                         },
                         {--pos3
                             ['t25'] = {10, 0},
-                            ['t20'] = {0, 10},
+                            ['t20'] = {10, 0},
                             ['t15'] = {10, 0},
-                            ['t10'] = {10, 0},
+                            ['t10'] = {0, 10},
                         }
 }
 
@@ -55,15 +55,15 @@ sRoleItemsBuyList['pos_2'] = {
     "item_null_talisman",
     "item_magic_wand",
     "item_arcane_boots",
-    "item_cyclone",
+    "item_kaya",
+    "item_blink",
     "item_kaya_and_sange",--
-    "item_bloodstone",--
-    -- "item_eternal_shroud",--
-    "item_shivas_guard",--
     "item_black_king_bar",--
+    "item_shivas_guard",--
+    "item_bloodstone",--
     "item_aghanims_shard",
     "item_travel_boots",
-    "item_wind_waker",--
+    "item_arcane_blink",--
     "item_moon_shard",
     "item_travel_boots_2",--
     "item_ultimate_scepter_2",
@@ -98,11 +98,11 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
+-- Paired { triggerItem, itemToSell } format required by item_purchase_generic.lua
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_black_king_bar", "item_null_talisman",
+	"item_black_king_bar", "item_magic_wand",
+	"item_black_king_bar", "item_bottle",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -343,7 +343,7 @@ function X.ConsiderSplitEarth()
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
             then
-                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyHeroes)
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
             end
         end
     end
@@ -846,8 +846,7 @@ function X.ConsiderPulseNova()
         and ((#nNeutralCreeps >= 3)
             or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
         then
-            if #nNeutralCreeps >= 3
-            and PulseNova:GetToggleState() == false
+            if PulseNova:GetToggleState() == false
             and J.IsAttacking(bot)
             and J.GetMP(bot) > 0.5
             then
@@ -951,11 +950,15 @@ function X.ConsiderNihilism()
     local nRadius = Nihilism:GetSpecialValueInt('radius')
     if nRadius <= 0 then nRadius = 550 end
 
-    if J.IsWithoutTarget(bot)
-    and J.GetAttackProjectileDamageByRange(bot, 1200) >= bot:GetHealth()
-	then
-		return BOT_ACTION_DESIRE_HIGH
-	end
+    if bot:IsRooted()
+    and (J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot) or J.IsRetreating(bot))
+    then
+        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
+        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
     if J.IsInTeamFight(bot, 1200)
     then
@@ -966,16 +969,27 @@ function X.ConsiderNihilism()
         end
     end
 
-	if J.IsRetreating(bot)
-	then
-		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+    if J.IsGoingOnSomeone(bot)
+    then
+        if J.IsValidTarget(botTarget)
+        and J.IsInRange(bot, botTarget, nRadius)
+        and not J.IsSuspiciousIllusion(botTarget)
+        and not J.IsDisabled(botTarget)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
-		if bot:WasRecentlyDamagedByAnyHero(2)
+    if J.IsRetreating(bot)
+    then
+        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+
+        if bot:WasRecentlyDamagedByAnyHero(2)
         and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
     return BOT_ACTION_DESIRE_NONE
 end
