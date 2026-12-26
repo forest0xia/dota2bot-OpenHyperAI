@@ -17,7 +17,7 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},
+						['t25'] = {10, 0},
 						['t20'] = {10, 0},
 						['t15'] = {10, 0},
 						['t10'] = {0, 10},
@@ -36,15 +36,16 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
 	"item_bristleback_outfit",
 	"item_armlet",
-	"item_aghanims_shard",
---	"item_blade_mail",
-	"item_heavens_halberd",--
-	"item_manta",--
+	"item_echo_sabre",
+	"item_blink",
 	"item_orchid",
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_skadi",--
+	"item_harpoon",--
 	"item_bloodthorn",--
+	"item_overwhelming_blink",--
 	"item_travel_boots",
-	"item_heart",--
-	"item_satanic",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
@@ -54,14 +55,16 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tank_outfit",
-	"item_aghanims_shard",
-	"item_crimson_guard",--
 	"item_armlet",
-	"item_heavens_halberd",--
+	"item_echo_sabre",
+	"item_blink",
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_harpoon",--
 	"item_assault",--
-	"item_travel_boots",
-	"item_manta",--
+	"item_overwhelming_blink",--
 	"item_heart",--
+	"item_travel_boots",
 	"item_moon_shard",
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
@@ -69,35 +72,27 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_4'] = {
 	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_guardian_greaves",--
-    "item_basher",
-    "item_monkey_king_bar",--
-	"item_assault",--
-	"item_heavens_halberd",--
+	"item_blink",
+	"item_solar_crest",--
 	"item_aghanims_shard",
-    "item_abyssal_blade",--
-	"item_ultimate_scepter",
-	"item_moon_shard",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_lotus_orb",--
+	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_pipe",--
-    "item_basher",
-    "item_monkey_king_bar",--
-	"item_assault",--
-	"item_heavens_halberd",--
+	"item_blink",
+	"item_solar_crest",--
 	"item_aghanims_shard",
-    "item_abyssal_blade",--
-	"item_ultimate_scepter",
-	"item_moon_shard",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_pipe",--
+	"item_lotus_orb",--
+	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
 }
 
@@ -106,6 +101,12 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_power_treads",
 	"item_quelling_blade",
+
+	"item_blink",
+	"item_bracer",
+
+	"item_black_king_bar",
+	"item_magic_wand",
 
 	'item_travel_boots',
 	'item_armlet',
@@ -170,6 +171,7 @@ local castQDesire, castQTarget = 0
 local castWDesire, castWTarget = 0
 local castDDesire, castDLocation = 0, nil
 local castRDesire = 0
+local fArmageddonLockUntil = 0
 local botTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
@@ -207,6 +209,13 @@ function X.SkillsComplement()
 	then
 		J.SetQueuePtToINT( bot, false )
 		bot:ActionQueue_UseAbilityOnLocation( abilityD, castDLocation )
+		fArmageddonLockUntil = DotaTime() + 1.2
+		return
+	end
+
+	if DotaTime() < fArmageddonLockUntil
+		or bot:HasModifier( 'modifier_chaos_knight_armageddon_charge' )
+	then
 		return
 	end
 
@@ -241,7 +250,12 @@ function X.ConsiderQ()
 	local nCastRange = abilityQ:GetCastRange()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nSkillLV = abilityQ:GetLevel()
-	local nDamage = 30 + nSkillLV * 30 + 120 * 0.38
+	local nMinDamage = abilityQ:GetSpecialValueInt( 'damage_min' )
+	local nMaxDamage = abilityQ:GetSpecialValueInt( 'damage_max' )
+	local nDamage = ( nMinDamage + nMaxDamage ) / 2
+	if nDamage <= 0 then
+		nDamage = 65 + nSkillLV * 57.5
+	end
 
 	local nEnemysHeroesInCastRange = J.GetNearbyHeroes(bot, nCastRange + 99, true, BOT_MODE_NONE )
 	local nEnemysHeroesInView = J.GetNearbyHeroes(bot, 880, true, BOT_MODE_NONE )
@@ -363,7 +377,7 @@ function X.ConsiderW()
 	local nCastPoint = abilityW:GetCastPoint()
 	local nSkillLV = abilityW:GetLevel()
 	local nDamage = 0
-	local bIgnoreMagicImmune = talent6:IsTrained()
+	local bIgnoreMagicImmune = talent6 ~= nil and talent6:IsTrained()
 
 	local nEnemysHeroesInCastRange = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
@@ -373,7 +387,7 @@ function X.ConsiderW()
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + 50 )
 			and ( not J.IsInRange( bot, botTarget, 200 ) or not botTarget:HasModifier( 'modifier_chaos_knight_reality_rift' ) )
-			and J.CanCastOnNonMagicImmune( botTarget )
+			and ( ( bIgnoreMagicImmune and J.CanCastOnMagicImmune( botTarget ) ) or J.CanCastOnNonMagicImmune( botTarget ) )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and not J.IsDisabled( botTarget )
 		then
@@ -421,26 +435,26 @@ function X.ConsiderW()
 
 	if J.IsDoingRoshan(bot) then
 		if J.IsRoshan(botTarget)
-		and J.IsInRange(bot, botTarget, 800)
+		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.CanBeAttacked(botTarget)
 		and J.GetHP(botTarget) > 0.5
 		and J.IsAttacking(bot)
 		and (J.IsEarlyGame() or J.IsMidGame())
 		and J.GetManaAfter(abilityR:GetManaCost()) > 0.35
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
 	if J.IsDoingTormentor(bot) then
 		if J.IsTormentor(botTarget)
-		and J.IsInRange(bot, botTarget, 800)
+		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.CanBeAttacked(botTarget)
 		and J.GetHP(botTarget) > 0.5
 		and J.IsAttacking(bot)
 		and (J.IsEarlyGame() or J.IsMidGame())
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
@@ -514,25 +528,31 @@ function X.ConsiderR()
 end
 
 function X.ConsiderD()
-	if not J.CanCastAbility(abilityD) then
+	if not J.CanCastAbility(abilityD) or bot:IsRooted() then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	if J.IsGoingOnSomeone(bot) then
 		if J.IsValidHero(botTarget)
-		and J.IsInRange(bot, botTarget, 900)
+		and J.IsInRange(bot, botTarget, 1600)
+		and not J.IsInRange(bot, botTarget, 300)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
 		and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+			local vTargetLoc = botTarget:GetLocation()
+			local nDist = GetUnitToLocationDistance(bot, vTargetLoc)
+			return BOT_ACTION_DESIRE_HIGH, J.GetXUnitsTowardsLocation2(bot:GetLocation(), vTargetLoc, nDist + 250)
 		end
 	end
 
 	if J.IsInTeamFight(bot, 1200) then
-		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), 800, 350, 0, 0)
+		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), 1200, 350, 0, 0)
 		if nLocationAoE.count >= 2 then
-			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+			local nDist = GetUnitToLocationDistance(bot, nLocationAoE.targetloc)
+			if nDist > 300 then
+				return BOT_ACTION_DESIRE_HIGH, J.GetXUnitsTowardsLocation2(bot:GetLocation(), nLocationAoE.targetloc, nDist + 200)
+			end
 		end
 	end
 
