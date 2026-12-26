@@ -9,35 +9,35 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						{--pos4
+						{--pos1,2,3
 					['t25'] = {0, 10},
-					['t20'] = {10, 0},
-					['t15'] = {10, 0},
-					['t10'] = {10, 0},
+					['t20'] = {0, 10},
+					['t15'] = {0, 10},
+					['t10'] = {0, 10},
 						},
-						{--pos5
+						{--pos4,5
 					['t25'] = {0, 10},
-					['t20'] = {10, 0},
-					['t15'] = {10, 0},
-					['t10'] = {10, 0},
+					['t20'] = {0, 10},
+					['t15'] = {0, 10},
+					['t10'] = {0, 10},
 						},
 }
 
 local tAllAbilityBuildList = {
-						{2,1,3,1,1,6,1,3,3,3,6,2,2,2,6},--pos4
-						{2,1,3,1,1,6,1,3,3,3,6,2,2,2,6},--pos5
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos1,2,3
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_5"
+if sRole == "pos_4" or sRole == "pos_5"
 then
-    nAbilityBuildList   = tAllAbilityBuildList[1]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
-else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+else
+    nAbilityBuildList   = tAllAbilityBuildList[1]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
 end
 
 local sRoleItemsBuyList = {}
@@ -51,7 +51,7 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
-	"item_hurricane_pike",--
+	"item_black_king_bar",--
 --	"item_wraith_pact",
 	"item_shivas_guard",--
 	"item_ultimate_scepter",
@@ -76,6 +76,7 @@ sRoleItemsBuyList['pos_5'] = {
     "item_pavise",
     "item_solar_crest",--
     "item_boots_of_bearing",--
+    "item_black_king_bar",--
     "item_octarine_core",--
     "item_sheepstick",--
     "item_aghanims_shard",
@@ -84,18 +85,22 @@ sRoleItemsBuyList['pos_5'] = {
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	'item_mage_outfit',
-	"item_glimmer_cape",
-	"item_boots_of_bearing",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_magic_wand",
+	"item_boots",
+	"item_phase_boots",
+	"item_soul_ring",
+	"item_kaya",
+	"item_meteor_hammer",--
+	"item_black_king_bar",--
 	"item_aghanims_shard",
+	"item_kaya_and_sange",--
+	"item_lotus_orb",--
 	"item_ultimate_scepter",
-	"item_veil_of_discord",--
-	"item_cyclone",
 	"item_shivas_guard",--
-	"item_refresher",--
 	"item_ultimate_scepter_2",
-	"item_sheepstick",--
-	"item_wind_waker",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -107,7 +112,7 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_kaya_and_sange",--
 	"item_rod_of_atos",
 	"item_aghanims_shard",
-	"item_hurricane_pike",--
+	"item_black_king_bar",--
 	"item_shivas_guard",--
 	"item_octarine_core",--
 	"item_gungir",--
@@ -126,7 +131,7 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_rod_of_atos",
 	"item_aghanims_shard",
 	"item_dagon_5",--
-	"item_hurricane_pike",--
+	"item_black_king_bar",--
 	"item_shivas_guard",--
 	-- "item_sheepstick",--
 	"item_gungir",--
@@ -139,9 +144,14 @@ sRoleItemsBuyList['pos_1'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
 	"item_black_king_bar",
 	"item_quelling_blade",
+
+	"item_lotus_orb",
+	"item_soul_ring",
+
+	"item_shivas_guard",
+	"item_magic_wand",
 }
 
 
@@ -264,7 +274,7 @@ function X.ConsiderCatchLick()
 			if J.IsGoingOnSomeone(allyHero) then
 				local allyHeroTarget = J.GetProperTarget(allyHero)
 				if  J.IsValidHero(allyHeroTarget)
-				and allyHeroTarget:IsFacingLocation(allyHeroTarget:GetLocation(), 15)
+				and allyHero:IsFacingLocation(allyHeroTarget:GetLocation(), 15)
 				and GetUnitToUnitDistance(allyHero, allyHeroTarget) > allyHero:GetAttackRange() + 50
 				and GetUnitToUnitDistance(allyHero, allyHeroTarget) < allyHero:GetAttackRange() + 700
 				and not J.IsSuspiciousIllusion(allyHeroTarget)
@@ -302,6 +312,7 @@ function X.ConsiderCatchLick()
 		end
 
         if  J.IsValidHero(allyHero)
+        and bot ~= allyHero
         and J.IsInRange(bot, allyHero, nCastRange)
         and not allyHero:IsMagicImmune()
         and not allyHero:IsIllusion()
@@ -322,7 +333,6 @@ function X.ConsiderCatchLick()
             or (J.GetModifierTime(allyHero, 'modifier_warlock_fatal_bonds') > 2)
             or (J.GetModifierTime(allyHero, 'modifier_arc_warden_flux') > 2 and bIsRetreating)
             or (J.GetModifierTime(allyHero, 'modifier_venomancer_venomous_gale') > 2 and bIsRetreating)
-            or (J.GetModifierTime(allyHero, 'modifier_stunned') > 2)
             then
                 return BOT_ACTION_DESIRE_HIGH, allyHero
             end
@@ -553,13 +563,15 @@ function X.ConsiderCroakOfGenius()
     end
 
     local nCastRange = CroakOfGenius:GetCastRange()
+    local bHasShard = J.HasAghanimsShard(bot)
 
-    local hTarget = nil
-    local hTargetDamage = 0
+    local hBestAlly = nil
+    local hBestAllyDamage = 0
+    local hShardFallbackAlly = nil
     for _, allyHero in pairs(nAllyHeroes) do
         if J.IsValidHero(allyHero)
+        and bot ~= allyHero
         and J.IsInRange(bot, allyHero, nCastRange + 300)
-        and J.IsGoingOnSomeone(allyHero)
         and not allyHero:IsIllusion()
         and not allyHero:IsSilenced()
         and not allyHero:HasModifier('modifier_doom_bringer_doom_aura_enemy')
@@ -568,28 +580,59 @@ function X.ConsiderCroakOfGenius()
         and not allyHero:HasModifier('modifier_silencer_curse_of_the_silent')
         and not allyHero:HasModifier('modifier_teleporting')
         then
-            local allyHeroTarget = J.GetProperTarget(allyHero)
-            if  J.IsValidHero(allyHeroTarget)
-            and J.CanBeAttacked(allyHeroTarget)
-            and not J.IsSuspiciousIllusion(allyHeroTarget)
-            then
-                local allyHeroDamage = allyHero:GetEstimatedDamageToTarget(true, allyHeroTarget, 5.0, DAMAGE_TYPE_MAGICAL)
-                if allyHeroDamage > hTargetDamage then
-                    hTarget = allyHero
-                    hTargetDamage = allyHeroDamage
+            if bHasShard and hShardFallbackAlly == nil and J.IsInRange(bot, allyHero, nCastRange) then
+                hShardFallbackAlly = allyHero
+            end
+
+            if J.IsGoingOnSomeone(allyHero) then
+                local allyHeroTarget = J.GetProperTarget(allyHero)
+                if  J.IsValidHero(allyHeroTarget)
+                and J.CanBeAttacked(allyHeroTarget)
+                and not J.IsSuspiciousIllusion(allyHeroTarget)
+                then
+                    local allyHeroDamage = allyHero:GetEstimatedDamageToTarget(true, allyHeroTarget, 5.0, DAMAGE_TYPE_MAGICAL)
+                    if allyHeroDamage > hBestAllyDamage then
+                        hBestAlly = allyHero
+                        hBestAllyDamage = allyHeroDamage
+                    end
                 end
             end
         end
     end
 
-    if hTarget then
-        return BOT_ACTION_DESIRE_HIGH, hTarget
+    local bCanSelfCast = J.IsGoingOnSomeone(bot)
+        and J.IsValidHero(botTarget)
+        and J.CanBeAttacked(botTarget)
+        and not J.IsSuspiciousIllusion(botTarget)
+        and J.IsInRange(bot, botTarget, 1200)
+        and not bot:IsSilenced()
+        and not bot:HasModifier('modifier_doom_bringer_doom_aura_enemy')
+        and not bot:HasModifier('modifier_necrolyte_reapers_scythe')
+        and not bot:HasModifier('modifier_largo_croak_of_genius_buff')
+        and not bot:HasModifier('modifier_silencer_curse_of_the_silent')
+        and not bot:HasModifier('modifier_teleporting')
+
+    if bHasShard then
+        if hBestAlly then
+            return BOT_ACTION_DESIRE_HIGH, hBestAlly
+        end
+
+        if bCanSelfCast and hShardFallbackAlly then
+            return BOT_ACTION_DESIRE_HIGH, hShardFallbackAlly
+        end
+    end
+
+    if J.IsCore(bot) and bCanSelfCast then
+        return BOT_ACTION_DESIRE_HIGH, bot
+    end
+
+    if hBestAlly then
+        return BOT_ACTION_DESIRE_HIGH, hBestAlly
     end
 
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
-local songs__ = {BullbellyBlitz, HotfeetHustle, IslandElixir}
 function X.ConsiderAmphibianRhapsody()
     if not J.CanCastAbility(AmphibianRhapsody) then
         return BOT_ACTION_DESIRE_NONE
@@ -602,12 +645,22 @@ function X.ConsiderAmphibianRhapsody()
 
     local bIsToggled = AmphibianRhapsody:GetToggleState()
 
-    repeat
-          songs.song1 = songs__[RandomInt(1, 3)]
-          songs.song2 = songs__[RandomInt(1, 3)]
-    until songs.song1 ~= songs.song2
+    local bShouldHoldForFrogstomp = false
+    if J.CanCastAbility(Frogstomp) then
+        local nFrogstompRange = Frogstomp:GetCastRange()
+        for _, enemyHero in pairs(nEnemyHeroes) do
+            if  J.IsValidHero(enemyHero)
+            and J.CanBeAttacked(enemyHero)
+            and J.IsInRange(bot, enemyHero, nFrogstompRange)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            then
+                bShouldHoldForFrogstomp = true
+                break
+            end
+        end
+    end
 
-    if bCanPlayDouble and botMP > fManaThreshold1 then
+    if botMP > fManaThreshold1 then
         if J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200) then
             for _, enemyHero in pairs(nEnemyHeroes) do
                 if  J.IsValidHero(enemyHero)
@@ -621,7 +674,36 @@ function X.ConsiderAmphibianRhapsody()
                     if not bIsToggled then
                         return BOT_ACTION_DESIRE_HIGH
                     else
-                        X.Strum(songs.song1, songs.song2)
+                        if bCanPlayDouble then
+                            local bNeedHeal = (botHP < 0.65 and X.IsGoodToHeal(bot))
+                            if not bNeedHeal then
+                                for _, allyHero in pairs(nAllyHeroes) do
+                                    if  J.IsValidHero(allyHero)
+                                    and J.IsInRange(bot, allyHero, nRadius)
+                                    and not allyHero:IsIllusion()
+                                    and J.GetHP(allyHero) < 0.65
+                                    and X.IsGoodToHeal(allyHero)
+                                    then
+                                        bNeedHeal = true
+                                        break
+                                    end
+                                end
+                            end
+
+                            if bNeedHeal then
+                                X.Strum(BullbellyBlitz, IslandElixir)
+                            else
+                                X.Strum(BullbellyBlitz, HotfeetHustle)
+                            end
+                        else
+                            if botHP < 0.55 and X.IsGoodToHeal(bot) then
+                                X.Strum(IslandElixir, nil)
+                            elseif J.IsChasingTarget(bot, enemyHero) or bot:GetCurrentMovementSpeed() <= 250 then
+                                X.Strum(HotfeetHustle, nil)
+                            else
+                                X.Strum(BullbellyBlitz, nil)
+                            end
+                        end
                         return BOT_ACTION_DESIRE_NONE
                     end
                 end
@@ -639,18 +721,24 @@ function X.ConsiderAmphibianRhapsody()
             local allyHeroHp = J.GetHP(allyHero)
             local allyTarget = J.GetProperTarget(allyHero)
 
-            if J.IsGoingOnSomeone(allyHero) and bot ~= allyHero then
+            if J.IsGoingOnSomeone(allyHero) then
                 if  J.IsValidHero(allyTarget)
                 and J.CanBeAttacked(allyTarget)
                 and J.IsInRange(allyHero, allyTarget, Max(allyHero:GetAttackRange(), 800))
                 and not J.IsSuspiciousIllusion(allyTarget)
                 then
-                    if not J.CanCastAbility(Frogstomp) then
+                    if not bShouldHoldForFrogstomp then
                         if botMP > fManaThreshold1 + 0.1 then
                             if not bIsToggled then
                                 return BOT_ACTION_DESIRE_HIGH
                             else
-                                if (J.IsChasingTarget(allyHero, allyTarget))
+                                if bCanPlayDouble then
+                                    if allyHeroHp < 0.55 and X.IsGoodToHeal(allyHero) then
+                                        X.Strum(BullbellyBlitz, IslandElixir)
+                                    else
+                                        X.Strum(BullbellyBlitz, HotfeetHustle)
+                                    end
+                                elseif (J.IsChasingTarget(allyHero, allyTarget))
                                 or (J.IsInTeamFight(bot, 1200) and allyHero:WasRecentlyDamagedByAnyHero(2.0))
                                 or (allyHero:GetCurrentMovementSpeed() <= 250)
                                 then
@@ -669,7 +757,7 @@ function X.ConsiderAmphibianRhapsody()
             end
 
             if not J.IsRealInvisible(bot) then
-                if (J.IsRetreating(allyHero) and allyHeroHp < 0.65 and not J.CanCastAbility(Frogstomp)) then
+                if (J.IsRetreating(allyHero) and allyHeroHp < 0.65 and not bShouldHoldForFrogstomp) then
                     if botMP > fManaThreshold1 + 0.1 then
                         if not bIsToggled then
                             return BOT_ACTION_DESIRE_HIGH
@@ -708,7 +796,7 @@ function X.ConsiderAmphibianRhapsody()
                     then
                         if not bIsToggled and J.IsAttacking(allyHero) then
                             return BOT_ACTION_DESIRE_HIGH
-                        else
+                        elseif bIsToggled then
                             X.Strum(BullbellyBlitz, nil)
                         end
 
@@ -722,7 +810,7 @@ function X.ConsiderAmphibianRhapsody()
                     then
                         if not bIsToggled and J.IsAttacking(allyHero) then
                             return BOT_ACTION_DESIRE_HIGH
-                        else
+                        elseif bIsToggled then
                             if bCanPlayDouble then
                                 X.Strum(BullbellyBlitz, IslandElixir)
                             else
@@ -758,20 +846,39 @@ function X.Strum(song1, song2)
     local now = DotaTime()
 
     local inWindow = (songs.strumTime == 0)
-                  or ((now >= songs.strumTime - fGracePeriod)) and (now <= songs.strumTime + fGracePeriod)
+                  or ((now >= songs.strumTime - fGracePeriod) and (now <= songs.strumTime + fGracePeriod))
 
+    local bStrummed = false
     if inWindow and not songs.wasInWindow then
         if song1 and song2 == nil then
-            bot:Action_UseAbility(song1)
-            if songs.strumTime == 0 then songs.strumTime = DotaTime() end
+            if J.CanCastAbility(song1) then
+                bot:Action_UseAbility(song1)
+                if songs.strumTime == 0 then songs.strumTime = DotaTime() end
+                bStrummed = true
+            end
         elseif song1 and song2 and song1 ~= song2 then
-            bot:ActionPush_UseAbility(song1)
-            bot:ActionPush_UseAbility(song2)
-            if songs.strumTime == 0 then songs.strumTime = DotaTime() end
+            local bCanCast1 = J.CanCastAbility(song1)
+            local bCanCast2 = J.CanCastAbility(song2)
+            if bCanCast1 and bCanCast2 then
+                bot:ActionPush_UseAbility(song1)
+                bot:ActionPush_UseAbility(song2)
+                if songs.strumTime == 0 then songs.strumTime = DotaTime() end
+                bStrummed = true
+            elseif bCanCast1 then
+                bot:Action_UseAbility(song1)
+                if songs.strumTime == 0 then songs.strumTime = DotaTime() end
+                bStrummed = true
+            elseif bCanCast2 then
+                bot:Action_UseAbility(song2)
+                if songs.strumTime == 0 then songs.strumTime = DotaTime() end
+                bStrummed = true
+            end
         end
     end
 
-    songs.wasInWindow = inWindow
+    if bStrummed or songs.strumTime > 0 then
+        songs.wasInWindow = inWindow
+    end
 end
 
 return X
