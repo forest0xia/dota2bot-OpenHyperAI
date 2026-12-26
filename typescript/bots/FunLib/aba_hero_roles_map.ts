@@ -118,7 +118,7 @@ export const HeroRolesMap: RolesMap = {
     [HeroName.Snapfire]: { carry: 1, disabler: 1, durable: 0, escape: 1, initiator: 0, jungler: 0, nuker: 2, support: 3, pusher: 0, ranged: 1, healer: 1 },
     [HeroName.Sniper]: { carry: 2, disabler: 0, durable: 0, escape: 0, initiator: 0, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.Spectre]: { carry: 3, disabler: 0, durable: 1, escape: 1, initiator: 0, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
-    [HeroName.SpiritBreaker]: { carry: 1, disabler: 2, durable: 2, escape: 1, initiator: 2, jungler: 0, nuker: 0, support: 0, pusher: 0, ranged: 0, healer: 0 },
+    [HeroName.SpiritBreaker]: { carry: 1, disabler: 2, durable: 2, escape: 1, initiator: 2, jungler: 0, nuker: 0, support: 2, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.StormSpirit]: { carry: 2, disabler: 1, durable: 0, escape: 3, initiator: 1, jungler: 0, nuker: 2, support: 0, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.Sven]: { carry: 2, disabler: 2, durable: 2, escape: 0, initiator: 2, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.Techies]: { carry: 1, disabler: 1, durable: 0, escape: 0, initiator: 0, jungler: 0, nuker: 2, support: 3, pusher: 0, ranged: 1, healer: 0 },

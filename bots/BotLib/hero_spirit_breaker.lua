@@ -9,8 +9,8 @@ local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
 						['t25'] = {0, 10},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
+						['t20'] = {10, 0},
+						['t15'] = {10, 0},
 						['t10'] = {0, 10},
 }
 
@@ -24,9 +24,6 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 local sRoleItemsBuyList = {}
 
-local sUtility = {"item_pipe", "item_lotus_orb", "item_crimson_guard", "item_heavens_halberd"}
-local nUtility = sUtility[RandomInt(1, #sUtility)]
-
 sRoleItemsBuyList['pos_3'] = {
     "item_quelling_blade",
     "item_tango",
@@ -36,37 +33,86 @@ sRoleItemsBuyList['pos_3'] = {
     "item_wind_lace",
     "item_phase_boots",
     "item_magic_wand",
-    "item_hand_of_midas",
-    "item_yasha_and_kaya",--
-	"item_invis_sword",
+    "item_ancient_janggo",
+    "item_invis_sword",
     "item_black_king_bar",--
-    -- nUtility,--
-    "item_ultimate_scepter_2",
-    "item_octarine_core",--
-    "item_silver_edge",--
-    "item_aghanims_shard",
+    "item_consecrated_wraps",--
     "item_cyclone",
+    "item_aghanims_shard",
+    "item_silver_edge",--
+    "item_octarine_core",--
     "item_wind_waker",--
-    "item_moon_shard",
+    "item_ultimate_scepter_2",
     "item_travel_boots",
     "item_travel_boots_2",--
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_blood_grenade",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+    "item_boots",
+    "item_magic_wand",
+    "item_wind_lace",
+    "item_phase_boots",
+    "item_ancient_janggo",
+    "item_invis_sword",
+    "item_cyclone",
+    "item_consecrated_wraps",--
+    "item_aghanims_shard",
+    "item_black_king_bar",--
+    "item_boots_of_bearing",--
+    "item_silver_edge",--
+    "item_wind_waker",--
+    "item_ultimate_scepter_2",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_boots",
+    "item_magic_wand",
+    "item_wind_lace",
+    "item_tranquil_boots",
+    "item_ancient_janggo",
+    "item_cyclone",
+    "item_boots_of_bearing",--
+    "item_consecrated_wraps",--
+    "item_aghanims_shard",
+    "item_invis_sword",
+    "item_black_king_bar",--
+    "item_wind_waker",--
+    "item_ultimate_scepter_2",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
 	"item_black_king_bar",
 	"item_quelling_blade",
 
+	"item_consecrated_wraps",
+	"item_bracer",
+
+	"item_cyclone",
+	"item_wind_lace",
+
+	"item_silver_edge",
+	"item_magic_wand",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_octarine_core",
+	"item_ancient_janggo",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -90,7 +136,7 @@ local NetherStrike      = bot:GetAbilityByName('spirit_breaker_nether_strike')
 
 local ChargeOfDarknessDesire, ChargeOfDarknessTarget
 local BulldozeDesire
-local PlanarPocketDesire
+local PlanarPocketDesire, PlanarPocketTarget
 local NetherStrikeDesire, NetherStrikeTarget
 local nInRangeEnemy
 
@@ -106,6 +152,16 @@ function X.SkillsComplement()
         then
             bot:Action_MoveToLocation(bot:GetLocation() + RandomVector(150))
             bot.chargeRetreat = false
+            return
+        end
+
+        if bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
+        then
+            BulldozeDesire = X.ConsiderBulldoze()
+            if BulldozeDesire > 0
+            then
+                bot:Action_UseAbility(Bulldoze)
+            end
         end
 
         return
@@ -114,13 +170,6 @@ function X.SkillsComplement()
     ChargeOfDarknessDesire, ChargeOfDarknessTarget = X.ConsiderChargeOfDarkness()
     if ChargeOfDarknessDesire > 0
     then
-        if ChargeOfDarkness:GetLevel() >= 3
-        and Bulldoze:IsTrained()
-        and Bulldoze:IsFullyCastable()
-        then
-            bot:Action_UseAbility(Bulldoze)
-        end
-
         bot:Action_UseAbilityOnEntity(ChargeOfDarkness, ChargeOfDarknessTarget)
         return
     end
@@ -132,10 +181,10 @@ function X.SkillsComplement()
         return
     end
 
-    PlanarPocketDesire = X.ConsiderPlanarPocket()
-    if PlanarPocketDesire > 0
+    PlanarPocketDesire, PlanarPocketTarget = X.ConsiderPlanarPocket()
+    if PlanarPocketDesire > 0 and PlanarPocketTarget ~= nil
     then
-        bot:Action_UseAbility(PlanarPocket)
+        bot:Action_UseAbilityOnEntity(PlanarPocket, PlanarPocketTarget)
         return
     end
 
@@ -186,10 +235,20 @@ function X.ConsiderChargeOfDarkness()
     and GetUnitToLocationDistance(bot, nTeamFightLocation) > 1600
     and not J.IsInLaningPhase()
     then
-        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        local nTeamFightEnemies = J.GetEnemiesNearLoc(nTeamFightLocation, 1200)
+        if nTeamFightEnemies ~= nil and #nTeamFightEnemies >= 1
         and not J.IsLocationInChrono(nTeamFightLocation)
         then
-            return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
+            for _, enemyHero in pairs(nTeamFightEnemies)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsLocationInChrono(enemyHero:GetLocation())
+                then
+                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                end
+            end
         end
     end
 
@@ -291,7 +350,7 @@ function X.ConsiderChargeOfDarkness()
             then
                 if J.CanBeAttacked(nEnemyLaneCreeps[1])
                 then
-                    return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[3]
+                    return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[3]
                 end
             end
         end
@@ -367,7 +426,7 @@ function X.ConsiderChargeOfDarkness()
                 and distance > 600
                 and distance < 1900
                 then
-                    return BOT_ACTION_DESIRE_HIGH, botTarget
+                    return BOT_ACTION_DESIRE_HIGH, allyTarget
                 end
             end
         end
@@ -386,7 +445,25 @@ function X.ConsiderBulldoze()
 
     if bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
     then
-        return BOT_ACTION_DESIRE_HIGH
+        if bot:WasRecentlyDamagedByAnyHero(1)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+
+        local nCloseEnemies = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
+        if nCloseEnemies ~= nil
+        then
+            for _, enemyHero in pairs(nCloseEnemies)
+            do
+                if J.IsValidHero(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+
+        return BOT_ACTION_DESIRE_NONE
     end
 
     if J.IsGoingOnSomeone(bot)
@@ -431,7 +508,7 @@ function X.ConsiderNetherStrike()
     do
         if J.IsValidHero(enemyHero)
         and J.IsInRange(bot, enemyHero, nCastRange)
-        and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.CanCastOnMagicImmune(enemyHero)
         and not J.IsSuspiciousIllusion(enemyHero)
         and not J.IsLocationInChrono(enemyHero:GetLocation())
         then
@@ -440,8 +517,8 @@ function X.ConsiderNetherStrike()
                 return BOT_ACTION_DESIRE_HIGH, enemyHero
             end
 
-            if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
-            and not J.IsSuspiciousIllusion(enemyHero)
+            if J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -497,60 +574,57 @@ function X.ConsiderPlanarPocket()
     or not PlanarPocket:IsFullyCastable()
     or bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
     then
-        return BOT_ACTION_DESIRE_NONE
+        return BOT_ACTION_DESIRE_NONE, nil
     end
 
+    local nCastRange = PlanarPocket:GetCastRange()
+    if nCastRange == nil or nCastRange <= 0 then nCastRange = 700 end
+
     local nRadius = PlanarPocket:GetSpecialValueInt('radius')
-    local botTarget = J.GetProperTarget(bot)
+    if nRadius == nil or nRadius <= 0 then nRadius = 900 end
 
-    if J.IsInTeamFight(bot, 1200)
-	then
-        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+    local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+    if nAllyHeroes == nil then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
 
-		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
-        and bot:WasRecentlyDamagedByAnyHero(1)
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
+    local bInTeamFight = J.IsInTeamFight(bot, 1200)
+    local bestAlly = nil
+    local lowestHP = 1.1
 
-    if J.IsGoingOnSomeone(bot)
-	then
-		if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, 600)
-        and bot:WasRecentlyDamagedByAnyHero(1)
-        and not J.IsChasingTarget(bot, botTarget)
-        and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
-		then
-            return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-    if J.IsRetreating(bot)
-	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
-
-        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-        and J.IsValidHero(nInRangeEnemy[1])
-        and J.IsInRange(bot, nInRangeEnemy[1], 600)
-        and J.IsChasingTarget(nInRangeEnemy[1], bot)
-        and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-        and not J.IsDisabled(nInRangeEnemy[1])
+    for _, allyHero in pairs(nAllyHeroes)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and not allyHero:IsIllusion()
+        and not allyHero:IsInvulnerable()
+        and not J.IsMeepoClone(allyHero)
+        and not allyHero:HasModifier('modifier_arc_warden_tempest_double')
         then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1200, false, BOT_MODE_NONE)
-
-            if nTargetInRangeAlly ~= nil
-            and ((#nTargetInRangeAlly > #nInRangeAlly)
-                or (bot:WasRecentlyDamagedByAnyHero(1)))
+            local nAllyInRangeEnemy = J.GetEnemiesNearLoc(allyHero:GetLocation(), nRadius)
+            if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
             then
-		        return BOT_ACTION_DESIRE_HIGH
+                local allyHP = J.GetHP(allyHero)
+                local bNeedsProtection = J.IsDisabled(allyHero)
+                    or (J.IsRetreating(allyHero) and (allyHero:WasRecentlyDamagedByAnyHero(1.5) or allyHP < 0.7))
+                    or (bInTeamFight and (allyHero:WasRecentlyDamagedByAnyHero(1.5) or allyHP < 0.75))
+                    or (allyHero:WasRecentlyDamagedByAnyHero(1.5) and allyHP < 0.65)
+
+                if bNeedsProtection and allyHP < lowestHP
+                then
+                    lowestHP = allyHP
+                    bestAlly = allyHero
+                end
             end
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE
+    if bestAlly ~= nil
+    then
+        return BOT_ACTION_DESIRE_HIGH, bestAlly
+    end
+
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X
