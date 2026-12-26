@@ -51,8 +51,8 @@ sRoleItemsBuyList['pos_2'] = {
     "item_power_treads",
     "item_wraith_band",
     "item_witch_blade",
-    "item_dragon_lance",
     "item_blink",
+    "item_dragon_lance",
     "item_black_king_bar",--
     "item_hurricane_pike",--
     "item_devastator",--
@@ -96,8 +96,8 @@ sRoleItemsBuyList['pos_1'] = {
     "item_dragon_lance",
     "item_witch_blade",
     "item_hurricane_pike",--
-    "item_black_king_bar",--
     "item_blink",
+    "item_black_king_bar",--
     "item_devastator",--
     "item_overwhelming_blink",--
     "item_aghanims_shard",
