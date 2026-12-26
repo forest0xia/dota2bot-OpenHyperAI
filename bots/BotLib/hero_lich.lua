@@ -46,10 +46,8 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aghanims_shard",
 	"item_blink",--
 	"item_force_staff",--
-	"item_pavise",
-	"item_solar_crest",--
 	"item_aeon_disk",--
-	"item_ultimate_scepter",
+	"item_boots_of_bearing",--
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
 	"item_moon_shard",
@@ -328,7 +326,7 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	local nMainDamage = abilityQ:GetSpecialValueInt( 'damage' )
 	local nAoeDamage = abilityQ:GetSpecialValueInt( "aoe_damage" )
-	if talent2:IsTrained() then nAoeDamage = nAoeDamage + talent2:GetSpecialValueInt( 'value' ) end
+	if talent2 ~= nil and talent2:IsTrained() then nAoeDamage = nAoeDamage + talent2:GetSpecialValueInt( 'value' ) end
 	local nDamage = nMainDamage + nAoeDamage
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nRadius = abilityQ:GetSpecialValueInt( "radius" )
@@ -1075,9 +1073,7 @@ end
 
 function X.ConsiderAS()
 
-	if abilityAS == nil
-		or not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable()
+	if not J.CanCastAbility( abilityAS )
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -1090,6 +1086,9 @@ function X.ConsiderAS()
 
 	-- Chain Frost combo: drop Ice Spire for an isolated enemy hero in Chain Frost range
 	if abilityR ~= nil and abilityR:IsFullyCastable()
+		and not J.IsRetreating( bot )
+		and ( J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot, 1400 ) )
+		and bot:GetMana() >= nManaCost + abilityR:GetManaCost()
 	then
 		local nComboRange = math.min( nCastRange, abilityR:GetCastRange() + aetherRange )
 		local nJumpRange = abilityR:GetSpecialValueInt( 'jump_range' )
@@ -1098,6 +1097,7 @@ function X.ConsiderAS()
 		for _, npcEnemy in pairs( nInComboEnemyList )
 		do
 			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
@@ -1134,6 +1134,13 @@ function X.ConsiderAS()
 	end
 	
 
+	-- Reserve mana for Chain Frost if R is ready and Lich cannot afford both AS + R
+	if abilityR ~= nil and abilityR:IsFullyCastable()
+		and bot:GetMana() < nManaCost + abilityR:GetManaCost()
+	then
+		return BOT_ACTION_DESIRE_NONE, 0
+	end
+
 	if J.IsInTeamFight( bot, 1400 )
 	then
 		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nCastRange, nRadius, 2 )
@@ -1148,6 +1155,7 @@ function X.ConsiderAS()
 	then
 		local targetHero = J.GetProperTarget( bot )
 		if J.IsValidHero( targetHero )
+			and not J.IsSuspiciousIllusion( targetHero )
 			and J.IsInRange( bot, targetHero, nCastRange )
 			and J.CanCastOnNonMagicImmune( targetHero )
 		then
