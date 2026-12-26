@@ -56,7 +56,6 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_aghanims_shard", -- Early 15m Shard: 0-mana independent Liquid Fire + Liquid Ice!
 	"item_boots_of_bearing",
 	"item_mjollnir",
-	"item_veil_of_discord",
 	"item_cyclone",
 	"item_shivas_guard",
 	"item_sheepstick",
@@ -114,13 +113,13 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_dragon_lance",
 	"item_specialists_array",
 	"item_hydras_breath",
+	"item_travel_boots_2",
+	"item_ultimate_scepter_2",
 	"item_basher",
 	"item_black_king_bar",
 	"item_bloodthorn",
 	"item_abyssal_blade",
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
-	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
@@ -154,6 +153,8 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 		"item_dragon_lance",
 		"item_specialists_array",
 		"item_hydras_breath",
+		"item_travel_boots_2",
+		"item_ultimate_scepter_2",
 	}
 	local added = {}
 	for _, it in ipairs(build) do added[it] = true end
@@ -213,12 +214,11 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 	end
 
 	AddLateSlot("item_bloodthorn")
+	AddLateSlot("item_sheepstick")
 	if added["item_basher"] then
 		AddUnique("item_abyssal_blade")
 	end
 	AddUnique("item_moon_shard")
-	AddUnique("item_ultimate_scepter_2")
-	AddUnique("item_travel_boots_2")
 	return build
 end
 
@@ -263,6 +263,9 @@ X['sSellList'] = {
 
 	"item_shivas_guard",
 	'item_magic_wand',
+
+	"item_travel_boots_2",
+	"item_magic_wand",
 
 	"item_travel_boots_2",
 	"item_power_treads",
