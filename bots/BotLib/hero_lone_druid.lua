@@ -40,8 +40,8 @@ sRoleItemsBuyList['pos_1'] = {
     "item_invis_sword",
     "item_silver_edge",
     "item_aghanims_shard",
-    nUtility,
     "item_ultimate_scepter_2",
+    nUtility,
     "item_moon_shard",
     "item_travel_boots",
     "item_travel_boots_2",
@@ -56,13 +56,10 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-    "item_black_king_bar",
-    "item_magic_wand",
-
     "item_invis_sword",
     "item_wraith_band",
 
-    "item_butterfly",
+    "item_silver_edge",
     "item_orb_of_corrosion",
 }
 
@@ -143,16 +140,19 @@ function X.ConsiderEntangle()
     local nRadius = Entangle:GetSpecialValueInt('active_radius')
     if nRadius <= 0 then nRadius = 350 end
 
-    local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
-    if nLocationAoE.count >= 2
+    if not J.IsRealInvisible(bot)
     then
-        return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+        if nLocationAoE.count >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+        end
     end
 
     if J.IsGoingOnSomeone(bot)
     then
         if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.CanCastOnMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
         then
@@ -166,7 +166,7 @@ function X.ConsiderEntangle()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnMagicImmune(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
@@ -177,6 +177,7 @@ function X.ConsiderEntangle()
     end
 
     if (J.IsFarming(bot) or J.IsPushing(bot))
+    and not J.IsRealInvisible(bot)
     and J.GetMP(bot) > 0.45
     then
         local nCreepAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
@@ -245,7 +246,8 @@ function X.ConsiderSavageRoar()
 end
 
 function X.ConsiderTrueForm()
-    if TrueForm:IsHidden()
+    if TrueForm == nil
+    or TrueForm:IsHidden()
     or not TrueForm:IsFullyCastable()
     then
         return BOT_ACTION_DESIRE_NONE

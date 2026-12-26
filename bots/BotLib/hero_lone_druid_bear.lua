@@ -6,11 +6,11 @@ local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 
 if Utils.GetLoneDruid(bear).bear == nil or not Utils.GetLoneDruid(bear).bear:IsAlive() then Utils.GetLoneDruid(bear).bear = bear end
-bear.assignedRole = Utils.GetLoneDruid(bear).hero.assignedRole -- math.min(1, Utils['LoneDruid'].hero.assignedRole - 1)
+local ldHero = Utils.GetLoneDruid(bear).hero
+if ldHero ~= nil then bear.assignedRole = ldHero.assignedRole end
 bear.isBear = true
 
 local sTalentList = J.Skill.GetTalentList( bear )
-local sAbilityList = J.Skill.GetAbilityList( bear )
 local sRole = J.Item.GetRoleItemsBuyList( bear )
 
 local tTalentTreeList = {
@@ -20,11 +20,7 @@ local tTalentTreeList = {
     ['t10'] = {0, 10},
 }
 
-local tAllAbilityBuildList = {
-    {1,2,1,2,1,6,1,2,3,2,6,3,3,3,6},
-}
-
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = {}
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -52,7 +48,10 @@ if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList']
 
 nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] = J.SetUserHeroInit( nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] )
 
-X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
+X['sSkillList'] = {}
+for i = 1, #nTalentBuildList do
+    X['sSkillList'][i] = sTalentList[nTalentBuildList[i]]
+end
 
 X['bDeafaultAbility'] = false
 X['bDeafaultItem'] = false
@@ -96,6 +95,7 @@ function X.SkillsComplement()
         if nEnemies ~= nil and #nEnemies >= 1 then
             for _, enemyHero in pairs(nEnemies) do
                 if J.IsValidHero(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
                 and J.CanCastOnNonMagicImmune(enemyHero)
                 and J.CanCastOnTargetAdvanced(enemyHero)
                 and not J.IsDisabled(enemyHero)
@@ -109,11 +109,15 @@ function X.SkillsComplement()
         end
     end
 
-    botTarget = J.GetProperTarget(Utils.GetLoneDruid(bear).hero)
-    if botTarget ~= nil then bear:SetTarget(botTarget) end
+    local hero = Utils.GetLoneDruid(bear).hero
+    if hero ~= nil and not hero:IsNull() then
+        botTarget = J.GetProperTarget(hero)
+        if botTarget ~= nil then bear:SetTarget(botTarget) end
+        distanceFromHero = GetUnitToUnitDistance(hero, bear)
+    else
+        distanceFromHero = 0
+    end
     botTarget = J.GetProperTarget(bear)
-
-    distanceFromHero = GetUnitToUnitDistance(Utils.GetLoneDruid(bear).hero, bear)
 
     -- hEnemyList = J.GetNearbyHeroes(bear, 1600, true, BOT_MODE_NONE)
     -- hAllyList = J.GetNearbyHeroes(bear, 1600, false, BOT_MODE_NONE)
@@ -133,22 +137,19 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderQ()
-    if abilityQ == nil or not abilityQ:IsFullyCastable() then return 0 end
+    if abilityQ == nil or not abilityQ:IsFullyCastable() or bear:IsRooted() then return 0 end
     local hero = Utils.GetLoneDruid(bear).hero
-    if hero == nil or not hero:IsAlive() then return 0 end
+    if hero == nil or hero:IsNull() or not hero:IsAlive() then return 0 end
 
     if J.GetHP(bear) < 0.9 and bear:DistanceFromFountain() < 450 then return 0 end
 
-    local bHasScepter = J.Item.HasItem(bear, 'item_ultimate_scepter')
-        or bear:HasScepter()
-        or J.Item.HasItem(hero, 'item_ultimate_scepter')
-        or hero:HasScepter()
+    local bBearScepter = bear:HasScepter() or J.Item.HasItem(bear, 'item_ultimate_scepter')
+    local nReturnDist = bBearScepter and 1450 or 1250
 
     -- too far from hero
-    if distanceFromHero > 1400
+    if distanceFromHero > nReturnDist
     and J.GetHP(bear) > 0.25
-    and not J.IsRetreating(bear)
-    and not bHasScepter then
+    and not J.IsRetreating(bear) then
         return BOT_ACTION_DESIRE_HIGH
     end
 
@@ -157,7 +158,7 @@ function X.ConsiderQ()
     and J.GetHP(hero) < 0.9
     and J.GetHP(bear) > 0.25
     and not J.IsRetreating(bear)
-    and distanceFromHero > 1400 then
+    and distanceFromHero > nReturnDist then
         local nInRangeEnemy = J.GetNearbyHeroes(hero, 1000, true, BOT_MODE_NONE)
         if #nInRangeEnemy >= 1 then
             return BOT_ACTION_DESIRE_HIGH

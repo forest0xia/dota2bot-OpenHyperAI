@@ -950,30 +950,32 @@ function ItemPurchaseThink()
 
 	if bot:IsAlive() and bot == Utils.GetLoneDruid(bot).hero and not HasEmptyMainSlot(bot) then
 		local bear = Utils.GetLoneDruid(bot).bear
-		if bear ~= nil then
+		if bear ~= nil and not bear:IsNull() then
 			local hEnemyList = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
-			if #hEnemyList >= 1 then return end
-			
-			if not bear:IsAlive() or bear:IsChanneling() or bear:IsUsingAbility() or Utils.CountBackpackEmptySpace(bear) <= 0 then return end
-			if bear:HasModifier('modifier_item_ultimate_scepter_consumed') then return end
-
-			local bearNetworth = Item.GetItemTotalWorthInSlots(bear)
-			if GetUnitToUnitDistance(bot, bear) < 400 then
-				for i = 0, 9
+			if #hEnemyList == 0
+			and bear:IsAlive()
+			and not bear:IsChanneling()
+			and not bear:IsUsingAbility()
+			and Utils.CountBackpackEmptySpace(bear) > 0
+			and not bear:HasModifier('modifier_item_ultimate_scepter_consumed')
+			and GetUnitToUnitDistance(bot, bear) < 400 then
+				local bearNetworth = Item.GetItemTotalWorthInSlots(bear)
+				for i = 6, 8
 				do
 					local item = bot:GetItemInSlot( i )
-					if item ~= nil
+					if item ~= nil and not item:IsNull()
 					then
 						local itemName = item:GetName()
 						if Utils.HasValue(Item['tEarlyConsumableItem'], itemName)
 						or itemName == 'item_ultimate_scepter'
 						or Utils.HasValue(Item['item_ultimate_scepter'], itemName)
 						or (string.find(itemName, 'boot') and bearNetworth > 600)
-						or itemName == 'item_tpscroll' and Item.HasItem(bear, 'item_tpscroll')
+						or (itemName == 'item_tpscroll' and Item.HasItem(bear, 'item_tpscroll'))
 						then
 							-- do nothing, keep it.
 						elseif Utils.CountBackpackEmptySpace(bear) >= 1 then
 							bot:Action_DropItem(item, bear:GetLocation())
+							break
 						end
 					end
 				end
@@ -981,18 +983,29 @@ function ItemPurchaseThink()
 		end
 	end
 	if Utils.IsBear(bot) and bot:IsAlive() then
-		local dropItemList = GetDroppedItemList()
-		for _, tDropItem in pairs( dropItemList )
-		do
-			if tDropItem.owner == Utils.GetLoneDruid(bot).hero and not string.find(tDropItem.item:GetName(), 'token')
-			and not (string.find(tDropItem.item:GetName(), 'boot') and Item.HasItemWithName(bot, 'boot')) then
-				local distance = GetUnitToLocationDistance(bot, tDropItem.location)
-				if distance > 150 and distance < 1000
-				then
-					bot:Action_MoveToLocation(tDropItem.location)
-				elseif distance <= 150 then
-					bot:Action_PickUpItem(tDropItem.item)
-					return
+		local ldHero = Utils.GetLoneDruid(bot).hero
+		if ldHero ~= nil then
+			local dropItemList = GetDroppedItemList()
+			for _, tDropItem in pairs( dropItemList )
+			do
+				if tDropItem ~= nil and tDropItem.item ~= nil and not tDropItem.item:IsNull()
+				and tDropItem.owner == ldHero then
+					local dName = tDropItem.item:GetName()
+					if (HasEmptyMainSlot(bot) or (not MAIN_ONLY_PICKUP_ITEMS[dName] and Utils.CountBackpackEmptySpace(bot) > 0))
+					and not string.find(dName, 'token')
+					and not string.find(dName, 'famango')
+					and not Utils.HasValue(Item['tEarlyConsumableItem'], dName)
+					and not (string.find(dName, 'boot') and Item.HasItemWithName(bot, 'boot')) then
+						local distance = GetUnitToLocationDistance(bot, tDropItem.location)
+						if distance > 150 and distance < 1000
+						then
+							bot:Action_MoveToLocation(tDropItem.location)
+							return
+						elseif distance <= 150 then
+							bot:Action_PickUpItem(tDropItem.item)
+							return
+						end
+					end
 				end
 			end
 		end
