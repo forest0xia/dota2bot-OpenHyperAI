@@ -42,10 +42,10 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_ultimate_scepter",
 	"item_shivas_guard",--
 	"item_aghanims_shard",
+	"item_ultimate_scepter_2",
 	"item_sheepstick",--
 	"item_travel_boots",
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
 
@@ -198,9 +198,9 @@ function X.SkillsComplement()
 			then
 				J.SetQueuePtToINT(bot, true)
 				bot:ActionQueue_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)
-				bot:ActionQueue_Delay(0.3 + 0.77)
-				if IsStaticRemnantPointTargeted() and ElectricVortexTarget ~= nil then
-					bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, ElectricVortexTarget:GetLocation())
+				bot:ActionQueue_Delay(ElectricVortex:GetCastPoint())
+				if IsStaticRemnantPointTargeted() then
+					bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, bot:GetLocation())
 				else
 					bot:ActionQueue_UseAbility(StaticRemnant)
 				end
@@ -239,7 +239,12 @@ function X.ConsiderStaticRemnant()
 	end
 
 	local nRadius = StaticRemnant:GetSpecialValueInt('static_remnant_radius')
-	local nCastRange = IsStaticRemnantPointTargeted() and 800 or nRadius
+	local bPointTargeted = IsStaticRemnantPointTargeted()
+	local nCastRange = nRadius
+	if bPointTargeted then
+		local nAbilityCastRange = StaticRemnant:GetCastRange()
+		nCastRange = (nAbilityCastRange ~= nil and nAbilityCastRange > 0) and nAbilityCastRange or 800
+	end
 	local nAbilityLevel = StaticRemnant:GetLevel()
 	local nManaAfter = J.GetManaAfter(StaticRemnant:GetManaCost())
 	local nDamage = StaticRemnant:GetSpecialValueInt('static_remnant_damage')
@@ -257,7 +262,7 @@ function X.ConsiderStaticRemnant()
 		and not enemyHero:HasModifier('modifier_abaddon_aphotic_shield')
 		and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
 		and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-		and not enemyHero:HasModifier('modifier_oracle_false_promise')
+		and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
 		and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
 			local bChasingTarget = J.IsChasingTarget(bot, enemyHero)
@@ -300,13 +305,13 @@ function X.ConsiderStaticRemnant()
 		end
 	end
 
-	local nEnemyCreeps = bot:GetNearbyCreeps(1200, true)
+	local nEnemyCreeps = bot:GetNearbyCreeps(math.min(nCastRange, 1600), true)
 	if  J.IsFarming(bot)
 	and nAbilityLevel >= 2
 	and nManaAfter > 0.25
 	and J.IsAttacking(bot)
 	then
-		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) then
+		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) and J.IsInRange(bot, nEnemyCreeps[1], nCastRange) then
 			local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
 			if nLocationAoE.count >= 2 or (nLocationAoE.count == 1 and nEnemyCreeps[1]:IsAncientCreep()) then
 				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -315,7 +320,7 @@ function X.ConsiderStaticRemnant()
 	end
 
 	if (J.IsPushing(bot) or J.IsDefending(bot)) and nManaAfter > 0.25 then
-		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) then
+		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) and J.IsInRange(bot, nEnemyCreeps[1], nCastRange) then
 			local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
 			if nLocationAoE.count >= 3 then
 				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -344,7 +349,7 @@ function X.ConsiderStaticRemnant()
         end
     end
 
-	local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, nDamage)
+	local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), bPointTargeted and nCastRange or 0, nRadius, 0, nDamage)
 	if J.IsInLaningPhase() then
 		if nLocationAoE.count >= 2 then
 			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -441,6 +446,7 @@ function X.ConsiderOverload()
 		and J.CanBeAttacked(botTarget)
 		and J.IsInRange(bot, botTarget, bot:GetAttackRange())
 		and not J.IsSuspiciousIllusion(botTarget)
+		and not bot:IsDisarmed()
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
