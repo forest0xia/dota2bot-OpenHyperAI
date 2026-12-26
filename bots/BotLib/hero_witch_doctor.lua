@@ -35,67 +35,62 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
-	"item_tango",
-	"item_enchanted_mango",
 	"item_double_branches",
 	"item_blood_grenade",
+	"item_enchanted_mango",
 
 	"item_magic_wand",
 	"item_arcane_boots",
-	"item_essence_distiller",--
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
+	"item_blink",--
 	"item_guardian_greaves",--
 	"item_force_staff",--
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_cyclone",
 	"item_black_king_bar",--
 	"item_wind_waker",--
-	"item_ultimate_scepter_2",
-	"item_sheepstick",--
 	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_double_tango",
-    "item_double_branches",
-    "item_blood_grenade",
+	"item_double_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+	"item_enchanted_mango",
 
-    "item_magic_wand",
-    "item_boots",
-    "item_tranquil_boots",
+	"item_magic_wand",
+	"item_arcane_boots",
 	"item_glimmer_cape",--
-    "item_pavise",
-    'item_pipe',--
-    "item_solar_crest",--
-    "item_force_staff",--
-    "item_boots_of_bearing",--
-    "item_aghanims_shard",
-    "item_ultimate_scepter",
-    "item_wind_waker",--
-    "item_ultimate_scepter_2",
-    "item_moon_shard",
+	"item_pavise",
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_force_staff",--
+	"item_blink",--
+	"item_guardian_greaves",--
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
+	"item_cyclone",
+	"item_wind_waker",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
-	"item_tango",
-	"item_enchanted_mango",
 	"item_double_branches",
+	"item_enchanted_mango",
 
 	"item_magic_wand",
 	"item_arcane_boots",
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
-    'item_veil_of_discord',
 	"item_shivas_guard",--
+	"item_blink",--
 	"item_ultimate_scepter",
-    "item_maelstrom",
-	"item_gungir",--
-	"item_cyclone",
-	"item_black_king_bar",--
-	"item_wind_waker",--
 	"item_ultimate_scepter_2",
+	"item_black_king_bar",--
+	"item_guardian_greaves",--
 	"item_sheepstick",--
 	"item_moon_shard",
 }
@@ -107,10 +102,14 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_blink",
+	"item_magic_wand",
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_force_staff",
+	"item_magic_wand",
 
+	"item_shivas_guard",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -165,10 +164,8 @@ modifier_witch_doctor_death_ward
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
-local abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+local abilityAS = bot:GetAbilityByName( 'witch_doctor_voodoo_switcheroo' )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 local castQDesire, castQTarget
 local castWDesire
@@ -318,11 +315,12 @@ function X.ConsiderQ()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = 50 + nSkillLV * 25
+	local nDamage = abilityQ:GetSpecialValueInt( 'base_damage' )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 50, true, BOT_MODE_NONE )
 
-	local nRadius = abilityR:GetSpecialValueInt( 'bounce_range' )/2
+	local nRadius = abilityQ:GetSpecialValueInt( 'bounce_range' ) / 2
+	local nSpeed = math.max( abilityQ:GetSpecialValueInt( 'speed' ), 1 )
 
 	--击杀
 	for _, npcEnemy in pairs( nInRangeEnemyList )
@@ -331,7 +329,7 @@ function X.ConsiderQ()
 			and J.CanCastOnNonMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 		then
-			local nDelayTime = nCastPoint + GetUnitToUnitDistance( bot, npcEnemy )/1000
+			local nDelayTime = nCastPoint + GetUnitToUnitDistance( bot, npcEnemy ) / nSpeed
 			if J.WillMagicKillTarget( bot, npcEnemy, nDamage * 1.6, nDelayTime )
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'Q-Kill:'..J.Chat.GetNormName( npcEnemy )
@@ -706,19 +704,39 @@ function X.ConsiderR()
 
 	if abilityQ:IsFullyCastable()
 		and bot:GetMana() > abilityR:GetManaCost() + abilityQ:GetManaCost()
-	then return 0 end
+	then
+		local nQEnemies = J.GetNearbyHeroes( bot, abilityQ:GetCastRange() + aetherRange, true, BOT_MODE_NONE )
+		for _, npcEnemy in pairs( nQEnemies )
+		do
+			if J.IsValidHero( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+			then
+				return BOT_ACTION_DESIRE_NONE
+			end
+		end
+	end
 
 	if abilityE:IsFullyCastable()
 		and bot:GetMana() > abilityR:GetManaCost() + abilityE:GetManaCost()
-	then return 0 end
+	then
+		local nEEnemies = J.GetNearbyHeroes( bot, abilityE:GetCastRange() + aetherRange, true, BOT_MODE_NONE )
+		for _, npcEnemy in pairs( nEEnemies )
+		do
+			if J.IsValidHero( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+			then
+				return BOT_ACTION_DESIRE_NONE
+			end
+		end
+	end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + aetherRange
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetAbilityDamage()
-	local nDamageType = DAMAGE_TYPE_PHYSICAL
-	local nRadius = 700 - 120
+	local nDamageType = DAMAGE_TYPE_PURE
+	local nRadius = math.max( abilityR:GetSpecialValueInt( 'attack_range_tooltip' ) - 50, 550 )
 
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + nRadius, true, BOT_MODE_NONE )
 
@@ -769,10 +787,9 @@ end
 
 function X.ConsiderAS()
 
-	if not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable() 
+	if not J.CanCastAbility( abilityAS )
 	then
-		return BOT_ACTION_DESIRE_NONE, 0
+		return BOT_ACTION_DESIRE_NONE, ''
 	end
 
 	local nRadius = 700
@@ -808,7 +825,7 @@ function X.ConsiderAS()
 	
 	if abilityR:IsFullyCastable()
 	then
-		return BOT_ACTION_DESIRE_NONE
+		return BOT_ACTION_DESIRE_NONE, ''
 	end	
 
 	
@@ -835,7 +852,7 @@ function X.ConsiderAS()
 		end
 	end
 
-	return BOT_ACTION_DESIRE_NONE, 0
+	return BOT_ACTION_DESIRE_NONE, ''
 
 end
 
