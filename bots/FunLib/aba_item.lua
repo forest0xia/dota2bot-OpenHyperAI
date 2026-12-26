@@ -485,11 +485,6 @@ Item['sSellList'] = {
 
 	"item_magic_wand",
 	"item_recipe_magic_wand",
-	
-	-- ... existing entries ...
-    'item_splintmail', 'item_chainmail',
-    'item_shawl', 'item_cloak',
-    'item_wizard_hat', 'item_circlet',
 }
 
 local tCanNotSwitchItemList = {}
