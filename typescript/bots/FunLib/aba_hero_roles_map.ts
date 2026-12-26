@@ -27,7 +27,7 @@ export const HeroRolesMap: RolesMap = {
     [HeroName.ArcWarden]: { carry: 3, disabler: 0, durable: 0, escape: 3, initiator: 0, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.Axe]: { carry: 1, disabler: 2, durable: 3, escape: 0, initiator: 3, jungler: 2, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.Bane]: { carry: 1, disabler: 3, durable: 1, escape: 0, initiator: 0, jungler: 0, nuker: 1, support: 3, pusher: 0, ranged: 1, healer: 0 },
-    [HeroName.Batrider]: { carry: 1, disabler: 2, durable: 0, escape: 1, initiator: 3, jungler: 2, nuker: 1, support: 0, pusher: 0, ranged: 1, healer: 0 },
+    [HeroName.Batrider]: { carry: 2, disabler: 2, durable: 0, escape: 1, initiator: 3, jungler: 2, nuker: 1, support: 0, pusher: 0, ranged: 1, healer: 0 },
     [HeroName.Beastmaster]: { carry: 1, disabler: 2, durable: 2, escape: 0, initiator: 2, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.Bloodseeker]: { carry: 1, disabler: 1, durable: 0, escape: 0, initiator: 1, jungler: 1, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },
     [HeroName.BountyHunter]: { carry: 1, disabler: 0, durable: 0, escape: 2, initiator: 0, jungler: 0, nuker: 1, support: 0, pusher: 0, ranged: 0, healer: 0 },

@@ -108,7 +108,7 @@ ____exports.HeroRolesMap = {
         healer = 0
     },
     [HeroName.Batrider] = {
-        carry = 1,
+        carry = 2,
         disabler = 2,
         durable = 0,
         escape = 1,

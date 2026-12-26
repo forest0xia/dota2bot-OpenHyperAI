@@ -10,21 +10,21 @@ local sRole   = J.Item.GetRoleItemsBuyList( bot )
 local tTalentTreeList = {
 						{--pos2
                             ['t25'] = {10, 0},
-                            ['t20'] = {10, 0},
-                            ['t15'] = {10, 0},
-                            ['t10'] = {0, 10},
+                            ['t20'] = {0, 10},
+                            ['t15'] = {0, 10},
+                            ['t10'] = {10, 0},
                         },
                         {--pos3
                             ['t25'] = {10, 0},
-                            ['t20'] = {10, 0},
+                            ['t20'] = {0, 10},
                             ['t15'] = {0, 10},
-                            ['t10'] = {0, 10},
+                            ['t10'] = {10, 0},
                         }
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos2
-                        {1,2,1,3,1,6,1,3,3,3,2,6,2,2,6},--pos3
+						{1,3,3,2,3,6,3,1,1,1,6,2,2,2,6},--pos2
+                        {1,3,3,2,3,6,3,1,1,1,6,2,2,2,6},--pos3
 }
 
 local nAbilityBuildList
@@ -49,17 +49,17 @@ sRoleItemsBuyList['pos_2'] = {
 
     "item_bottle",
     "item_magic_wand",
-    "item_travel_boots",
+    "item_power_treads",
+    "item_wraith_band",
+    "item_witch_blade",
+    "item_dragon_lance",
     "item_blink",
     "item_black_king_bar",--
-    "item_octarine_core",--
-    "item_shivas_guard",--
-    "item_ultimate_scepter",
-    "item_refresher",--
+    "item_hurricane_pike",--
+    "item_devastator",--
     "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
-    "item_travel_boots_2",--
     "item_aghanims_shard",
+    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -70,24 +70,41 @@ sRoleItemsBuyList['pos_3'] = {
     "item_double_branches",
 
     "item_bracer",
-    "item_boots",
     "item_magic_wand",
+    "item_power_treads",
     "item_wind_lace",
     "item_blink",
+    "item_dragon_lance",
     "item_black_king_bar",--
-    "item_travel_boots",
-    "item_shivas_guard",--
-    "item_ultimate_scepter",
-    "item_octarine_core",--
-    "item_refresher",--
+    "item_hurricane_pike",--
+    "item_witch_blade",
+    "item_devastator",--
     "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
-    "item_travel_boots_2",--
     "item_aghanims_shard",
+    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_slippers",
+    "item_circlet",
+
+    "item_wraith_band",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_dragon_lance",
+    "item_witch_blade",
+    "item_hurricane_pike",--
+    "item_black_king_bar",--
+    "item_blink",
+    "item_devastator",--
+    "item_overwhelming_blink",--
+    "item_aghanims_shard",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_4'] = {
     "item_tango",
@@ -134,22 +151,25 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 Pos2SellList = {
-    "item_branches",
-	"item_bottle",
+    "item_black_king_bar",
+    "item_bottle",
+    "item_hurricane_pike",
     "item_magic_wand",
+    "item_devastator",
+    "item_wraith_band",
+    "item_blink",
+    "item_branches",
 }
 
 Pos3SellList = {
-	"item_magic_wand",
-}
-
-X['sSellList'] = {
-    "item_shivas_guard",
-    "item_branches",
-    "item_shivas_guard",
-	"item_bottle",
     "item_black_king_bar",
     "item_magic_wand",
+    "item_hurricane_pike",
+    "item_wraith_band",
+    "item_devastator",
+    "item_bracer",
+    "item_blink",
+    "item_wind_lace",
 }
 
 if sRole == "pos_2"
@@ -202,16 +222,23 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
+        local nManaAfter = bot:GetMana()
+        local nLassoMana = FlamingLasso:GetManaCost()
+
         FireflyDesire = X.ConsiderFirefly()
         if FireflyDesire > 0
+        and nManaAfter - Firefly:GetManaCost() >= nLassoMana
         then
             bot:ActionQueue_UseAbility(Firefly)
+            nManaAfter = nManaAfter - Firefly:GetManaCost()
         end
 
         if CanBKB()
+        and nManaAfter - BlackKingBar:GetManaCost() >= nLassoMana
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
             bot:ActionQueue_Delay(0.1)
+            nManaAfter = nManaAfter - BlackKingBar:GetManaCost()
         end
 
         bot:ActionQueue_UseAbilityOnLocation(Blink, BlinkLocation)
@@ -263,8 +290,6 @@ function X.ConsiderStickyNapalm()
 
     if J.IsGoingOnSomeone(bot)
 	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
-
 		if J.IsValidTarget(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
@@ -272,13 +297,7 @@ function X.ConsiderStickyNapalm()
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
 		then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(botTarget, 800, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-            and #nInRangeAlly >= #nTargetInRangeAlly
-            then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
-            end
+            return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
 		end
 	end
 
@@ -625,7 +644,7 @@ function X.ConsiderFlamingLasso()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nCastRange = FlamingLasso:GetCastRange() + bot:GetAttackRange()
+    local nCastRange = FlamingLasso:GetCastRange() + 150
 
     if J.IsGoingOnSomeone(bot)
     and not CanDoBlinkLasso()
@@ -664,7 +683,7 @@ end
 function X.ConsiderBlinkLasso()
     if CanDoBlinkLasso()
     then
-        local nDuration = FlamingLasso:GetSpecialValueInt('duration')
+        local nDuration = FlamingLasso:GetSpecialValueFloat('duration')
 
         if J.IsGoingOnSomeone(bot)
         then
@@ -711,6 +730,14 @@ function CanDoBlinkLasso()
     and HasBlink()
     then
         local nManaCost = FlamingLasso:GetManaCost()
+        if Firefly:IsFullyCastable()
+        then
+            nManaCost = nManaCost + Firefly:GetManaCost()
+        end
+        if CanBKB()
+        then
+            nManaCost = nManaCost + BlackKingBar:GetManaCost()
+        end
 
         if bot:GetMana() >= nManaCost
         then
@@ -763,7 +790,7 @@ function CanBKB()
 
     if bkb ~= nil
     and bkb:IsFullyCastable()
-    and bot:GetMana() >= 75
+    and bot:GetMana() >= bkb:GetManaCost()
 	then
         BlackKingBar = bkb
         return true
