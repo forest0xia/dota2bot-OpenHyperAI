@@ -55,7 +55,6 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_double_branches",
 	"item_faerie_fire",
 	"item_circlet",
-	"item_circlet",
 
 	"item_magic_wand",
 	"item_bracer",
@@ -67,10 +66,9 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_consecrated_wraps",--
 	"item_shivas_guard",--
 	"item_heart",--
-	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",--
-	"item_ultimate_scepter_2",
 	"item_wind_waker",--
 }
 
@@ -78,7 +76,6 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_circlet",
-	"item_circlet",
 
 	"item_magic_wand",
 	"item_bracer",
@@ -90,10 +87,9 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_consecrated_wraps",--
 	"item_shivas_guard",--
 	"item_heart",--
-	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",--
-	"item_ultimate_scepter_2",
 	"item_wind_waker",--
 }
 
@@ -135,10 +131,10 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 
 	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_bracer",
 
-	"item_wind_waker",--
-	"item_radiance",--
+	"item_travel_boots_2",
+	"item_radiance",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -562,9 +558,7 @@ function X.GetEstDamage( bot, npcTarget, nDamagePerHealth )
 	if MagicResistReduce  < 0.1 then  MagicResistReduce = 0.1 end
 	local HealthBack =  npcTarget:GetHealthRegen() * 2
 
-	local EstDamage = ( targetMaxHealth - npcTarget:GetHealth() - HealthBack ) * nDamagePerHealth - HealthBack/MagicResistReduce
-	if EstDamage < 0 then EstDamage = 0 end
-	EstDamage = EstDamage * ( 1 + bot:GetSpellAmp() )
+	local EstDamage = math.max( 0, ( targetMaxHealth - npcTarget:GetHealth() - HealthBack ) * nDamagePerHealth * ( 1 + bot:GetSpellAmp() ) - HealthBack / MagicResistReduce )
 
 	if bot:GetLevel() >= 9 then EstDamage = EstDamage + targetMaxHealth * 0.026 end
 	if bot:GetLevel() >= 12 then EstDamage = EstDamage + targetMaxHealth * 0.032 end
@@ -605,10 +599,7 @@ end
 
 function X.ConsiderAS()
 
-	if abilityAS == nil
-	or not abilityAS:IsTrained()
-	or not abilityAS:IsFullyCastable()
-	then
+	if not J.CanCastAbility( abilityAS ) or bot:IsRooted() then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
