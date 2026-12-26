@@ -9,15 +9,15 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
     {-- pos1/2: right-click focused
-        ['t25'] = {10, 0},
+        ['t25'] = {0, 10},
         ['t20'] = {10, 0},
-        ['t15'] = {0, 10},
-        ['t10'] = {0, 10},
+        ['t15'] = {10, 0},
+        ['t10'] = {10, 0},
     },
     {-- pos3: offlane/utility
         ['t25'] = {10, 0},
         ['t20'] = {10, 0},
-        ['t15'] = {0, 10},
+        ['t15'] = {10, 0},
         ['t10'] = {0, 10},
     },
     {-- pos4/5: support
@@ -61,37 +61,36 @@ sRoleItemsBuyList['pos_1'] = {
     "item_magic_wand",
     "item_power_treads",
     "item_maelstrom",
-    "item_orchid",
-    "item_black_king_bar",--
+    "item_dragon_lance",
     "item_mjollnir",--
+    "item_black_king_bar",--
     "item_aghanims_shard",
     "item_hurricane_pike",--
-    "item_satanic",--
-    "item_bloodthorn",--
     "item_greater_crit",--
+    "item_satanic",--
     "item_moon_shard",
     "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
-    "item_double_branches",
     "item_faerie_fire",
-    "item_double_circlet",
+    "item_double_branches",
+    "item_circlet",
+    "item_mantle",
 
     "item_bottle",
     "item_null_talisman",
     "item_magic_wand",
     "item_power_treads",
     "item_maelstrom",
-    "item_orchid",
-    "item_black_king_bar",--
+    "item_dragon_lance",
     "item_mjollnir",--
+    "item_black_king_bar",--
     "item_aghanims_shard",
     "item_hurricane_pike",--
-    "item_satanic",--
-    "item_bloodthorn",--
     "item_greater_crit",--
+    "item_satanic",--
     "item_moon_shard",
     "item_ultimate_scepter_2",
 }
@@ -105,12 +104,12 @@ sRoleItemsBuyList['pos_3'] = {
     "item_magic_wand",
     "item_power_treads",
     "item_maelstrom",
-    "item_rod_of_atos",  -- root + Sprout synergy for lockdown
+    "item_dragon_lance",
     "item_black_king_bar",--
     "item_mjollnir",--
     "item_aghanims_shard",
-    "item_assault",--
     "item_hurricane_pike",--
+    "item_assault",--
     "item_sheepstick",--
     "item_moon_shard",
     "item_ultimate_scepter_2",
@@ -145,7 +144,7 @@ sRoleItemsBuyList['pos_5'] = {
     "item_blood_grenade",
     "item_double_circlet",
 
-    "item_tranquil_boots",
+    "item_arcane_boots",
     "item_magic_wand",
     "item_urn_of_shadows",
     "item_solar_crest",--
@@ -153,9 +152,9 @@ sRoleItemsBuyList['pos_5'] = {
     "item_mekansm",
     "item_spirit_vessel",--
     "item_guardian_greaves",--
+    "item_glimmer_cape",--
     "item_ultimate_scepter",
     "item_orchid",
-    "item_heavens_halberd",--
     "item_bloodthorn",--
     "item_ultimate_scepter_2",
     "item_sheepstick",--
@@ -165,12 +164,18 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_black_king_bar",
-	"item_quelling_blade",
-	"item_null_talisman",
-	"item_ultimate_scepter",
-	"item_magic_wand",
-	"item_cyclone",
+    "item_black_king_bar",
+    "item_null_talisman",
+    "item_black_king_bar",
+    "item_bottle",
+    "item_black_king_bar",
+    "item_blight_stone",
+    "item_hurricane_pike",
+    "item_magic_wand",
+    "item_ultimate_scepter",
+    "item_magic_wand",
+    "item_sheepstick",
+    "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -270,7 +275,6 @@ function X.ConsiderSprout()
         return J.IsValidTarget(target)
             and not J.IsSuspiciousIllusion(target)
             and not target:HasModifier('modifier_hoodwink_scurry_active')
-            and not target:HasModifier('modifier_item_spider_legs_active')
             and not target:HasModifier('modifier_enigma_black_hole_pull')
             and not target:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not target:HasModifier('modifier_legion_commander_duel')
@@ -311,7 +315,7 @@ function X.ConsiderSprout()
             if J.IsValidHero(enemy)
             and J.CanCastOnMagicImmune(enemy)
             and J.IsInRange(bot, enemy, nCastRange)
-            and not J.IsInRange(bot, enemy, Sprout:GetSpecialValueInt('radius'))  -- don't trap self
+            and not J.IsInRange(bot, enemy, Sprout:GetSpecialValueInt('sprout_damage_radius'))  -- don't trap self
             and J.IsChasingTarget(enemy, bot)
             and bot:WasRecentlyDamagedByHero(enemy, 2.0) then
                 return BOT_ACTION_DESIRE_HIGH, enemy
@@ -598,9 +602,10 @@ function X.ConsiderSproutCall()
     -- Push/Defend: 4+ creeps
     if (J.IsPushing(bot) or J.IsDefending(bot))
     and nEnemyLaneCreeps and #nEnemyLaneCreeps >= 4
-    and J.CanBeAttacked(nEnemyLaneCreeps[1]) then
-        local loc = J.GetCenterOfUnits(nEnemyLaneCreeps)
-        return BOT_ACTION_DESIRE_HIGH, bot, loc
+    and J.IsValid(nEnemyLaneCreeps[1])
+    and J.CanBeAttacked(nEnemyLaneCreeps[1])
+    and J.IsInRange(bot, nEnemyLaneCreeps[1], nCastRange) then
+        return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1], nEnemyLaneCreeps[1]:GetLocation()
     end
 
     -- Farming: 3+ creeps or ancients
@@ -610,9 +615,11 @@ function X.ConsiderSproutCall()
         and (#nNeutralCreeps >= 3 or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep())) then
             return BOT_ACTION_DESIRE_HIGH, bot, bot:GetLocation()
         end
-        if nEnemyLaneCreeps and #nEnemyLaneCreeps >= 3 and J.CanBeAttacked(nEnemyLaneCreeps[1]) then
-            local loc = J.GetCenterOfUnits(nEnemyLaneCreeps)
-            return BOT_ACTION_DESIRE_HIGH, bot, loc
+        if nEnemyLaneCreeps and #nEnemyLaneCreeps >= 3
+        and J.IsValid(nEnemyLaneCreeps[1])
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        and J.IsInRange(bot, nEnemyLaneCreeps[1], nCastRange) then
+            return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1], nEnemyLaneCreeps[1]:GetLocation()
         end
     end
 
