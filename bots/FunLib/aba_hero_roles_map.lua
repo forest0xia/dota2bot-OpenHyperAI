@@ -628,8 +628,8 @@ ____exports.HeroRolesMap = {
         healer = 0
     },
     [HeroName.Lich] = {
-        carry = 1,
-        disabler = 0,
+        carry = 0,
+        disabler = 1,
         durable = 0,
         escape = 0,
         initiator = 0,

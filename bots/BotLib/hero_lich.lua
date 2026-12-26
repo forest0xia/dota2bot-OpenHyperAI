@@ -18,13 +18,13 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
 						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {10, 0},
+						['t20'] = {10, 0},
+						['t15'] = {0, 10},
 						['t10'] = {10, 0},
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},
+						{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -34,44 +34,46 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_4'] = {
+	"item_double_tango",
+	"item_faerie_fire",
 	"item_enchanted_mango",
 	"item_blood_grenade",
-	"item_priest_outfit",
-	"item_force_staff",
-	"item_mekansm",
+
+	"item_boots",
+	"item_magic_wand",
+	"item_tranquil_boots",
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_guardian_greaves",--
-	"item_hurricane_pike",--
---	"item_wraith_pact",
-	"item_shivas_guard",--
+	"item_blink",--
+	"item_force_staff",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_aeon_disk",--
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
-	"item_refresher",--
 	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_double_tango",
-    "item_faerie_fire",
-    "item_enchanted_mango",
-    "item_blood_grenade",
+	"item_double_tango",
+	"item_faerie_fire",
+	"item_enchanted_mango",
+	"item_blood_grenade",
 
-    "item_boots",
-    "item_urn_of_shadows", -- Alternative: item_essence_distiller (if not going spirit_vessel)
-    "item_tranquil_boots",
-	"item_pipe",
-    "item_spirit_vessel",--
-    "item_glimmer_cape",--
-    "item_pavise",
-    "item_solar_crest",--
-    "item_boots_of_bearing",--
-    "item_octarine_core",--
-    "item_sheepstick",--
-    "item_aghanims_shard",
-    "item_ultimate_scepter_2",
-    "item_moon_shard",
+	"item_boots",
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_glimmer_cape",--
+	"item_aghanims_shard",
+	"item_blink",--
+	"item_force_staff",--
+	"item_aeon_disk",--
+	"item_boots_of_bearing",--
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
+	"item_sheepstick",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -130,9 +132,8 @@ sRoleItemsBuyList['pos_1'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_aeon_disk", "item_magic_wand",
+	"item_ultimate_scepter", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -197,11 +198,11 @@ modifier_lich_chain_frost_thinker
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
-local abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+local abilityAS = bot:GetAbilityByName( 'lich_ice_spire' )
+local abilitySacrifice = bot:GetAbilityByName( 'lich_death_charge' )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 local talent1 = bot:GetAbilityByName( sTalentList[1] )
 local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local talent5 = bot:GetAbilityByName( sTalentList[5] )
 local talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 local castQDesire, castQTarget
@@ -209,6 +210,7 @@ local castWDesire, castWTarget
 local castEDesire, castETarget
 local castRDesire, castRTarget
 local castASDesire, castASTarget
+local castSacrificeDesire, castSacrificeTarget
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
@@ -235,6 +237,18 @@ function X.SkillsComplement()
 	if aether ~= nil then aetherRange = 200 end
 --	if talent1:IsTrained() then aetherRange = aetherRange + talent1:GetSpecialValueInt( "value" ) end
 
+
+	castASDesire, castASTarget, sMotive = X.ConsiderAS()
+	if ( castASDesire > 0 )
+	then
+		J.SetReportMotive( bDebugMode, sMotive )
+
+		J.SetQueuePtToINT( bot, true )
+
+		bot:ActionQueue_UseAbilityOnLocation( abilityAS, castASTarget )
+		return
+
+	end
 
 	castRDesire, castRTarget, sMotive = X.ConsiderR()
 	if ( castRDesire > 0 )
@@ -285,18 +299,14 @@ function X.SkillsComplement()
 		end
 		return
 	end
-	
-	
-	castASDesire, castASTarget, sMotive = X.ConsiderAS()
-	if ( castASDesire > 0 )
+
+	castSacrificeDesire, castSacrificeTarget, sMotive = X.ConsiderSacrifice()
+	if ( castSacrificeDesire > 0 )
 	then
 		J.SetReportMotive( bDebugMode, sMotive )
 
-		J.SetQueuePtToINT( bot, true )
-
-		bot:ActionQueue_UseAbilityOnLocation( abilityAS, castASTarget )
+		bot:ActionQueue_UseAbilityOnEntity( abilitySacrifice, castSacrificeTarget )
 		return
-
 	end
 
 
@@ -316,7 +326,7 @@ function X.ConsiderQ()
 
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nMainDamage = nSkillLV * 50
+	local nMainDamage = abilityQ:GetSpecialValueInt( 'damage' )
 	local nAoeDamage = abilityQ:GetSpecialValueInt( "aoe_damage" )
 	if talent2:IsTrained() then nAoeDamage = nAoeDamage + talent2:GetSpecialValueInt( 'value' ) end
 	local nDamage = nMainDamage + nAoeDamage
@@ -521,7 +531,7 @@ function X.ConsiderQ()
 		and J.IsAllowedToSpam( bot, 30 )
 		and nSkillLV >= 3
 		and #hEnemyList == 0
-		and #hAllyList <= 1 or J.IsCore(bot)
+		and ( #hAllyList <= 1 or J.IsCore(bot) )
 	then
 		local nEnemyCreeps = bot:GetNearbyLaneCreeps( 999, true )
 		local nAllyCreeps = bot:GetNearbyLaneCreeps( 888, false )
@@ -834,6 +844,19 @@ function X.ConsiderW()
 
 	end
 
+	--冰柱治疗/护盾 (Frost Shield heals Ice Spire 1 pip per tick)
+	for _, unit in pairs( GetUnitList( UNIT_LIST_ALLIES ) or {} )
+	do
+		if J.IsValid( unit )
+			and unit:GetUnitName() == 'npc_dota_lich_ice_spire'
+			and J.IsInRange( bot, unit, nCastRange )
+			and not unit:HasModifier( 'modifier_lich_frost_shield' )
+			and unit:GetHealth() < unit:GetMaxHealth()
+		then
+			return BOT_ACTION_DESIRE_HIGH, unit, "W-治疗冰柱"
+		end
+	end
+
 	return BOT_ACTION_DESIRE_NONE
 
 
@@ -954,7 +977,6 @@ function X.ConsiderR()
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetSpecialValueInt( 'damage' )
-	if talent5:IsTrained() then nDamage = nDamage + talent5:GetSpecialValueInt( 'value' ) end
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 50, true, BOT_MODE_NONE )
 
@@ -1006,7 +1028,18 @@ function X.ConsiderR()
 		then
 			local nEnemyCreepList = botTarget:GetNearbyCreeps( nRadius * 1.9, false )
 			local nEnemyHeroList = J.GetNearbyHeroes(botTarget,  nRadius * 1.9, false, BOT_MODE_NONE )
-			if #nEnemyCreepList >= 2 or #nEnemyHeroList >= 2 or nHP < 0.28
+			local bHasNearbySpire = false
+			for _, unit in pairs( GetUnitList( UNIT_LIST_ALLIES ) or {} )
+			do
+				if J.IsValid( unit )
+					and unit:GetUnitName() == 'npc_dota_lich_ice_spire'
+					and J.IsInRange( botTarget, unit, nRadius * 1.9 )
+				then
+					bHasNearbySpire = true
+					break
+				end
+			end
+			if #nEnemyCreepList >= 2 or #nEnemyHeroList >= 2 or bHasNearbySpire or nHP < 0.28
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget, 'R-攻击:'..J.Chat.GetNormName( botTarget )
 			end
@@ -1042,16 +1075,52 @@ end
 
 function X.ConsiderAS()
 
-	if not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable() 
+	if abilityAS == nil
+		or not abilityAS:IsTrained()
+		or not abilityAS:IsFullyCastable()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nRadius = 500
-	local nCastRange = abilityAS:GetCastRange()
+	local nRadius = abilityAS:GetSpecialValueInt( 'aura_radius' )
+	if nRadius <= 0 then nRadius = 550 end
+	local nCastRange = abilityAS:GetCastRange() + aetherRange
 	local nCastPoint = abilityAS:GetCastPoint()
 	local nManaCost = abilityAS:GetManaCost()
+
+	-- Chain Frost combo: drop Ice Spire for an isolated enemy hero in Chain Frost range
+	if abilityR ~= nil and abilityR:IsFullyCastable()
+	then
+		local nComboRange = math.min( nCastRange, abilityR:GetCastRange() + aetherRange )
+		local nJumpRange = abilityR:GetSpecialValueInt( 'jump_range' )
+		if nJumpRange <= 0 then nJumpRange = 600 end
+		local nInComboEnemyList = J.GetNearbyHeroes( bot, nComboRange, true, BOT_MODE_NONE )
+		for _, npcEnemy in pairs( nInComboEnemyList )
+		do
+			if J.IsValidHero( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnTargetAdvanced( npcEnemy )
+			then
+				local nNearbyCreeps = npcEnemy:GetNearbyCreeps( nJumpRange * 0.95, false )
+				local nNearbyHeroes = J.GetNearbyHeroes( npcEnemy, nJumpRange * 0.95, false, BOT_MODE_NONE )
+				local bHasNearbySpire = false
+				for _, unit in pairs( GetUnitList( UNIT_LIST_ALLIES ) or {} )
+				do
+					if J.IsValid( unit )
+						and unit:GetUnitName() == 'npc_dota_lich_ice_spire'
+						and J.IsInRange( npcEnemy, unit, nJumpRange * 0.95 )
+					then
+						bHasNearbySpire = true
+						break
+					end
+				end
+				if #nNearbyCreeps < 2 and #nNearbyHeroes < 2 and not bHasNearbySpire
+				then
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), "AS-配合大招弹射:"..J.Chat.GetNormName( npcEnemy )
+				end
+			end
+		end
+	end
 
 	if J.IsRetreating( bot )
 	then
@@ -1082,11 +1151,88 @@ function X.ConsiderAS()
 			and J.IsInRange( bot, targetHero, nCastRange )
 			and J.CanCastOnNonMagicImmune( targetHero )
 		then
-			return BOT_ACTION_DESIRE_HIGH, targetHero:GetLocation()
+			local bHasNearbySpire = false
+			for _, unit in pairs( GetUnitList( UNIT_LIST_ALLIES ) or {} )
+			do
+				if J.IsValid( unit )
+					and unit:GetUnitName() == 'npc_dota_lich_ice_spire'
+					and J.IsInRange( targetHero, unit, nRadius )
+				then
+					bHasNearbySpire = true
+					break
+				end
+			end
+			if not bHasNearbySpire
+			then
+				return BOT_ACTION_DESIRE_HIGH, targetHero:GetLocation()
+			end
 		end
 	end
 	
 	return BOT_ACTION_DESIRE_NONE, 0
+
+end
+
+
+function X.ConsiderSacrifice()
+
+	if abilitySacrifice == nil
+		or not abilitySacrifice:IsFullyCastable()
+	then
+		return BOT_ACTION_DESIRE_NONE, nil
+	end
+
+	if J.IsRetreating( bot )
+	then
+		return BOT_ACTION_DESIRE_NONE, nil
+	end
+
+	-- Bot VM GetCurrentCharges is items-only (see hero_sniper.lua); IsFullyCastable() already
+	-- requires >= 1 charge, and pcall guards max-charge detection if charges are ever exposed.
+	local nCharges = nil
+	if abilitySacrifice.GetCurrentCharges ~= nil
+	then
+		local ok, val = pcall( function() return abilitySacrifice:GetCurrentCharges() end )
+		if ok and type( val ) == 'number'
+		then
+			nCharges = val
+		end
+	end
+
+	local bAtMaxCharges = ( nCharges ~= nil and nCharges >= 3 )
+	local nMissingMana = bot:GetMaxMana() - bot:GetMana()
+	if not bAtMaxCharges and nMissingMana <= bot:GetMaxMana() * 0.25
+	then
+		return BOT_ACTION_DESIRE_NONE, nil
+	end
+
+	local nCastRange = abilitySacrifice:GetCastRange()
+	if nCastRange == nil or nCastRange <= 0 then nCastRange = 700 end
+	nCastRange = nCastRange + aetherRange
+
+	local nAllyLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, false )
+	local hBestCreep = nil
+	local nHighestHP = 0
+	for _, creep in pairs( nAllyLaneCreeps )
+	do
+		if J.IsValid( creep )
+			and creep:CanBeSeen()
+			and not creep:IsAncientCreep()
+			and not J.IsKeyWordUnit( 'siege', creep )
+			and J.GetHP( creep ) >= 0.5
+			and creep:GetHealth() > nHighestHP
+		then
+			nHighestHP = creep:GetHealth()
+			hBestCreep = creep
+		end
+	end
+
+	if hBestCreep ~= nil
+	then
+		return BOT_ACTION_DESIRE_HIGH, hBestCreep, "Sacrifice-回蓝"
+	end
+
+	return BOT_ACTION_DESIRE_NONE, nil
 
 end
 
