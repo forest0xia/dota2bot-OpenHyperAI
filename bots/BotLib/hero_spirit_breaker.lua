@@ -60,7 +60,7 @@ sRoleItemsBuyList['pos_4'] = {
     "item_boots",
     "item_magic_wand",
     "item_wind_lace",
-    "item_phase_boots",
+    "item_tranquil_boots",
     "item_ancient_janggo",
     "item_invis_sword",
     "item_cyclone",
@@ -101,12 +101,6 @@ X['sSellList'] = {
 
 	"item_consecrated_wraps",
 	"item_bracer",
-
-	"item_cyclone",
-	"item_wind_lace",
-
-	"item_silver_edge",
-	"item_magic_wand",
 
 	"item_black_king_bar",
 	"item_magic_wand",
@@ -243,6 +237,7 @@ function X.ConsiderChargeOfDarkness()
             do
                 if J.IsValidHero(enemyHero)
                 and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
                 and not J.IsSuspiciousIllusion(enemyHero)
                 and not J.IsLocationInChrono(enemyHero:GetLocation())
                 then
@@ -496,13 +491,15 @@ end
 
 function X.ConsiderNetherStrike()
     if not NetherStrike:IsFullyCastable()
+    or bot:IsRooted()
     or bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
     local nCastRange = NetherStrike:GetCastRange()
-	local nDamage = NetherStrike:GetAbilityDamage()
+    local nDamage = NetherStrike:GetSpecialValueInt('damage')
+    if nDamage == nil or nDamage <= 0 then nDamage = 50 + NetherStrike:GetLevel() * 100 end
 
     for _, enemyHero in pairs(nInRangeEnemy)
     do
@@ -570,8 +567,7 @@ function X.ConsiderNetherStrike()
 end
 
 function X.ConsiderPlanarPocket()
-    if not PlanarPocket:IsTrained()
-    or not PlanarPocket:IsFullyCastable()
+    if not J.CanCastAbility(PlanarPocket)
     or bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
     then
         return BOT_ACTION_DESIRE_NONE, nil
