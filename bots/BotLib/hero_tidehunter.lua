@@ -51,9 +51,9 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_black_king_bar",--
 	"item_aghanims_shard",
 	"item_shivas_guard",--
+	"item_ultimate_scepter_2",
 	"item_refresher",--
 	"item_overwhelming_blink",--
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -156,9 +156,6 @@ X['sSellList'] = {
 
 	"item_shivas_guard",
 	"item_soul_ring",
-
-	"item_refresher",
-	"item_magic_wand",
 
 	"item_satanic",
 	"item_vladmir",
@@ -400,8 +397,20 @@ function X.ConsiderQ()
 		local nLocationAoE = bot:FindAoELocation( true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0 )
 		if nLocationAoE.count >= 2
 		then
-			sCastMotive = 'Q-A杖团战AOE'..nLocationAoE.count
-			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, sCastMotive
+			local nInRangeEnemy = J.GetEnemiesNearLoc( nLocationAoE.targetloc, nRadius )
+			local nValidCount = 0
+			for _, npcEnemy in pairs( nInRangeEnemy )
+			do
+				if J.CanCastOnNonMagicImmune( npcEnemy )
+				then
+					nValidCount = nValidCount + 1
+				end
+			end
+			if nValidCount >= 2
+			then
+				sCastMotive = 'Q-A杖团战AOE'..nValidCount
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, sCastMotive
+			end
 		end
 	end
 	
@@ -857,9 +866,7 @@ function X.ConsiderR()
 end
 
 function X.ConsiderDeadInTheWater()
-	if DeadInTheWater == nil
-	or not DeadInTheWater:IsTrained()
-	or not DeadInTheWater:IsFullyCastable()
+	if not J.CanCastAbility(DeadInTheWater)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
