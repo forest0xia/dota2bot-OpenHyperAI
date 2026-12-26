@@ -42,9 +42,9 @@ sRoleItemsBuyList['pos_2'] = {
     "item_aghanims_shard",
     "item_black_king_bar",--
     "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
     "item_shivas_guard",--
     "item_travel_boots",
-    "item_ultimate_scepter_2",
     "item_octarine_core",--
     "item_travel_boots_2",--
 }
@@ -64,9 +64,9 @@ sRoleItemsBuyList['pos_3'] = {
     "item_aghanims_shard",
     "item_black_king_bar",--
     "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
     "item_shivas_guard",--
     "item_travel_boots",
-    "item_ultimate_scepter_2",
     "item_octarine_core",--
     "item_travel_boots_2",--
 }
@@ -80,11 +80,20 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_ultimate_scepter",
+	"item_mage_slayer",
+	"item_quelling_blade",
+
+	"item_kaya_and_sange",
 	"item_magic_wand",
 
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_shivas_guard",
+	"item_spirit_vessel",
+
 	"item_travel_boots",
-	"item_quelling_blade",
+	"item_phase_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -154,6 +163,12 @@ function X.SkillsComplement()
 		bot:Action_UseAbilityOnLocation(FireRemnant, FireRemnantLocation)
 		remnantCastTime = DotaTime()
 		local nSpeed = bot:GetCurrentMovementSpeed() * (FireRemnant:GetSpecialValueInt('speed_multiplier') / 100)
+		if bot:HasScepter()
+		then
+			local nScepterMult = FireRemnant:GetSpecialValueFloat('scepter_speed_multiplier')
+			if nScepterMult == nil or nScepterMult <= 0 then nScepterMult = 2 end
+			nSpeed = nSpeed * nScepterMult
+		end
 		if nSpeed ~= nil and nSpeed > 0
 		then
 			remnantActivateGap = GetUnitToLocationDistance(bot, FireRemnantLocation) / nSpeed
@@ -289,6 +304,7 @@ end
 
 function X.ConsiderSleightOfFist()
 	if not SleightOfFist:IsFullyCastable()
+	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -297,7 +313,9 @@ function X.ConsiderSleightOfFist()
 	local nCastRange = SleightOfFist:GetCastRange()
 	local nCastPoint = SleightOfFist:GetCastPoint()
 	local nManaCost = SleightOfFist:GetManaCost()
-	local nDamage = bot:GetAttackDamage() + SleightOfFist:GetSpecialValueInt('bonus_hero_damage')
+	local nAttackEffectiveness = SleightOfFist:GetSpecialValueInt('attack_effectiveness')
+	if nAttackEffectiveness == nil or nAttackEffectiveness <= 0 then nAttackEffectiveness = 80 end
+	local nDamage = bot:GetAttackDamage() * (nAttackEffectiveness / 100) + SleightOfFist:GetSpecialValueInt('bonus_hero_damage')
 	local nAbilityLevel = SleightOfFist:GetLevel()
 	local botTarget = J.GetProperTarget(bot)
 
@@ -347,7 +365,7 @@ function X.ConsiderSleightOfFist()
 		and J.CanCastOnMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
 		and not J.IsSuspiciousIllusion(botTarget)
-		and not botTarget:HasModifier('modifier_faceless_void_chronosphere')
+		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		then
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 			and ((#nInRangeAlly >= #nInRangeEnemy) or (#nInRangeEnemy > #nInRangeAlly and J.WeAreStronger(bot, 1000)))
@@ -392,7 +410,7 @@ function X.ConsiderSleightOfFist()
 	if J.IsLaning(bot) and J.AllowedToSpam(bot, nManaCost)
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-		local creepDamage = bot:GetAttackDamage()
+		local creepDamage = bot:GetAttackDamage() * (nAttackEffectiveness / 100)
 
 		for _, creep in pairs(nEnemyLaneCreeps)
 		do
@@ -497,6 +515,7 @@ end
 
 function X.ConsiderActivateFireRemnant()
 	if not ActivateFireRemnant:IsFullyCastable()
+	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -605,6 +624,12 @@ function X.ConsiderFireRemnant()
 	local nCastPoint = FireRemnant:GetCastPoint()
 	local nDamage = FireRemnant:GetSpecialValueInt('damage')
 	local nSpeed = bot:GetCurrentMovementSpeed() * (FireRemnant:GetSpecialValueInt('speed_multiplier') / 100)
+	if bot:HasScepter()
+	then
+		local nScepterMult = FireRemnant:GetSpecialValueFloat('scepter_speed_multiplier')
+		if nScepterMult == nil or nScepterMult <= 0 then nScepterMult = 2 end
+		nSpeed = nSpeed * nScepterMult
+	end
 	local botTarget = J.GetProperTarget(bot)
 
 	if nCastRange > 1600 then nCastRange = 1600 end
@@ -616,7 +641,7 @@ function X.ConsiderFireRemnant()
 		and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
 		and not J.IsSuspiciousIllusion(enemyHero)
 		and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
-		and not enemyHero:HasModifier('modifier_faceless_void_chronosphere')
+		and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		and GetUnitToUnitDistance(bot, enemyHero) > bot:GetAttackRange() - 25
 		then
 			local nDelay = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
@@ -632,7 +657,7 @@ function X.ConsiderFireRemnant()
 		and J.IsInRange(bot, botTarget, nCastRange)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-		and not botTarget:HasModifier('modifier_faceless_void_chronosphere')
+		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		then
 			local nInRangeAlly = J.GetNearbyHeroes(botTarget, nCastRange + 100, false, BOT_MODE_NONE)
 			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, nCastRange, true, BOT_MODE_NONE)
@@ -687,7 +712,7 @@ function X.ConsiderSleightChains()
 			and not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 75)
 			and not J.IsSuspiciousIllusion(botTarget)
 			and not J.IsDisabled(botTarget)
-			and not botTarget:HasModifier('modifier_faceless_void_chronosphere')
+			and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 			then
 				if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 				and ((#nInRangeAlly >= #nInRangeEnemy) or (#nInRangeEnemy > #nInRangeAlly and J.WeAreStronger(bot, 1000)))
@@ -726,6 +751,7 @@ end
 function CanDoSleightChains()
 	if SleightOfFist:IsFullyCastable()
     and SearingChains:IsFullyCastable()
+    and not bot:IsRooted()
     then
         local manaCost = SleightOfFist:GetManaCost() + SearingChains:GetManaCost()
 
