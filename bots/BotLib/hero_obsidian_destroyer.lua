@@ -40,11 +40,10 @@ sRoleItemsBuyList['pos_2'] = {
     "item_hurricane_pike",--
     "item_devastator",--
     "item_sheepstick",--
-    "item_ultimate_scepter",--
+    "item_ultimate_scepter_2",
     "item_travel_boots",
     "item_swift_blink",--
     "item_moon_shard",
-    "item_ultimate_scepter_2",
     "item_travel_boots_2",--
 }
 
@@ -59,8 +58,17 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_dragon_lance",
     "item_null_talisman",
+
+    "item_black_king_bar",
+    "item_null_talisman",
+
+    "item_devastator",
     "item_magic_wand",
+
+    "item_travel_boots",
+    "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -169,6 +177,11 @@ function X.ConsiderArcaneOrb()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
+    if bot:GetMana() < GetSpellManaReserve() or J.GetMP(bot) < 0.20
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
     local nMul = ArcaneOrb:GetSpecialValueInt('mana_pool_damage_pct') / 100
     local nDamage = bot:GetAttackDamage() + bot:GetMana() * nMul
     local nAttackRange = bot:GetAttackRange()
@@ -180,6 +193,7 @@ function X.ConsiderArcaneOrb()
         local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
 
 		if J.IsValidTarget(weakestTarget)
+        and J.CanCastOnNonMagicImmune(weakestTarget)
         and not J.IsSuspiciousIllusion(weakestTarget)
         and not weakestTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not weakestTarget:HasModifier('modifier_dazzle_shallow_grave')
@@ -491,6 +505,8 @@ function X.ConsiderSanitysEclipse()
         then
             local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
             local nValidCount = 0
+            local nKillCount = 0
+            local nTotalDamage = 0
             for _, enemyHero in pairs(nInRangeEnemy)
             do
                 if J.IsValidTarget(enemyHero)
@@ -501,10 +517,18 @@ function X.ConsiderSanitysEclipse()
                 and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
                 then
                     nValidCount = nValidCount + 1
+                    local nManaDiff = math.max(0, bot:GetMaxMana() - enemyHero:GetMaxMana())
+                    local nTargetDamage = nBaseDamage + nManaDiff * nMultiplier
+                    nTotalDamage = nTotalDamage + nTargetDamage
+                    if J.CanKillTarget(enemyHero, nTargetDamage, DAMAGE_TYPE_MAGICAL)
+                    then
+                        nKillCount = nKillCount + 1
+                    end
                 end
             end
 
             if nValidCount >= 2
+            and (nKillCount >= 1 or nTotalDamage >= 900)
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
@@ -551,10 +575,6 @@ function X.ConsiderObjurgation()
     then
         return BOT_ACTION_DESIRE_NONE
     end
-
-    local nBarrierPct = Objurgation:GetSpecialValueFloat('mana_to_barrier') / 100
-    local nBarrierFlat = Objurgation:GetSpecialValueFloat('barrier_flat')
-    local nBarrier = nBarrierFlat + bot:GetMana() * nBarrierPct
 
     if J.IsInTeamFight(bot, 1200)
     then
