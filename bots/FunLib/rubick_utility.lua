@@ -91,7 +91,7 @@ function X.ConsiderStolenSpell(ability)
         if type(castTarget) == "table" then
             bot:ActionQueue_UseAbilityOnEntity(ability, castTarget)
             return true
-        elseif not abilityProps.isForUnitTarget and (abilityProps.isForSinglePoint or abilityProps.isForAOE) then
+        elseif not abilityProps.isForUnitTarget and not abilityProps.isForNoTarget and (abilityProps.isForSinglePoint or abilityProps.isForAOE) then
             bot:ActionQueue_UseAbilityOnLocation(ability, castTarget)
             return true
         elseif abilityProps.isForUnitTarget then
@@ -122,12 +122,12 @@ function X.ConsiderSpellBehavior(ability, props)
 
             if props.isForAOE and not props.isForUnitTarget and not props.isForNoTarget then
                 local aoeRadius = props.aoeRadius > 0 and props.aoeRadius or nRadius
-                local nCanHurtEnemyAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, aoeRadius, 0, 0)
+                local nCanHurtEnemyAoE = bot:FindAoELocation(true, true, bot:GetLocation(), math.min(nCastRange, 1600), aoeRadius, 0, 0)
                 if nCanHurtEnemyAoE.count >= 2 then
                     return BOT_ACTION_DESIRE_HIGH, nCanHurtEnemyAoE.targetloc, "打架"
                 end
             end
-            if not props.isForUnitTarget and (props.isForSinglePoint or props.isForAOE) then
+            if not props.isForUnitTarget and not props.isForNoTarget and (props.isForSinglePoint or props.isForAOE) then
                 return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), "打架"
             end
             if props.isForUnitTarget then

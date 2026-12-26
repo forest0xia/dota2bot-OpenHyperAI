@@ -40,10 +40,10 @@ sRoleItemsBuyList['pos_2'] = {
     "item_aether_lens",
     "item_travel_boots",
     "item_cyclone",
-    "item_ultimate_scepter",
-    "item_octarine_core",--
     "item_aghanims_shard",
+    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_octarine_core",--
     "item_shivas_guard",
     "item_travel_boots_2",--
     "item_wind_waker",--
@@ -62,17 +62,14 @@ sRoleItemsBuyList['pos_5'] = {
     "item_essence_distiller",
     "item_glimmer_cape",--
     "item_aether_lens",
-    "item_blink",
     "item_aghanims_shard",
     "item_consecrated_wraps",
     "item_force_staff",--
-    "item_aeon_disk",
     "item_ultimate_scepter",
-    "item_octarine_core",--
-    "item_arcane_blink",--
     "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_guardian_greaves",--
     "item_moon_shard",
-    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_4'] = {
@@ -89,12 +86,12 @@ sRoleItemsBuyList['pos_4'] = {
     "item_aether_lens",
     "item_aghanims_shard",
     "item_consecrated_wraps",
-    "item_force_staff",--
     "item_aeon_disk",
     "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
     "item_octarine_core",--
     "item_arcane_blink",--
-    "item_ultimate_scepter_2",
+    "item_guardian_greaves",--
     "item_moon_shard",
 }
 sRoleItemsBuyList['pos_1'] = {
@@ -146,14 +143,26 @@ sRoleItemsBuyList['pos_3'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_ultimate_scepter",
+	"item_travel_boots",
+	"item_bottle",
+
+	"item_consecrated_wraps",
 	"item_magic_wand",
 
 	"item_aeon_disk",
 	"item_magic_wand",
 
+	"item_aeon_disk",
+	"item_essence_distiller",
+
+	"item_force_staff",
+	"item_essence_distiller",
+
 	"item_octarine_core",
-	"item_arcane_boots",
+	"item_essence_distiller",
+
+	"item_ultimate_scepter",
+	"item_magic_wand",
 
 	"item_travel_boots_2",
 	"item_arcane_boots",
@@ -740,10 +749,12 @@ function X.ConsiderSpellSteal()
             return BOT_ACTION_DESIRE_NONE, nil
         end
     end
-    if StolenSpell1 ~= nil and StolenSpell1:GetCooldownTimeRemaining() < 5 and StolenSpell1:GetAbilityDamage() >= 280 then
+    if StolenSpell1 ~= nil and StolenSpell1:GetCooldownTimeRemaining() < 5
+        and math.max(StolenSpell1:GetAbilityDamage() or 0, StolenSpell1:GetSpecialValueInt('damage') or 0) >= 280 then
         return BOT_ACTION_DESIRE_NONE, nil
     end
-    if StolenSpell2 ~= nil and StolenSpell2:GetCooldownTimeRemaining() < 5 and StolenSpell2:GetAbilityDamage() >= 280 then
+    if StolenSpell2 ~= nil and StolenSpell2:GetCooldownTimeRemaining() < 5
+        and math.max(StolenSpell2:GetAbilityDamage() or 0, StolenSpell2:GetSpecialValueInt('damage') or 0) >= 280 then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
