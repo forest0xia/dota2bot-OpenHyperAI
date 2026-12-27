@@ -31,7 +31,6 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
-local sRandomItem_1 = RandomInt( 1, 9 ) > 5 and "item_monkey_king_bar" or "item_abyssal_blade"
 local sAbyssalBloodthorn = RandomInt( 1, 9 ) > 4 and "item_bloodthorn" or "item_butterfly"
 
 local sRoleItemsBuyList = {}
@@ -48,15 +47,14 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_power_treads",
 	"item_diffusal_blade",
 	"item_manta",--
-	"item_heart",--
-	"item_skadi",--
 	"item_ultimate_scepter",
+	"item_aghanims_shard",
+	"item_skadi",--
+	"item_heart",--
 	"item_disperser",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	sRandomItem_1,--
 	sAbyssalBloodthorn,--
-	"item_aghanims_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -71,8 +69,14 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
+	"item_manta",
 	"item_quelling_blade",
+
+	"item_ultimate_scepter",
+	"item_magic_wand",
+
+	"item_skadi",
+	"item_wraith_band",
 
 }
 
@@ -129,18 +133,13 @@ modifier_phantom_lancer_juxtapose_illusion
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
-local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent4 = bot:GetAbilityByName( sTalentList[4] )
-local talent5 = bot:GetAbilityByName( sTalentList[5] )
 
 
 local castQDesire, castQTarget
 local castWDesire, castWLocation
-local castRDesire
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
-local talent4Damage = 0
 local aetherRange = 0
 
 local boostRange = 0
@@ -152,9 +151,6 @@ function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
-	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent4 = bot:GetAbilityByName( sTalentList[4] )
-	talent5 = bot:GetAbilityByName( sTalentList[5] )
 
 	if J.CanNotUseAbility( bot )
 		or bot:IsInvisible()
@@ -163,7 +159,6 @@ function X.SkillsComplement()
 
 
 	nKeepMana = 400
-	talent4Damage = 0
 	aetherRange = 0
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
@@ -174,8 +169,6 @@ function X.SkillsComplement()
 
 
 	if (abilityE ~= nil and not abilityE:IsNull() and abilityE:IsTrained()) then boostRange = abilityE:GetSpecialValueInt( "max_distance" ) end
---	if talent4:IsTrained() then talent4Damage = talent4:GetSpecialValueInt( "value" ) end
-	if (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) then boostRange = boostRange + talent5:GetSpecialValueInt( "value" ) end
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
 
@@ -202,46 +195,6 @@ function X.SkillsComplement()
 		bot:ActionQueue_UseAbilityOnLocation( abilityW, castWLocation )
 		return
 	end
-	
-	castRDesire, sMotive = X.ConsiderR()
-	if ( castRDesire > 0 )
-	then
-		J.SetReportMotive( bDebugMode, sMotive )
-
-		J.SetQueuePtToINT( bot, false )
-
-		bot:ActionQueue_UseAbility( abilityR )
-		return
-	end
-
-end
-
-function X.ConsiderR()
-
-	if not J.CanCastAbility(abilityR)
-		or not bot:HasScepter()
-		or true
-	then
-		return BOT_ACTION_DESIRE_NONE
-	end
-
-	if J.IsRetreating(bot)
-	and J.GetHP(bot) < 0.4
-	then
-		return BOT_ACTION_DESIRE_HIGH
-	end
-
-	if J.IsGoingOnSomeone( bot )
-	then
-		if J.IsValidHero( botTarget )
-		and J.IsInRange( bot, botTarget, 1200 )
-		and not J.IsInRange( bot, botTarget, 650 )
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-	return BOT_ACTION_DESIRE_NONE
 
 end
 
@@ -448,7 +401,6 @@ function X.ConsiderW()
 
 	--打架
 	if J.IsGoingOnSomeone( bot )
-		and not bot:HasModifier( 'modifier_phantom_lancer_phantom_edge_agility' )
 	then
 		if J.IsValidHero( botTarget )
 			and J.CanCastOnMagicImmune( botTarget )
@@ -555,14 +507,16 @@ function X.IsEnemyCastAbility()
 			then
 				local nAbilityBehavior = nAbility:GetBehavior()
 				local sAbilityName = nAbility:GetName()
-				if nAbilityBehavior ~= ABILITY_BEHAVIOR_UNIT_TARGET
+				if type( nAbilityBehavior ) == "number"
+					and bit.band( nAbilityBehavior, ABILITY_BEHAVIOR_UNIT_TARGET ) == 0
 					and ( npcEnemy:IsBot() or npcEnemy:GetLevel() >= 5 )
-					and sIgnoreAbilityIndex[sAbilityName] ~= true 
+					and sIgnoreAbilityIndex[sAbilityName] ~= true
 				then
 					return true
 				end
 
-				if nAbilityBehavior == ABILITY_BEHAVIOR_UNIT_TARGET
+				if type( nAbilityBehavior ) == "number"
+					and bit.band( nAbilityBehavior, ABILITY_BEHAVIOR_UNIT_TARGET ) ~= 0
 					and not npcEnemy:IsBot()
 					and npcEnemy:GetLevel() >= 6
 					and not J.IsAllyUnitSpell( sAbilityName )
