@@ -37,6 +37,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_power_treads",
     "item_dragon_lance",
     "item_manta",--
+    "item_aghanims_shard",
     "item_skadi",--
     "item_black_king_bar",--
     "item_greater_crit",--
@@ -44,7 +45,6 @@ sRoleItemsBuyList['pos_1'] = {
     "item_force_staff",
     "item_hurricane_pike",--
     "item_moon_shard",
-    "item_aghanims_shard",
     "item_ultimate_scepter_2",
 }
 
@@ -59,10 +59,10 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_manta", "item_quelling_blade",
+	"item_skadi", "item_wraith_band",
+	"item_black_king_bar", "item_magic_wand",
+	"item_butterfly", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -375,11 +375,14 @@ function X.ConsiderSunder()
 	local nCastRange = Sunder:GetCastRange()
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-	local nSunderTarget = J.GetMostHPPercent(nEnemyHeroes, true)
+	local nSunderTarget = J.GetMostHPPercent(nEnemyHeroes, false)
 
 	if J.GetHP(bot) < 0.35
-	and nSunderTarget ~= nil
+	and J.IsValidHero(nSunderTarget)
+	and J.CanCastOnTargetAdvanced(nSunderTarget)
+	and J.GetHP(nSunderTarget) > J.GetHP(bot) + 0.2
 	and not J.IsSuspiciousIllusion(nSunderTarget)
+	and not nSunderTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 	then
 		return BOT_ACTION_DESIRE_HIGH, nSunderTarget
 	end
@@ -394,12 +397,13 @@ function X.ConsiderDemonZeal()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-    local nHealthCost = bot:GetHealth() * DemonZeal:GetSpecialValueFloat('value')
-    local nRadius = bot:GetAttackRange() + (Metamorphosis ~= nil and not Metamorphosis:IsNull() and Metamorphosis:GetSpecialValueInt('bonus_range') or 0)
+    local nHealthCost = bot:GetHealth() * (DemonZeal:GetSpecialValueFloat('health_cost_pct') / 100)
+    local nRadius = bot:GetAttackRange() + 300
 	local botTarget = J.GetProperTarget(bot)
 
 	if (((bot:GetHealth() - nHealthCost) / bot:GetMaxHealth()) > 0.5)
-	and bot:HasModifier('modifier_terrorblade_metamorphosis_transform')
+	and not bot:HasModifier('modifier_terrorblade_metamorphosis')
+	and not bot:HasModifier('modifier_terrorblade_metamorphosis_transform')
 	then
 		if J.IsInTeamFight(bot, 1200)
 		then
@@ -438,6 +442,7 @@ end
 function X.ConsiderTerrorWave()
 	if not bot:HasScepter()
     or not J.CanCastAbility(TerrorWave)
+	or bot:HasModifier('modifier_terrorblade_metamorphosis')
 	or bot:HasModifier('modifier_terrorblade_metamorphosis_transform')
 	then
 		return BOT_ACTION_DESIRE_NONE
