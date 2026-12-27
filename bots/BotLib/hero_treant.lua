@@ -38,8 +38,6 @@ sRoleItemsBuyList['pos_4'] = {
     "item_lotus_orb",--
 	"item_gungir",--
     "item_wind_waker",--
-    -- "item_ultimate_scepter_2",
-    "item_ultimate_scepter",
     "item_overwhelming_blink",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -60,8 +58,8 @@ sRoleItemsBuyList['pos_5'] = {
     "item_aghanims_shard",
     "item_blink",
     "item_glimmer_cape",--
-    "item_maelstrom",
-	"item_gungir",--
+    "item_pavise",
+    "item_solar_crest",--
     "item_sheepstick",--
     "item_overwhelming_blink",--
     "item_ultimate_scepter_2",
@@ -82,8 +80,7 @@ sRoleItemsBuyList['pos_3'] = {
     "item_blink",
     "item_glimmer_cape",--
     "item_pipe",--
-    "item_maelstrom",
-	"item_gungir",--
+    "item_gungir",--
     "item_sheepstick",--
     "item_overwhelming_blink",--
     "item_ultimate_scepter_2",
@@ -111,10 +108,10 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+    "item_black_king_bar", "item_quelling_blade",
+    "item_pipe", "item_magic_wand",
+    "item_glimmer_cape", "item_magic_wand",
+    "item_sheepstick", "item_wind_lace",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -129,8 +126,6 @@ X['bDeafaultItem'] = false
 function X.MinionThink(hMinionUnit)
 	Minion.MinionThink(hMinionUnit)
 end
-
-local bLeechSeedGround = false
 
 local NaturesGrasp      = bot:GetAbilityByName('treant_natures_grasp')
 local LeechSeed         = bot:GetAbilityByName('treant_leech_seed')
@@ -184,13 +179,7 @@ function X.SkillsComplement()
     LeechSeedDesire, LeechSeedTarget = X.ConsiderLeechSeed()
     if LeechSeedDesire > 0
     then
-        if bLeechSeedGround then
-            bot:Action_UseAbilityOnLocation(LeechSeed, LeechSeedTarget)
-            bLeechSeedGround = false
-            return
-        else
-            bot:Action_UseAbilityOnEntity(LeechSeed, LeechSeedTarget)
-        end
+        bot:Action_UseAbilityOnEntity(LeechSeed, LeechSeedTarget)
         return
     end
 
@@ -353,24 +342,11 @@ function X.ConsiderLeechSeed()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nCastRange = J.GetProperCastRange(false, bot, LeechSeed:GetCastRange())
+    local nCastRange = math.max(LeechSeed:GetCastRange(), bot:GetAttackRange()) + 100
     local botTarget = J.GetProperTarget(bot)
-    local nRadius = LeechSeed:GetSpecialValueInt('radius')
 
     if J.IsGoingOnSomeone(bot)
 	then
-        bLeechSeedGround = false
-        if J.IsValidHero(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and not J.IsChasingTarget(bot, botTarget)
-        then
-            local nLocationAoE = bot:FindAoELocation(true, true, botTarget:GetLocation(), 0, nRadius, 0, 0)
-            if nLocationAoE.count >= 2 and GetUnitToLocationDistance(bot, nLocationAoE.targetloc) <= nCastRange then
-                bLeechSeedGround = true
-                return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
-            end
-        end
-
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
         local target = nil
         local dmg = 0
@@ -433,22 +409,20 @@ function X.ConsiderLeechSeed()
     then
         if J.IsRoshan(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, 500)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         then
-            bLeechSeedGround = true
-            return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+            return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
     if J.IsDoingTormentor(bot)
     then
         if J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, 500)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         then
-            bLeechSeedGround = true
-            return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+            return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
@@ -632,7 +606,7 @@ function X.ConsiderBlinkOvergrowth()
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, 0
 end
 
 function CanDoBlinkOvergrowth()
