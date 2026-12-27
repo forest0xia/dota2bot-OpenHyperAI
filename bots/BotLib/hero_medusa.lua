@@ -35,47 +35,38 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	'item_tango',
-	'item_double_branches',
-	'item_null_talisman',
-	'item_null_talisman',
+	"item_tango",
+	"item_double_branches",
+	"item_null_talisman",
 	"item_magic_wand",
 
-	"item_ring_of_basilius",
 	"item_power_treads",
 	"item_manta",--
-	"item_ultimate_scepter",
-	"item_skadi",--
-    "item_force_staff",
-	"item_hurricane_pike",--
 	"item_butterfly",--
-	"item_hydras_breath",--
+	"item_skadi",--
 	"item_greater_crit",--
-	"item_travel_boots",
 	"item_aghanims_shard",
 	"item_disperser",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = {
 	"item_medusa_outfit",
-	"item_ultimate_scepter",
-	"item_aghanims_shard",
-	"item_dragon_lance",
 	"item_manta",--
-	"item_mjollnir",--
-    "item_force_staff",
-	"item_hurricane_pike", --
-	"item_travel_boots",
-	"item_skadi",--
---	"item_sphere",	
-	"item_ultimate_scepter_2",
-	"item_moon_shard",
+	"item_dragon_lance",
+	"item_force_staff",
+	"item_hurricane_pike",--
+	"item_aghanims_shard",
 	"item_butterfly",--
-	"item_hydras_breath",--
+	"item_skadi",--
+	"item_greater_crit",--
+	"item_travel_boots",
 	"item_travel_boots_2",--
-
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_2']
@@ -87,9 +78,9 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_butterfly", "item_null_talisman",
+	"item_skadi", "item_magic_wand",
+	"item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -144,26 +135,22 @@ modifier_medusa_stone_gaze_stone
 
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
-local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 local abilityM = nil
 local GorgonGrasp = bot:GetAbilityByName('medusa_gorgon_grasp')
 
 local castQDesire
 local castWDesire, castWTarget
-local castEDesire
 local castRDesire
 local GorgonGraspDesire, GorgonGraspLocation
 
 local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
-local lastToggleTime = 0
 
 
 function X.SkillsComplement()
 
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
-	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	GorgonGrasp = bot:GetAbilityByName('medusa_gorgon_grasp')
 
@@ -180,7 +167,7 @@ function X.SkillsComplement()
 
 
 	castWDesire, castWTarget = X.ConsiderW()
-	if castWDesire > 0
+	if castWDesire > 0 and castWTarget ~= nil
 	then
 
 		J.SetQueuePtToINT( bot, true )
@@ -228,11 +215,11 @@ function X.ConsiderGorgonGrasp()
 	local nCastPoint = GorgonGrasp:GetCastPoint()
 	-- local nRadius = GorgonGrasp:GetSpecialValueInt('radius')
 	-- local nRadiusGrow = GorgonGrasp:GetSpecialValueInt('radius_grow')
-	local nDelay = GorgonGrasp:GetSpecialValueInt('delay')
+	local nDelay = GorgonGrasp:GetSpecialValueFloat('delay')
 	-- local nVolleyInterval = GorgonGrasp:GetSpecialValueInt('volley_interval')
 	local nDamage = GorgonGrasp:GetSpecialValueInt('damage')
 	local nDPS = GorgonGrasp:GetSpecialValueInt('damage_pers')
-	local nDuration = GorgonGrasp:GetSpecialValueInt('duration')
+	local nDuration = GorgonGrasp:GetSpecialValueFloat('duration')
 	local botTarget = J.GetProperTarget(bot)
 
 	local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
@@ -251,7 +238,7 @@ function X.ConsiderGorgonGrasp()
 				return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
 			end
 
-			if J.CanKillTarget(enemyHero, nDamage + nDPS * nDuration, DAMAGE_TYPE_PHYSICAL)
+			if J.CanKillTarget(enemyHero, nDamage + nDPS * nDuration, DAMAGE_TYPE_MAGICAL)
 			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
 			and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
 			and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
@@ -360,32 +347,6 @@ function X.ConsiderQ()
 		
 end
 
-
-function X.ConsiderE()
-
-	if not J.CanCastAbility(abilityE) then return 0 end
-
-	if nHP > 0.8 and nMP < 0.88 and nLV < 15
-	  and J.GetEnemyCount( bot, 1600 ) <= 1
-	  and lastToggleTime + 3.0 < DotaTime()
-	then
-		if abilityE:GetToggleState()
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	else
-		if not abilityE:GetToggleState()
-		then
-			lastToggleTime = DotaTime()
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-	return BOT_ACTION_DESIRE_NONE
-
-
-end
-
 -- Calculate the best target for Mystic Snake
 local function GetBestSnakeTarget(nCastRange, nSnakeJumpRadius, nSnakeJumps)
 	local bestTarget = nil
@@ -479,7 +440,7 @@ function X.ConsiderW()
 				return BOT_ACTION_DESIRE_HIGH, snakeTarget
 			end
 			if J.IsInRange( npcTarget, bot, nCastRange + 50 ) then
-				return BOT_ACTION_DESIRE_HIGH, snakeTarget
+				return BOT_ACTION_DESIRE_HIGH, npcTarget
 			end
 		end
 	end
@@ -558,7 +519,9 @@ function X.ConsiderR()
 		local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE )
 		for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 		do
-			if ( bot:WasRecentlyDamagedByHero( npcEnemy, 2.0 ) and npcEnemy:IsFacingLocation( bot:GetLocation(), 20 ) )
+			if J.IsValidHero( npcEnemy )
+				and bot:WasRecentlyDamagedByHero( npcEnemy, 2.0 )
+				and npcEnemy:IsFacingLocation( bot:GetLocation(), 20 )
 			then
 				return BOT_ACTION_DESIRE_MODERATE
 			end
@@ -591,7 +554,7 @@ function X.ConsiderR()
 
 		local npcTarget = J.GetProperTarget( bot )
 		if J.IsValidHero( npcTarget )
-			and J.CanCastOnNonMagicImmune( npcTarget )
+			and J.CanCastOnMagicImmune( npcTarget )
 			and not J.IsDisabled( npcTarget )
 			and GetUnitToUnitDistance( npcTarget, bot ) <= bot:GetAttackRange()
 			and npcTarget:GetHealth() > 600
@@ -611,7 +574,7 @@ end
 function X.GetHurtCount( nUnit, nCount )
 
 	local nHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
-	local nCreeps = bot:GetNearbyCreeps( 1600, true, BOT_MODE_NONE )
+	local nCreeps = bot:GetNearbyCreeps( 1600, true )
 	local nTable = {}
 	table.insert( nTable, nUnit )
 	local nHurtCount = 1
