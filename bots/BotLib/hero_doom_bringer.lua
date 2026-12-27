@@ -23,7 +23,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,2,1,6,2,2,1,3,6,3,3,3,6},--pos2
+						{1,2,1,3,1,6,2,2,2,1,6,3,3,3,6},--pos2
                         {2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos3
 }
 
@@ -52,17 +52,16 @@ sRoleItemsBuyList['pos_2'] = {
 
     "item_bottle",
     "item_magic_wand",
-    "item_helm_of_iron_will",
     "item_boots",
     "item_phase_boots",
-    "item_shivas_guard",--
+    "item_radiance",--
     "item_blink",
     "item_black_king_bar",--
-    "item_octarine_core",--
-    "item_travel_boots",
+    "item_shivas_guard",--
     "item_aghanims_shard",
+    "item_octarine_core",--
     "item_overwhelming_blink",--
-    "item_refresher",--
+    "item_travel_boots",
     "item_travel_boots_2",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -76,18 +75,17 @@ sRoleItemsBuyList['pos_3'] = {
     "item_enchanted_mango",
 
     "item_magic_wand",
-    "item_helm_of_iron_will",
     "item_boots",
     "item_phase_boots",
-    "item_shivas_guard",--
     "item_blink",
     "item_black_king_bar",--
-    "item_octarine_core",--
-    nUtility,--
-    "item_skypiercer",--
+    "item_shivas_guard",--
     "item_aghanims_shard",
-    "item_overwhelming_blink",--
+    nUtility,--
     "item_refresher",--
+    "item_overwhelming_blink",--
+    "item_travel_boots",
+    "item_travel_boots_2",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -102,8 +100,17 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_power_treads",
+	"item_phase_boots",
 	"item_quelling_blade",
+
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_shivas_guard",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
 
 }
 
@@ -284,6 +291,7 @@ function X.ConsiderDevour()
             end
         end
 
+        local nValidCreeps = {}
         for _, creep in pairs(nCreeps)
         do
             if J.IsValid(creep)
@@ -291,45 +299,31 @@ function X.ConsiderDevour()
             and creep:GetLevel() <= nMaxLevel
             and not J.IsRoshan(creep)
             and not J.IsTormentor(creep)
+            and (not creep:IsAncientCreep() or nMaxLevel >= 6)
             then
-                if J.IsInLaningPhase()
-                and creep:GetTeam() ~= bot:GetTeam()
-                and creep:GetTeam() ~= TEAM_NEUTRAL
-                and nEnemyTowers ~= nil
-                and (#nEnemyTowers == 0
-                    or #nEnemyTowers >= 1
-                        and J.IsValidBuilding(nEnemyTowers[1])
-                        and GetUnitToUnitDistance(creep, nEnemyTowers[1]) > 700)
-                then
-                    return BOT_ACTION_DESIRE_HIGH, creep
-                end
-
-                nCreepTarget = nil
-                if creep
-                and creep:GetTeam() == TEAM_NEUTRAL
-                then
-                    nCreepTarget = J.GetMostHpUnit(nCreeps)
-                end
-
-                if nCreepTarget ~= nil
-                then
-                    if nCreepTarget:IsAncientCreep()
-                    and nMaxLevel >= 6
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, nCreepTarget
-                    end
-
-                    if not nCreepTarget:IsAncientCreep()
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, nCreepTarget
-                    end
-                end
-
-                if not creep:IsAncientCreep()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, creep
-                end
+                table.insert(nValidCreeps, creep)
             end
+        end
+
+        for _, creep in pairs(nValidCreeps)
+        do
+            if J.IsInLaningPhase()
+            and creep:GetTeam() ~= bot:GetTeam()
+            and creep:GetTeam() ~= TEAM_NEUTRAL
+            and nEnemyTowers ~= nil
+            and (#nEnemyTowers == 0
+                or #nEnemyTowers >= 1
+                    and J.IsValidBuilding(nEnemyTowers[1])
+                    and GetUnitToUnitDistance(creep, nEnemyTowers[1]) > 700)
+            then
+                return BOT_ACTION_DESIRE_HIGH, creep
+            end
+        end
+
+        nCreepTarget = J.GetMostHpUnit(nValidCreeps)
+        if J.IsValid(nCreepTarget)
+        then
+            return BOT_ACTION_DESIRE_HIGH, nCreepTarget
         end
     end
 
@@ -394,11 +388,11 @@ function X.ConsiderScorchedEarth()
     if J.IsFarming(bot)
 	then
 		local nCreeps = bot:GetNearbyCreeps(nRadius, true)
-        if nEnemyLaneCreeps ~= nil
+        if nCreeps ~= nil
         and (#nCreeps >= 3 or (#nCreeps >= 2 and nCreeps[1]:IsAncientCreep()))
         and J.CanBeAttacked(nCreeps[1])
         and J.IsAttacking(bot)
-        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 1.75
+        and (bot:GetMana() - ScorchedEarth:GetManaCost()) > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 1.75
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -410,7 +404,7 @@ function X.ConsiderScorchedEarth()
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and J.IsAttacking(bot)
-        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
+        and (bot:GetMana() - ScorchedEarth:GetManaCost()) > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -421,7 +415,7 @@ function X.ConsiderScorchedEarth()
         if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and J.IsAttacking(bot)
-        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
+        and (bot:GetMana() - ScorchedEarth:GetManaCost()) > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -438,7 +432,7 @@ function X.ConsiderInfernalBlade()
 
 	local nCastRange = InfernalBlade:GetCastRange()
     local nBurnDamage = InfernalBlade:GetSpecialValueInt('burn_damage')
-    local nDamagePct = InfernalBlade:GetSpecialValueInt('burn_damage_pct') / 100
+    local nDamagePct = InfernalBlade:GetSpecialValueFloat('burn_damage_pct') / 100
     local nDuration = InfernalBlade:GetSpecialValueInt('burn_duration')
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,700, true, BOT_MODE_NONE)
@@ -463,7 +457,8 @@ function X.ConsiderInfernalBlade()
                 end
             end
 
-            if J.WillKillTarget(enemyHero, nBurnDamage + enemyHero:GetMaxHealth() * nDamagePct, DAMAGE_TYPE_MAGICAL, nDuration)
+            local nTotalDamage = nDuration * (nBurnDamage + enemyHero:GetMaxHealth() * nDamagePct)
+            if J.WillKillTarget(enemyHero, nTotalDamage, DAMAGE_TYPE_MAGICAL, nDuration)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -541,7 +536,7 @@ function X.ConsiderInfernalBlade()
         then
             local targetCreep = J.GetMostHpUnit(nNeutralCreeps)
             if J.IsValid(targetCreep)
-            and J.GetManaAfter((ScorchedEarth ~= nil and not ScorchedEarth:IsNull() and ScorchedEarth:GetManaCost() or 0)) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0)
+            and (bot:GetMana() - InfernalBlade:GetManaCost()) > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0)
             and not J.IsOtherAllysTarget(targetCreep)
             then
                 return BOT_ACTION_DESIRE_HIGH, targetCreep
@@ -600,13 +595,14 @@ function X.ConsiderDoom()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
+    local nCastRange = Doom:GetCastRange()
     local nDuration = Doom:GetSpecialValueInt('duration')
 
     if J.IsGoingOnSomeone(bot)
 	then
 		local target = nil
 		local dmg = 0
-        local nEnemyHeroes = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
+        local nEnemyHeroes = J.GetNearbyHeroes(bot, math.min(nCastRange + 300, 1600), true, BOT_MODE_NONE)
 
 		for _, enemyHero in pairs(nEnemyHeroes)
 		do
@@ -866,7 +862,7 @@ function X.ConsiderDevourAbility(DevouredAbility)
         end
 
         if J.IsFarming(bot)
-        and J.GetManaAfter(DevouredAbility:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
+        and (bot:GetMana() - DevouredAbility:GetManaCost()) > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
         then
             local nCreeps = bot:GetNearbyCreeps(1600, true)
             if nCreeps ~= nil
@@ -1193,7 +1189,7 @@ function X.ConsiderDevourAbility(DevouredAbility)
     -- -- Shock Wave
     -- if DevouredAbility:GetName() == 'satyr_hellcaller_shockwave'
 
-    return BOT_ACTION_DESIRE_HIGH, nil, ''
+    return BOT_ACTION_DESIRE_NONE, nil, ''
 end
 
 function X.GetRangedOrSiegeCreep(nCreeps, lvl)
