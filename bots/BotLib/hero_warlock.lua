@@ -83,12 +83,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_arcane_boots",
 	"item_magic_wand",
 	"item_glimmer_cape",--
+	"item_guardian_greaves",--
 	"item_force_staff",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_shivas_guard",--
-    "item_maelstrom",
-	"item_gungir",--
 	"item_refresher",--
 	"item_octarine_core",--
 	"item_ultimate_scepter_2",
@@ -99,17 +98,13 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_mage_outfit",
 	"item_shadow_amulet",
 	"item_kaya",
-	"item_veil_of_discord",
 	"item_glimmer_cape",--
 	"item_kaya_and_sange",--
-    "item_maelstrom",
 	"item_shivas_guard",--
 	"item_aghanims_shard",
-    "item_gungir",
 	"item_sheepstick",--
 	"item_refresher",--
 	"item_heart",--
-	-- "item_wind_waker",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
@@ -121,13 +116,14 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
 	"item_heart",
 	"item_glimmer_cape",
 }
+
+if sRole == 'pos_5' then
+	table.insert( X['sSellList'], "item_octarine_core" )
+	table.insert( X['sSellList'], "item_glimmer_cape" )
+end
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
 
@@ -143,8 +139,6 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 
 local castQDesire, castQTarget
@@ -202,46 +196,11 @@ function X.MinionThink(hMinionUnit)
 end
 
 
---[[
-
-npc_dota_hero_warlock
-
-"Ability1"		"warlock_fatal_bonds"
-"Ability2"		"warlock_shadow_word"
-"Ability3"		"warlock_upheaval"
-"Ability4"		"generic_hidden"
-"Ability5"		"generic_hidden"
-"Ability6"		"warlock_rain_of_chaos"
-"Ability10"		"special_bonus_unique_warlock_5"
-"Ability11"		"special_bonus_cast_range_150"
-"Ability12"		"special_bonus_exp_boost_60"
-"Ability13"		"special_bonus_unique_warlock_3"
-"Ability14"		"special_bonus_unique_warlock_4"
-"Ability15"		"special_bonus_unique_warlock_6"
-"Ability16"		"special_bonus_unique_warlock_2"
-"Ability17"		"special_bonus_unique_warlock_1"
-
-modifier_warlock_fatal_bonds
-modifier_warlock_shadow_word
-modifier_warlock_upheaval
-modifier_warlock_rain_of_chaos_death_trigger
-modifier_warlock_rain_of_chaos_thinker
-modifier_special_bonus_unique_warlock_1
-modifier_special_bonus_unique_warlock_2
-modifier_warlock_golem_flaming_fists
-modifier_warlock_golem_permanent_immolation
-modifier_warlock_golem_permanent_immolation_debuff
-
---]]
-
-
 function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent2 = bot:GetAbilityByName( sTalentList[2] )
-	talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 	X.WarlockShouldMove()
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -255,7 +214,18 @@ function X.SkillsComplement()
 	abilityRef = J.IsItemAvailable( "item_refresher" )
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 200 end
+	if aether ~= nil then aetherRange = 225 end
+
+
+	castQDesire, castQTarget = X.ConsiderQ()
+	if ( castQDesire > 0 )
+	then
+
+		J.SetQueuePtToINT( bot, true )
+
+		bot:ActionQueue_UseAbilityOnEntity( abilityQ, castQTarget )
+		return
+	end
 
 
 	castRFRDesire, castRFRLocation = X.ConsiderRFR()
@@ -281,17 +251,6 @@ function X.SkillsComplement()
 		bot:ActionQueue_UseAbilityOnLocation( abilityR, castRLocation )
 		return
 
-	end
-
-
-	castQDesire, castQTarget = X.ConsiderQ()
-	if ( castQDesire > 0 )
-	then
-
-		J.SetQueuePtToINT( bot, true )
-
-		bot:ActionQueue_UseAbilityOnEntity( abilityQ, castQTarget )
-		return
 	end
 
 
@@ -323,7 +282,6 @@ function X.WarlockShouldMove()
 	if bot:IsAlive()
 	and bot:IsChanneling()
 	and not bot:HasModifier( "modifier_teleporting" )
-	and bot:GetActiveMode() ~= BOT_MODE_SIDE_SHOP
 	and #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE ) >= 1
 	and bot:WasRecentlyDamagedByAnyHero(3)
 	and J.GetHP(bot) < 0.5
@@ -337,13 +295,6 @@ end
 function X.ConsiderR()
 
 	if not J.CanCastAbility(abilityR) then return BOT_ACTION_DESIRE_NONE, nil	end
-
-	if J.CanCastAbility(abilityQ)
-		and bot:GetMana() >= ( abilityQ:GetManaCost() + abilityR:GetManaCost() )
-		and nHP > 0.5
-	then
-		return BOT_ACTION_DESIRE_NONE, nil
-	end
 
 	local nCastRange = abilityR:GetCastRange() + aetherRange
 	local nCastPoint = abilityR:GetCastPoint()
@@ -388,13 +339,6 @@ function X.ConsiderRFR()
 		or not abilityRef:IsFullyCastable()
 	then return BOT_ACTION_DESIRE_NONE, nil end
 
-	if J.CanCastAbility(abilityQ)
-		and bot:GetMana() >= ( abilityQ:GetManaCost() + abilityR:GetManaCost() )
-		and nHP > 0.5
-	then
-		return BOT_ACTION_DESIRE_NONE, nil
-	end
-
 	if bot:GetMana() < abilityR:GetManaCost() * 2 + abilityRef:GetManaCost()
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
@@ -426,13 +370,6 @@ end
 function X.ConsiderE()
 
 	if not J.CanCastAbility(abilityE) then return BOT_ACTION_DESIRE_NONE, nil end
-
-	if J.CanCastAbility(abilityR)
-		or J.CanCastAbility(abilityQ)
-		or J.CanCastAbility(abilityW)
-	then
-		return BOT_ACTION_DESIRE_NONE, nil
-	end
 
 	local nCastRange = abilityE:GetCastRange() + 30 + aetherRange
 	local nCastPoint = abilityE:GetCastPoint()
@@ -473,9 +410,6 @@ function X.ConsiderW()
 	local nCastRange = abilityW:GetCastRange() + 50 + aetherRange
 	local nCastPoint = abilityW:GetCastPoint()
 	local manaCost = abilityW:GetManaCost()
-	local nRadius = 0
-
-	if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) then nRadius = 250 end
 
 	if DotaTime() >= lastCheck + 0.5 then
 		local weakest = nil
@@ -484,7 +418,7 @@ function X.ConsiderW()
 		if #allies > 0 then
 			for i=1, #allies do
 				if not allies[i]:HasModifier( "modifier_warlock_shadow_word" )
-					and J.CanCastOnNonMagicImmune( allies[i] )
+					and J.CanCastOnMagicImmune( allies[i] )
 					and allies[i]:GetHealth() <= minHP
 	 				and allies[i]:GetHealth() <= 0.65 * allies[i]:GetMaxHealth()
 				then
@@ -502,40 +436,28 @@ function X.ConsiderW()
 
 	if J.IsInTeamFight( bot, 1200 )
 	then
-
-		if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) and false
-		then
-			local locationAoE = bot:FindAoELocation( true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
-			if ( locationAoE.count >= 2 )
+		local npcWeakestEnemy = nil
+		local npcWeakestEnemyHealth = 10000
+		local nEnemysHeroesInRange = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
+		for _, npcEnemy in pairs( nEnemysHeroesInRange )
+		do
+			if J.IsValid( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnTargetAdvanced( npcEnemy )
+				and not npcEnemy:HasModifier( "modifier_warlock_shadow_word" )
 			then
-				return BOT_ACTION_DESIRE_LOW, locationAoE.targetloc
-			end
-		else
-
-			local npcWeakestEnemy = nil
-			local npcWeakestEnemyHealth = 10000
-			local nEnemysHeroesInRange = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-			for _, npcEnemy in pairs( nEnemysHeroesInRange )
-			do
-				if J.IsValid( npcEnemy )
-					and J.CanCastOnNonMagicImmune( npcEnemy )
-					and J.CanCastOnTargetAdvanced( npcEnemy )
-					and not npcEnemy:HasModifier( "modifier_warlock_shadow_word" )
+				local npcEnemyHealth = npcEnemy:GetHealth()
+				if ( npcEnemyHealth < npcWeakestEnemyHealth )
 				then
-					local npcEnemyHealth = npcEnemy:GetHealth()
-					if ( npcEnemyHealth < npcWeakestEnemyHealth )
-					then
-						npcWeakestEnemyHealth = npcEnemyHealth
-						npcWeakestEnemy = npcEnemy
-					end
+					npcWeakestEnemyHealth = npcEnemyHealth
+					npcWeakestEnemy = npcEnemy
 				end
 			end
+		end
 
-			if ( npcWeakestEnemy ~= nil )
-			then
-				return BOT_ACTION_DESIRE_HIGH, npcWeakestEnemy
-			end
-
+		if ( npcWeakestEnemy ~= nil )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcWeakestEnemy
 		end
 	end
 
@@ -563,7 +485,6 @@ function X.ConsiderQ()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local manaCost = abilityQ:GetManaCost()
 	local nRadius = abilityQ:GetSpecialValueInt( "search_aoe" )
-	local nCount = abilityQ:GetSpecialValueInt( "count" )
 
 
 	if J.IsInTeamFight( bot, 1000 )
@@ -584,7 +505,7 @@ function X.ConsiderQ()
 	if J.IsRetreating( bot )
 	then
 		local target = J.GetVulnerableWeakestUnit( bot, true, true, nCastRange - 100 )
-		if target ~= nil and J.GetUnitAllyCountAroundEnemyTarget( target, nRadius ) >= 3 then
+		if target ~= nil and J.GetAroundTargetEnemyUnitCount( target, nRadius ) >= 3 then
 			return BOT_ACTION_DESIRE_HIGH, target
 		end
 	end
