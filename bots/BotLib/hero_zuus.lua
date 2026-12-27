@@ -112,8 +112,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_ancient_janggo",
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_pipe",--
 	"item_boots_of_bearing",--
+	"item_pipe",--
 	"item_ultimate_scepter",
 	"item_cyclone",
 --	"item_wraith_pact",
@@ -219,7 +219,11 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
+		if abilityW:GetSpecialValueInt( 'aoe_radius' ) > 0 then
+			bot:ActionQueue_UseAbilityOnLocation( abilityW, castWTarget:GetLocation() )
+		else
+			bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
+		end
 		return
 	end
 
@@ -525,14 +529,7 @@ end
 
 function X.ConsiderD()
 
-	if not bot:HasScepter()
-		or abilityD == nil
-		or abilityD:IsNull()
-		or abilityD:IsHidden()
-		or not abilityD:IsFullyCastable()
-		or not J.CanCastAbility(abilityD)
-		or bot:IsInvisible()
-	then
+	if not bot:HasScepter() or not J.CanCastAbility(abilityD) then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
@@ -579,10 +576,6 @@ function X.ConsiderR()
 	local nCastPoint = abilityR:GetCastPoint()
 	local manaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetSpecialValueInt( 'damage' )
-	local talentWrath = bot:GetAbilityByName( 'special_bonus_unique_zeus_5' )
-	if talentWrath ~= nil and not talentWrath:IsNull() and talentWrath:IsTrained() then
-		nDamage = nDamage + talentWrath:GetSpecialValueInt( 'value' )
-	end
 
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
