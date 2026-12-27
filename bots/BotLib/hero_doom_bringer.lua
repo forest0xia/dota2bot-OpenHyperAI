@@ -299,7 +299,7 @@ function X.ConsiderDevour()
             and creep:GetLevel() <= nMaxLevel
             and not J.IsRoshan(creep)
             and not J.IsTormentor(creep)
-            and (not creep:IsAncientCreep() or nMaxLevel >= 6)
+            and (not creep:IsAncientCreep() or J.HasAghanimsShard(bot))
             then
                 table.insert(nValidCreeps, creep)
             end
