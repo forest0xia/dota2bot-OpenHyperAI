@@ -103,11 +103,11 @@ sRoleItemsBuyList['pos_4'] = {
     "item_black_king_bar",
     "item_shivas_guard",
     "item_octarine_core",
+    "item_boots_of_bearing",
     "item_wind_waker",
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
     "item_moon_shard",
-    "item_boots_of_bearing",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -602,7 +602,7 @@ function X.ConsiderGeomagneticGrip()
 
 	for _, ally in pairs(tableNearbyAllies)
 	do
-		if ally ~= bot and J.IsValidHero(ally)
+		if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion()
 		then
 			if J.GetHP(ally) < 0.4
 			and J.IsInRange(bot, ally, nAllyCastRange)
