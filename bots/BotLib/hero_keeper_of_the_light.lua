@@ -51,19 +51,18 @@ sRoleItemsBuyList['pos_2'] = {
     "item_null_talisman",
     "item_boots",
     "item_magic_wand",
-    "item_spirit_vessel",
-    "item_dagon_2",
+    "item_spirit_vessel",--
     "item_travel_boots",
-    "item_black_king_bar",--
     "item_octarine_core",--
-    "item_dagon_5",--
-    "item_kaya_and_sange",--
-    "item_sheepstick",--
+    "item_black_king_bar",--
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
+    "item_cyclone",
+    "item_wind_waker",--
+    "item_aghanims_shard",
     "item_moon_shard",
     "item_travel_boots_2",--
-    "item_aghanims_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
@@ -112,9 +111,8 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+    "item_octarine_core", "item_null_talisman",
+    "item_black_king_bar", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -140,7 +138,6 @@ local IlluminateEnd = bot:GetAbilityByName('keeper_of_the_light_illuminate_end')
 local BlindingLight = bot:GetAbilityByName('keeper_of_the_light_blinding_light')
 local ChakraMagic   = bot:GetAbilityByName('keeper_of_the_light_chakra_magic')
 local SolarBind     = bot:GetAbilityByName('keeper_of_the_light_radiant_bind')
-local Recall        = bot:GetAbilityByName('keeper_of_the_light_recall')
 local WillOWisp     = bot:GetAbilityByName('keeper_of_the_light_will_o_wisp')
 local SpiritForm    = bot:GetAbilityByName('keeper_of_the_light_spirit_form')
 
@@ -149,7 +146,6 @@ local IlluminateEndDesire
 local BlindingLightDesire, BlindingLightLocation
 local ChakraMagicDesire, ChakraMagicTarget
 local SolarBindDesire, SolarBindTarget
-local RecallDesire, RecallTarget
 local WillOWispDesire, WillOWispLocation
 local SpiritFormDesire
 
@@ -168,7 +164,6 @@ function X.SkillsComplement()
     BlindingLight = bot:GetAbilityByName('keeper_of_the_light_blinding_light')
     ChakraMagic   = bot:GetAbilityByName('keeper_of_the_light_chakra_magic')
     SolarBind     = bot:GetAbilityByName('keeper_of_the_light_radiant_bind')
-    Recall        = bot:GetAbilityByName('keeper_of_the_light_recall')
     WillOWisp     = bot:GetAbilityByName('keeper_of_the_light_will_o_wisp')
     SpiritForm    = bot:GetAbilityByName('keeper_of_the_light_spirit_form')
 
@@ -212,6 +207,7 @@ function X.SkillsComplement()
     if IlluminateEndDesire > 0
     then
         bot:Action_UseAbility(IlluminateEnd)
+        bot.illuminate_status = nil
         return
     end
 
@@ -229,13 +225,6 @@ function X.SkillsComplement()
         bot:Action_UseAbilityOnEntity(ChakraMagic, ChakraMagicTarget)
         return
     end
-
-    RecallDesire, RecallTarget = X.ConsiderRecall()
-    if RecallDesire > 0
-    then
-        bot:Action_UseAbilityOnEntity(Recall, RecallTarget)
-        return
-    end
 end
 
 function X.ConsiderIlluminate()
@@ -243,7 +232,8 @@ function X.ConsiderIlluminate()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nCastRange = J.GetProperCastRange(false, bot, Illuminate:GetCastRange())
+    bot.illuminate_status = nil
+
     local nTravelDist = Illuminate:GetSpecialValueInt('range')
     local nRadius = Illuminate:GetSpecialValueInt('radius')
     local nMaxDamage = Illuminate:GetSpecialValueInt('total_damage')
@@ -357,7 +347,7 @@ function X.ConsiderIlluminate()
 
     if J.IsDoingRoshan(bot) then
 		if J.IsRoshan(botTarget)
-		and J.IsInRange(botTarget, bot, nCastRange)
+		and J.IsInRange(botTarget, bot, nTravelDist)
 		and J.CanBeAttacked(botTarget)
 		and J.IsAttacking(bot)
 		then
@@ -367,7 +357,7 @@ function X.ConsiderIlluminate()
 
     if J.IsDoingTormentor(bot) then
 		if J.IsTormentor(botTarget)
-        and J.IsInRange(botTarget, bot, nCastRange)
+        and J.IsInRange(botTarget, bot, nTravelDist)
         and J.IsAttacking(bot)
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
@@ -418,6 +408,7 @@ function X.ConsiderBlindingLight()
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if  J.IsValidHero(enemyHero)
+        and J.IsInRange(bot, enemyHero, nCastRange)
         and J.CanCastOnNonMagicImmune(enemyHero)
         then
             if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
@@ -491,8 +482,16 @@ function X.ConsiderBlindingLight()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_legion_commander_duel')
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                -- Place behind the enemy relative to the ally, so push goes away from ally
-                local vPushOrigin = J.VectorAway(nAllyInRangeEnemy[1]:GetLocation(), allyHero:GetLocation(), nRadius * 0.4)
+                -- Place between the enemy and ally so the knockback pushes the enemy away from the ally
+                local vEnemyLoc = nAllyInRangeEnemy[1]:GetLocation()
+                local vAllyLoc = allyHero:GetLocation()
+                local vPushOrigin = vAllyLoc
+                if J.GetDistance(vEnemyLoc, vAllyLoc) > 1 then
+                    vPushOrigin = J.VectorTowards(vEnemyLoc, vAllyLoc, nRadius * 0.4)
+                end
+                if GetUnitToLocationDistance(bot, vPushOrigin) > nCastRange then
+                    vPushOrigin = J.VectorTowards(bot:GetLocation(), vPushOrigin, nCastRange)
+                end
                 return BOT_ACTION_DESIRE_HIGH, vPushOrigin
             end
         end
@@ -638,7 +637,10 @@ function X.ConsiderWillOWisp()
 	local nCastRange = J.GetProperCastRange(false, bot, WillOWisp:GetCastRange())
     local nRadius = WillOWisp:GetSpecialValueInt('radius')
     local nCastPoint = WillOWisp:GetCastPoint()
-    local nDuration = WillOWisp:GetSpecialValueInt('duration')
+    local nInitialDelay = WillOWisp:GetSpecialValueFloat('off_duration_initial')
+    if nInitialDelay == nil or nInitialDelay == 0 then nInitialDelay = 1.0 end
+    local nWispDuration = WillOWisp:GetSpecialValueFloat('wisp_duration_tooltip')
+    if nWispDuration == nil or nWispDuration == 0 then nWispDuration = 13.4 end
 
     -- TP-cancel: catch enemies channeling a TP if Wisp can lock them down in time
     for _, enemyHero in pairs(nEnemyHeroes) do
@@ -648,9 +650,9 @@ function X.ConsiderWillOWisp()
         and enemyHero:HasModifier('modifier_teleporting')
         then
             local fTPRemaining = J.GetModifierTime(enemyHero, 'modifier_teleporting')
-            -- We need the cast point to be less than the remaining TP time,
+            -- We need cast point + initial delay to be less than remaining TP time,
             -- and Wisp duration must be enough to actually interrupt
-            if fTPRemaining > nCastPoint and nDuration > 0.5 then
+            if fTPRemaining > nCastPoint + nInitialDelay and nWispDuration > 0.5 then
                 return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
             end
         end
@@ -695,53 +697,6 @@ function X.ConsiderSpiritForm()
 	end
 
     return BOT_ACTION_DESIRE_NONE
-end
-
-function X.ConsiderRecall()
-    if not J.CanCastAbility(Recall) then
-        return BOT_ACTION_DESIRE_NONE, nil
-    end
-
-    -- Use actual teleport delay from ability data instead of hardcoded value
-    local nTeleportDelay = Recall:GetSpecialValueInt('teleport_delay')
-    if nTeleportDelay == nil or nTeleportDelay == 0 then nTeleportDelay = 3 end
-
-    for _, allyHero in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do
-        if J.IsValidHero(allyHero) and not allyHero:IsIllusion() and not J.IsMeepoClone(allyHero) then
-            local bEnemyNearby = J.IsEnemyHeroAroundLocation(allyHero:GetLocation(), 1600)
-            local nAllyInRangeEnemy = J.GetEnemiesNearLoc(allyHero:GetLocation(), 1600)
-
-            if not bEnemyNearby then
-                -- Recall low-HP retreating allies to safety (check damage window = teleport delay)
-                if  J.IsRetreating(allyHero)
-                and J.GetHP(allyHero) < 0.25
-                and #nAllyInRangeEnemy == 0
-                and allyHero:DistanceFromFountain() > 4500
-                and bot:DistanceFromFountain() < 1600
-                and not allyHero:WasRecentlyDamagedByAnyHero(nTeleportDelay)
-                then
-                    return BOT_ACTION_DESIRE_HIGH, allyHero
-                end
-
-                if J.IsPushing(bot)
-                and GetUnitToUnitDistance(bot, allyHero) > 4000
-                and not J.IsFarming(allyHero)
-                and not J.IsLaning(allyHero)
-                and not J.IsDoingRoshan(allyHero)
-                and not J.IsDoingTormentor(allyHero)
-                and not J.IsDefending(allyHero)
-                then
-                    local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1600)
-                    if #nInRangeAlly >= 2 then
-                        return BOT_ACTION_DESIRE_HIGH, allyHero
-                    end
-                end
-            end
-        end
-
-    end
-
-    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X
