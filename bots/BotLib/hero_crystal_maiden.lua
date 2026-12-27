@@ -47,10 +47,10 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_force_staff",
 	"item_blink",
 	"item_aghanims_shard",
-	"item_solar_crest",
-	"item_black_king_bar",
 	"item_ancient_janggo",
 	"item_boots_of_bearing",
+	"item_solar_crest",
+	"item_black_king_bar",
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
@@ -81,9 +81,6 @@ X['sSellList'] = {
 	"item_null_talisman",
 
 	"item_black_king_bar",
-	"item_magic_wand",
-
-	"item_cyclone",
 	"item_magic_wand",
 }
 
