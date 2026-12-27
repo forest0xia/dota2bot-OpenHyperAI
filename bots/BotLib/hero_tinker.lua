@@ -28,41 +28,39 @@ sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
     "item_faerie_fire",
-    "item_double_circlet",
 
     "item_bottle",
     "item_soul_ring",
     "item_magic_wand",
     "item_blink",
-	"item_kaya_and_sange",--
-	"item_caduceus",--
+    "item_kaya_and_sange",--
+    "item_aether_lens",--
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
     "item_shivas_guard",--
-	"item_ultimate_scepter",
     "item_ultimate_scepter_2",
-    "item_moon_shard",
     "item_sheepstick",--
     "item_overwhelming_blink",--
-    "item_aghanims_shard",
+    "item_black_king_bar",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
     "item_faerie_fire",
-    "item_double_circlet",
 
-    "item_magic_wand",
     "item_soul_ring",
+    "item_magic_wand",
     "item_blink",
-	"item_kaya_and_sange",--
-	"item_caduceus",--
+    "item_kaya_and_sange",--
+    "item_aether_lens",--
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
     "item_shivas_guard",--
-	"item_ultimate_scepter",
     "item_ultimate_scepter_2",
-    "item_moon_shard",
     "item_sheepstick",--
     "item_overwhelming_blink",--
-    "item_aghanims_shard",
+    "item_black_king_bar",--
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -81,12 +79,10 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aether_lens",--
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
-	"item_ultimate_scepter",
 	"item_octarine_core",--
 	"item_gungir",--
 	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
-	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -98,7 +94,6 @@ sRoleItemsBuyList['pos_5'] = {
     "item_boots",
     "item_urn_of_shadows", -- Alternative: item_essence_distiller (if not going spirit_vessel)
     "item_tranquil_boots",
-	"item_pipe",
     "item_spirit_vessel",--
     "item_glimmer_cape",--
     "item_pavise",
@@ -108,16 +103,15 @@ sRoleItemsBuyList['pos_5'] = {
     "item_sheepstick",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
-    "item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_shivas_guard", "item_bottle",
+	"item_shivas_guard", "item_magic_wand",
+	"item_black_king_bar", "item_soul_ring",
+	"item_sheepstick", "item_soul_ring",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -136,10 +130,7 @@ end
 local Laser                 = bot:GetAbilityByName('tinker_laser')
 -- local HeatSeekingMissile    = bot:GetAbilityByName('tinker_heat_seeking_missile')
 local MarchOfTheMachines    = bot:GetAbilityByName('tinker_march_of_the_machines')
--- 7.41: Defense Matrix may have been replaced by Deploy Turrets. Try both names.
 local DeployTurrets         = bot:GetAbilityByName('tinker_deploy_turrets')
-                              or bot:GetAbilityByName('tinker_defense_matrix')
-                              or (sAbilityList[3] and bot:GetAbilityByName(sAbilityList[3]))
 local WarpFlare             = bot:GetAbilityByName('tinker_warp_grenade')
 local KeenConveyance        = bot:GetAbilityByName('tinker_keen_teleport')
 local Rearm                 = bot:GetAbilityByName('tinker_rearm')
@@ -182,8 +173,6 @@ function X.SkillsComplement()
     Laser = bot:GetAbilityByName('tinker_laser')
     MarchOfTheMachines = bot:GetAbilityByName('tinker_march_of_the_machines')
     DeployTurrets = bot:GetAbilityByName('tinker_deploy_turrets')
-                    or bot:GetAbilityByName('tinker_defense_matrix')
-                    or (sAbilityList[3] and bot:GetAbilityByName(sAbilityList[3]))
     WarpFlare = bot:GetAbilityByName('tinker_warp_grenade')
     KeenConveyance = bot:GetAbilityByName('tinker_keen_teleport')
     Rearm = bot:GetAbilityByName('tinker_rearm')
@@ -259,10 +248,11 @@ function X.SkillsComplement()
         return
     end
 
-    KeenConveyanceDesire, KeenConveyanceTargetLocation, Type = X.ConsiderKeenConveyance()
+    local KeenConveyanceType
+    KeenConveyanceDesire, KeenConveyanceTargetLocation, KeenConveyanceType = X.ConsiderKeenConveyance()
     if KeenConveyanceDesire > 0
     then
-        if Type == 'unit'
+        if KeenConveyanceType == 'unit'
         then
             bot:Action_UseAbilityOnEntity(KeenConveyance, KeenConveyanceTargetLocation)
         else
@@ -283,7 +273,7 @@ function X.ConsiderLaser()
 
     local nCastRange = J.GetProperCastRange(false, bot, Laser:GetCastRange())
     local nDamage = Laser:GetSpecialValueInt('laser_damage')
-    local nRadius = Laser:GetSpecialValueInt('radius_explosion')
+    local nRadius = Laser:GetSpecialValueInt('radius_explosion') or 0
     local nManaCost = Laser:GetManaCost()
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
@@ -391,14 +381,41 @@ function X.ConsiderLaser()
     if (J.IsPushing(bot) or J.IsDefending(bot))
     and J.GetMP(bot) > 0.35
     then
-        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
         if J.IsAttacking(bot)
         then
-            if J.CanBeAttacked(nEnemyLaneCreeps[1])
-            and not J.IsRunning(nEnemyLaneCreeps[1])
-            and #nEnemyLaneCreeps >= 2 and nLocationAoE.count >= 2
+            if nRadius > 0
             then
-                return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]
+                local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+                if J.CanBeAttacked(nEnemyLaneCreeps[1])
+                and not J.IsRunning(nEnemyLaneCreeps[1])
+                and #nEnemyLaneCreeps >= 2 and nLocationAoE.count >= 2
+                then
+                    return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]
+                end
+            else
+                local bestCreep = nil
+                local bestHP = 0
+                for _, creep in pairs(nEnemyLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and not J.IsRunning(creep)
+                    then
+                        if J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep
+                        end
+                        if creep:GetHealth() > bestHP
+                        then
+                            bestHP = creep:GetHealth()
+                            bestCreep = creep
+                        end
+                    end
+                end
+                if bestCreep ~= nil and J.GetHP(bestCreep) > 0.5
+                then
+                    return BOT_ACTION_DESIRE_HIGH, bestCreep
+                end
             end
         end
     end
@@ -408,20 +425,66 @@ function X.ConsiderLaser()
     then
         if J.IsAttacking(bot)
         then
-            local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 1200, nRadius, 0, 0)
-            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1000)
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
 
-            if J.IsValid(nNeutralCreeps[1])
-            and ((#nNeutralCreeps >= 2 and nLocationAoE.count >= 2) or (#nNeutralCreeps == 1 and (nNeutralCreeps[1]:IsAncientCreep() or J.GetHP(nNeutralCreeps[1]) > 0.5)))
+            if nRadius > 0
             then
-                return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[1]
-            end
+                local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 1200, nRadius, 0, 0)
 
-            if J.CanBeAttacked(nEnemyLaneCreeps[1])
-            and not J.IsRunning(nEnemyLaneCreeps[1])
-            and #nEnemyLaneCreeps >= 2 and nLocationAoE.count >= 2
-            then
-                return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]
+                if J.IsValid(nNeutralCreeps[1])
+                and ((#nNeutralCreeps >= 2 and nLocationAoE.count >= 2) or (#nNeutralCreeps == 1 and (nNeutralCreeps[1]:IsAncientCreep() or J.GetHP(nNeutralCreeps[1]) > 0.5)))
+                then
+                    return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[1]
+                end
+
+                if J.CanBeAttacked(nEnemyLaneCreeps[1])
+                and not J.IsRunning(nEnemyLaneCreeps[1])
+                and #nEnemyLaneCreeps >= 2 and nLocationAoE.count >= 2
+                then
+                    return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]
+                end
+            else
+                local bestNeutral = nil
+                local bestNeutralHP = 0
+                for _, creep in pairs(nNeutralCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and (creep:IsAncientCreep() or J.GetHP(creep) > 0.5)
+                    and creep:GetHealth() > bestNeutralHP
+                    then
+                        bestNeutralHP = creep:GetHealth()
+                        bestNeutral = creep
+                    end
+                end
+                if bestNeutral ~= nil
+                then
+                    return BOT_ACTION_DESIRE_HIGH, bestNeutral
+                end
+
+                local bestCreep = nil
+                local bestCreepHP = 0
+                for _, creep in pairs(nEnemyLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and not J.IsRunning(creep)
+                    then
+                        if J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep
+                        end
+                        if creep:GetHealth() > bestCreepHP
+                        then
+                            bestCreepHP = creep:GetHealth()
+                            bestCreep = creep
+                        end
+                    end
+                end
+                if bestCreep ~= nil and J.GetHP(bestCreep) > 0.5
+                then
+                    return BOT_ACTION_DESIRE_HIGH, bestCreep
+                end
             end
         end
     end
@@ -447,7 +510,8 @@ function X.ConsiderLaser()
 				end
 			end
 
-            if J.IsValid(creep)
+            if nRadius > 0
+            and J.IsValid(creep)
             and J.CanBeAttacked(creep)
             then
                 creepList = J.GetCreepListAroundTargetCanKill(creep, nRadius, nDamage, true, false, true)
@@ -682,7 +746,9 @@ function X.ConsiderDeployTurrets()
     -- In teamfights: deploy turrets near the cluster of enemy heroes
     if J.IsInTeamFight(bot, 1200)
     then
-        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, 400, 0, 0)
+        local nDropRadius = DeployTurrets:GetSpecialValueInt('drop_aoe_radius')
+        if nDropRadius == nil or nDropRadius <= 0 then nDropRadius = 250 end
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nDropRadius, 0, 0)
         if nLocationAoE.count >= 2
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -793,11 +859,11 @@ function X.ConsiderKeenConveyance()
 
         if GetUnitToLocationDistance(bot, nTeamFightLocation) > 4100
         then
-            if nAbilityLevel <= 2
+            if nAbilityLevel > 2 and nInRangeAlly ~= nil and #nInRangeAlly >= 1
             then
-                return BOT_ACTION_DESIRE_HIGH, J.GetNearbyLocationToTp(nTeamFightLocation), 'loc'
-            else
                 return BOT_ACTION_DESIRE_HIGH, nInRangeAlly[1], 'unit'
+            else
+                return BOT_ACTION_DESIRE_HIGH, J.GetNearbyLocationToTp(nTeamFightLocation), 'loc'
             end
         end
     end
@@ -967,7 +1033,11 @@ function X.ConsiderRearm()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nChannelTime = Rearm:GetChannelTime()
+    local nChannelTime = Rearm:GetChannelTime() or 0
+    local bHasSpellOnCooldown =
+        (Laser ~= nil and not Laser:IsNull() and Laser:IsTrained() and Laser:GetCooldownTimeRemaining() > nChannelTime)
+        or (MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:IsTrained() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
+        or (DeployTurrets ~= nil and not DeployTurrets:IsNull() and DeployTurrets:IsTrained() and DeployTurrets:GetCooldownTimeRemaining() > nChannelTime)
 
     local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
     if bot.healInBase
@@ -977,8 +1047,9 @@ function X.ConsiderRearm()
         return BOT_ACTION_DESIRE_HIGH
     end
 
-    if Laser ~= nil and not Laser:IsNull() and Laser:IsTrained() and Laser:GetCooldownTimeRemaining() > nChannelTime
-    or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:IsTrained() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime
+    if not J.IsRetreating(bot)
+    and (J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot))
+    and bHasSpellOnCooldown
     then
         return BOT_ACTION_DESIRE_HIGH
     end
@@ -987,8 +1058,7 @@ function X.ConsiderRearm()
 	then
 		if J.IsValidTarget(botTarget)
 		and J.IsInRange(bot, botTarget, 1500)
-        and ((MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
-            or not J.CanBlinkDagger(GetBot()))
+        and MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime
 		then
             return BOT_ACTION_DESIRE_HIGH
 		end
@@ -1006,6 +1076,7 @@ function X.ConsiderRearm()
 
         if #nEnemyLaneCreeps >= 2
         and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        and bHasSpellOnCooldown
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -1194,7 +1265,8 @@ function X.ConsiderCombos()
         if target ~= nil
         then
             bot.shouldBlink = true
-            BlinkLocation = J.GetRandomLocationWithinDist(target:GetLocation(), (Laser ~= nil and not Laser:IsNull() and Laser:GetCastRange() or 0) * 0.7, Laser:GetCastRange())
+            local nLaserRange = (Laser ~= nil and not Laser:IsNull() and Laser:GetCastRange() or 0)
+            BlinkLocation = J.GetRandomLocationWithinDist(target:GetLocation(), nLaserRange * 0.7, nLaserRange)
             return BOT_ACTION_DESIRE_HIGH, target, ComboFlag
         end
     end
@@ -1386,7 +1458,6 @@ function X.ConsiderClearCreeps()
                 local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 
                 if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-                and GetUnitToLocationDistance(nEnemyTowers[1], J.GetCenterOfUnits(nEnemyLaneCreeps)) > 750
                 and nEnemyTowers ~= nil
                     and (#nEnemyTowers == 0 or (#nEnemyTowers >= 1 and GetUnitToLocationDistance(nEnemyTowers[1], J.GetCenterOfUnits(nEnemyLaneCreeps)) > 750))
                 then
