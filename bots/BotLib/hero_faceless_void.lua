@@ -9,10 +9,10 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+						['t25'] = {0, 10},  -- +125 Chronosphere AoE (or {10, 0} +20% Backtrack)
+						['t20'] = {10, 0},  -- +80 Attack Speed during Chronosphere
+						['t15'] = {10, 0},  -- +35 Time Lock Damage
+						['t10'] = {0, 10},  -- +0.5s Time Walk Backtrack Duration
 }
 
 local tAllAbilityBuildList = {
@@ -26,40 +26,77 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-    "item_tango",
-    "item_double_branches",
-    "item_quelling_blade",
-    "item_wraith_band",
-    "item_power_treads",
-    "item_magic_wand",
-    "item_bfury",
-    "item_manta",
-    "item_black_king_bar",
-    "item_aghanims_shard",
-    "item_skadi",
-    "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
-    "item_butterfly",
-    "item_travel_boots",
-    "item_travel_boots_2",
-    "item_moon_shard",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_wraith_band",
+	"item_power_treads",
+	"item_magic_wand",
+	"item_mask_of_madness",
+	"item_maelstrom",
+	"item_mjollnir",
+	"item_manta",
+	"item_black_king_bar",
+	"item_aghanims_shard",
+	"item_butterfly",
+	"item_satanic",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_travel_boots",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_bracer",
+	"item_power_treads",
+	"item_magic_wand",
+	"item_mask_of_madness",
+	"item_maelstrom",
+	"item_mjollnir",
+	"item_black_king_bar",
+	"item_aghanims_shard",
+	"item_manta",
+	"item_skadi",
+	"item_satanic",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_travel_boots",
+	"item_travel_boots_2",
+}
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_double_tango",
+	"item_double_branches",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_pavise",
+	"item_solar_crest",
+	"item_vladmir",
+	"item_force_staff",
+	"item_aghanims_shard",
+	"item_glimmer_cape",
+	"item_black_king_bar",
+	"item_guardian_greaves",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
-
+sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-
 X['sSellList'] = {
-	"item_skadi",
-	"item_magic_wand",
+	"item_maelstrom", "item_quelling_blade",
+	"item_manta", "item_wraith_band",
+	"item_manta", "item_bracer",
+	"item_black_king_bar", "item_magic_wand",
+	"item_satanic", "item_mask_of_madness",
+	"item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -82,21 +119,54 @@ local TimeWalkReverse 	= bot:GetAbilityByName('faceless_void_time_walk_reverse')
 
 local TimeWalkDesire, TimeWalkLocation, bTimeWalkDefensive
 local TimeDilationDesire
-local ChronosphereDesire, ChronosphereLocation
+local ChronosphereDesire, ChronosphereLocation, bChronoNeedTimeWalk, TimeWalkInitLocation
 local TimeWalkReverseDesire
 
 local TimeWalkPrevLocation
+local tHpHistory = {}
 
 local botTarget
 local IsAllowedToCast
 
-function X.SkillsComplement()
-    if J.CanNotUseAbility(bot) then return end
+local function RecordHealthHistory(nWindow)
+	local now = DotaTime()
+	tHpHistory[#tHpHistory + 1] = { time = now, hp = bot:GetHealth() }
+	local cutoff = now - math.max(nWindow, 2.5)
+	while #tHpHistory > 1 and tHpHistory[1].time < cutoff do
+		table.remove(tHpHistory, 1)
+	end
+end
 
-    TimeWalk = bot:GetAbilityByName('faceless_void_time_walk')
-    TimeDilation = bot:GetAbilityByName('faceless_void_time_dilation')
-    Chronosphere = bot:GetAbilityByName('faceless_void_chronosphere')
-    TimeWalkReverse = bot:GetAbilityByName('faceless_void_time_walk_reverse')
+local function GetBacktrackHealAmount(nWindow)
+	local now = DotaTime()
+	local cutoff = now - nWindow
+	local maxHpInWindow = bot:GetHealth()
+	for i = 1, #tHpHistory do
+		if tHpHistory[i].time >= cutoff and tHpHistory[i].hp > maxHpInWindow then
+			maxHpInWindow = tHpHistory[i].hp
+		end
+	end
+	return math.max(0, maxHpInWindow - bot:GetHealth())
+end
+
+function X.SkillsComplement()
+	TimeWalk = bot:GetAbilityByName('faceless_void_time_walk')
+	TimeDilation = bot:GetAbilityByName('faceless_void_time_dilation')
+	Chronosphere = bot:GetAbilityByName('faceless_void_chronosphere')
+	TimeWalkReverse = bot:GetAbilityByName('faceless_void_time_walk_reverse')
+
+	if bot:IsAlive() then
+		local nDamageWindow = 2.0
+		if TimeWalk ~= nil and not TimeWalk:IsNull() then
+			local twWindow = TimeWalk:GetSpecialValueFloat('backtrack_duration')
+			if twWindow ~= nil and twWindow > 0 then
+				nDamageWindow = twWindow
+			end
+		end
+		RecordHealthHistory(nDamageWindow)
+	end
+
+	if J.CanNotUseAbility(bot) then return end
 
 	botTarget = J.GetProperTarget(bot)
 
@@ -108,10 +178,39 @@ function X.SkillsComplement()
 	end
 
 	TimeWalkDesire, TimeWalkLocation, bTimeWalkDefensive = X.ConsiderTimeWalk()
-    if TimeWalkDesire > 0
-	and (bTimeWalkDefensive or IsAllowedToCast((TimeWalk ~= nil and not TimeWalk:IsNull() and TimeWalk:GetManaCost() or 0)))
+	if TimeWalkDesire > 0 and bTimeWalkDefensive
 	then
-        J.SetQueuePtToINT(bot, false)
+		J.SetQueuePtToINT(bot, false)
+
+		TimeWalkPrevLocation = bot:GetLocation()
+		bot:Action_UseAbilityOnLocation(TimeWalk, TimeWalkLocation)
+		return
+	end
+
+	ChronosphereDesire, ChronosphereLocation, bChronoNeedTimeWalk, TimeWalkInitLocation = X.ConsiderChronosphere()
+	if ChronosphereDesire > 0
+	then
+		if bChronoNeedTimeWalk
+		and TimeWalkInitLocation ~= nil
+		and J.CanCastAbility(TimeWalk)
+		and bot:GetMana() >= TimeWalk:GetManaCost() + Chronosphere:GetManaCost()
+		then
+			J.SetQueuePtToINT(bot, false)
+
+			TimeWalkPrevLocation = bot:GetLocation()
+			bot:Action_UseAbilityOnLocation(TimeWalk, TimeWalkInitLocation)
+			return
+		elseif not bChronoNeedTimeWalk
+		then
+			bot:Action_UseAbilityOnLocation(Chronosphere, ChronosphereLocation)
+			return
+		end
+	end
+
+	if TimeWalkDesire > 0
+	and IsAllowedToCast((TimeWalk ~= nil and not TimeWalk:IsNull() and TimeWalk:GetManaCost() or 0))
+	then
+		J.SetQueuePtToINT(bot, false)
 
 		TimeWalkPrevLocation = bot:GetLocation()
 		bot:Action_UseAbilityOnLocation(TimeWalk, TimeWalkLocation)
@@ -122,16 +221,9 @@ function X.SkillsComplement()
 	if TimeDilationDesire > 0
 	and IsAllowedToCast((TimeDilation ~= nil and not TimeDilation:IsNull() and TimeDilation:GetManaCost() or 0))
 	then
-        J.SetQueuePtToINT(bot, false)
+		J.SetQueuePtToINT(bot, false)
 
 		bot:Action_UseAbility(TimeDilation)
-		return
-	end
-
-	ChronosphereDesire, ChronosphereLocation = X.ConsiderChronosphere()
-	if ChronosphereDesire > 0
-	then
-		bot:Action_UseAbilityOnLocation(Chronosphere, ChronosphereLocation)
 		return
 	end
 end
@@ -165,8 +257,11 @@ function X.ConsiderTimeWalk()
 	local nCastRange = TimeWalk:GetSpecialValueInt('range')
 	local nCastPoint = TimeWalk:GetCastPoint()
 	local nSpeed = TimeWalk:GetSpecialValueInt('speed')
-	local nDamageWindow = TimeWalk:GetSpecialValueInt('backtrack_duration')
-	local nEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+	local nDamageWindow = TimeWalk:GetSpecialValueFloat('backtrack_duration')
+	if nDamageWindow == nil or nDamageWindow <= 0 then
+		nDamageWindow = 2.0
+	end
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 
 	if J.IsStuck(bot)
 	then
@@ -188,16 +283,44 @@ function X.ConsiderTimeWalk()
 		end
 	end
 
+	-- Mid-fight Backtrack burst-damage heal
+	local nHeal = GetBacktrackHealAmount(nDamageWindow)
+	local nMaxHP = bot:GetMaxHealth()
+	if nMaxHP > 0
+	and #nEnemyHeroes >= 1
+	and (nHeal >= nMaxHP * 0.32 or (nHeal >= nMaxHP * 0.25 and J.GetHP(bot) < 0.55))
+	then
+		local vDest
+		if J.IsRetreating(bot) or J.GetHP(bot) < 0.35 then
+			vDest = J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange)
+		else
+			local nNearbyAllies = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+			local vAnchor = J.GetEscapeLoc()
+			for _, ally in pairs(nNearbyAllies) do
+				if ally ~= bot and J.IsValidHero(ally) and GetUnitToUnitDistance(bot, ally) > 200 then
+					vAnchor = ally:GetLocation()
+					break
+				end
+			end
+			vDest = J.Site.GetXUnitsTowardsLocation(bot, vAnchor, math.floor(nCastRange * 0.6))
+		end
+
+		if IsLocationPassable(vDest) then
+			return BOT_ACTION_DESIRE_HIGH, vDest, true
+		else
+			return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
+		end
+	end
+
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
 		and not J.IsSuspiciousIllusion(botTarget)
-		and not J.IsDisabled(botTarget)
 		and not botTarget:IsAttackImmune()
 		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-			local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+			local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+			local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 			local eta = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint
 			local loc = J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetExtrapolatedLocation(eta), nCastRange)
 
@@ -225,7 +348,7 @@ function X.ConsiderTimeWalk()
 
 	if J.IsRetreating(bot)
 	then
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
 		for _, enemyHero in pairs(nInRangeEnemy)
         do
 			if J.IsValidHero(enemyHero)
@@ -234,8 +357,8 @@ function X.ConsiderTimeWalk()
 			and not J.IsDisabled(enemyHero)
 			and not J.IsRealInvisible(bot)
 			then
-				local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-				local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+				local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+				local nTargetInRangeAlly = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
 
 				if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
 				and ((#nTargetInRangeAlly > #nInRangeAlly)
@@ -254,7 +377,7 @@ function X.ConsiderTimeWalk()
 		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
 		and GetUnitToLocationDistance(bot, J.GetCenterOfUnits(nEnemyLaneCreeps)) > 500
 		then
-			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps), false
 		end
 	end
 
@@ -263,7 +386,7 @@ function X.ConsiderTimeWalk()
 		if J.IsValid(botTarget)
 		and GetUnitToUnitDistance(bot, botTarget) > 500
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), false
 		end
 	end
 
@@ -308,7 +431,7 @@ function X.ConsiderTimeWalk()
 				local nLocation = J.Site.GetXUnitsTowardsLocation(bot, nLaneFrontLocation, nCastRange)
 				if IsLocationPassable(nLocation)
 				then
-					return BOT_ACTION_DESIRE_HIGH, nLocation
+					return BOT_ACTION_DESIRE_HIGH, nLocation, false
 				end
 			end
 		end
@@ -325,7 +448,7 @@ function X.ConsiderTimeWalk()
 			if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
 			and IsLocationPassable(targetLoc)
 			then
-				return BOT_ACTION_DESIRE_HIGH, targetLoc
+				return BOT_ACTION_DESIRE_HIGH, targetLoc, false
 			end
         end
     end
@@ -341,13 +464,13 @@ function X.ConsiderTimeWalk()
 			if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
 			and IsLocationPassable(targetLoc)
 			then
-				return BOT_ACTION_DESIRE_HIGH, targetLoc
+				return BOT_ACTION_DESIRE_HIGH, targetLoc, false
 			end
 
         end
     end
 
-	return BOT_ACTION_DESIRE_NONE, 0
+	return BOT_ACTION_DESIRE_NONE, 0, false
 end
 
 function X.ConsiderTimeDilation()
@@ -373,7 +496,6 @@ function X.ConsiderTimeDilation()
 		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nRadius)
 		and not J.IsSuspiciousIllusion(botTarget)
-		and not J.IsDisabled(botTarget)
 		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
 			return BOT_ACTION_DESIRE_HIGH
@@ -382,7 +504,7 @@ function X.ConsiderTimeDilation()
 
 	if J.IsRetreating(bot)
 	then
-		local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
+		local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
 		for _, enemyHero in pairs(nInRangeEnemy)
 		do
 			if J.IsValidHero(enemyHero)
@@ -390,8 +512,8 @@ function X.ConsiderTimeDilation()
 			and not J.IsSuspiciousIllusion(enemyHero)
 			and not J.IsDisabled(enemyHero)
 			then
-				local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-				local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+				local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+				local nTargetInRangeAlly = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
 
 				if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
 				and (#nTargetInRangeAlly > #nInRangeAlly
@@ -406,54 +528,231 @@ function X.ConsiderTimeDilation()
 	return BOT_ACTION_DESIRE_NONE
 end
 
+local function CountFrozenAllies(vLoc, nRadius)
+	local nCount = 0
+	local nCoreCount = 0
+	local nAllies = J.GetAlliesNearLoc(vLoc, nRadius)
+	for _, ally in pairs(nAllies) do
+		if ally ~= bot and J.IsValidHero(ally) and not J.IsSuspiciousIllusion(ally) then
+			nCount = nCount + 1
+			if J.IsCore(ally) then
+				nCoreCount = nCoreCount + 1
+			end
+		end
+	end
+	return nCount, nCoreCount
+end
+
+local CHRONO_OFFSET_DIRS = {
+	{ 1, 0 },
+	{ -1, 0 },
+	{ 0, 1 },
+	{ 0, -1 },
+	{ 0.7071, 0.7071 },
+	{ -0.7071, 0.7071 },
+	{ 0.7071, -0.7071 },
+	{ -0.7071, -0.7071 },
+}
+
+local function FindSafeChronoLocation(vCenter, nRadius, nCastRange, nEnemyCount)
+	if vCenter == nil then return nil end
+
+	local function isValidDomeLoc(vLoc)
+		return not J.IsLocationInChrono(vLoc)
+			and not J.IsLocationInBlackHole(vLoc)
+			and not J.IsLocationInArena(vLoc, nRadius)
+	end
+
+	local nCenterFrozen, nCenterFrozenCores = CountFrozenAllies(vCenter, nRadius)
+	if nCenterFrozen == 0 and isValidDomeLoc(vCenter) then
+		return vCenter
+	end
+
+	local bestLoc = nil
+	local bestFrozen = 99
+	local bestCaught = -1
+
+	local nCenterCaught = #J.GetEnemiesNearLoc(vCenter, nRadius)
+	if isValidDomeLoc(vCenter)
+	and nCenterCaught >= math.max(nEnemyCount, 3)
+	and nCenterFrozen <= 1
+	and nCenterFrozenCores == 0
+	then
+		bestLoc = vCenter
+		bestFrozen = nCenterFrozen
+		bestCaught = nCenterCaught
+	end
+
+	local tSteps = { nRadius * 0.35, nRadius * 0.6 }
+	for _, nStep in ipairs(tSteps) do
+		for _, dir in ipairs(CHRONO_OFFSET_DIRS) do
+			local vCand = Vector(vCenter.x + dir[1] * nStep, vCenter.y + dir[2] * nStep, vCenter.z)
+			if GetUnitToLocationDistance(bot, vCand) > nCastRange then
+				vCand = J.Site.GetXUnitsTowardsLocation(bot, vCand, nCastRange)
+			end
+
+			if isValidDomeLoc(vCand) then
+				local nCaught = #J.GetEnemiesNearLoc(vCand, nRadius)
+				if nCaught >= nEnemyCount then
+					local nFrozen, nFrozenCores = CountFrozenAllies(vCand, nRadius)
+					local bAllowed = (nFrozen == 0) or (nCaught >= 3 and nFrozen <= 1 and nFrozenCores == 0)
+					if bAllowed then
+						if nFrozen < bestFrozen or (nFrozen == bestFrozen and nCaught > bestCaught) then
+							bestLoc = vCand
+							bestFrozen = nFrozen
+							bestCaught = nCaught
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return bestLoc
+end
+
+local function EstimateChronoDamage(hTarget, vChronoLoc, nRadius, nDuration)
+	local nAPS = (bot.GetAttacksPerSecond and bot:GetAttacksPerSecond()) or (1 / math.max(bot:GetSecondsPerAttack(), 0.2))
+	local nAttackDamage = bot:GetAttackDamage()
+	local nProcChance = 0
+	local nBonusDmg = 0
+
+	local TimeLock = bot:GetAbilityByName('faceless_void_time_lock')
+	if TimeLock ~= nil and not TimeLock:IsNull() and TimeLock:IsTrained() then
+		local nChancePct = TimeLock:GetSpecialValueFloat('chance_pct')
+		if nChancePct ~= nil and nChancePct > 0 then
+			nProcChance = nChancePct / 100
+		else
+			nProcChance = 0.12 + 0.04 * (TimeLock:GetLevel() - 1)
+		end
+		nBonusDmg = TimeLock:GetSpecialValueInt('bonus_damage') or 0
+	end
+
+	local nPhysicalDmg = nAttackDamage * nAPS * nDuration * (1 + nProcChance)
+	local nMagicDmg = nAPS * nDuration * nProcChance * nBonusDmg
+
+	local nNearbyAllies = J.GetAlliesNearLoc(vChronoLoc, nRadius + 900)
+	for _, ally in pairs(nNearbyAllies) do
+		if ally ~= bot
+		and J.IsValidHero(ally)
+		and not J.IsSuspiciousIllusion(ally)
+		and not J.IsDisabled(ally)
+		and ally:GetAttackRange() >= 350
+		and GetUnitToLocationDistance(ally, vChronoLoc) > nRadius + 50
+		and GetUnitToUnitDistance(ally, hTarget) <= ally:GetAttackRange() + 150
+		then
+			local nAllyAPS = (ally.GetAttacksPerSecond and ally:GetAttacksPerSecond()) or (1 / math.max(ally:GetSecondsPerAttack(), 0.2))
+			nPhysicalDmg = nPhysicalDmg + ally:GetAttackDamage() * nAllyAPS * nDuration * 0.7
+		end
+	end
+
+	return hTarget:GetActualIncomingDamage(nPhysicalDmg, DAMAGE_TYPE_PHYSICAL)
+		+ hTarget:GetActualIncomingDamage(nMagicDmg, DAMAGE_TYPE_MAGICAL)
+end
+
 function X.ConsiderChronosphere()
 	if not J.CanCastAbility(Chronosphere)
 	then
-		return BOT_ACTION_DESIRE_NONE, 0
+		return BOT_ACTION_DESIRE_NONE, 0, false, nil
 	end
 
 	local nCastRange = Chronosphere:GetCastRange()
 	local nCastPoint = Chronosphere:GetCastPoint()
 	local nRadius = Chronosphere:GetSpecialValueInt('radius')
 	local nDuration = Chronosphere:GetSpecialValueFloat('duration')
-	local nAttackDamage = bot:GetAttackDamage()
-	local nAttackSpeed = bot:GetAttackSpeed()
-	local nBotKills = GetHeroKills(bot:GetPlayerID())
-	local nBotDeaths = GetHeroDeaths(bot:GetPlayerID())
+	local nSearchRadius = math.max(nRadius - 40, 300)
 
 	if J.IsInTeamFight(bot, 1200)
 	then
-		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius / 1.2, nCastPoint, 0)
-		local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius / 1.2)
+		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nSearchRadius, nCastPoint, 0)
+		local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nSearchRadius)
 
 		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
 		then
-			local targetHero = nil
-			local currHeroHP = 10000
+			local safeLoc = FindSafeChronoLocation(nLocationAoE.targetloc, nRadius, nCastRange, 2)
+			if safeLoc ~= nil
+			then
+				local targetHero = nil
+				local currHeroHP = 10000
+				local nCaughtEnemies = J.GetEnemiesNearLoc(safeLoc, nRadius)
 
-			for _, enemyHero in pairs(nInRangeEnemy)
-			do
-				if J.IsValidHero(enemyHero)
-				and not J.IsSuspiciousIllusion(enemyHero)
-				and not enemyHero:IsAttackImmune()
-				and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
-				and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-				and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-				and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
-				and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
-				and enemyHero:GetHealth() < currHeroHP
+				for _, enemyHero in pairs(nCaughtEnemies)
+				do
+					if J.IsValidHero(enemyHero)
+					and not J.IsSuspiciousIllusion(enemyHero)
+					and not enemyHero:IsAttackImmune()
+					and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+					and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+					and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+					and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+					and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+					and enemyHero:GetHealth() < currHeroHP
+					then
+						currHeroHP = enemyHero:GetHealth()
+						targetHero = enemyHero
+					end
+				end
+
+				if targetHero ~= nil
 				then
-					currHeroHP = enemyHero:GetHealth()
-					targetHero = enemyHero
+					bot:SetTarget(targetHero)
+					return BOT_ACTION_DESIRE_HIGH, safeLoc, false, nil
 				end
 			end
+		end
 
-			if targetHero ~= nil
+		-- TimeWalk -> Chronosphere initiation when target cluster is beyond Chrono cast range
+		if J.CanCastAbility(TimeWalk)
+		and not bot:IsRooted()
+		and bot:GetMana() >= TimeWalk:GetManaCost() + Chronosphere:GetManaCost()
+		then
+			local nTWRange = TimeWalk:GetSpecialValueInt('range')
+			local nInitRange = nCastRange + math.floor(nTWRange * 0.75)
+			local nInitAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nInitRange, nSearchRadius, nCastPoint, 0)
+			local nInitEnemies = J.GetEnemiesNearLoc(nInitAoE.targetloc, nSearchRadius)
+
+			if nInitEnemies ~= nil and #nInitEnemies >= 2
+			and GetUnitToLocationDistance(bot, nInitAoE.targetloc) > nCastRange
 			then
-				bot:SetTarget(targetHero)
-				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
-			end
+				local safeLoc = FindSafeChronoLocation(nInitAoE.targetloc, nRadius, nInitRange, 2)
+				if safeLoc ~= nil
+				then
+					local nDistToLoc = GetUnitToLocationDistance(bot, safeLoc)
+					local nJumpDist = math.min(nTWRange, math.max(nDistToLoc - math.floor(nCastRange * 0.5), 150))
+					local vInitLoc = J.Site.GetXUnitsTowardsLocation(bot, safeLoc, nJumpDist)
 
+					if IsLocationPassable(vInitLoc)
+					and not J.IsLocationInArena(vInitLoc, 600)
+					then
+						local targetHero = nil
+						local currHeroHP = 10000
+						local nCaughtEnemies = J.GetEnemiesNearLoc(safeLoc, nRadius)
+
+						for _, enemyHero in pairs(nCaughtEnemies)
+						do
+							if J.IsValidHero(enemyHero)
+							and not J.IsSuspiciousIllusion(enemyHero)
+							and not enemyHero:IsAttackImmune()
+							and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+							and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+							and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+							and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+							and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+							and enemyHero:GetHealth() < currHeroHP
+							then
+								currHeroHP = enemyHero:GetHealth()
+								targetHero = enemyHero
+							end
+						end
+
+						if targetHero ~= nil
+						then
+							bot:SetTarget(targetHero)
+							return BOT_ACTION_DESIRE_HIGH, safeLoc, true, vInitLoc
+						end
+					end
+				end
+			end
 		end
 	end
 
@@ -470,34 +769,25 @@ function X.ConsiderChronosphere()
 		and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
 		and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
-			local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
+			local nInRangeAlly = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+			local nInRangeEnemy = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-			and #nInRangeAlly >= #nInRangeEnemy
-			and #nInRangeAlly <= 1 and #nInRangeEnemy <= 1
 			then
-				local loc = J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
-
-				if J.CanKillTarget(botTarget, nAttackDamage * nAttackSpeed * nDuration, DAMAGE_TYPE_PHYSICAL)
-				and not J.IsLocationInChrono(loc)
-				and not J.IsLocationInBlackHole(loc)
-				and not J.IsLocationInArena(loc, nRadius)
+				local nOtherAllies = math.max(0, #nInRangeAlly - 1)
+				if #nInRangeAlly >= #nInRangeEnemy
+				and #nInRangeEnemy <= 2
+				and nOtherAllies <= 2
 				then
-					bot:SetTarget(botTarget)
-					return BOT_ACTION_DESIRE_HIGH, loc
-					-- if J.IsCore(botTarget)
-					-- then
-					-- 	bot:SetTarget(botTarget)
-					-- 	return BOT_ACTION_DESIRE_HIGH, loc
-					-- end
+					local loc = J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
+					local safeLoc = FindSafeChronoLocation(loc, nRadius, nCastRange, 1)
 
-					-- if not J.IsCore(botTarget)
-					-- and nBotDeaths > nBotKills + 4
-					-- then
-					-- 	bot:SetTarget(botTarget)
-					-- 	return BOT_ACTION_DESIRE_HIGH, loc
-					-- end
+					if safeLoc ~= nil
+					and J.CanKillTarget(botTarget, EstimateChronoDamage(botTarget, safeLoc, nRadius, nDuration), DAMAGE_TYPE_PURE)
+					then
+						bot:SetTarget(botTarget)
+						return BOT_ACTION_DESIRE_HIGH, safeLoc, false, nil
+					end
 				end
 			end
 		end
@@ -505,8 +795,8 @@ function X.ConsiderChronosphere()
 
 	if J.IsRetreating(bot)
 	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
 
         for _, enemyHero in pairs(nInRangeEnemy)
         do
@@ -518,7 +808,7 @@ function X.ConsiderChronosphere()
 			and not enemyHero:HasModifier('modifier_legion_commander_duel')
 			and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
 			then
-				local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+				local nTargetInRangeAlly = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
 
 				if nTargetInRangeAlly ~= nil
 				and #nTargetInRangeAlly > #nInRangeAlly + 2
@@ -528,18 +818,19 @@ function X.ConsiderChronosphere()
 					local nTargetLocInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
 
 					if nTargetLocInRangeEnemy ~= nil and #nTargetLocInRangeEnemy >= 1
+					and CountFrozenAllies(nLocationAoE.targetloc, nRadius) == 0
 					and not J.IsLocationInChrono(nLocationAoE.targetloc)
 					and not J.IsLocationInBlackHole(nLocationAoE.targetloc)
 					and not J.IsLocationInArena(nLocationAoE.targetloc, nRadius)
 					then
-						return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+						return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, false, nil
 					end
 				end
 			end
         end
 	end
 
-	return BOT_ACTION_DESIRE_NONE, 0
+	return BOT_ACTION_DESIRE_NONE, 0, false, nil
 end
 
 function X.ConsiderTimeWalkReverse()
@@ -576,8 +867,8 @@ function X.ConsiderTimeWalkReverse()
 	and J.IsInRange(bot, botTarget, bot:GetCurrentVisionRange())
 	and not J.IsSuspiciousIllusion(botTarget)
 	then
-		local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-		local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+		local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+		local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		then
@@ -606,12 +897,11 @@ function IsAllowedToCast(manaCost)
 	and Chronosphere:IsTrained()
 	and J.CanCastAbility(Chronosphere)
 	then
-		local ultCost = Chronosphere:GetManaCost()
-		if bot:GetMana() - manaCost >= ultCost
+		local nNearbyEnemies = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+		if nNearbyEnemies ~= nil and #nNearbyEnemies >= 1
 		then
-			return true
-		else
-			return false
+			local ultCost = Chronosphere:GetManaCost()
+			return (bot:GetMana() - manaCost) >= ultCost
 		end
 	end
 
