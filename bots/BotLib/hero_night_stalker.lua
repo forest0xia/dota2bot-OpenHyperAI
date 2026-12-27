@@ -87,23 +87,11 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_black_king_bar",
-	"item_quelling_blade",
-
-	"item_harpoon",
-	"item_bracer",
-
-	"item_abyssal_blade",
+	"item_basher",
 	"item_magic_wand",
-
-	"item_travel_boots",
-	"item_phase_boots",
 
 	"item_lotus_orb",
 	"item_magic_wand",
-
-	"item_pipe",
-	"item_null_talisman",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -190,7 +178,11 @@ function X.ConsiderVoid()
 
     local nCastRange = Void:GetCastRange()
     local nCastPoint = Void:GetCastPoint()
-    local nRadius = 450
+    local nRadius = Void:GetSpecialValueInt('cast_radius')
+    if nRadius == nil or nRadius <= 0
+    then
+        nRadius = 400
+    end
     local nDamage = Void:GetSpecialValueInt('damage')
     local nDuration = Void:GetSpecialValueFloat('duration_day')
     local timeOfDay = J.CheckTimeOfDay()
@@ -535,21 +527,25 @@ function X.ConsiderMidnightFeast()
     local nCastRange = MidnightFeast:GetCastRange()
     if nCastRange == nil or nCastRange <= 0
     then
-        nCastRange = 450
+        nCastRange = 125
     end
-    local timeOfDay = J.CheckTimeOfDay()
+    local nSearchRange = math.max(nCastRange + 200, 450)
 
     if J.IsFarming(bot)
+    and (J.GetHP(bot) < 0.65 or J.GetMP(bot) < 0.5)
     then
-        local nCreeps = bot:GetNearbyCreeps(nCastRange, true)
-        if nCreeps ~= nil and #nCreeps >= 1
+        local nCreeps = bot:GetNearbyCreeps(nSearchRange, true)
+        if nCreeps ~= nil
         then
-            if J.IsValid(nCreeps[1])
-            and (not nCreeps[1]:IsAncientCreep()
-                or (timeOfDay == 'night' and nCreeps[1]:IsAncientCreep()))
-            and (J.GetHP(bot) < 0.65 or J.GetMP(bot) < 0.5)
-            then
-                return BOT_ACTION_DESIRE_HIGH, nCreeps[1]
+            for _, creep in pairs(nCreeps)
+            do
+                if J.IsValid(creep)
+                and not creep:IsAncientCreep()
+                and not J.IsRoshan(creep)
+                and not J.IsTormentor(creep)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
             end
         end
     end
