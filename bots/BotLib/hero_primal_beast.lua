@@ -50,20 +50,18 @@ sRoleItemsBuyList['pos_2'] = {
     "item_bottle",
     "item_phase_boots",
     "item_magic_wand",
-    "item_blade_mail",
-    "item_radiance",--
-    "item_black_king_bar",--
     "item_blink",
-    "item_veil_of_discord",
-    "item_shivas_guard",--
+    "item_aghanims_shard",
+    "item_black_king_bar",--
+    "item_ultimate_scepter",
     "item_heart",--
-    "item_travel_boots",
+    "item_shivas_guard",--
+    "item_octarine_core",--
     "item_overwhelming_blink",--
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
     "item_moon_shard",
     "item_travel_boots_2",--
-    "item_aghanims_shard",
-    "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -75,63 +73,63 @@ sRoleItemsBuyList['pos_3'] = {
     "item_bracer",
     "item_magic_wand",
     "item_phase_boots",
-    "item_blade_mail",
-    "item_radiance",--
-    "item_veil_of_discord",
-    "item_crimson_guard",--
+    "item_blink",
+    "item_aghanims_shard",
     "item_black_king_bar",--
-    "item_lotus_orb",--
+    "item_crimson_guard",--
+    "item_ultimate_scepter",
     "item_shivas_guard",--
+    "item_heart",--
+    "item_ultimate_scepter_2",
+    "item_overwhelming_blink",--
     "item_travel_boots",
     "item_moon_shard",
-    "item_aghanims_shard",
     "item_travel_boots_2",--
-    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_mekansm",
-	"item_glimmer_cape",
-	"item_aghanims_shard",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
-	"item_lotus_orb",
-	"item_gungir",--
-	--"item_holy_locket",
-	"item_sheepstick",
-	"item_mystic_staff",
+    'item_priest_outfit',
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_aghanims_shard",
+    "item_guardian_greaves",--
+    "item_spirit_vessel",--
+    "item_lotus_orb",--
+    "item_shivas_guard",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
     "item_moon_shard",
-	"item_ultimate_scepter_2",
-	"item_shivas_guard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
-	"item_glimmer_cape",
-
+    'item_mage_outfit',
+    "item_glimmer_cape",--
     "item_pavise",
-	"item_pipe",--
     "item_solar_crest",--
-	"item_lotus_orb",--
-	"item_aghanims_shard",
-	"item_spirit_vessel",--
-	"item_shivas_guard",--
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
+    "item_aghanims_shard",
+    "item_pipe",--
+    "item_lotus_orb",--
+    "item_shivas_guard",--
+    "item_ultimate_scepter_2",
     "item_moon_shard",
-	"item_sheepstick",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_black_king_bar",
+    "item_quelling_blade",
 
-	"item_vanguard",
-	"item_quelling_blade",
+    "item_ultimate_scepter",
+    "item_magic_wand",
 
+    "item_lotus_orb",
+    "item_magic_wand",
+
+    "item_pipe",
+    "item_null_talisman",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -254,8 +252,8 @@ function X.ConsiderOnslaught()
     end
 
     local nDistance = Onslaught:GetSpecialValueInt('max_distance')
-    local nRadius = Onslaught:GetSpecialValueInt('knockback_distance')
-    local nChannelTime = Onslaught:GetSpecialValueFloat('chargeup_time')
+    local nRadius = Onslaught:GetSpecialValueInt('knockback_radius')
+    local nChannelTime = Onslaught:GetSpecialValueFloat('max_charge_time')
 
     -- only tp
     for _, enemyHero in pairs(nEnemyHeroes) do
@@ -267,7 +265,7 @@ function X.ConsiderOnslaught()
             if #tInRangeAlly >= #tInRangeEnemy and enemyHero:HasModifier('modifier_teleporting') then
                 local dist = GetUnitToUnitDistance(bot, enemyHero)
                 OnslaughtETA = RemapValClamped(dist, 100, nDistance, 0.3, nChannelTime)
-                bot.onslaught_status = {'engage', botTarget}
+                bot.onslaught_status = {'engage', enemyHero}
                 return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
             end
         end
@@ -301,8 +299,7 @@ function X.ConsiderOnslaught()
         and ((not J.WeAreStronger(bot, 1200) and J.GetHP(bot) < 0.75)
             or J.IsChasingTarget(nEnemyHeroes[1], bot))
         then
-            local dist = RemapValClamped(GetUnitToUnitDistance(bot, nEnemyHeroes[1]), 600, 1200, nChannelTime * 0.6, nChannelTime)
-            OnslaughtETA = RemapValClamped(dist, 100, nDistance, 0.3, nChannelTime)
+            OnslaughtETA = RemapValClamped(GetUnitToUnitDistance(bot, nEnemyHeroes[1]), 600, 1200, nChannelTime * 0.6, nChannelTime)
             bot.onslaught_status = {'retreat', J.GetTeamFountain()}
             return BOT_ACTION_DESIRE_HIGH, J.GetTeamFountain()
         end
@@ -356,6 +353,7 @@ function X.ConsiderTrample()
     local nRadius = Trample:GetSpecialValueInt('effect_radius')
     local nDuration = Trample:GetSpecialValueFloat('duration')
     local nBaseDamage = Trample:GetSpecialValueInt('base_damage')
+    local nDamagePerStep = nBaseDamage + Trample:GetSpecialValueInt('attack_damage') * 0.01 * bot:GetAttackDamage()
 
     local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 
@@ -423,7 +421,7 @@ function X.ConsiderTrample()
         if J.IsValidHero(enemyHero)
         and not enemyHero:IsInvulnerable()
         and J.IsInRange(bot, enemyHero, nRadius)
-        and J.CanKillTarget(enemyHero, nBaseDamage * nDuration, DAMAGE_TYPE_PHYSICAL)
+        and J.CanKillTarget(enemyHero, nDamagePerStep * nDuration, DAMAGE_TYPE_MAGICAL)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
         and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
         and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -514,7 +512,7 @@ function X.ConsiderRockThrow()
     local nRadius = RockThrow:GetSpecialValueInt('impact_radius')
     local nMaxTime = RockThrow:GetSpecialValueFloat('max_travel_time')
     local nMinDistance = RockThrow:GetSpecialValueInt('min_range')
-    local nDamage = RockThrow:GetSpecialValueInt('base_damage')
+    local nDamage = RockThrow:GetSpecialValueInt('base_damage') + bot:GetAttributeValue(ATTRIBUTE_STRENGTH) * (RockThrow:GetSpecialValueInt('damage_str_pct') / 100)
 
     for _, enemyHero in pairs(nEnemyHeroes)
     do
@@ -541,7 +539,9 @@ function X.ConsiderRockThrow()
     if J.IsInTeamFight(bot, 1200) then
         local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
-        if #nInRangeEnemy >= 2 then
+        if #nInRangeEnemy >= 2
+        and GetUnitToLocationDistance(bot, nLocationAoE.targetloc) >= nMinDistance
+        then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
     end
@@ -556,9 +556,9 @@ function X.ConsiderPulverize()
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, Pulverize:GetCastRange())
-    local nBonusDamagePerHit = Pulverize:GetSpecialValueInt('bonus_damage_per_hit')
-    local nDamage = Pulverize:GetSpecialValueInt('damage') + nBonusDamagePerHit * 3
-    local nDuration = Pulverize:GetSpecialValueFloat('channel_time')
+    local nDamage = Pulverize:GetSpecialValueInt('damage')
+    local nBonusDamage = Pulverize:GetSpecialValueInt('bonus_damage_per_hit')
+    local nTotalDamage = 3 * nDamage + 3 * nBonusDamage
 
     for _, enemyHero in pairs(nEnemyHeroes) do
         if J.IsValidHero(enemyHero)
@@ -570,7 +570,7 @@ function X.ConsiderPulverize()
                 return BOT_ACTION_DESIRE_HIGH, enemyHero
             end
 
-            if J.CanKillTarget(enemyHero, nDamage * nDuration, DAMAGE_TYPE_MAGICAL)
+            if J.CanKillTarget(enemyHero, nTotalDamage, DAMAGE_TYPE_MAGICAL)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
