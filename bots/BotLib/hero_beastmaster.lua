@@ -106,9 +106,9 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_lotus_orb",--
 	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 	"item_overwhelming_blink",--
 	"item_shivas_guard",--
-	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -125,9 +125,9 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_blink",
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 	"item_lotus_orb",--
 	"item_overwhelming_blink",--
-	"item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
