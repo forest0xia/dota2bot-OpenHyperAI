@@ -37,24 +37,22 @@ if sRole == 'pos_3' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeLi
 if sRole == 'pos_4' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
 if sRole == 'pos_5' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
 
-local sUtility = {"item_pipe", "item_lotus_orb"}
-local nUtility = sUtility[RandomInt(1, #sUtility)]
-
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
-    "item_double_circlet",
+    "item_circlet",
+    "item_mantle",
+    "item_null_talisman",
 
     "item_magic_wand",
-    "item_vladmir",
     "item_boots",
     "item_blink",
     "item_black_king_bar",--
     "item_aghanims_shard",
     "item_octarine_core",--
-    nUtility,--
+    "item_shivas_guard",--
     "item_refresher",--
     "item_travel_boots",
     "item_arcane_blink",--
@@ -66,22 +64,20 @@ sRoleItemsBuyList['pos_3'] = {
 sRoleItemsBuyList['pos_4'] = {
     "item_enchanted_mango",
     "item_double_tango",
-    "item_circlet",
     "item_double_branches",
     "item_blood_grenade",
 
     "item_magic_wand",
     "item_boots",
-    "item_vladmir",--
     "item_arcane_boots",
     "item_blink",
     "item_guardian_greaves",--
     "item_black_king_bar",--
-	"item_lotus_orb",
-	"item_gungir",--
+    "item_aghanims_shard",
+    "item_lotus_orb",--
+    "item_shivas_guard",--
     "item_refresher",--
     "item_arcane_blink",--
-    "item_aghanims_shard",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -89,21 +85,20 @@ sRoleItemsBuyList['pos_4'] = {
 sRoleItemsBuyList['pos_5'] = {
     "item_enchanted_mango",
     "item_double_tango",
-    "item_circlet",
     "item_double_branches",
     "item_blood_grenade",
 
     "item_magic_wand",
     "item_boots",
-    "item_vladmir",--
     "item_tranquil_boots",
     "item_pipe",--
     "item_blink",
     "item_boots_of_bearing",--
     "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_shivas_guard",--
     "item_refresher",--
     "item_arcane_blink",--
-    "item_aghanims_shard",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -117,10 +112,10 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_ultimate_scepter",
-	"item_magic_wand",
+	"item_octarine_core",
+	"item_null_talisman",
 
-	"item_cyclone",
+	"item_black_king_bar",
 	"item_magic_wand",
 
 }
@@ -144,7 +139,8 @@ local MidnightPulse     = bot:GetAbilityByName('enigma_midnight_pulse')
 local BlackHole         = bot:GetAbilityByName('enigma_black_hole')
 
 local MaleficeAdditionalInstanceTalent = bot:GetAbilityByName('special_bonus_unique_enigma_2')
-local MidnightPulseRadiusTalent = bot:GetAbilityByName('special_bonus_unique_enigma_6')
+local MidnightPulseRadiusTalent = bot:GetAbilityByName('special_bonus_unique_enigma_9')
+local BlackHoleDamageTalent = bot:GetAbilityByName('special_bonus_unique_enigma_6')
 
 local MaleficeDesire, MaleficeTarget
 local DemonicSummoningDesire, DemonicSummoningLocation
@@ -167,7 +163,8 @@ function X.SkillsComplement()
 	MidnightPulse = bot:GetAbilityByName('enigma_midnight_pulse')
 	BlackHole = bot:GetAbilityByName('enigma_black_hole')
 	MaleficeAdditionalInstanceTalent = bot:GetAbilityByName('special_bonus_unique_enigma_2')
-	MidnightPulseRadiusTalent = bot:GetAbilityByName('special_bonus_unique_enigma_6')
+	MidnightPulseRadiusTalent = bot:GetAbilityByName('special_bonus_unique_enigma_9')
+	BlackHoleDamageTalent = bot:GetAbilityByName('special_bonus_unique_enigma_6')
 
     botTarget = J.GetProperTarget(bot)
 
@@ -185,11 +182,13 @@ function X.SkillsComplement()
     
     BlinkPulseHoleDesire, BlinkPulseHoleLocation = X.ConsiderBlinkPulseHole()
     if BlinkPulseHoleDesire > 0
+    and Blink ~= nil and not Blink:IsNull()
     then
         bot:Action_ClearActions(false)
 
         if X.CanBKB()
         and not bot:IsMagicImmune()
+        and bot:GetMana() >= (BlackHole:GetManaCost() + MidnightPulse:GetManaCost() + BlackKingBar:GetManaCost())
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
             bot:ActionQueue_Delay(0.1)
@@ -205,11 +204,13 @@ function X.SkillsComplement()
 
     BlinkHoleDesire, BlinkHoleLocation = X.ConsiderBlinkHole()
     if BlinkHoleDesire > 0
+    and Blink ~= nil and not Blink:IsNull()
     then
         bot:Action_ClearActions(false)
 
         if X.CanBKB()
         and not bot:IsMagicImmune()
+        and bot:GetMana() >= (BlackHole:GetManaCost() + BlackKingBar:GetManaCost())
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
             bot:ActionQueue_Delay(0.1)
@@ -233,6 +234,7 @@ function X.SkillsComplement()
     then
         if X.CanBKB()
         and not bot:IsMagicImmune()
+        and bot:GetMana() >= (BlackHole:GetManaCost() + BlackKingBar:GetManaCost())
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
             bot:ActionQueue_Delay(0.1)
@@ -266,11 +268,11 @@ function X.ConsiderMalefice()
     end
 
 	local nCastRange = J.GetProperCastRange(false, bot, Malefice:GetCastRange())
-    local nStunInstances = Malefice:GetSpecialValueInt('value')
+    local nStunInstances = Malefice:GetSpecialValueInt('stun_instances')
 
     if (MaleficeAdditionalInstanceTalent ~= nil and not MaleficeAdditionalInstanceTalent:IsNull() and MaleficeAdditionalInstanceTalent:IsTrained())
     then
-        nStunInstances = nStunInstances + Malefice:GetSpecialValueInt('value')
+        nStunInstances = nStunInstances + MaleficeAdditionalInstanceTalent:GetSpecialValueInt('value')
     end
 
 	local nDamage = Malefice:GetSpecialValueInt('damage') * nStunInstances
@@ -563,7 +565,7 @@ function X.ConsiderMidnightPulse()
 
     if (MidnightPulseRadiusTalent ~= nil and not MidnightPulseRadiusTalent:IsNull() and MidnightPulseRadiusTalent:IsTrained())
     then
-        nRadius = nRadius + MidnightPulse:GetSpecialValueInt('value')
+        nRadius = nRadius + MidnightPulseRadiusTalent:GetSpecialValueInt('value')
     end
 
 	if J.IsInTeamFight(bot, 1200)
@@ -580,7 +582,7 @@ function X.ConsiderMidnightPulse()
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.CanCastOnMagicImmune(botTarget)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
 		then
@@ -619,7 +621,7 @@ function X.ConsiderMidnightPulse()
     if J.IsDoingRoshan(bot)
 	then
         if J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.CanCastOnMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         then
@@ -648,8 +650,13 @@ function X.ConsiderBlackHole()
 
 	local nCastRange = J.GetProperCastRange(false, bot, BlackHole:GetCastRange())
     local nRadius = BlackHole:GetSpecialValueInt('radius')
-    local nDamage = BlackHole:GetSpecialValueInt('value')
+    local nDamage = BlackHole:GetSpecialValueInt('damage')
     local nDuration = BlackHole:GetSpecialValueInt('duration')
+
+    if (BlackHoleDamageTalent ~= nil and not BlackHoleDamageTalent:IsNull() and BlackHoleDamageTalent:IsTrained())
+    then
+        nDamage = nDamage + BlackHoleDamageTalent:GetSpecialValueInt('value')
+    end
 
 	if J.IsInTeamFight(bot, 1200)
 	then
@@ -756,7 +763,7 @@ end
 
 function X.CanDoBlinkHole()
     if J.CanCastAbility(BlackHole)
-    and Blink ~= nil and Blink:IsFullyCastable()
+    and X.HasBlink()
     then
         local nManaCost = BlackHole:GetManaCost()
 
@@ -792,7 +799,7 @@ end
 function X.CanDoBlinkPulseHole()
     if J.CanCastAbility(BlackHole)
     and J.CanCastAbility(MidnightPulse)
-    and Blink ~= nil and Blink:IsFullyCastable()
+    and X.HasBlink()
     then
         local nManaCost = BlackHole:GetManaCost() + MidnightPulse:GetManaCost()
 
@@ -821,13 +828,14 @@ function X.HasBlink()
 		end
 	end
 
-    if blink ~= nil
-    and blink:IsFullyCastable()
+    if not bot:IsRooted()
+    and J.CanCastAbility(blink)
 	then
         Blink = blink
         return true
 	end
 
+    Blink = nil
     return false
 end
 
@@ -846,13 +854,13 @@ function X.CanBKB()
 		end
 	end
 
-    if bkb ~= nil
-    and bkb:IsFullyCastable()
+    if J.CanCastAbility(bkb)
 	then
         BlackKingBar = bkb
         return true
 	end
 
+    BlackKingBar = nil
     return false
 end
 
