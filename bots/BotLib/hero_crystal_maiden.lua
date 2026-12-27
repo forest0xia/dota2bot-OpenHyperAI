@@ -26,51 +26,48 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_priest_outfit",
-	"item_urn_of_shadows", -- Alternative: item_essence_distiller (if not going spirit_vessel)
-	"item_mekansm",
+	"item_blood_grenade",
+	"item_mage_outfit",
 	"item_glimmer_cape",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
---	"item_wraith_pact",
-	"item_shivas_guard",
+	"item_blink",
 	"item_aghanims_shard",
+	"item_force_staff",
+	"item_black_king_bar",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",
 	"item_sheepstick",
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	"item_blood_grenade",
-
-	'item_mage_outfit',
-	'item_ancient_janggo',
-	'item_glimmer_cape',
-	'item_boots_of_bearing',
-	'item_pipe',
-	"item_shivas_guard",
-	'item_cyclone',
-	'item_sheepstick',
+	"item_mage_outfit",
+	"item_glimmer_cape",
+	"item_force_staff",
+	"item_blink",
 	"item_aghanims_shard",
-	"item_wind_waker",
-	"item_moon_shard",
+	"item_solar_crest",
+	"item_black_king_bar",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_mage_outfit",
-	"item_shadow_amulet",
-	"item_veil_of_discord",
-	"item_cyclone",
-	"item_shivas_guard",
 	"item_glimmer_cape",
-	"item_sheepstick",
-	"item_orchid",
-	"item_bloodthorn",
+	"item_blink",
+	"item_black_king_bar",
 	"item_aghanims_shard",
+	"item_cyclone",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",
+	"item_sheepstick",
 	"item_wind_waker",
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -80,11 +77,14 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	'item_cyclone',
-	'item_magic_wand',
+	"item_blink",
+	"item_null_talisman",
 
-	"item_shivas_guard",
-	'item_magic_wand',
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_cyclone",
+	"item_magic_wand",
 }
 
 
@@ -141,15 +141,13 @@ local aetherRange = 0
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local CrystalClone = bot:GetAbilityByName( sAbilityList[4] )
+local CrystalClone = bot:GetAbilityByName( 'crystal_maiden_crystal_clone' )
 local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local ArcaneAura = bot:GetAbilityByName("crystal_maiden_brilliance_aura")
 
 local castQDesire, castQLoc = 0
 local castWDesire, castWTarget = 0
 local castRDesire = 0
 local CrystalCloneDesire, CrystalCloneLocation
-local ArcaneAuraDesire
 local botTarget
 
 local nKeepMana, nMP, nHP, nLV
@@ -159,9 +157,8 @@ function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	CrystalClone = bot:GetAbilityByName( sAbilityList[4] )
+	CrystalClone = bot:GetAbilityByName( 'crystal_maiden_crystal_clone' )
 	talent2 = bot:GetAbilityByName( sTalentList[2] )
-	ArcaneAura = bot:GetAbilityByName("crystal_maiden_brilliance_aura")
 
 	X.ConsiderCombo()
 
@@ -176,15 +173,6 @@ function X.SkillsComplement()
 	local aether = J.IsItemAvailable( 'item_aether_lens' )
 	if aether ~= nil then aetherRange = 200 end
 --	if talent2:IsTrained() then aetherRange = aetherRange + talent2:GetSpecialValueInt( 'value' ) end
-
-	ArcaneAuraDesire = X.ConsiderArcaneAura()
-	if ( ArcaneAuraDesire > 0 )
-	then
-		J.SetQueuePtToINT( bot, false )
-
-		bot:ActionQueue_UseAbility( ArcaneAura )
-		return
-	end
 
 	CrystalCloneDesire, CrystalCloneLocation = X.ConsiderCrystalClone()
 	if CrystalCloneDesire > 0
@@ -222,23 +210,6 @@ function X.SkillsComplement()
 		return
 	end
 
-end
-
-function X.ConsiderArcaneAura()
-	--进攻
-	if J.IsGoingOnSomeone( bot )
-	and J.CanCastAbility(ArcaneAura)
-	then
-		local npcTarget = J.GetProperTarget( bot )
-		if J.IsValidHero( npcTarget )
-			and J.CanCastOnNonMagicImmune( npcTarget )
-			and J.CanCastOnTargetAdvanced( npcTarget )
-			and J.IsInRange( npcTarget, bot, 500 )
-		then
-			return BOT_ACTION_DESIRE_HIGH, npcTarget
-		end
-	end
-	return BOT_ACTION_DESIRE_NONE, 0
 end
 
 function X.ConsiderCombo()
@@ -318,8 +289,9 @@ function X.ConsiderQ()
 	local nCanKillCreepsLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange + nRadius, nRadius, 0.5, nDamage )
 	local nCanHurtCreepsLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange + nRadius, nRadius, 0.5, 0 )
 
-	if nCanHurtCreepsLocationAoE == nil
-		or nCanHurtCreepsLocationAoE.targetloc == nil
+	if nCanHurtCreepsLocationAoE == nil then
+		nCanHurtCreepsLocationAoE = { count = 0 }
+	elseif nCanHurtCreepsLocationAoE.targetloc == nil
 		or J.GetInLocLaneCreepCount( bot, 1600, nRadius, nCanHurtCreepsLocationAoE.targetloc ) <= 2
 	then
 		nCanHurtCreepsLocationAoE.count = 0
@@ -606,7 +578,8 @@ function X.ConsiderW()
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
 	local nSkillLV = abilityW:GetLevel()
-	local nDamage = ( 100 + nSkillLV * 50 )
+	local nDamage = abilityW:GetSpecialValueInt( 'damage_per_second' ) * abilityW:GetSpecialValueFloat( 'duration' )
+	if nDamage == 0 then nDamage = 100 + nSkillLV * 50 end
 
 	local nAllies =  J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE )
 
@@ -867,7 +840,9 @@ function X.ConsiderR()
 	end
 
 
-	local nRadius = abilityR:GetAOERadius() * 0.88
+	local nRadius = abilityR:GetSpecialValueInt( 'radius' )
+	if nRadius == 0 then nRadius = 810 end
+	nRadius = nRadius * 0.88
 
 	local nAllies =  J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE )
 
@@ -937,7 +912,8 @@ function X.ConsiderCrystalClone()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nRadius = 450
+	local nRadius = CrystalClone:GetSpecialValueInt( 'frostbite_radius' )
+	if nRadius == 0 then nRadius = 425 end
 	local botTarget = J.GetProperTarget(bot)
 
 	if J.IsGoingOnSomeone(bot)
