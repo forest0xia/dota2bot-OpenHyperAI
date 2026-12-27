@@ -41,11 +41,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_black_king_bar",
-	"item_shivas_guard",
-	"item_sheepstick",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
+	"item_shivas_guard",
 	"item_moon_shard",
+	"item_sheepstick",
 	"item_travel_boots_2",
 }
 
@@ -57,11 +57,11 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_black_king_bar",
-	"item_shivas_guard",
-	"item_sheepstick",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
+	"item_shivas_guard",
 	"item_moon_shard",
+	"item_sheepstick",
 	"item_travel_boots_2",
 }
 
@@ -73,11 +73,11 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_black_king_bar",
-	"item_shivas_guard",
-	"item_sheepstick",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
+	"item_shivas_guard",
 	"item_moon_shard",
+	"item_sheepstick",
 	"item_travel_boots_2",
 }
 
@@ -94,10 +94,10 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_aeon_disk",
-	"item_sheepstick",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
 	"item_moon_shard",
+	"item_sheepstick",
 	"item_travel_boots_2",
 }
 
@@ -114,10 +114,10 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_aeon_disk",
-	"item_sheepstick",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
 	"item_moon_shard",
+	"item_sheepstick",
 	"item_travel_boots_2",
 }
 
@@ -729,7 +729,7 @@ function X.ConsiderR()
 	local nRadius = 600
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
-	local nChannelTime = abilityR:GetSpecialValueFloat( 'abilitychanneltime' )
+	local nChannelTime = abilityR:GetSpecialValueFloat( 'AbilityChannelTime' )
 	if nChannelTime <= 0 then nChannelTime = 4.75 end
 	local nDamage = abilityR:GetSpecialValueInt( 'fiend_grip_damage' ) * nChannelTime
 	local nDamageType = DAMAGE_TYPE_PURE
