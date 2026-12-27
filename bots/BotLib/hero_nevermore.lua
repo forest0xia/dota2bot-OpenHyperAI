@@ -31,7 +31,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,5,1,5,1,5,1,5,6,4,6,4,4,4,6}, -- starting with armor reduction is better, souls aslo give him more damage for better last hit
+						{1, 5, 1, 4, 1, 6, 1, 4, 4, 4, 6, 5, 5, 5, 6}, -- max Shadowraze, learn Feast of Souls at lvl 4 and Requiem at lvl 6
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[1]
@@ -49,20 +49,21 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_faerie_fire",
-	
+
 	"item_magic_wand",
+	"item_falcon_blade",
 	"item_power_treads",
-	"item_lifesteal",
 	"item_dragon_lance",
-	"item_lesser_crit",
 	"item_black_king_bar",--
-	"item_butterfly",--
-	"item_greater_crit",--
+	"item_lesser_crit",
 	"item_hurricane_pike",--
-	"item_aghanims_shard",
+	"item_greater_crit",--
+	"item_butterfly",--
 	"item_satanic",--
-	"item_moon_shard",
+	"item_aghanims_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",--
+	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
 
@@ -70,41 +71,36 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_faerie_fire",
-	"item_enchanted_mango",
-	"item_enchanted_mango",
 
 	"item_bottle",
 	"item_magic_wand",
 	"item_power_treads",
-	"item_lifesteal",
 	"item_dragon_lance",
-	"item_lesser_crit",
 	"item_black_king_bar",--
 	"item_orchid",
+	"item_hurricane_pike",--
 	"item_bloodthorn",--
 	"item_greater_crit",--
-	"item_hurricane_pike",--
-	"item_aghanims_shard",
 	"item_satanic",--
-	"item_moon_shard",
+	"item_aghanims_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",--
+	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
-	"item_tango",
 	"item_double_branches",
 	"item_clarity",
 
 	"item_magic_wand",
-	"item_tranquil_boots",
 	"item_null_talisman",
+	"item_arcane_boots",
 	"item_glimmer_cape",--
 	"item_guardian_greaves",--
 	"item_force_staff",
 	"item_cyclone",
-	"item_boots_of_bearing",--
 	"item_octarine_core",--
 	"item_hurricane_pike",--
 	"item_aghanims_shard",
@@ -115,13 +111,12 @@ sRoleItemsBuyList['pos_4'] = {
 
 sRoleItemsBuyList['pos_5'] = {
 	"item_tango",
-	"item_tango",
 	"item_double_branches",
 	"item_clarity",
 
 	"item_magic_wand",
-	"item_tranquil_boots",
 	"item_null_talisman",
+	"item_tranquil_boots",
 	"item_glimmer_cape",--
 	"item_pipe",--
 	"item_force_staff",
@@ -140,12 +135,12 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_kaya",
-	"item_quelling_blade",
-
-	"item_octarine_core",
-	"item_bottle",
+	"item_black_king_bar", "item_magic_wand",
+	"item_lesser_crit", "item_falcon_blade",
+	"item_orchid", "item_bottle",
+	"item_travel_boots", "item_power_treads",
+	"item_cyclone", "item_null_talisman",
+	"item_octarine_core", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -173,17 +168,12 @@ npc_dota_hero_nevermore
 "Ability1"		"nevermore_shadowraze1"
 "Ability2"		"nevermore_shadowraze2"
 "Ability3"		"nevermore_shadowraze3"
-"Ability4"		"nevermore_necromastery"
+"Ability4"		"nevermore_frenzy"
 "Ability5"		"nevermore_dark_lord"
 "Ability6"		"nevermore_requiem"
-"Ability10"		"special_bonus_spell_amplify_8"
-"Ability11"		"special_bonus_attack_speed_20"
-"Ability12"		"special_bonus_unique_nevermore_3"
-"Ability13"		"special_bonus_movement_speed_30"
-"Ability14"		"special_bonus_unique_nevermore_1"
-"Ability15"		"special_bonus_unique_nevermore_2"
-"Ability16"		"special_bonus_unique_nevermore_5"
-"Ability17"		"special_bonus_cooldown_reduction_40"
+"Innate"		"nevermore_necromastery"
+-- sTalentList[1]: special_bonus_unique_nevermore_7 (+30 Shadowraze stack damage)
+-- sTalentList[4]: special_bonus_unique_nevermore_frenzy_heal_per_soul
 
 modifier_nevermore_shadowraze_debuff
 modifier_nevermore_shadowraze_counter
@@ -200,15 +190,13 @@ modifier_nevermore_necromastery
 local abilityZ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityX = bot:GetAbilityByName( sAbilityList[2] )
 local abilityC = bot:GetAbilityByName( sAbilityList[3] )
-local abilityN = bot:GetAbilityByName( sAbilityList[4] )
 local FeastOfSouls = bot:GetAbilityByName('nevermore_frenzy')
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent4 = bot:GetAbilityByName( sTalentList[4] )
+local talent1 = bot:GetAbilityByName( sTalentList[1] )
 
 local castZDesire
 local castXDesire
 local castCDesire
-local castNDesire, castNTarget
 local FeastOfSoulsDesire
 local castRDesire
 
@@ -218,10 +206,9 @@ function X.SkillsComplement()
 	abilityZ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityX = bot:GetAbilityByName( sAbilityList[2] )
 	abilityC = bot:GetAbilityByName( sAbilityList[3] )
-	abilityN = bot:GetAbilityByName( sAbilityList[4] )
 	FeastOfSouls = bot:GetAbilityByName('nevermore_frenzy')
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent4 = bot:GetAbilityByName( sTalentList[4] )
+	talent1 = bot:GetAbilityByName( sTalentList[1] )
 
 	if bot.invisUltCombo then return end
 
@@ -283,15 +270,6 @@ function X.SkillsComplement()
 
 	end
 	
-	castNDesire, castNTarget = X.ConsiderN()
-	if castNDesire > 0
-	then
-
-		bot:ActionQueue_UseAbilityOnEntity ( abilityN, castNTarget )
-		return
-
-	end
-	
 	FeastOfSoulsDesire = X.ConsiderFeastOfSouls()
 	if FeastOfSoulsDesire > 0
 	then
@@ -299,28 +277,6 @@ function X.SkillsComplement()
 		bot:ActionQueue_UseAbility(FeastOfSouls)
 		return
 	end
-end
-
-function X.ConsiderN()
-
-	if (abilityN == nil or abilityN:IsNull() or not abilityN:IsTrained())
-		or abilityN:IsPassive()
-		or not J.CanCastAbility(abilityN)
-		or bot:IsDisarmed()
-		or abilityN:GetAutoCastState()
-	then
-		return 0
-	end
-	
-	
-	if not abilityN:GetAutoCastState()
-	then
-		abilityN:ToggleAutoCast()
-	end
-		
-		
-	return BOT_ACTION_DESIRE_NONE
-
 end
 
 function X.ConsiderR()
@@ -341,7 +297,10 @@ function X.ConsiderR()
 
 	for _, enemy in pairs( nEnemysHerosNearby )
 	do
-		local cycloneTime = J.GetModifierTime( enemy, "modifier_brewmaster_storm_cyclone" )
+		local cycloneTime = math.max(
+			J.GetModifierTime( enemy, "modifier_eul_cyclone" ),
+			J.GetModifierTime( enemy, "modifier_brewmaster_storm_cyclone" )
+		)
 		if J.IsValidHero( enemy )
 		and ((cycloneTime > 0 and cycloneTime <= 1.66)
 			or J.Utils.IsTruelyInvisible(bot))
@@ -394,11 +353,14 @@ function X.Consider( nAbility, nDistance )
 	local nCastPoint = nAbility:GetCastPoint()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nSkillLV	 = nAbility:GetLevel()
-	local nDamage	 = 20 + 70 * nSkillLV
-	
-	if (talent4 ~= nil and not talent4:IsNull() and talent4:IsTrained()) then nDamage = nDamage + talent4:GetSpecialValueInt( "value" ) end
-	
+	local nSoulCount = bot:GetModifierStackCount( bot:GetModifierByName( 'modifier_nevermore_necromastery' ) ) or 0
+	local nDamage	 = nAbility:GetSpecialValueInt( 'shadowraze_damage' ) + nAbility:GetSpecialValueInt( 'damage_per_soul' ) * nSoulCount
 	local nBonus	 = nAbility:GetSpecialValueInt( 'stack_bonus_damage' )
+
+	if talent1 ~= nil and not talent1:IsNull() and talent1:IsTrained()
+	then
+		nBonus = nBonus + talent1:GetSpecialValueInt( 'value' )
+	end
 	local keyWord	 = "ranged"
 	local nEnemyHeroes = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE )
 	local npcTarget = J.GetProperTarget( bot )
@@ -507,10 +469,7 @@ function X.ConsiderFeastOfSouls()
 	end
 
 	local nAttackRange = bot:GetAttackRange()
-	local nSoulCount = bot:GetModifierStackCount(bot:GetModifierByName('modifier_nevermore_necromastery'))
-	local nManaAfter = J.GetManaAfter(FeastOfSouls:GetManaCost()) * bot:GetMana()
-
-	if nSoulCount < 25 then return BOT_ACTION_DESIRE_NONE end
+	local nManaAfter = J.GetManaAfter(FeastOfSouls:GetManaCost())
 
 	if J.IsGoingOnSomeone(bot)
 	then
