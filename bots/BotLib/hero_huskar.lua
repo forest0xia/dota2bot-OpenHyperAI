@@ -43,16 +43,15 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_boots",
 	"item_armlet",
 	"item_black_king_bar",--
-	"item_sange",
+	"item_dragon_lance",
+	"item_hurricane_pike",--
 	"item_ultimate_scepter",
-	"item_heavens_halberd",--
-	"item_travel_boots",
-	"item_satanic",--
 	"item_aghanims_shard",
+	"item_satanic",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_assault",--
 	"item_travel_boots_2",--
-	"item_ultimate_scepter_2",
-	"item_sheepstick",--
 	"item_moon_shard",
 }
 
@@ -66,11 +65,7 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-}
+X['sSellList'] = {}
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_huskar' }, {} end
 
@@ -126,7 +121,6 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent6 = bot:GetAbilityByName( sTalentList[6] )
 local abilityH = nil
 
 local castQDesire
@@ -136,7 +130,6 @@ local castHWDesire, castHWTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
-local talent6Range = 0
 
 
 function X.SkillsComplement()
@@ -146,16 +139,15 @@ function X.SkillsComplement()
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 
 	nKeepMana = 400
 	aetherRange = 0
-	talent6Range = 0
 	nLV = bot:GetLevel()
-	nMP = bot:GetMana()/bot:GetMaxMana()
+	local maxMana = bot:GetMaxMana()
+	nMP = maxMana > 0 and ( bot:GetMana() / maxMana ) or 0
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
 	botTarget = J.GetProperTarget( bot )
 	hEnemyList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
@@ -165,7 +157,6 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
---	if talent6:IsTrained() then talent6Range = talent6:GetSpecialValueInt( "value" ) end
 
 
 	castHWDesire, castHWTarget, sMotive = X.ConsiderHW()
@@ -189,8 +180,6 @@ function X.SkillsComplement()
 	if ( castQDesire > 0 )
 	then
 		J.SetReportMotive( bDebugMode, sMotive )
-
-		J.SetQueuePtToINT( bot, true )
 
 		bot:ActionQueue_UseAbility( abilityQ )
 		return
@@ -290,7 +279,7 @@ function X.ConsiderQ()
 
 			if J.IsRetreating( bot )
 				and not J.IsDisabled( npcEnemy )
-				and not npcEnemy:IsDisarmed()
+				and not npcEnemy:IsSilenced()
 			then
 				return BOT_ACTION_DESIRE_HIGH, "Q撤退:"..J.Chat.GetNormName( npcEnemy )
 			end
@@ -309,7 +298,7 @@ function X.ConsiderQ()
 				or botTarget:GetAttackTarget() ~= nil )
 			and J.CanCastOnNonMagicImmune( botTarget )
 			and not J.IsDisabled( botTarget )
-			and not botTarget:IsDisarmed()
+			and not botTarget:IsSilenced()
 		then
 			return BOT_ACTION_DESIRE_HIGH, "Q进攻:"..J.Chat.GetNormName( botTarget )
 		end
@@ -340,7 +329,7 @@ function X.ConsiderQ()
 
 	--打钱
 	if J.IsFarming( bot ) and nLV >= 8
-		and J.IsAllowedToSpam( bot, nManaCost )
+		and nHP > 0.45
 	then
 		local nCreepList = bot:GetNearbyNeutralCreeps( nRadius )
 		local targetCreep = nCreepList[1]
@@ -355,7 +344,7 @@ function X.ConsiderQ()
 
 	--带线
 	if #hEnemyList == 0 and #hAllyList <= 2 and nSkillLV >= 3 and nLV >= 8
-		and J.IsAllowedToSpam( bot, nManaCost )
+		and nHP > 0.45
 		and ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
 	then
 		local nLaneCreepList = bot:GetNearbyLaneCreeps( nRadius, true )
@@ -504,7 +493,7 @@ function X.ConsiderW()
 		--消耗近处的敌人
 		local nWeakestEnemyHero = J.GetAttackableWeakestUnit( bot, 600, true, true )
 		local nAllyCreepList = bot:GetNearbyCreeps( 500, false )
-		local nEnemyCreepList = bot:GetNearbyCreeps( 800, false )
+		local nEnemyCreepList = bot:GetNearbyCreeps( 800, true )
 		if nWeakestEnemyHero ~= nil
 			and #nAllyCreepList >= 1
 			and #nEnemyCreepList - #nAllyCreepList <= 4
@@ -620,10 +609,11 @@ function X.ConsiderW()
 	--肉山
 	if J.IsDoingRoshan( bot ) and not abilityW:GetAutoCastState()
 	then
-		if J.IsRoshan( bot:GetAttackTarget() )
-			and J.IsInRange( bot, botTarget, nCastRange -40 )
+		local attackTarget = bot:GetAttackTarget()
+		if J.IsRoshan( attackTarget )
+			and J.IsInRange( bot, attackTarget, nCastRange - 40 )
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, "W肉山"
+			return BOT_ACTION_DESIRE_HIGH, attackTarget, "W肉山"
 		end
 	end
 
@@ -640,7 +630,7 @@ function X.ConsiderR()
 	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
-	local nCastRange = abilityR:GetCastRange() + talent6Range + aetherRange
+	local nCastRange = abilityR:GetCastRange() + aetherRange
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetAbilityDamage()
@@ -652,7 +642,7 @@ function X.ConsiderR()
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
-			and J.CanCastOnNonMagicImmune( botTarget )
+			and J.CanCastOnMagicImmune( botTarget )
 			and ( J.IsInRange( bot, botTarget, nCastRange + 88 )
 				  or J.IsInRange( bot, botTarget, bot:GetAttackRange() + 99 ) )
 		then
