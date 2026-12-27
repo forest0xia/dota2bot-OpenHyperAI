@@ -667,7 +667,8 @@ end
 local originalAction_PickUpRune = CDOTA_Bot_Script.Action_PickUpRune
 if originalAction_PickUpRune then
 	function CDOTA_Bot_Script:Action_PickUpRune(nRune)
-		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) then
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self)
+		or type(nRune) ~= 'number' or nRune < 0 then
 			return nil
 		end
 		return originalAction_PickUpRune(self, nRune)

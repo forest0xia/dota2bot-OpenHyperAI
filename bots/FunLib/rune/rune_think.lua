@@ -52,11 +52,12 @@ function M.Think(bot, state, deps)
 		end
 		-- Guard against Valve's single m_hPowerupRune_1 handle dragging bots across the river toward the OTHER spot!
 		-- We only issue Action_PickUpRune when liveDist <= 260u, so walking > 480u away proves wrong handle immediately.
-		local targetRune = bot.rune and bot.rune.normal and bot.rune.normal.location or -1
-		local driftedTooFar = (targetRune ~= -1 and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(targetRune)) > 480)
+		local targetRune = bot.rune and bot.rune.normal and bot.rune.normal.location
+		local validTargetRune = type(targetRune) == 'number' and targetRune >= 0
+		local driftedTooFar = validTargetRune and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(targetRune)) > 480
 		if now - bot._pickupRuneStart > 3.0 or driftedTooFar then
 			bot:Action_ClearActions(false)
-			if targetRune ~= -1 then
+			if validTargetRune then
 				rules.MarkRuneUnpickable(targetRune)
 			end
 			bot._pickupRuneStart = nil
@@ -191,13 +192,17 @@ function M.Think(bot, state, deps)
 	end
 
 	-- Post-horn rune pickup (reference pattern using bot.rune state)
-	if bot.rune and bot.rune.normal then
+	if state.activeSubMode == "rune"
+	and bot.rune and bot.rune.normal
+	and type(bot.rune.normal.location) == 'number'
+	and bot.rune.normal.location >= 0
+	then
 		local botAttackRange = math.min(bot:GetAttackRange() + 150, 1200)
 		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), botAttackRange)
 		local nEnemyCreeps = bot:GetNearbyCreeps(botAttackRange, true)
 		local rune = bot.rune.normal
-		local botHP = state.botHP
-		local botMP = state.botMP
+		local botHP = state.botHP or J.GetHP(bot)
+		local botMP = state.botMP or J.GetMP(bot)
 		local Bottle = state.Bottle
 
 		local vRuneLocation = GetRuneSpawnLocation(rune.location)

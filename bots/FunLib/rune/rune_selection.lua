@@ -14,7 +14,7 @@ function M.InitRune(bot)
 			normal = {
 				time = 0,
 				type = nil,
-				location = nil,
+				location = -1,
 				distance = 0,
 				status = RUNE_STATUS_MISSING,
 			},
@@ -32,7 +32,6 @@ end
 function M.IsSuitableToPickRune(bot, state)
 	if M.IsNearRune(bot, 550) then return true end
 
-	local vRuneLocation = GetRuneSpawnLocation(bot.rune.normal.location)
 	local nEnemyHeroes = state.nEnemyHeroes
 
 	if (J.IsRetreating(bot) and state.botActiveModeDesire > BOT_MODE_DESIRE_HIGH)
@@ -158,6 +157,7 @@ function M.IsThereAllyWithBottle(bot, vLocation, nRadius)
 end
 
 function M.IsTherePosition(bot, nPos, nRuneLoc, nRadius)
+	if type(nRuneLoc) ~= 'number' or nRuneLoc < 0 then return false end
 	local vRuneLocation = GetRuneSpawnLocation(nRuneLoc)
 	for i = 1, 5 do
 		local member = GetTeamMember(i)
@@ -231,6 +231,7 @@ function M.IsMissing(bot, state, nRune)
 end
 
 function M.IsEnemyPickRune(bot, state, nRune)
+	if type(nRune) ~= 'number' or nRune < 0 then return false end
 	local vRuneLocation = GetRuneSpawnLocation(nRune)
 
 	if GetUnitToLocationDistance(bot, vRuneLocation) < 600 then return false end
