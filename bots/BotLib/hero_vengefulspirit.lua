@@ -79,9 +79,9 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_magic_wand",
 	"item_power_treads",
 	"item_dragon_lance",
-	"item_ultimate_scepter",
 	"item_manta",--
 	"item_hurricane_pike",--
+	"item_ultimate_scepter",
 	"item_aghanims_shard",
 	"item_black_king_bar",--
 	"item_butterfly",--
@@ -100,7 +100,7 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_pipe", "item_magic_wand",
-	"item_butterfly", "item_magic_wand",
+	"item_hurricane_pike", "item_magic_wand",
 	"item_travel_boots", "item_power_treads",
 }
 
@@ -541,6 +541,8 @@ function X.ConsiderNetherSwap()
 
     local nCastRange = J.GetProperCastRange(false, bot, NetherSwap:GetCastRange())
 
+    local vTeamFountain = J.GetTeamFountain()
+    local nEnemiesNearBot = J.GetEnemiesNearLoc(bot:GetLocation(), 900)
     local nAllyHeroes = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
     do
@@ -556,6 +558,19 @@ function X.ConsiderNetherSwap()
                 and not bot:HasModifier('modifier_mars_arena_of_blood_leash'))
             then
                 return BOT_ACTION_DESIRE_HIGH, allyHero
+            elseif J.IsCore(allyHero)
+            and J.GetHP(allyHero) < 0.30
+            and (J.IsDisabled(allyHero) or allyHero:WasRecentlyDamagedByAnyHero(2.0))
+            and not bot:HasModifier('modifier_mars_arena_of_blood_leash')
+            then
+                local nEnemiesNearAlly = J.GetEnemiesNearLoc(allyHero:GetLocation(), 900)
+                if nEnemiesNearBot ~= nil and nEnemiesNearAlly ~= nil
+                and #nEnemiesNearAlly >= 1
+                and #nEnemiesNearBot < #nEnemiesNearAlly
+                and GetUnitToLocationDistance(bot, vTeamFountain) < GetUnitToLocationDistance(allyHero, vTeamFountain) - 200
+                then
+                    return BOT_ACTION_DESIRE_HIGH, allyHero
+                end
             end
         end
     end
@@ -612,41 +627,67 @@ function X.ConsiderNetherSwap()
 
 	if J.IsGoingOnSomeone(bot)
 	then
-        local target = nil
-        local dmg = 0
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-
-        for _, enemyHero in pairs(nInRangeEnemy)
-        do
-            if J.IsValidHero(enemyHero)
-            and J.CanCastOnMagicImmune(enemyHero)
-            and not J.IsInRange(bot, enemyHero, nCastRange / 2)
-            and not J.IsSuspiciousIllusion(enemyHero)
-            and not J.IsDisabled(enemyHero)
-            and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
-            and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not enemyHero:HasModifier('modifier_legion_commander_duel')
-            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+        local bHasScepter = bot:HasScepter()
+        if J.GetHP(bot) >= (bHasScepter and 0.25 or 0.45)
+        then
+            local nAlliesNearBot = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+            if nAlliesNearBot ~= nil and #nAlliesNearBot >= 2
             then
-                local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
-                local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
-                local currDmg = enemyHero:GetEstimatedDamageToTarget(true, bot, 5, DAMAGE_TYPE_ALL)
+                local target = nil
+                local dmg = 0
+                local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+                local nEnemyTowers = bot:GetNearbyTowers(1600, true)
+                local vEnemyFountain = J.GetEnemyFountain()
 
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and #nInRangeAlly >= #nTargetInRangeAlly
-                and #nInRangeAlly >= 1
-                and not (#nInRangeAlly > #nTargetInRangeAlly + 2)
-                and dmg < currDmg
+                for _, enemyHero in pairs(nInRangeEnemy)
+                do
+                    if J.IsValidHero(enemyHero)
+                    and J.CanCastOnMagicImmune(enemyHero)
+                    and not J.IsInRange(bot, enemyHero, nCastRange / 2)
+                    and not J.IsSuspiciousIllusion(enemyHero)
+                    and not J.IsDisabled(enemyHero)
+                    and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+                    and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                    and not enemyHero:HasModifier('modifier_legion_commander_duel')
+                    and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+                    and GetUnitToLocationDistance(enemyHero, vEnemyFountain) > 1400
+                    then
+                        local bNearEnemyTower = false
+                        if nEnemyTowers ~= nil
+                        then
+                            for _, tower in pairs(nEnemyTowers)
+                            do
+                                if J.IsValidBuilding(tower)
+                                and J.IsInRange(enemyHero, tower, 750)
+                                then
+                                    bNearEnemyTower = true
+                                    break
+                                end
+                            end
+                        end
+
+                        if not (bNearEnemyTower and not bHasScepter and J.GetHP(bot) < 0.75)
+                        then
+                            local nEnemiesNearTarget = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
+                            local currDmg = enemyHero:GetEstimatedDamageToTarget(true, bot, 5, DAMAGE_TYPE_ALL)
+
+                            if nEnemiesNearTarget ~= nil
+                            and #nAlliesNearBot >= #nEnemiesNearTarget
+                            and not (#nAlliesNearBot > #nEnemiesNearTarget + 2)
+                            and dmg < currDmg
+                            then
+                                dmg = currDmg
+                                target = enemyHero
+                            end
+                        end
+                    end
+                end
+
+                if target ~= nil
                 then
-                    dmg = currDmg
-                    target = enemyHero
+                    return BOT_ACTION_DESIRE_HIGH, target
                 end
             end
-        end
-
-        if target ~= nil
-        then
-            return BOT_ACTION_DESIRE_HIGH, target
         end
 	end
 
