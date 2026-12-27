@@ -100,12 +100,6 @@ X['sSellList'] = {
 	"item_blink",
 	"item_magic_wand",
 
-	"item_cyclone",
-	"item_magic_wand",
-
-	"item_ultimate_scepter",
-	"item_magic_wand",
-
 	"item_black_king_bar",
 	"item_null_talisman",
 
@@ -158,7 +152,6 @@ local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 local Urnaconda = bot:GetAbilityByName( 'shadow_shaman_urnaconda' )
-local talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
@@ -168,7 +161,6 @@ local UrnacondaDesire, UrnacondaLocation
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
-local talent7Damage = 0
 
 
 
@@ -179,21 +171,16 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	Urnaconda = bot:GetAbilityByName( 'shadow_shaman_urnaconda' )
-	talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
-	talent7Damage = 0
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
 	botTarget = J.GetProperTarget( bot )
 	hEnemyList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 	hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 1600 )
-
-
-	if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
 
 
 	castWDesire, castWTarget, sMotive = X.ConsiderW()
@@ -269,7 +256,7 @@ function X.ConsiderQ()
 	local nCastRange = J.GetProperCastRange( false, bot, abilityQ:GetCastRange() )
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetSpecialValueInt( "damage" ) + talent7Damage
+	local nDamage = abilityQ:GetSpecialValueInt( "damage" )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 	local nInBonusEnemyList = J.GetNearbyHeroes(bot, nCastRange + 220, true, BOT_MODE_NONE )
@@ -859,8 +846,9 @@ function X.ConsiderUrnaconda()
 
 	if J.IsPushing( bot )
 	then
-		local nTowerList = bot:GetNearbyTowers( nCastRange + 300, true )
-		local nBarrackList = bot:GetNearbyBarracks( nCastRange + 300, true )
+		local nBuildingRange = math.min( nCastRange + 300, 1600 )
+		local nTowerList = bot:GetNearbyTowers( nBuildingRange, true )
+		local nBarrackList = bot:GetNearbyBarracks( nBuildingRange, true )
 		local nEnemyAncient = GetAncient( GetOpposingTeam() )
 		local hBuildingList = {
 			nTowerList ~= nil and nTowerList[1] or nil,
