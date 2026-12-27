@@ -78,13 +78,16 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_yasha",
+	"item_sange_and_yasha",
 	"item_quelling_blade",
 
-	"item_armlet",
+	"item_manta",
+	"item_quelling_blade",
+
+	"item_berserkers_sabatons",
 	"item_orb_of_frost",
 
-	"item_assault",
+	"item_basher",
 	"item_magic_wand",
 }
 
@@ -224,6 +227,11 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 	-- Attack speed finisher: Mjollnir ONLY if we did NOT build Radiance, else Moon Shard!
 	if not added["item_radiance"] and (p.physCarryCount or 0) >= 3 and not added["item_desolator"] then
 		AddSituationalCore("item_mjollnir")
+	end
+	for _, fallbackItem in ipairs({ "item_black_king_bar", "item_butterfly", "item_nullifier" }) do
+		if coreSlots < 6 then
+			AddSituationalCore(fallbackItem)
+		end
 	end
 	AddUnique("item_moon_shard")
 
