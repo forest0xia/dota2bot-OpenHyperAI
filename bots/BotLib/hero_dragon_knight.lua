@@ -27,7 +27,7 @@ local tTalentTreeList = {
 							['t25'] = {10, 0},
 							['t20'] = {0, 10},
 							['t15'] = {10, 0},
-							['t10'] = {0, 10},
+							['t10'] = {10, 0},
 						},
 }
 
@@ -62,16 +62,17 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_bracer",
 	"item_power_treads",
 	"item_maelstrom",
-	"item_dragon_lance",
+	"item_blink",
 	"item_black_king_bar",--
 	"item_mjollnir",--
 	"item_aghanims_shard",
 	"item_greater_crit",--
-	"item_hurricane_pike",--
 	"item_assault",--
+	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
-	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -86,15 +87,16 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_power_treads",
 	"item_armlet",
 	"item_yasha",
-	"item_black_king_bar",--
 	"item_sange_and_yasha",--
+	"item_black_king_bar",--
 	"item_greater_crit",--
 	"item_aghanims_shard",
 	"item_satanic",--
-	"item_ultimate_scepter_2",
 	"item_bloodthorn",--
-	"item_moon_shard",
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
 	"item_travel_boots_2",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_2']
@@ -111,26 +113,30 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_magic_wand",
 	"item_bracer",
 	"item_power_treads",
+	"item_blink",
 	"item_orchid",
-	"item_crimson_guard",--
 	"item_black_king_bar",--
-	"item_heavens_halberd",--
+	"item_crimson_guard",--
 	"item_aghanims_shard",
-	"item_overwhelming_blink",--
+	"item_heavens_halberd",--
 	"item_bloodthorn",--
+	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
-	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",--
+	"item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 
 	"item_power_treads", "item_quelling_blade",
-
-	"item_crimson_guard", "item_quelling_blade",
+	"item_blink", "item_bottle",
 	"item_black_king_bar", "item_magic_wand",
-	"item_heavens_halberd", "item_bracer",
+	"item_greater_crit", "item_bracer",
+	"item_crimson_guard", "item_bracer",
+	"item_satanic", "item_armlet",
+	"item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -389,7 +395,7 @@ function X.ConsiderBreatheFire()
         end
 	end
 
-	if J.IsLaning(bot) and not J.IsInLaningPhase() and fManaAfter > fManaThreshold2 then
+	if J.IsLaning(bot) and J.IsInLaningPhase() and fManaAfter > fManaThreshold2 then
 		for _, creep in ipairs(nEnemyCreeps) do
 			if  J.IsValid(creep)
 			and J.CanBeAttacked(creep)
@@ -476,7 +482,7 @@ function X.ConsiderDragonTail()
 			if enemyHero:HasModifier('modifier_teleporting') then
 				local fModifierTime = J.GetModifierTime(enemyHero, 'modifier_teleporting')
 				if not bInDragonForm then
-					local eta = GetUnitToUnitDistance(bot, enemyHero) / bot:GetCurrentMovementSpeed()
+					local eta = GetUnitToUnitDistance(bot, enemyHero) / math.max(bot:GetCurrentMovementSpeed(), 1)
 					if eta < fModifierTime then
 						return BOT_ACTION_DESIRE_HIGH, enemyHero
 					end
@@ -492,7 +498,7 @@ function X.ConsiderDragonTail()
 				end
 			end
 
-			local eta = GetUnitToUnitDistance(bot, enemyHero) / bot:GetCurrentMovementSpeed()
+			local eta = GetUnitToUnitDistance(bot, enemyHero) / math.max(bot:GetCurrentMovementSpeed(), 1)
 			if bInDragonForm then
 				eta = GetUnitToUnitDistance(bot, enemyHero) / nSpeed
 			end
@@ -512,7 +518,9 @@ function X.ConsiderDragonTail()
 
 	if J.IsInTeamFight(bot, 1200) then
 		-- fire dragon
-		if bInDragonForm and true then
+		if bInDragonForm then
+			local nAoE = DragonTail:GetSpecialValueInt('aoe')
+			if not nAoE or nAoE <= 0 then nAoE = 50 end
 			for _, enemyHero in pairs(nEnemyHeroes) do
 				if J.IsValidHero(enemyHero)
 				and J.CanBeAttacked(enemyHero)
@@ -524,7 +532,7 @@ function X.ConsiderDragonTail()
 				and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
 				and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
 				then
-					local nInRangeEnemy = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 100)
+					local nInRangeEnemy = J.GetEnemiesNearLoc(enemyHero:GetLocation(), nAoE)
 					if #nInRangeEnemy >= 2 then
 						return BOT_ACTION_DESIRE_HIGH, enemyHero
 					end
@@ -542,7 +550,6 @@ function X.ConsiderDragonTail()
             and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsDisabled(enemyHero)
             and not enemyHero:IsDisarmed()
-			and not enemyHero:HasModifier('modifier_dragonknight_breathefire_reduction')
 			and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
 			and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
 			then
@@ -584,7 +591,6 @@ function X.ConsiderDragonTail()
             and J.CanCastOnTargetAdvanced(enemyHero)
 			and not J.IsDisabled(enemyHero)
             and not enemyHero:IsDisarmed()
-			and not enemyHero:HasModifier('modifier_dragonknight_breathefire_reduction')
 			then
 				if J.IsChasingTarget(enemyHero, bot)
 				or #nEnemyHeroes > #nAllyHeroes and enemyHero:GetAttackTarget() == bot
@@ -601,7 +607,6 @@ function X.ConsiderDragonTail()
 		and J.CanBeAttacked(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.CanCastOnTargetAdvanced(botTarget)
-		and not botTarget:HasModifier('modifier_dragonknight_breathefire_reduction')
         and bAttacking
 		and fManaAfter > 0.4
 		and fManaAfter > fManaThreshold1
@@ -613,7 +618,6 @@ function X.ConsiderDragonTail()
 	if J.IsDoingTormentor(bot) then
 		if J.IsTormentor(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
-		and not botTarget:HasModifier('modifier_dragonknight_breathefire_reduction')
         and bAttacking
 		and fManaAfter > 0.4
 		and fManaAfter > fManaThreshold1
@@ -667,7 +671,6 @@ function X.ConsiderFireball()
 			and J.GetHP(enemyHero) < 0.5
 			and not J.IsDisabled(enemyHero)
             and not enemyHero:IsDisarmed()
-			and not enemyHero:HasModifier('modifier_dragonknight_breathefire_reduction')
 			then
 				if (J.IsChasingTarget(enemyHero, bot) and #nEnemyHeroes >= 2) then
 					return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
@@ -687,7 +690,6 @@ function X.ConsiderFireball()
 		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.GetHP(botTarget) > 0.4
 		and not J.IsDisabled(botTarget)
-		and not botTarget:HasModifier('modifier_dragonknight_breathefire_reduction')
         and bAttacking
 		and fManaAfter > 0.5
 		and fManaAfter > fManaThreshold1
@@ -699,7 +701,6 @@ function X.ConsiderFireball()
 	if J.IsDoingTormentor(bot) then
 		if J.IsTormentor(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
-		and not botTarget:HasModifier('modifier_dragonknight_breathefire_reduction')
         and bAttacking
 		and fManaAfter > 0.5
 		and fManaAfter > fManaThreshold1
@@ -712,7 +713,7 @@ function X.ConsiderFireball()
 end
 
 function X.ConsiderElderDragonForm()
-	if not J.CanCastAbility(ElderDragonForm) or botHP < 0.25 then
+	if not J.CanCastAbility(ElderDragonForm) or bInDragonForm or botHP < 0.25 then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
