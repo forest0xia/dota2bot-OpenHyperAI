@@ -23,7 +23,7 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
-local nItemRandom = RandomInt(1, 2) == 1 and "item_butterfly" or "item_black_king_bar"
+local nItemRandom = RandomInt(1, 2) == 1 and "item_butterfly" or "item_skadi"
 
 local sRoleItemsBuyList = {}
 
@@ -52,19 +52,40 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
-
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
-
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+
+sRoleItemsBuyList['pos_4'] = {
+	"item_double_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+
+	"item_magic_wand",
+	"item_power_treads",--
+	"item_urn_of_shadows",
+	"item_spirit_vessel",--
+	"item_solar_crest",--
+	"item_aghanims_shard",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_ultimate_scepter",--
+}
+
+sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_mjollnir",
+	"item_magic_wand",
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_greater_crit",
+	"item_falcon_blade",
 
+	"item_satanic",
+	"item_power_treads",
+
+	"item_glimmer_cape",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -88,11 +109,9 @@ local TimeLapseAlly     = bot:GetAbilityByName('weaver_time_lapse_ally')
 
 local TheSwarmDesire, TheSwarmLocation
 local ShukuchiDesire
-local TimeLapseDesire
+local TimeLapseDesire, TimeLapseTarget
 
 local botTarget
-if bot.tryShukuchiKill == nil then bot.tryShukuchiKill = false end
-if bot.ShukuchiKillTarget == nil then bot.ShukuchiKillTarget = nil end
 
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
@@ -103,20 +122,16 @@ function X.SkillsComplement()
 
     TimeLapseAlly = bot:GetAbilityByName('weaver_time_lapse_ally')
     botTarget = J.GetProperTarget(bot)
-    if not bot:HasModifier("modifier_weaver_shukuchi")
-    then
-        bot.tryShukuchiKill = false
-    end
 
-    TimeLapseDesire, Target = X.ConsiderTimeLapse()
+    TimeLapseDesire, TimeLapseTarget = X.ConsiderTimeLapse()
     if TimeLapseDesire > 0
     then
-        if Target == 'self'
+        if TimeLapseTarget == 'self' and J.CanCastAbility(TimeLapse)
         then
             bot:Action_UseAbility(TimeLapse)
-        elseif J.CanCastAbility(TimeLapseAlly)
+        elseif TimeLapseTarget ~= nil and J.CanCastAbility(TimeLapseAlly)
         then
-            bot:Action_UseAbilityOnEntity(TimeLapseAlly, Target)
+            bot:Action_UseAbilityOnEntity(TimeLapseAlly, TimeLapseTarget)
         end
 
         return
@@ -151,8 +166,8 @@ function X.ConsiderTheSwarm()
     if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
-        and J.CanCastOnMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange * 0.8)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, math.min(nCastRange, 1200))
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
@@ -168,7 +183,7 @@ function X.ConsiderTheSwarm()
                     return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
                 end
 
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(0.5)
+                return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(GetUnitToUnitDistance(bot, botTarget) / 750 + 0.3)
             end
 		end
 	end
@@ -252,7 +267,8 @@ function X.ConsiderShukuchi()
     local nAttackRange = bot:GetAttackRange()
     local nDamage = Shukuchi:GetSpecialValueInt('damage')
     local nDuration = Shukuchi:GetSpecialValueFloat('duration')
-    local nSpeed = 550
+    local nSpeed = Shukuchi:GetSpecialValueInt('min_movespeed_override')
+    if nSpeed == nil or nSpeed <= 0 then nSpeed = 550 end
     local roshanLoc = J.GetCurrentRoshanLocation()
     local tormentorLoc = J.GetTormentorLocation(GetTeam())
 
@@ -278,13 +294,9 @@ function X.ConsiderShukuchi()
                     local nInRangeTower = enemyHero:GetNearbyTowers(700, false)
                     if nInRangeTower ~= nil and #nInRangeTower == 0
                     then
-                        bot.tryShukuchiKill = true
-                        bot.ShukuchiKillTarget = enemyHero
                         return BOT_ACTION_DESIRE_HIGH
                     end
                 else
-                    bot.tryShukuchiKill = true
-                    bot.ShukuchiKillTarget = enemyHero
                     return BOT_ACTION_DESIRE_HIGH
                 end
             end
@@ -344,14 +356,17 @@ function X.ConsiderShukuchi()
     and J.GetMP(bot) > 0.3
     then
         local tableNearbyEnemyTowers = bot:GetNearbyTowers(800, true)
+        local bInTowerRange = tableNearbyEnemyTowers ~= nil
+            and #tableNearbyEnemyTowers >= 1
+            and tableNearbyEnemyTowers[1] ~= nil
+            and J.IsInRange(tableNearbyEnemyTowers[1], bot, nAttackRange + 150)
 
-        if tableNearbyEnemyTowers ~= nil
-        and #tableNearbyEnemyTowers >= 1
-        and tableNearbyEnemyTowers[1] ~= nil
-        and
-           J.IsInRange(tableNearbyEnemyTowers[1], bot, nAttackRange)
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(600, true)
+        if not bInTowerRange
+        and not J.IsAttacking(bot)
+        and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
         then
-            return BOT_ACTION_DESIRE_HIGH
+            return BOT_ACTION_DESIRE_MODERATE
         end
     end
 
@@ -388,11 +403,11 @@ function X.ConsiderShukuchi()
 
     
     if J.IsFarming(bot)
-    and J.GetHP(bot) > 0.25 and J.GetMP(bot) > 0.25
+    and J.GetHP(bot) > 0.25 and J.GetMP(bot) > 0.3
     then
-        local npcTarget = bot:GetAttackTarget()
-
-        if npcTarget ~= nil
+        local nCreeps = bot:GetNearbyCreeps(600, true)
+        if nCreeps ~= nil and #nCreeps >= 3
+        and not J.IsAttacking(bot)
         then
             return BOT_ACTION_DESIRE_MODERATE
         end
@@ -463,12 +478,14 @@ function X.ConsiderShukuchi()
 end
 
 function X.ConsiderTimeLapse()
-    if not J.CanCastAbility(TimeLapse)
+    local bCanCastSelf = J.CanCastAbility(TimeLapse)
+    local bCanCastAlly = bot:HasScepter() and J.CanCastAbility(TimeLapseAlly)
+    if not bCanCastSelf and not bCanCastAlly
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-	if J.IsRetreating(bot)
+	if bCanCastSelf and J.IsRetreating(bot)
 	then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
         for _, enemyHero in pairs(nInRangeEnemy)
@@ -484,7 +501,7 @@ function X.ConsiderTimeLapse()
                 and ((#nTargetInRangeAlly > #nInRangeAlly))
                 then
                     if J.GetHP(bot) < 0.42
-                    and (Shukuchi ~= nil and not Shukuchi:IsNull() and Shukuchi:IsTrained()) and Shukuchi:GetCooldownTimeRemaining() < 2.5
+                    and (Shukuchi == nil or Shukuchi:IsNull() or not Shukuchi:IsTrained() or Shukuchi:GetCooldownTimeRemaining() >= 2.5)
                     and J.IsChasingTarget(enemyHero, bot)
                     then
                         return BOT_ACTION_DESIRE_HIGH, 'self'
@@ -500,14 +517,23 @@ function X.ConsiderTimeLapse()
         end
 	end
 
-	if bot:HasScepter()
+	if bCanCastSelf
+	and (J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot))
+	and J.GetHP(bot) < 0.33
+	and bot:WasRecentlyDamagedByAnyHero(1.5)
 	then
-        local nCastRange = TimeLapse:GetCastRange()
-		local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
+		return BOT_ACTION_DESIRE_HIGH, 'self'
+	end
+
+	if bCanCastAlly
+	then
+        local nCastRange = TimeLapseAlly:GetCastRange()
+		local nInRangeAlly = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
 
 		for _, allyHero in pairs(nInRangeAlly)
         do
 			if J.IsValidHero(allyHero)
+            and allyHero ~= bot
             and J.IsRetreating(allyHero)
             and J.GetHP(allyHero) < 0.33
             and J.IsCore(allyHero)
