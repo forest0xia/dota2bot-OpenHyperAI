@@ -137,47 +137,18 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_crimson_guard",
-	"item_quelling_blade",
-
-	"item_dagon_5",
-	"item_quelling_blade",
-
-	"item_heart",
-	"item_bottle",
-
-	"item_black_king_bar",
-	"item_bracer",
-
-	"item_black_king_bar",
-	"item_soul_ring",
-
-	"item_heavens_halberd",
-	"item_bracer",
-
-	"item_assault",
-	"item_magic_wand",
-
-	"item_shivas_guard",
-	"item_magic_wand",
-
-	"item_octarine_core",
-	"item_blade_mail",
-
-	"item_lotus_orb",
-	"item_magic_wand",
-
-	"item_force_staff",
-	"item_null_talisman",
-
-	"item_sheepstick",
-	"item_hand_of_midas",
-
-	"item_travel_boots",
-	"item_power_treads",
-
-	"item_travel_boots",
-	"item_phase_boots",
+	"item_crimson_guard", "item_quelling_blade",
+	"item_dagon_5", "item_quelling_blade",
+	"item_black_king_bar", "item_bracer",
+	"item_black_king_bar", "item_magic_wand",
+	"item_heavens_halberd", "item_bracer",
+	"item_heavens_halberd", "item_magic_wand",
+	"item_spirit_vessel", "item_magic_wand",
+	"item_octarine_core", "item_blade_mail",
+	"item_lotus_orb", "item_magic_wand",
+	"item_force_staff", "item_null_talisman",
+	"item_sheepstick", "item_hand_of_midas",
+	"item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_OM' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -232,7 +203,6 @@ local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityD = bot:GetAbilityByName( sAbilityList[4] )
 local FireShield = bot:GetAbilityByName( sAbilityList[5] )
-local talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
@@ -243,7 +213,6 @@ local FireShieldDesire, FireShieldTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
-local talent6Damage = 0
 
 
 function X.SkillsComplement()
@@ -254,14 +223,12 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityD = bot:GetAbilityByName( sAbilityList[4] )
 	FireShield = bot:GetAbilityByName( sAbilityList[5] )
-	talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 
 	nKeepMana = 300
 	aetherRange = 0
-	talent6Damage = 0
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
@@ -272,7 +239,6 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
-	if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) then talent6Damage = talent6Damage + talent6:GetSpecialValueInt( "value" ) end
 
 
 	castQDesire, castQTarget, sMotive = X.ConsiderQ()
@@ -347,7 +313,7 @@ function X.ConsiderQ()
 
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetSpecialValueInt( "fireblast_damage" ) + talent6Damage
+	local nDamage = abilityQ:GetSpecialValueInt( "fireblast_damage" )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 50, true, BOT_MODE_NONE )
