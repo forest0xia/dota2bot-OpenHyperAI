@@ -103,6 +103,7 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_cyclone",
 	"item_octarine_core",--
 	"item_hurricane_pike",--
+	"item_sheepstick",--
 	"item_aghanims_shard",
 	"item_wind_waker",--
 	"item_ultimate_scepter_2",
@@ -139,8 +140,6 @@ X['sSellList'] = {
 	"item_lesser_crit", "item_falcon_blade",
 	"item_orchid", "item_bottle",
 	"item_travel_boots", "item_power_treads",
-	"item_cyclone", "item_null_talisman",
-	"item_octarine_core", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -172,7 +171,7 @@ npc_dota_hero_nevermore
 "Ability5"		"nevermore_dark_lord"
 "Ability6"		"nevermore_requiem"
 "Innate"		"nevermore_necromastery"
--- sTalentList[1]: special_bonus_unique_nevermore_7 (+30 Shadowraze stack damage)
+-- sTalentList[1]: special_bonus_unique_nevermore_7 (+30 Shadowraze stack damage, linked into stack_bonus_damage)
 -- sTalentList[4]: special_bonus_unique_nevermore_frenzy_heal_per_soul
 
 modifier_nevermore_shadowraze_debuff
@@ -192,7 +191,6 @@ local abilityX = bot:GetAbilityByName( sAbilityList[2] )
 local abilityC = bot:GetAbilityByName( sAbilityList[3] )
 local FeastOfSouls = bot:GetAbilityByName('nevermore_frenzy')
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent1 = bot:GetAbilityByName( sTalentList[1] )
 
 local castZDesire
 local castXDesire
@@ -208,7 +206,6 @@ function X.SkillsComplement()
 	abilityC = bot:GetAbilityByName( sAbilityList[3] )
 	FeastOfSouls = bot:GetAbilityByName('nevermore_frenzy')
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent1 = bot:GetAbilityByName( sTalentList[1] )
 
 	if bot.invisUltCombo then return end
 
@@ -356,11 +353,6 @@ function X.Consider( nAbility, nDistance )
 	local nSoulCount = bot:GetModifierStackCount( bot:GetModifierByName( 'modifier_nevermore_necromastery' ) ) or 0
 	local nDamage	 = nAbility:GetSpecialValueInt( 'shadowraze_damage' ) + nAbility:GetSpecialValueInt( 'damage_per_soul' ) * nSoulCount
 	local nBonus	 = nAbility:GetSpecialValueInt( 'stack_bonus_damage' )
-
-	if talent1 ~= nil and not talent1:IsNull() and talent1:IsTrained()
-	then
-		nBonus = nBonus + talent1:GetSpecialValueInt( 'value' )
-	end
 	local keyWord	 = "ranged"
 	local nEnemyHeroes = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE )
 	local npcTarget = J.GetProperTarget( bot )
