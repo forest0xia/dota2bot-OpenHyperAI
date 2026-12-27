@@ -66,11 +66,10 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_pipe",
 	"item_aghanims_shard",
 	"item_force_staff",--
+	"item_boots_of_bearing",--
 	"item_ultimate_scepter",
 	"item_shivas_guard",--
-	"item_boots_of_bearing",--
 	"item_refresher",--
-	"item_octarine_core",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
@@ -119,11 +118,6 @@ X['sSellList'] = {
 	"item_heart",
 	"item_glimmer_cape",
 }
-
-if sRole == 'pos_5' then
-	table.insert( X['sSellList'], "item_octarine_core" )
-	table.insert( X['sSellList'], "item_glimmer_cape" )
-end
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
 
