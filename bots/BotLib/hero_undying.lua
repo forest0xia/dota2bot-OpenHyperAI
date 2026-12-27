@@ -49,10 +49,9 @@ sRoleItemsBuyList['pos_3'] = {
     "item_ultimate_scepter",
     "item_shivas_guard",
     "item_lotus_orb",
-    "item_octarine_core",
-    "item_guardian_greaves",
     "item_ultimate_scepter_2",
-    "item_assault",
+    "item_guardian_greaves",
+    "item_octarine_core",
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -68,7 +67,6 @@ sRoleItemsBuyList['pos_1'] = {
     "item_aghanims_shard",
     "item_ultimate_scepter",
     "item_shivas_guard",
-    "item_pipe",
     "item_octarine_core",
     "item_travel_boots",
     "item_ultimate_scepter_2",
@@ -81,7 +79,6 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 sRoleItemsBuyList['pos_4'] = {
     "item_blood_grenade",
     "item_priest_outfit",
-    "item_essence_distiller",
     "item_crimson_guard",
     "item_guardian_greaves",
     "item_aghanims_shard",
@@ -101,7 +98,6 @@ sRoleItemsBuyList['pos_5'] = {
     "item_pipe",
     "item_lotus_orb",
     "item_solar_crest",
-    "item_shivas_guard",
     "item_ultimate_scepter_2",
     "item_octarine_core",
 }
@@ -109,13 +105,12 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-    "item_blood_grenade",
-    "item_quelling_blade",
-    "item_bracer",
-    "item_magic_wand",
-    "item_urn_of_shadows",
-    "item_power_treads",
-    "item_arcane_boots",
+    "item_crimson_guard", "item_quelling_blade",
+    "item_pipe", "item_bracer",
+    "item_black_king_bar", "item_bracer",
+    "item_shivas_guard", "item_blade_mail",
+    "item_lotus_orb", "item_urn_of_shadows",
+    "item_solar_crest", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {} end
@@ -397,7 +392,6 @@ function X.ConsiderSoulRip(bUrgentOnly)
     -- 3. Ally & self healing by HP RATIO (FIXED: removed broken `hp = 1000` ceiling so high-HP cores & Flesh Golem Undying get healed!)
     local bestAlly = nil
     local bestHpPct = 1.0
-    local bestHealAmt = 0
     local nInRangeAllies = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
     local candidates = {}
     for _, a in pairs(nInRangeAllies or {}) do
@@ -418,7 +412,7 @@ function X.ConsiderSoulRip(bUrgentOnly)
     for _, allyHero in ipairs(candidates) do
         local hpPct = J.GetHP(allyHero)
         local missingHp = allyHero:GetMaxHealth() - allyHero:GetHealth()
-        if hpPct < (bUrgentOnly and 0.42 or 0.74) then
+        if hpPct < (bUrgentOnly and 0.38 or 0.74) then
             local unitCnt = CountSoulRipUnitsNear(allyHero, nRadius, nMaxUnits)
             local healAmt = unitCnt * nDmgPerUnit
             local minUnits = (hpPct < 0.38) and 2 or 4
@@ -427,7 +421,6 @@ function X.ConsiderSoulRip(bUrgentOnly)
             if worthyHeal and hpPct < bestHpPct then
                 bestHpPct = hpPct
                 bestAlly = allyHero
-                bestHealAmt = healAmt
             end
         end
     end
@@ -547,6 +540,19 @@ function X.ConsiderZombieBite()
     local nCastRange = J.GetProperCastRange(false, bot, ZombieBite:GetCastRange())
     if nCastRange <= 0 then nCastRange = 400 end
 
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+    for _, enemyHero in pairs(nEnemyHeroes or {}) do
+        if J.IsValidHero(enemyHero)
+        and J.CanBeAttacked(enemyHero)
+        and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.CanCastOnTargetAdvanced(enemyHero)
+        and not J.IsSuspiciousIllusion(enemyHero)
+        and enemyHero:IsChanneling()
+        then
+            return BOT_ACTION_DESIRE_HIGH, enemyHero
+        end
+    end
+
     if J.IsGoingOnSomeone(bot) then
         if J.IsValidTarget(botTarget)
         and J.CanBeAttacked(botTarget)
@@ -569,17 +575,20 @@ function X.ConsiderZombieBite()
         end
     end
 
-    local nEnemyCreeps = bot:GetNearbyCreeps(nCastRange, true)
-    if nEnemyCreeps ~= nil and #nEnemyCreeps >= 1 then
-        for _, creep in pairs(nEnemyCreeps) do
-            if J.IsValid(creep)
-            and J.CanBeAttacked(creep)
-            and not creep:IsAncientCreep()
-            and not J.IsRoshan(creep)
-            and not J.IsTormentor(creep)
-            and (J.IsFarming(bot) or J.IsPushing(bot) or J.GetHP(bot) < 0.75)
-            then
-                return BOT_ACTION_DESIRE_MODERATE, creep
+    local nNearEnemies = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
+    if (nNearEnemies == nil or #nNearEnemies == 0) or J.GetHP(bot) < 0.35 then
+        local nEnemyCreeps = bot:GetNearbyCreeps(nCastRange, true)
+        if nEnemyCreeps ~= nil and #nEnemyCreeps >= 1 then
+            for _, creep in pairs(nEnemyCreeps) do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:IsAncientCreep()
+                and not J.IsRoshan(creep)
+                and not J.IsTormentor(creep)
+                and (J.IsFarming(bot) or J.IsPushing(bot) or J.GetHP(bot) < 0.75)
+                then
+                    return BOT_ACTION_DESIRE_MODERATE, creep
+                end
             end
         end
     end
