@@ -64,8 +64,6 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_aghanims_shard",
 	"item_butterfly",--
 	"item_satanic",--
-	"item_assault",--
-	"item_skadi",--
 	"item_moon_shard",
 	"item_refresher",--
 	"item_ultimate_scepter_2",
@@ -88,10 +86,9 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_black_king_bar",--
 	"item_aghanims_shard",
 	"item_shivas_guard",--
-	"item_assault",--
-	"item_refresher",--
-	"item_moon_shard",
 	"item_satanic",--
+	"item_moon_shard",
+	"item_refresher",--
 	"item_ultimate_scepter_2",
 }
 
@@ -102,10 +99,26 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_manta",
+	"item_quelling_blade",
 
 	"item_black_king_bar",
 	"item_quelling_blade",
 
+	"item_black_king_bar",
+	"item_wraith_band",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_butterfly",
+	"item_falcon_blade",
+
+	"item_shivas_guard",
+	"item_falcon_blade",
+
+	"item_shivas_guard",
+	"item_magic_wand",
 }
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
 
@@ -178,8 +191,6 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
-	J.ConsiderForMkbDisassembleMask( bot )
-
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -194,7 +205,6 @@ function X.SkillsComplement()
 	hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 1600 )
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
-	if #hEnemyList <= 1 then aetherRange = aetherRange + 200 end
 
 
 	castRDesire, sMotive = X.ConsiderR()
@@ -242,10 +252,10 @@ function X.ConsiderQ()
 	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
-	local nCastRange = 777
+	local nCastRange = abilityQ:GetSpecialValueInt( 'radius' )
+	if nCastRange == nil or nCastRange <= 0 then nCastRange = 700 end
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetAbilityDamage()
 	local nDamageMin = abilityQ:GetSpecialValueInt( 'damage_min' )
 	local nDamageMax = abilityQ:GetSpecialValueInt( 'damage_max' )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
@@ -255,7 +265,7 @@ function X.ConsiderQ()
 	for _, npcEnemy in pairs( nInRangeEnemyList )
 	do
 		if J.IsValidHero( npcEnemy )
-			and J.CanCastOnMagicImmune( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
 		then
 
 			--击杀
@@ -410,7 +420,6 @@ function X.ConsiderW()
 	local nCastRange = abilityW:GetCastRange()	 + aetherRange
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
-	local nDamage = abilityW:GetAbilityDamage()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
@@ -421,7 +430,7 @@ function X.ConsiderW()
 	for _, npcEnemy in pairs( nInRangeEnemyList )
 	do
 		if J.IsValidHero( npcEnemy )
-			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 			and not npcEnemy:HasModifier('modifier_razor_static_link_debuff')
 		then
@@ -441,10 +450,11 @@ function X.ConsiderW()
 
 
 	if J.IsLaning( bot )
+		and #nInRangeEnemyList >= 1
 	then
 		nCastTarget = nInRangeEnemyList[1]
 		if J.IsValidHero( nCastTarget )
-			and J.CanCastOnNonMagicImmune( nCastTarget )
+			and J.CanCastOnMagicImmune( nCastTarget )
 			and J.CanCastOnTargetAdvanced( nCastTarget )
 			and J.IsInRange( bot, nCastTarget, nCastRange - 180 )
 			and not nCastTarget:HasModifier('modifier_razor_static_link_debuff')
@@ -458,7 +468,7 @@ function X.ConsiderW()
 	if J.IsGoingOnSomeone( bot )
 		and J.IsValidHero( botTarget )
 		and not botTarget:HasModifier('modifier_razor_static_link_debuff')
-		and J.CanCastOnNonMagicImmune( botTarget )
+		and J.CanCastOnMagicImmune( botTarget )
 		and J.CanCastOnTargetAdvanced( botTarget )
 		and J.IsInRange( bot, botTarget, nCastRange - 100 )
 		and J.GetAllyCount( bot, 1200 ) - J.GetEnemyCount( bot, 1600 ) < 3
@@ -473,7 +483,7 @@ function X.ConsiderW()
 		do
 			if J.IsValidHero( npcEnemy )
 				and not npcEnemy:HasModifier('modifier_razor_static_link_debuff')
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 3.0 ) or bot:GetActiveModeDesire() > BOT_MODE_DESIRE_VERYHIGH )
 			then
@@ -493,7 +503,7 @@ function X.ConsiderW()
 			if J.IsValid( npcEnemy )
 				and not npcEnemy:HasModifier('modifier_razor_static_link_debuff')
 				and J.IsInRange( bot, npcEnemy, nCastRange - 100 )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'W通用'..J.Chat.GetNormName( npcEnemy )
@@ -519,7 +529,6 @@ function X.ConsiderR()
 	local nCastRange = 500
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
-	local nDamage = abilityR:GetAbilityDamage()
 	local nDamageType = DAMAGE_TYPE_PHYSICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 	local nDamageCount = 0
