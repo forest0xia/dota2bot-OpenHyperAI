@@ -35,23 +35,20 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
 	"item_crystal_maiden_outfit",
---	"item_glimmer_cape",
-    "item_kaya",
-    "item_dagon_2",
+	"item_kaya",
+	"item_dagon_2",
 	"item_rod_of_atos",
-	"item_glimmer_cape",
-	"item_kaya_and_sange",--
+	"item_kaya_and_sange",
 	"item_force_staff",
-	"item_dagon_5",--
-	"item_hurricane_pike",--
+	"item_dagon_5",
+	"item_hurricane_pike",
 	"item_aghanims_shard",
-	"item_shivas_guard",--
-	-- "item_sheepstick",--
-	"item_gungir",--
+	"item_gungir",
+	"item_sheepstick",
+	"item_travel_boots",
+	"item_travel_boots_2",
 	"item_moon_shard",
-	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
-	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -60,28 +57,26 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_priest_outfit",
 	"item_mekansm",
 	"item_glimmer_cape",
+	"item_aether_lens",
+	"item_blink",
 	"item_aghanims_shard",
 	"item_guardian_greaves",
 	"item_spirit_vessel",
---	"item_wraith_pact",
-	"item_ultimate_scepter",
-	"item_shivas_guard",
+	"item_sheepstick",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
-	"item_sheepstick",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 	"item_mage_outfit",
 	"item_ancient_janggo",
 	"item_glimmer_cape",
+	"item_aether_lens",
+	"item_force_staff",
 	"item_boots_of_bearing",
-	"item_pipe",
-    "item_ultimate_scepter",
-	"item_cyclone",
---	"item_wraith_pact",
-	"item_shivas_guard",
+	"item_aghanims_shard",
+	"item_aeon_disk",
 	"item_sheepstick",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
@@ -92,12 +87,20 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_dagon_5",
+	"item_null_talisman",
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_gungir",
+	"item_magic_wand",
 
-	"item_shivas_guard",--
-	"item_glimmer_cape",--
+	"item_travel_boots",
+	"item_arcane_boots",
+
+	"item_force_staff",
+	"item_null_talisman",
+
+	"item_sheepstick",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -106,8 +109,8 @@ nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] = J.SetUserHe
 
 X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
 
-X['bDeafaultAbility'] = true
-X['bDeafaultItem'] = true
+X['bDeafaultAbility'] = false
+X['bDeafaultItem'] = false
 
 function X.MinionThink(hMinionUnit)
 
@@ -230,12 +233,6 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, true )
 
 		bot:ActionQueue_UseAbilityOnEntity( abilityQ, castQTarget )
-
-		if J.CanCastAbility(abilityE)
-		then
-			bot:ActionQueue_UseAbilityOnEntity( abilityE, castQTarget )
-		end
-
 		return
 	end
 	
@@ -258,16 +255,37 @@ end
 function X.ConsiderD()
 
 
-	if (abilityD == nil or abilityD:IsNull() or not abilityD:IsTrained())	or not J.CanCastAbility(abilityD) then return 0 end
+	if (abilityD == nil or abilityD:IsNull() or not abilityD:IsTrained()) or not J.CanCastAbility(abilityD) then return 0 end
 
 	local nSkillLV = abilityD:GetLevel()
 	local nCastRange = 650 + aetherRange
 	local nCastPoint = abilityD:GetCastPoint()
 	local nManaCost = abilityD:GetManaCost()
-	local nDamage = abilityD:GetAbilityDamage()
+	local nDamage = abilityD:GetSpecialValueInt( 'damage' )
+	if nDamage == 0 then nDamage = 30 end
 	local nDamageType = DAMAGE_TYPE_MAGICAL
-	local nRadius = 650
+	local nRadius = abilityD:GetSpecialValueInt( 'radius' )
+	if nRadius == 0 then nRadius = 650 end
 
+	for _, ally in pairs( hAllyList )
+	do
+		if J.IsValidHero( ally )
+			and not ally:IsIllusion()
+			and ally:HasModifier( 'modifier_oracle_false_promise_timer' )
+			and J.IsInRange( bot, ally, nCastRange )
+		then
+			return BOT_ACTION_DESIRE_HIGH, ally:GetLocation(), "D-FalsePromise"..J.Chat.GetNormName( ally )
+		end
+	end
+
+	if J.IsInTeamFight( bot, 1200 )
+	then
+		local nLocationAoE = bot:FindAoELocation( true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+		if nLocationAoE.count >= 2
+		then
+			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, "D-TeamFight"
+		end
+	end
 
 	if J.IsGoingOnSomeone( bot )
 	then
@@ -275,11 +293,11 @@ function X.ConsiderD()
 			and J.IsInRange( bot, botTarget, nCastRange )
 			and J.CanCastOnNonMagicImmune( botTarget )
 			and ( botTarget:GetAttackTarget() ~= nil or bot:GetAttackTarget() ~= nil )
-		then			
+		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), "D-Attack"..J.Chat.GetNormName( botTarget )
 		end
 	end
-	
+
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -297,9 +315,15 @@ function X.ConsiderQ()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetAbilityDamage()
+	local nDamage = abilityQ:GetSpecialValueInt( 'damage' )
+	if nDamage == 0 then nDamage = 100 + 60 * ( nSkillLV - 1 ) end
 	local nDamageType = DAMAGE_TYPE_MAGICAL
-	local nRadius = 300
+	local nRadius = abilityQ:GetSpecialValueInt( 'radius' )
+	if nRadius == 0 then nRadius = 350 end
+	if talent3 ~= nil and not talent3:IsNull() and talent3:IsTrained()
+	then
+		nRadius = nRadius + 100
+	end
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
 
@@ -331,6 +355,35 @@ function X.ConsiderW()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
+	-- 保护承受高额魔法伤害的队友
+	for _, ally in pairs( hAllyList )
+	do
+		if J.IsValidHero( ally )
+			and not ally:IsIllusion()
+			and J.IsInRange( bot, ally, nCastRange )
+			and not ally:IsMagicImmune()
+			and not ally:IsInvulnerable()
+			and not ally:HasModifier( 'modifier_oracle_fates_edict' )
+			and ally:WasRecentlyDamagedByAnyHero( 2.0 )
+			and J.GetHP( ally ) < 0.75
+		then
+			local nMagicDamage = 0
+			for _, npcEnemy in pairs( hEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.IsInRange( npcEnemy, ally, 1000 )
+				then
+					nMagicDamage = nMagicDamage + npcEnemy:GetEstimatedDamageToTarget( false, ally, 3.0, DAMAGE_TYPE_MAGICAL )
+				end
+			end
+
+			if nMagicDamage > ally:GetHealth() * 0.35
+			then
+				return BOT_ACTION_DESIRE_HIGH, ally, "W-MagicSave"..J.Chat.GetNormName( ally )
+			end
+		end
+	end
+
 	if J.IsInTeamFight( bot, 900 ) and #hEnemyList >= 3
 	then
 		local npcMostDangerousEnemy = nil
@@ -358,6 +411,24 @@ function X.ConsiderW()
 			return BOT_ACTION_DESIRE_HIGH, npcMostDangerousEnemy, "W-Battle"..J.Chat.GetNormName( npcMostDangerousEnemy )
 		end
 
+	end
+
+	-- 配合E技能治疗受伤队友
+	if J.CanCastAbility( abilityE )
+	then
+		for _, ally in pairs( hAllyList )
+		do
+			if J.IsValidHero( ally )
+				and not ally:IsIllusion()
+				and J.IsInRange( bot, ally, nCastRange )
+				and not ally:IsMagicImmune()
+				and not ally:IsInvulnerable()
+				and not ally:HasModifier( 'modifier_oracle_fates_edict' )
+				and J.GetHP( ally ) < 0.65
+			then
+				return BOT_ACTION_DESIRE_HIGH, ally, "W-Heal"..J.Chat.GetNormName( ally )
+			end
+		end
 	end
 
 	--撤退时缴械攻击自己的( 远程 )敌人
@@ -410,19 +481,22 @@ function X.ConsiderE()
 	for _, npcAlly in pairs( hAllyList )
 	do
 		if J.IsValidHero( npcAlly )
+			and not npcAlly:IsIllusion()
 			and J.IsInRange( bot, npcAlly, nCastRange )
 			and J.CanCastOnNonMagicImmune( npcAlly )
 		then
-			if npcAlly:GetMagicResist() > 0.42
+			if ( npcAlly:GetMagicResist() > 0.42 or npcAlly:HasModifier( 'modifier_oracle_fates_edict' ) )
 				and J.GetHP( npcAlly ) < 0.8
-				and ( #hEnemyList == 0 or npcAlly:GetHealth() > 999 )
-				and J.GetUniqueModifierCount( bot, "modifier_oracle_purifying_flames" ) < 3
+				and ( #hEnemyList == 0 or npcAlly:GetHealth() > 999 or npcAlly:HasModifier( 'modifier_oracle_fates_edict' ) )
+				and J.GetUniqueModifierCount( npcAlly, "modifier_oracle_purifying_flames" ) < 3
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcAlly, "E-治疗"..J.Chat.GetNormName( npcAlly )
 			end
 		end
 
-		if npcAlly:HasModifier( 'modifier_oracle_false_promise_timer' )
+		if J.IsValidHero( npcAlly )
+			and not npcAlly:IsIllusion()
+			and npcAlly:HasModifier( 'modifier_oracle_false_promise_timer' )
 			and J.GetModifierTime( npcAlly, 'modifier_oracle_false_promise_timer' ) > 3.8
 			and J.IsInRange( bot, npcAlly, nCastRange )
 		then
@@ -506,7 +580,7 @@ function X.ConsiderE()
 			do
 				if J.IsValid( creep )
 					and creep:GetHealth() > nDamage * 0.45
-					and J.WillKillTarget( creep, nDamage, nDamageType, nCastRange )
+					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
 				then
 					return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀野怪"
 				end
@@ -538,7 +612,10 @@ function X.ConsiderR()
 
 	for _, ally in pairs( hAllyList )
 	do
-		if J.IsInRange( bot, ally, nCastRange + 50 )
+		if J.IsValidHero( ally )
+			and not ally:IsIllusion()
+			and not ally:HasModifier( 'modifier_oracle_false_promise_timer' )
+			and J.IsInRange( bot, ally, nCastRange + 50 )
 			and ally:WasRecentlyDamagedByAnyHero( 2.0 )
 			and J.GetHP( ally ) < 0.55
 		then
@@ -557,19 +634,15 @@ function X.ConsiderR()
 					return BOT_ACTION_DESIRE_HIGH, ally, "R-support"..J.Chat.GetNormName( ally )
 				end
 			end
-			
+
 			if not ally:IsBot()
-				and J.GetHP( ally ) <= 0.6
 				and ally:GetAttackTarget() ~= nil
 				and ally:GetAttackTarget():IsHero()
-				and ally:WasRecentlyDamagedByAnyHero( 2.0 )
 				and #hEnemyList >= 2
 				and ( J.IsGoingOnSomeone( bot ) or J.IsGoingOnSomeone( ally ) )
-			then			
+			then
 				return BOT_ACTION_DESIRE_HIGH, ally, "R-ally"..J.Chat.GetNormName( ally )
 			end
-				
-			
 		end
 	end
 
