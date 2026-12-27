@@ -21,9 +21,11 @@ local tTalentTreeList = {
 }
 
 -- 7.42 Ability slots: 1=Rage (no AS, pure MS+Debuff Immunity), 2=Open Wounds, 3=Feast, 6=Infest
--- Max Feast (3) first for lane sustain & %maxHP physical damage, then max Rage (1) for 6s duration + 15% MS!
+-- Max Feast (3), Rage (1), and Open Wounds (2) before Infest (6): in Bot VM, non-Scepter Infest
+-- freezes CDOTA_Bot::Think via MODIFIER_STATE_COMMAND_RESTRICTED (see docs/DOTA2_BOT_API_INTERNALS.md §6),
+-- so Infest is only cast with Aghanim's Scepter (4.0s server auto-exit on enemy heroes).
 local tAllAbilityBuildList = {
-	{3,1,3,2,3,6,3,1,1,1,2,6,2,2,6}, -- pos1/2/3
+	{3,1,3,2,3,1,3,1,1,2,2,2,6,6,6}, -- pos1/2/3
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -48,11 +50,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_berserkers_sabatons",-- Unlimited-duration super Phase Boots (+20% MS + 40% slow resist) — NO Travel Boots!
 	"item_basher",             -- Stops enemy TPs, upgrades into Abyssal Blade
 	"item_assault",            -- Attack speed + armor + -armor (amplifies Feast physical damage!)
-	"item_aghanims_shard",     -- High-value Infest Open Wounds / burst upgrade
 	"item_abyssal_blade",      -- BKB-piercing lockdown
 	"item_black_king_bar",     -- Combined debuff immunity with Rage
 	"item_moon_shard",         -- Attack speed multiplier for Feast
-	"item_ultimate_scepter_2", -- Ultra-late slotless luxury only (NEVER mid-game!)
+	"item_ultimate_scepter_2", -- Ultra-late slotless luxury (unlocks safe 4.0s auto-exit enemy Infest!)
+	"item_aghanims_shard",     -- Ultra-late Infest DoT upgrade (only valuable after Scepter!)
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -67,10 +69,10 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_pipe",
 	"item_basher",
 	"item_assault",
-	"item_aghanims_shard",
 	"item_abyssal_blade",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_aghanims_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
@@ -220,8 +222,7 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 		AddSituationalCore("item_desolator")
 	end
 
-	-- Mid-late high-value Shard + Abyssal lockdown
-	AddUnique("item_aghanims_shard")
+	-- Mid-late Abyssal lockdown
 	AddUnique("item_abyssal_blade")
 
 	-- Attack speed finisher: Mjollnir ONLY if we did NOT build Radiance, else Moon Shard!
@@ -235,127 +236,32 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 	end
 	AddUnique("item_moon_shard")
 
-	-- Ultra-late slotless luxury (NEVER mid-game Aghs!)
+	-- Ultra-late slotless luxury (Scepter unlocks safe 4.0s auto-exit enemy Infest; Shard adds Infest DoT after Scepter)
 	AddUnique("item_ultimate_scepter_2")
+	AddUnique("item_aghanims_shard")
 
 	return build
 end
-
--- Allied gap-closers / initiators ideal for Lifestealer Infest bomb delivery
-local INFEST_TAXI_HEROES = {
-	npc_dota_hero_axe                = true,
-	npc_dota_hero_centaur            = true,
-	npc_dota_hero_slardar            = true,
-	npc_dota_hero_spirit_breaker     = true,
-	npc_dota_hero_earthshaker        = true,
-	npc_dota_hero_sand_king          = true,
-	npc_dota_hero_storm_spirit       = true,
-	npc_dota_hero_ember_spirit       = true,
-	npc_dota_hero_void_spirit        = true,
-	npc_dota_hero_puck               = true,
-	npc_dota_hero_primal_beast       = true,
-	npc_dota_hero_magnataur          = true,
-	npc_dota_hero_mars               = true,
-	npc_dota_hero_tiny               = true,
-	npc_dota_hero_tusk               = true,
-	npc_dota_hero_marci              = true,
-	npc_dota_hero_night_stalker      = true,
-	npc_dota_hero_rattletrap         = true,
-	npc_dota_hero_dawnbreaker        = true,
-	npc_dota_hero_legion_commander   = true,
-	npc_dota_hero_queenofpain        = true,
-	npc_dota_hero_antimage           = true,
-	npc_dota_hero_pangolier          = true,
-	npc_dota_hero_riki               = true,
-	npc_dota_hero_kez                = true,
-}
 
 local botTarget
 local nAllyHeroes, nEnemyHeroes
 
 function X.MinionThink(hMinionUnit)
-	-- In Patch 7.42 server.dll:
-	--   * CDOTA_Modifier_Life_Stealer_Infest_Creep auto-controls infested creeps (no legacy life_stealer_control)
-	--     and grants a copy of `life_stealer_consume` directly to the creep.
-	--   * CDOTA_Bot::UpdateMinionList skips all real heroes, so MinionThink ONLY receives infested creeps
-	--     and illusions (e.g. Manta Style). Hero hosts are exited via bot:Action_UseAbility(Consume) in SkillsComplement.
-	local hConsume = hMinionUnit:GetAbilityByName('life_stealer_consume')
-	if hConsume ~= nil and not hConsume:IsNull()
-		and (hMinionUnit:HasModifier('modifier_life_stealer_infest_creep') or J.CanCastAbility(hConsume))
-	then
-		local botHp = J.GetHP(bot)
-		if bot._infestTime == nil then bot._infestTime = DotaTime() end
-		local nInfestDuration = DotaTime() - bot._infestTime
-		local bCanConsume = J.CanCastAbility(hConsume)
-
-		local nNearbyEnemy = hMinionUnit:GetNearbyHeroes(1200, true, BOT_MODE_NONE) or {}
-		local nCloseEnemy = hMinionUnit:GetNearbyHeroes(540, true, BOT_MODE_NONE) or {}
-		local nNearbyAlly = hMinionUnit:GetNearbyHeroes(1200, false, BOT_MODE_NONE) or {}
-		local allyCount = 1
-		for _, a in ipairs(nNearbyAlly) do
-			if a ~= bot and J.IsValidHero(a) and not J.IsSuspiciousIllusion(a) then
-				allyCount = allyCount + 1
-			end
-		end
-		local enemyCount = 0
-		for _, e in ipairs(nNearbyEnemy) do
-			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) then
-				enemyCount = enemyCount + 1
-			end
-		end
-
-		if bCanConsume then
-			-- 1. Hard anti-stuck timeout on creep host (allow brief extra flee time only if critically low HP near enemies)
-			if nInfestDuration >= 15.0 or (nInfestDuration >= 12.0 and (botHp >= 0.45 or enemyCount == 0)) then
-				hMinionUnit:Action_UseAbility(hConsume)
-				return
-			end
-
-			-- 2. Pop out at fountain once healthy
-			if botHp >= 0.85 and (hMinionUnit:HasModifier('modifier_fountain_aura_buff') or hMinionUnit:DistanceFromFountain() < 1200) then
-				hMinionUnit:Action_UseAbility(hConsume)
-				return
-			end
-
-			-- 3. Burst onto close enemies when healthy and numbers are favorable
-			if #nCloseEnemy >= 1 and botHp >= 0.62 and allyCount >= enemyCount then
-				hMinionUnit:Action_UseAbility(hConsume)
-				return
-			end
-
-			-- 4. Safe & healed: exit host promptly so we don't waste farm/tempo
-			if enemyCount == 0 and botHp >= 0.84 and nInfestDuration >= 1.5 then
-				hMinionUnit:Action_UseAbility(hConsume)
-				return
-			end
-			if botHp >= 0.92 and nInfestDuration >= 3.0 and allyCount >= enemyCount then
-				hMinionUnit:Action_UseAbility(hConsume)
-				return
-			end
-		end
-
-		-- Steer infested creep: toward favorable teamfight when healthy, otherwise toward fountain
-		local nTeamFightLocation = J.GetTeamFightLocation(bot)
-		if nTeamFightLocation ~= nil and botHp >= 0.70 and allyCount >= enemyCount then
-			hMinionUnit:Action_MoveToLocation(nTeamFightLocation)
-		else
-			hMinionUnit:Action_MoveToLocation(J.GetTeamFountain())
-		end
-		return
-	end
-
+	-- Note: Do NOT issue orders to infested creeps here. In Patch 7.42 server.dll, CDOTA_Team::Think
+	-- skips CDOTA_Bot::Think() whenever MODIFIER_STATE_COMMAND_RESTRICTED is set (bit 20), which
+	-- freezes UpdateMinionList so infested creeps are never added to m_vecMinions and every
+	-- hMinionUnit:Action_* call is rejected by the engine. Non-Scepter Infest is therefore disabled
+	-- in ConsiderInfest(); MinionThink only handles Manta illusions and standard summons.
 	Minion.MinionThink(hMinionUnit)
 end
 
 local Rage       = bot:GetAbilityByName('life_stealer_rage')
 local OpenWounds = bot:GetAbilityByName('life_stealer_open_wounds')
 local Infest     = bot:GetAbilityByName('life_stealer_infest')
-local Consume    = bot:GetAbilityByName('life_stealer_consume')
 
 local RageDesire
 local OpenWoundsDesire, OpenWoundsTarget
 local InfestDesire, InfestTarget
-local ConsumeDesire
 
 local bAttacking = false
 local botHP
@@ -365,37 +271,12 @@ function X.SkillsComplement()
 	Rage       = bot:GetAbilityByName('life_stealer_rage')
 	OpenWounds = bot:GetAbilityByName('life_stealer_open_wounds')
 	Infest     = bot:GetAbilityByName('life_stealer_infest')
-	Consume    = bot:GetAbilityByName('life_stealer_consume')
 
 	bAttacking = J.IsAttacking(bot)
 	botHP = J.GetHP(bot)
 	botTarget = J.GetProperTarget(bot)
 	nAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE) or {}
 	nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE) or {}
-
-	-- While infested, AbilityUsageThink() reaches here because ability_item_usage_generic exempts
-	-- modifier_life_stealer_infest from the bot:IsInvulnerable() gate. Handle Consume exclusively and return.
-	if bot:HasModifier('modifier_life_stealer_infest') then
-		if bot._infestTime == nil then
-			bot._infestTime = DotaTime()
-			if bot._pendingInfestTime ~= nil and (DotaTime() - bot._pendingInfestTime) <= 8.0 then
-				bot._infestHostUnit = bot._pendingInfestHostUnit
-				bot._infestHostType = bot._pendingInfestHostType
-			end
-			bot._pendingInfestTime = nil
-			bot._pendingInfestHostUnit = nil
-			bot._pendingInfestHostType = nil
-		end
-		ConsumeDesire = X.ConsiderConsume()
-		if ConsumeDesire > 0 and Consume ~= nil and not Consume:IsNull() and not Consume:IsHidden() then
-			bot:Action_UseAbility(Consume)
-		end
-		return
-	else
-		bot._infestTime = nil
-		bot._infestHostType = nil
-		bot._infestHostUnit = nil
-	end
 
 	if J.CanNotUseAbility(bot) then return end
 
@@ -406,11 +287,9 @@ function X.SkillsComplement()
 		return
 	end
 
-	-- Priority 2: Infest (emergency survival when Rage is down, OR initiator bomb delivery!)
+	-- Priority 2: Aghanim's Scepter Enemy-Hero Infest (4.0s server auto-exit disarm + 2x heal + burst)
 	InfestDesire, InfestTarget = X.ConsiderInfest()
 	if InfestDesire > 0 and InfestTarget ~= nil then
-		bot._pendingInfestTime = DotaTime()
-		bot._pendingInfestHostUnit = InfestTarget
 		bot:Action_UseAbilityOnEntity(Infest, InfestTarget)
 		return
 	end
@@ -530,7 +409,7 @@ function X.ConsiderOpenWounds()
 	local nCastRange = J.GetProperCastRange(false, bot, OpenWounds:GetCastRange())
 	local nManaCost = OpenWounds:GetManaCost()
 	local fManaAfter = J.GetManaAfter(nManaCost)
-	local fManaThreshold1 = J.GetManaThreshold(bot, nManaCost, {Rage, Infest})
+	local fManaThreshold1 = J.GetManaThreshold(bot, nManaCost, bot:HasScepter() and {Rage, Infest} or {Rage})
 
 	if J.IsGoingOnSomeone(bot) then
 		if J.IsValidHero(botTarget)
@@ -625,13 +504,20 @@ function X.ConsiderOpenWounds()
 end
 
 -- ----------------------------------------------------------------------------
--- Infest (R) — Re-enabled cleanly!
---   1. Emergency survival/reset when HP < 30% & Rage unavailable -> jump into healthy ally/creep!
---   2. Initiator Bomb Delivery: ride a nearby allied gap-closer/initiator diving >=2 enemies!
---   3. Ultra-late Scepter enemy-infest reset ONLY when HP < 38% & no creep/ally nearby.
+-- Infest (R) — Aghanim's Scepter Enemy-Hero ONLY in Bot VM!
+--   IMPORTANT (verified against Patch 7.42 server.dll + live headless tests):
+--   CDOTA_Team::Think (0x182c58f81) skips CDOTA_Bot::Think() whenever bit 20
+--   (MODIFIER_STATE_COMMAND_RESTRICTED) is set on the hero. Because Infest applies
+--   COMMAND_RESTRICTED, ALL of Lifestealer's Bot VM callbacks and action queue drain
+--   freeze completely until the host dies (and UpdateMinionList freezes too, so
+--   infested creep orders are rejected as "not the currently running bot or its minions").
+--   NEVER re-enable allied-hero or creep Infest in Bot VM!
+--   Aghanim's Scepter enemy-hero Infest IS 100% safe because modifier_life_stealer_infest_enemy_hero
+--   auto-exits on a 4.0s server timer (pierces debuff immunity, disarms, 4 attacks, 2x regen, 400 AoE).
 -- ----------------------------------------------------------------------------
 function X.ConsiderInfest()
 	if not J.CanCastAbility(Infest)
+	or not bot:HasScepter()
 	or bot:HasModifier('modifier_life_stealer_infest')
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
@@ -640,277 +526,60 @@ function X.ConsiderInfest()
 	local nCastRange = J.GetProperCastRange(false, bot, Infest:GetCastRange())
 	local rageReady = J.CanCastAbility(Rage)
 
-	-- 1) Emergency survival / reset when low HP and Rage is NOT available to save us
-	if (botHP < 0.30 or (J.IsRetreating(bot) and botHP < 0.40 and bot:WasRecentlyDamagedByAnyHero(2.0)))
+	-- 1) Emergency survival / sustain reset when low HP and Rage is down (BKB-piercing 4.0s heal + disarm!)
+	if (botHP < 0.40 or (J.IsRetreating(bot) and botHP < 0.50 and bot:WasRecentlyDamagedByAnyHero(2.0)))
 	and not rageReady
 	and not J.IsRealInvisible(bot) then
-		local closeEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 950) or {}
-		if #closeEnemies >= 1 then
-			-- Prefer healthy escaping allied hero first
-			for _, allyHero in ipairs(nAllyHeroes) do
-				if bot ~= allyHero
-				and J.IsValidHero(allyHero)
-				and J.GetHP(allyHero) > 0.45
-				and J.IsInRange(bot, allyHero, nCastRange + 350)
-				and not J.IsSuspiciousIllusion(allyHero)
-				and not J.IsMeepoClone(allyHero)
-				then
-					bot.infest_target = 'hero'
-					bot._pendingInfestHostType = 'ally_hero'
-					return BOT_ACTION_DESIRE_HIGH, allyHero
-				end
-			end
-
-			-- Next: nearest allied lane creep
-			local nAllyLaneCreeps = bot:GetNearbyLaneCreeps(700, false) or {}
-			for _, creep in ipairs(nAllyLaneCreeps) do
-				if J.IsValid(creep) and creep:IsAlive() then
-					bot.infest_target = 'creep'
-					bot._pendingInfestHostType = 'creep'
-					return BOT_ACTION_DESIRE_HIGH, creep
-				end
-			end
-
-			-- Next: nearest enemy/neutral creep (7.42 Infest can target ancients)
-			local nEnemyCreeps = bot:GetNearbyCreeps(700, true) or {}
-			for _, creep in ipairs(nEnemyCreeps) do
-				if J.IsValid(creep) and creep:IsAlive()
-				and not J.IsRoshan(creep)
-				and not J.IsTormentor(creep)
-				and not creep:IsDominated()
-				and not creep:HasModifier('modifier_chen_holy_persuasion')
-				and not creep:HasModifier('modifier_dominated')
-				then
-					bot.infest_target = 'creep'
-					bot._pendingInfestHostType = 'creep'
-					return BOT_ACTION_DESIRE_HIGH, creep
-				end
-			end
-
-			-- Ultra-late Scepter fallback: jump into an enemy hero to pause combat & heal
-			if bot:HasScepter() then
-				for _, enemy in ipairs(closeEnemies) do
-					if J.IsValidHero(enemy)
-					and J.IsInRange(bot, enemy, nCastRange + 300)
-					and J.CanCastOnTargetAdvanced(enemy)
-					and not J.IsSuspiciousIllusion(enemy) then
-						bot.infest_target = 'hero'
-						bot._pendingInfestHostType = 'enemy_hero'
-						return BOT_ACTION_DESIRE_HIGH, enemy
-					end
+		local bestTarget = nil
+		local bestDist = nCastRange + 300
+		for _, enemy in ipairs(nEnemyHeroes) do
+			if J.IsValidHero(enemy)
+			and not enemy:IsInvulnerable()
+			and not J.IsSuspiciousIllusion(enemy)
+			and J.CanCastOnTargetAdvanced(enemy) then
+				local d = GetUnitToUnitDistance(bot, enemy)
+				if d <= bestDist then
+					bestDist = d
+					bestTarget = enemy
 				end
 			end
 		end
+		if bestTarget ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, bestTarget
+		end
 	end
 
-	-- 2) Initiator Bomb Delivery: ride an allied gap-closer diving into >= 2 enemies when we're healthy & outside melee range
-	if J.IsGoingOnSomeone(bot) and botHP > 0.70 and J.IsValidHero(botTarget)
-	and GetUnitToUnitDistance(bot, botTarget) > 520
-	and GetUnitToUnitDistance(bot, botTarget) <= 1500 then
-		local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 900) or {}
-		if #nInRangeEnemy >= 2 then
-			for _, allyHero in pairs(nAllyHeroes) do
-				if bot ~= allyHero
-				and J.IsValidHero(allyHero)
-				and not allyHero:IsIllusion()
-				and not J.IsMeepoClone(allyHero)
-				and J.GetHP(allyHero) > 0.55
-				and J.IsInRange(bot, allyHero, 550)
-				and INFEST_TAXI_HEROES[allyHero:GetUnitName()]
-				and (J.IsGoingOnSomeone(allyHero) or allyHero:GetAttackTarget() == botTarget or J.IsChasingTarget(allyHero, botTarget))
-				then
-					bot.infest_target = 'hero'
-					bot._pendingInfestHostType = 'ally_hero'
-					return BOT_ACTION_DESIRE_HIGH, allyHero
+	-- 2) Offensive BKB-piercing disarm + free attacks + 2x regen burst during combat
+	if (J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200))
+	and not bot:IsMagicImmune()
+	and botHP < 0.72 then
+		if J.IsValidHero(botTarget)
+		and not botTarget:IsInvulnerable()
+		and not botTarget:IsDisarmed()
+		and not J.IsSuspiciousIllusion(botTarget)
+		and J.CanCastOnTargetAdvanced(botTarget)
+		and J.IsInRange(bot, botTarget, nCastRange + 220)
+		and J.GetHP(botTarget) > 0.30
+		and (botHP < 0.55 or (not rageReady and bot:WasRecentlyDamagedByAnyHero(2.0))) then
+			return BOT_ACTION_DESIRE_HIGH, botTarget
+		end
+
+		if not rageReady and botHP < 0.58 then
+			for _, enemy in ipairs(nEnemyHeroes) do
+				if J.IsValidHero(enemy)
+				and not enemy:IsInvulnerable()
+				and not enemy:IsDisarmed()
+				and not J.IsSuspiciousIllusion(enemy)
+				and J.CanCastOnTargetAdvanced(enemy)
+				and J.IsInRange(bot, enemy, nCastRange + 150)
+				and (enemy:GetAttackTarget() == bot or J.GetHP(enemy) > 0.35) then
+					return BOT_ACTION_DESIRE_HIGH, enemy
 				end
 			end
 		end
 	end
 
 	return BOT_ACTION_DESIRE_NONE, nil
-end
-
-function X.ConsiderConsume()
-	-- Must be infested and have an unhidden, castable Consume handle.
-	-- Server swaps life_stealer_consume into the active slot (unhidden + trained) on Infest,
-	-- and DOTA_ABILITY_BEHAVIOR_UNRESTRICTED | IMMEDIATE bypasses COMMAND_RESTRICTED on CastAbilityNoTarget.
-	if not bot:HasModifier('modifier_life_stealer_infest')
-	or Consume == nil or Consume:IsNull()
-	or Consume:IsHidden()
-	or not J.CanCastAbility(Consume)
-	then
-		return BOT_ACTION_DESIRE_NONE
-	end
-
-	local nInfestDuration = (bot._infestTime ~= nil) and (DotaTime() - bot._infestTime) or 0
-	local nDamage = (Infest ~= nil and not Infest:IsNull() and Infest:GetSpecialValueInt('damage')) or 275
-	local nRadius = (Infest ~= nil and not Infest:IsNull() and Infest:GetSpecialValueInt('radius')) or 600
-	if nRadius <= 0 then nRadius = 600 end
-
-	local hostUnit = bot._infestHostUnit
-	local bHostValid = hostUnit ~= nil and not hostUnit:IsNull() and hostUnit:CanBeSeen() and hostUnit:IsAlive()
-	local hostType = bot._infestHostType
-	-- Live host discovery fallback: server applies modifier_life_stealer_infest_effect to every host
-	-- (and modifier_life_stealer_infest_enemy_hero to Scepter enemy hosts) and copies host AbsOrigin onto bot.
-	if not bHostValid or hostType == nil then
-		for _, ally in ipairs(nAllyHeroes) do
-			if ally ~= bot and J.IsValidHero(ally) and J.IsInRange(bot, ally, 250)
-			and ally:HasModifier('modifier_life_stealer_infest_effect') then
-				hostUnit = ally
-				bHostValid = true
-				hostType = 'ally_hero'
-				bot._infestHostUnit = ally
-				bot._infestHostType = hostType
-				break
-			end
-		end
-		if not bHostValid then
-			for _, enemy in ipairs(nEnemyHeroes) do
-				if J.IsValidHero(enemy) and J.IsInRange(bot, enemy, 250)
-				and (enemy:HasModifier('modifier_life_stealer_infest_enemy_hero')
-					or enemy:HasModifier('modifier_life_stealer_infest_effect')) then
-					hostUnit = enemy
-					bHostValid = true
-					hostType = 'enemy_hero'
-					bot._infestHostUnit = enemy
-					bot._infestHostType = hostType
-					break
-				end
-			end
-		end
-	end
-	if hostType == nil and bHostValid then
-		if hostUnit:IsHero() then
-			hostType = (hostUnit:GetTeam() == bot:GetTeam()) and 'ally_hero' or 'enemy_hero'
-		else
-			hostType = 'creep'
-		end
-	end
-
-	-- Note: Do NOT gate exits on J.IsRetreating(bot) / J.IsGoingOnSomeone(bot) because mode_*_generic
-	-- scripts bail on bot:IsInvulnerable() while infested. Use objective live world state instead
-	-- (server continuously copies host AbsOrigin onto Lifestealer every tick).
-	local allyCount = 1 -- include Lifestealer himself
-	for _, ally in ipairs(nAllyHeroes) do
-		if ally ~= bot and J.IsValidHero(ally)
-		and not J.IsSuspiciousIllusion(ally)
-		and not J.IsMeepoClone(ally)
-		and J.IsInRange(bot, ally, 1200)
-		then
-			allyCount = allyCount + 1
-		end
-	end
-
-	local enemyCount = 0
-	local closeEnemies = {}
-	local bInsideUltLock = false
-	for _, enemy in ipairs(nEnemyHeroes) do
-		if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) then
-			if J.IsInRange(bot, enemy, 1200) then
-				enemyCount = enemyCount + 1
-			end
-			if J.IsInRange(bot, enemy, nRadius - 60) then
-				table.insert(closeEnemies, enemy)
-				if enemy:HasModifier('modifier_enigma_black_hole_pull')
-				or enemy:HasModifier('modifier_faceless_void_chronosphere_freeze') then
-					bInsideUltLock = true
-				end
-			end
-		end
-	end
-
-	-- 1) Hard anti-stuck timeout: Lifestealer must NEVER ride any host forever!
-	if hostType == 'creep' then
-		if nInfestDuration >= 15.0 or (nInfestDuration >= 12.0 and (botHP >= 0.45 or enemyCount == 0)) then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	elseif hostType == 'enemy_hero' then
-		-- Scepter enemy hero infest auto-pops after 4.0s (modifier_life_stealer_infest_enemy_hero);
-		-- hard fallback at 6.0s just in case.
-		if nInfestDuration >= 6.0 then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	else
-		-- Allied hero (or unknown host): never stay inside past 10s, or 7s once reasonably healthy
-		if nInfestDuration >= 10.0 or (nInfestDuration >= 7.0 and botHP >= 0.72) then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-	-- 2) Pop out at fountain once healthy
-	if botHP >= 0.85
-	and (bot:DistanceFromFountain() < 1200
-		or bot:HasModifier('modifier_fountain_aura_buff')
-		or (bHostValid and hostUnit:HasModifier('modifier_fountain_aura_buff')))
-	then
-		return BOT_ACTION_DESIRE_HIGH
-	end
-
-	-- 3) Kill-secure AoE burst on any killable enemy inside burst radius
-	for _, enemy in ipairs(closeEnemies) do
-		if J.CanBeAttacked(enemy)
-		and J.CanCastOnNonMagicImmune(enemy)
-		and not enemy:HasModifier('modifier_abaddon_borrowed_time')
-		and not enemy:HasModifier('modifier_dazzle_shallow_grave')
-		and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
-		then
-			if (allyCount >= enemyCount or botHP >= 0.55)
-			and J.CanKillTarget(enemy, nDamage, DAMAGE_TYPE_MAGICAL) then
-				return BOT_ACTION_DESIRE_HIGH
-			end
-		end
-	end
-
-	-- 4) Scepter enemy hero host: enjoy 4s of invulnerable attacks & 2x regen unless full HP & winning fight
-	if hostType == 'enemy_hero' then
-		if botHP >= 0.90 and allyCount >= enemyCount and nInfestDuration >= 2.0 then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		return BOT_ACTION_DESIRE_NONE
-	end
-
-	-- 5) Allied hero host: taxi bomb delivery + survival heal exit
-	if hostType == 'ally_hero' then
-		-- Initiator delivered us into burst range of enemies: pop out and wreck them!
-		if #closeEnemies >= 1 and not bInsideUltLock and botHP >= 0.65
-		and (allyCount >= enemyCount or nInfestDuration >= 1.0) then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		-- Host ally is about to die: pop out to AoE burst + turn fight if healthy enough
-		if bHostValid and J.GetHP(hostUnit) < 0.30 and botHP >= 0.55 and allyCount >= enemyCount then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		-- No enemies nearby and healed: stop wasting farm/tempo riding an ally
-		if enemyCount == 0 and botHP >= 0.82 and nInfestDuration >= 1.5 then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		-- High HP after a short ride: rejoin the map/fight
-		if botHP >= 0.88 and nInfestDuration >= 2.5 and (allyCount >= enemyCount or #closeEnemies == 0) then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		return BOT_ACTION_DESIRE_NONE
-	end
-
-	-- 6) Creep host (backup in sync with MinionThink, guarantees exit even if MinionThink throttles)
-	if hostType == 'creep' then
-		if #closeEnemies >= 1 and not bInsideUltLock and botHP >= 0.62 and allyCount >= enemyCount then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		if enemyCount == 0 and botHP >= 0.84 and nInfestDuration >= 1.5 then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		if botHP >= 0.92 and nInfestDuration >= 3.0 and allyCount >= enemyCount then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-		return BOT_ACTION_DESIRE_NONE
-	end
-
-	-- 7) Safe generic fallback for unknown hostType
-	if botHP >= 0.85 and nInfestDuration >= 2.5 then
-		return BOT_ACTION_DESIRE_HIGH
-	end
-
-	return BOT_ACTION_DESIRE_NONE
 end
 
 return X

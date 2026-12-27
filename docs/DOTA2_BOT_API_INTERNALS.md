@@ -164,23 +164,36 @@ if unit:GetPrimaryAttribute() == ATTRIBUTE_ALL then ... end
 
 ---
 
-## 6. `IsInvulnerable()` / `OUT_OF_GAME` Ability Dispatch & Lifestealer Infest Internals
+## 6. `MODIFIER_STATE_COMMAND_RESTRICTED` Bot Freeze & Lifestealer Infest Internals
 
-Verified against Patch 7.42 `server.dll`:
+Verified against Patch 7.42 `server.dll` disassembly **and** live headless Dota 2 probes:
 
-### Engine Call Chain While Infested
-1. **`CDOTA_Ability_Life_Stealer_Infest::OnSpellStart` (`0x181155980`)**:
+### Engine Call Chain While Infested (`CDOTA_Team::Think` Hard Gate!)
+1. **`CDOTA_Ability_Life_Stealer_Infest::OnSpellStart`**:
    - Applies `modifier_life_stealer_infest` to Lifestealer (`bot`) and `modifier_life_stealer_infest_effect` to the host. **No dummy/proxy unit is spawned.**
-   - **`CDOTA_Modifier_Life_Stealer_Infest::CheckState` (`0x1810c6650`, bitmask `0x208904187`)** sets 10 states on Lifestealer: `ROOTED (0)`, `DISARMED (1)`, `ATTACK_IMMUNE (2)`, `INVISIBLE (7)`, `INVULNERABLE (8)`, `UNSELECTABLE (14)`, `COMMAND_RESTRICTED (20)`, `NO_HEALTH_BAR (23)`, `NO_UNIT_COLLISION (27)`, `OUT_OF_GAME (33)`. It does **not** set `SILENCED (3)`, `MUTED (4)`, `STUNNED (5)`, or `NIGHTMARED (11)`.
-   - `OnCreated` (`0x1810c5540`) calls `CDOTA_BaseNPC::UnHideAbilityToSlot(bot, "life_stealer_consume", "life_stealer_infest")` (`0x1826b4a20`), unhiding `life_stealer_consume` on `bot` (already trained via `Infest::OnUpgrade` @ `0x181167640`), hiding `life_stealer_infest` + Q/W/E, and continuously copying the host's `AbsOrigin` onto Lifestealer every tick (`0x1810c66f0`; auto-destroys if host dies).
-   - **Creep hosts (`(m_nUnitType & 3) == 0`)**: Applies `modifier_life_stealer_infest_creep` (`0x1810d22b0`), which auto-converts the creep's team/ownership/controllability (legacy `life_stealer_control` is dead code with zero callers in 7.42) and adds a copy of `life_stealer_consume` onto the creep, so `CDOTA_Bot::UpdateMinionList` (`0x18249dca0`) includes it and dispatches `MinionThink(hMinionUnit)`.
-   - **Allied / Scepter Enemy Hero hosts**: `modifier_life_stealer_infest_creep` is **never** applied and `UpdateMinionList` explicitly skips all non-illusion heroes (`(m_nUnitType & 1) != 0 && !IsIllusion`), so **`MinionThink` is never invoked for hero hosts**; only `bot` owns `life_stealer_consume` (Scepter enemy hosts also receive `modifier_life_stealer_infest_enemy_hero` with a 4.0s timer whose `OnDestroy` @ `0x1810cb2a0` auto-removes `modifier_life_stealer_infest`).
-2. **Bot VM Dispatch & Order Execution**:
-   - `CDOTA_Bot::UseAbilities` (`0x1824a0a60`) and `CDOTA_Bot::DoActionThink` (`0x18246b690`) check **only `bot->IsAlive()`** — C++ still calls Lua `AbilityUsageThink()` every tick while `bot` is `INVULNERABLE` / `OUT_OF_GAME`.
-   - `CDOTA_Bot_Script::CanBeSeen` (`0x1824d11a0`), `GetLocation` (`0x1824d96f0`), `GetNearbyHeroes` (`0x1824dbd90`), and `IsInvulnerable` (`0x1824e1350`) all short-circuit to visible for same-team units (`*(uint8*)(ent + 836) == GetCurrentBotTeam()`), so `bot:CanBeSeen()`, `bot:GetLocation()`, `bot:GetNearbyHeroes(...)`, and `bot:HasModifier('modifier_life_stealer_infest')` all work normally while infested, and `bot:IsInvulnerable()` returns `true` via bit 8 (`0x100`) of `m_nUnitState64` at `ent + 0xF68`.
-   - `CDOTA_BotAction_UseAbility::OnStart` (`0x18248db80`) only aborts on `MUTED / SILENCED / STUNNED / NIGHTMARED`, emits `OrderType = 8` (`CAST_NO_TARGET`), and `DOTA_ExecuteOrders` (`0x1820d6520`) explicitly exempts `DOTA_ABILITY_BEHAVIOR_UNRESTRICTED` (`0x100000`) from `MODIFIER_STATE_COMMAND_RESTRICTED` (`0x100000`). Because `life_stealer_consume` also carries `DOTA_ABILITY_BEHAVIOR_IMMEDIATE` (`0x800`), `CastAbilityNoTarget` (`0x18262fae0`) invokes `CastAbilityImmediately` (`0x18262f910`) → `Consume::OnSpellStart` (`0x1811556b0`) immediately.
-3. **Lua Pitfall (`ability_item_usage_generic.lua`)**:
-   - The generic `if bot:IsInvulnerable() ... then return end` guard at the top of `AbilityUsageThink()` completely blocked `X.ConsiderConsume()` on `bot`, trapping Lifestealer permanently inside allied heroes until host death. Exempting `npc_dota_hero_life_stealer` while `bot:HasModifier('modifier_life_stealer_infest')` (and driving exit conditions from objective world state rather than frozen `mode_*_generic` modes) resolves the stuck-inside-Infest bug for all host types.
+   - **`CDOTA_Modifier_Life_Stealer_Infest::CheckState` (bitmask `0x208904187`)** sets 10 states on Lifestealer: `ROOTED (0)`, `DISARMED (1)`, `ATTACK_IMMUNE (2)`, `INVISIBLE (7)`, `INVULNERABLE (8)`, `UNSELECTABLE (14)`, **`COMMAND_RESTRICTED (20 / 0x14)`**, `NO_HEALTH_BAR (23)`, `NO_UNIT_COLLISION (27)`, `OUT_OF_GAME (33 / 0x21)`.
+   - `OnCreated` unhides `life_stealer_consume` on `bot`, hides `life_stealer_infest` + Q/W/E, and copies the host's `AbsOrigin` onto Lifestealer every tick (auto-destroying if the host dies).
+   - **Creep hosts (`(m_nUnitType & 3) == 0`)**: Applies `modifier_life_stealer_infest_creep`, converting the creep and adding a copy of `life_stealer_consume` directly onto the creep.
+   - **Scepter enemy-hero hosts (`bot:HasScepter()`)**: Applies `modifier_life_stealer_infest_enemy_hero` with a fixed **4.0s server-side timer** (`infest_duration_enemy = 4`) whose `OnDestroy` automatically removes `modifier_life_stealer_infest` and triggers exit burst — **no Bot VM `Consume` call is needed**.
+2. **Critical Engine Gate in `CDOTA_Team::Think` (`0x182c58f81..0x182c58f95`)**:
+   - Before invoking `bot->Think()` (`vtable[+0x10]` = `CDOTA_Bot::Think`), `CDOTA_Team::Think` tests **`(hero->m_nUnitState64 >> 0x14) & 1`** (bit 20 = `MODIFIER_STATE_COMMAND_RESTRICTED`, at `[hero + 0xf68]`):
+     ```asm
+     mov  eax, DWORD PTR [rax + 0xf68]   ; m_nUnitState64
+     shr  rax, 0x14                      ; bit 20 = MODIFIER_STATE_COMMAND_RESTRICTED
+     test al, 1
+     jne  0x182c58f9f                    ; SKIP bot->Think() COMPLETELY!
+     call QWORD PTR [rax + 0x10]         ; CDOTA_Bot::Think()
+     ```
+   - Because `CDOTA_Bot::Think()` is skipped entirely while `MODIFIER_STATE_COMMAND_RESTRICTED` is active:
+     - **Zero bot-owned Lua callbacks fire** while infested (`bot_generic.Think`, `AbilityUsageThink`, `ItemUsageThink`, `AbilityLevelUpThink`, `CourierUsageThink`, `BuybackUsageThink`, and every `mode_*_generic.lua` are 100% frozen).
+     - **There is no `ActionImmediate_UseAbility` API**: every `Action_UseAbility` / `ActionPush_UseAbility` / `ActionQueue_UseAbility` queues onto `CDOTA_Bot`'s action queue (`0x182bc87f0`), which is ONLY drained inside `CDOTA_Bot::Think()`. Even queuing `bot:Action_UseAbility(botConsume)` from `MinionThink` sits unexecuted until the host dies (firing stale on frame 1 post-exit with `"Ability is hidden"`).
+     - **Allied hero hosts**: Another allied bot cannot issue orders to Lifestealer either (`CDOTA_Bot_Script::Action_UseAbility` @ `0x182c034c0` rejects any entity that isn't `GetCurrentBot()` or in `m_vecMinions` via `0x182bbdeb0`). Lifestealer is **permanently trapped until the allied hero dies** (10–15+ minutes in real matches).
+     - **Creep hosts are ALSO broken in Bot VM**: Although the creep's own minion controller (`0x182cfba80`) still invokes Lifestealer's `MinionThink(hMinionUnit)`, Lifestealer's `CDOTA_Bot::UpdateMinionList` is frozen by `CDOTA_Team::Think`, so the newly-infested creep is **never added to `Lifestealer->m_vecMinions`**. Every `hMinionUnit:Action_UseAbility(hConsume)` and `hMinionUnit:Action_MoveToLocation(...)` fails `0x182bbdeb0` with:
+       `'CDOTA_Bot_Script::Action_UseAbility' called on an entity (...) that isn't the currently running bot or its minions!`
+       Trapping Lifestealer for ~45s inside lane creeps or **indefinitely inside neutral creeps** (Lv3 Infest has `creep_max_hp_drain_pct_per_second = 0.0`).
+3. **Required Bot-Script Design**:
+   - **Never cast Infest on allied heroes or creeps in Bot VM.**
+   - **Only cast Infest on enemy heroes with Aghanim's Scepter (`bot:HasScepter()`)**, where `modifier_life_stealer_infest_enemy_hero` guarantees a clean 4.0s server-side auto-exit (disarm + 4 attacks + 2× regen + AoE burst) without needing Bot VM `Consume`.
 
 ---
 
