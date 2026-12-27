@@ -26,82 +26,103 @@ local sRoleItemsBuyList = {}
 
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_sven_outfit",
-	"item_echo_sabre",
-	"item_hand_of_midas",
-	"item_aghanims_shard",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_soul_ring",
 	"item_blink",
 	"item_ultimate_scepter",
 	"item_black_king_bar",
-	"item_travel_boots",
-	"item_satanic",
+	"item_octarine_core",
+	"item_aghanims_shard",
+	"item_ultimate_scepter_2",
+	"item_refresher",
 	"item_overwhelming_blink",
 	"item_greater_crit",
-	"item_abyssal_blade",
 	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_tank_outfit",
-	"item_crimson_guard",
-	"item_aghanims_shard",
-	"item_heavens_halberd",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_soul_ring",
 	"item_blink",
-	"item_lotus_orb",
 	"item_ultimate_scepter",
-	"item_travel_boots",
-	"item_assault",
+	"item_black_king_bar",
+	"item_octarine_core",
+	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
-	"item_heart",
-	"item_moon_shard",
+	"item_refresher",
 	"item_overwhelming_blink",
+	"item_shivas_guard",
+	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_priest_outfit",
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+
+	"item_magic_wand",
+	"item_arcane_boots",
 	"item_blink",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_aghanims_shard",--
-	"item_guardian_greaves",--
-	"item_spirit_vessel",--
-	"item_ultimate_scepter",
---	"item_wraith_pact",
-	"item_overwhelming_blink",--
+	"item_force_staff",
+	"item_aghanims_shard",
+	"item_black_king_bar",
+	"item_octarine_core",
+	"item_refresher",
+	"item_overwhelming_blink",
 	"item_ultimate_scepter_2",
-	"item_sheepstick",--
 	"item_moon_shard",
+	"item_travel_boots",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+
+	"item_magic_wand",
+	"item_arcane_boots",
 	"item_blink",
-	"item_glimmer_cape",--
-	"item_boots_of_bearing",--
-	"item_pipe",--
+	"item_glimmer_cape",
 	"item_aghanims_shard",
-	"item_cyclone",
-    "item_shivas_guard",--
-	"item_sheepstick",--
-	"item_ultimate_scepter",
-    "item_heart",--
-	"item_octarine_core",--
+	"item_force_staff",
+	"item_octarine_core",
+	"item_wind_waker",
 	"item_overwhelming_blink",
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_guardian_greaves",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_travel_boots",
+	"item_blink",
 	"item_quelling_blade",
 
-	"item_abyssal_blade",
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_octarine_core",
+	"item_soul_ring",
+
+	"item_octarine_core",
 	"item_magic_wand",
 }
 
@@ -346,19 +367,25 @@ function X.ConsiderFissure()
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         and not J.IsDisabled(nInRangeEnemy[1])
         then
-            nInRangeEnemy = J.GetEnemiesNearLoc(nInRangeEnemy[1]:GetLocation(), nRadius)
-            if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+            local firstEnemy = nInRangeEnemy[1]
+            if J.IsValidHero(firstEnemy)
             then
-                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
-            else
-                return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetLocation()
+                local nEnemiesNearFirst = J.GetEnemiesNearLoc(firstEnemy:GetLocation(), nRadius)
+                if nEnemiesNearFirst ~= nil and #nEnemiesNearFirst >= 1
+                then
+                    return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemiesNearFirst)
+                else
+                    return BOT_ACTION_DESIRE_HIGH, firstEnemy:GetLocation()
+                end
             end
         end
     end
 
     nEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+    local nManaCost = Fissure:GetManaCost()
+    local nEchoManaCost = (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetManaCost() or 0)
 	if (J.IsPushing(bot) or J.IsDefending(bot))
-    and J.GetManaAfter(Fissure:GetManaCost()) * bot:GetMana() > (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetManaCost() or 0)
+    and bot:GetMana() - nManaCost > nEchoManaCost + 100
     and nAbilityLevel >= 3
     and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
     and not J.IsThereNonSelfCoreNearby(1000)
@@ -408,7 +435,15 @@ function X.ConsiderEnchantTotem()
         return BOT_ACTION_DESIRE_NONE, 0, false
     end
 
-    local nCastRange = bot:HasScepter() and EnchantTotem:GetSpecialValueInt('distance_scepter') or 0
+    local nCastRange = 0
+    if bot:HasScepter()
+    then
+        nCastRange = EnchantTotem:GetCastRange()
+        if nCastRange == nil or nCastRange <= 0
+        then
+            nCastRange = 950
+        end
+    end
 	local nRadius = (Aftershock ~= nil and not Aftershock:IsNull() and Aftershock:GetSpecialValueInt('aftershock_range') or 0)
     local nLeapDuration = EnchantTotem:GetSpecialValueFloat('scepter_leap_duration')
 
@@ -523,9 +558,12 @@ function X.ConsiderEnchantTotem()
         end
     end
 
+    local nManaCost = EnchantTotem:GetManaCost()
+    local nFissureManaCost = (Fissure ~= nil and not Fissure:IsNull() and Fissure:GetManaCost() or 0)
+    local nEchoManaCost = (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetManaCost() or 0)
     if (J.IsPushing(bot) or J.IsDefending(bot))
-    and J.GetManaAfter(EnchantTotem:GetManaCost()) * bot:GetMana() > (Fissure ~= nil and not Fissure:IsNull() and Fissure:GetManaCost() or 0) * 2
-    and J.GetManaAfter(EnchantTotem:GetManaCost()) * bot:GetMana() > (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetManaCost() or 0)
+    and bot:GetMana() - nManaCost > nFissureManaCost * 2
+    and bot:GetMana() - nManaCost > nEchoManaCost + 100
     and not bot:HasModifier('modifier_earthshaker_enchant_totem')
     then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1400, true)
@@ -545,6 +583,7 @@ function X.ConsiderEnchantTotem()
 
             if J.IsValidBuilding(botTarget)
             and J.CanBeAttacked(botTarget)
+            and J.IsInRange(bot, botTarget, bot:GetAttackRange() + 150)
             and J.IsAttacking(bot)
             then
                 return BOT_ACTION_DESIRE_HIGH, 0, false
@@ -559,6 +598,7 @@ function X.ConsiderEnchantTotem()
 
             if J.IsValidBuilding(botTarget)
             and J.CanBeAttacked(botTarget)
+            and J.IsInRange(bot, botTarget, bot:GetAttackRange() + 150)
             and J.IsAttacking(bot)
             then
                 return BOT_ACTION_DESIRE_HIGH, 0, false
@@ -605,6 +645,22 @@ function X.ConsiderEnchantTotem()
     return BOT_ACTION_DESIRE_NONE, 0, false
 end
 
+local function GetNonMagicImmuneEnemies(enemyList)
+    local result = {}
+    if enemyList ~= nil
+    then
+        for _, enemyHero in pairs(enemyList)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            then
+                table.insert(result, enemyHero)
+            end
+        end
+    end
+    return result
+end
+
 function X.ConsiderEchoSlam()
     if not J.CanCastAbility(EchoSlam)
     then
@@ -615,8 +671,8 @@ function X.ConsiderEchoSlam()
 
 	if J.IsInTeamFight(bot, 1200)
 	then
-        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius / 2)
-        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
+        local nInRangeEnemy = GetNonMagicImmuneEnemies(J.GetEnemiesNearLoc(bot:GetLocation(), nRadius / 2))
+        if #nInRangeEnemy >= 2
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -685,9 +741,9 @@ function X.ConsiderBlinkSlam()
         if J.IsGoingOnSomeone(bot)
         then
             local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
-            local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius / 2)
+            local nInRangeEnemy = GetNonMagicImmuneEnemies(J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius / 2))
 
-            if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
+            if #nInRangeEnemy >= 2
             then
                 return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
             end
@@ -718,16 +774,24 @@ end
 function X.ConsiderTotemSlam()
     if X.CanDoTotemSlam()
     then
-        local nETCastRange = (EnchantTotem ~= nil and not EnchantTotem:IsNull() and EnchantTotem:GetSpecialValueInt('distance_scepter') or 0)
+        local nETCastRange = 0
+        if bot:HasScepter() and EnchantTotem ~= nil and not EnchantTotem:IsNull()
+        then
+            nETCastRange = EnchantTotem:GetCastRange()
+            if nETCastRange == nil or nETCastRange <= 0
+            then
+                nETCastRange = 950
+            end
+        end
         local nETLeapDuration = (EnchantTotem ~= nil and not EnchantTotem:IsNull() and EnchantTotem:GetSpecialValueFloat('scepter_leap_duration') or 0)
         local nRadius = (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetSpecialValueInt('echo_slam_echo_range') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
             local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nETCastRange, nRadius, nETLeapDuration, 0)
-            local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius / 2)
+            local nInRangeEnemy = GetNonMagicImmuneEnemies(J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius / 2))
 
-            if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
+            if #nInRangeEnemy >= 2
             then
                 return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
             end
