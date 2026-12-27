@@ -20,11 +20,11 @@ local tTalentTreeList = {
 						['t25'] = {10, 0},
 						['t20'] = {0, 10},
 						['t15'] = {10, 0},
-						['t10'] = {10, 0},
+						['t10'] = {0, 10},
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,3,2,6,2,3,3,1,1,6,1,1,6},
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -34,95 +34,101 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-
-	"item_crystal_maiden_outfit",
-	"item_point_booster",
+	"item_mage_outfit",
+	"item_aether_lens",
+	"item_glimmer_cape",
+	"item_blink",
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
-	"item_shadow_amulet",
-	"item_rod_of_atos",
-	"item_invis_sword", 
 	"item_black_king_bar",
-	"item_silver_edge",
 	"item_shivas_guard",
-	"item_gungir",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
 	"item_sheepstick",
-
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_2'] = {
-	
 	"item_mage_outfit",
-	"item_ancient_janggo",
+	"item_aether_lens",
 	"item_glimmer_cape",
-	"item_boots_of_bearing",
-	"item_pipe",
+	"item_blink",
 	"item_aghanims_shard",
-	"item_shivas_guard",
 	"item_ultimate_scepter",
-	"item_wind_waker",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
+	"item_black_king_bar",
+	"item_shivas_guard",
 	"item_sheepstick",
-
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	
-	"item_crystal_maiden_outfit",
-	"item_point_booster",
+	"item_mage_outfit",
+	"item_aether_lens",
+	"item_glimmer_cape",
+	"item_blink",
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
-	"item_shadow_amulet",
-	"item_rod_of_atos",
-	"item_invis_sword", 
 	"item_black_king_bar",
-	"item_silver_edge",
 	"item_shivas_guard",
-	"item_gungir",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
 	"item_sheepstick",
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_priest_outfit",
-	"item_mekansm",
-	"item_shadow_amulet",
---	"item_aghanims_shard",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
+	"item_blood_grenade",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_aether_lens",
 	"item_glimmer_cape",
---	"item_wraith_pact",
-	"item_shivas_guard",
-	"item_mystic_staff",
+	"item_blink",
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_aeon_disk",
 	"item_sheepstick",
 	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	"item_blood_grenade",
-
-	'item_mage_outfit',
-	'item_ancient_janggo',
-	'item_glimmer_cape',
-	'item_boots_of_bearing',
-	'item_pipe',
-	"item_shivas_guard",
-	'item_mystic_staff',
-	'item_sheepstick',
-	"item_octarine_core",
-	"item_moon_shard",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_aether_lens",
+	"item_glimmer_cape",
+	"item_blink",
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_aeon_disk",
+	"item_sheepstick",
 	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_travel_boots_2",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_circlet",
-	"item_magic_wand"
+	"item_blink", "item_magic_wand",
+	"item_ultimate_scepter", "item_null_talisman",
+	"item_shivas_guard", "item_aether_lens",
+	"item_travel_boots", "item_arcane_boots",
+	"item_travel_boots", "item_tranquil_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -179,7 +185,6 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent4 = bot:GetAbilityByName( sTalentList[4] )
 local talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 local castQDesire, castQTarget
@@ -188,10 +193,7 @@ local castEDesire, castETarget
 local castRDesire, castRTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
-local aetherRange = 0
 local talent7Damage = 0
-
-local abilityWFirstType = nil
 
 
 function X.SkillsComplement()
@@ -200,20 +202,11 @@ function X.SkillsComplement()
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent4 = bot:GetAbilityByName( sTalentList[4] )
 	talent7 = bot:GetAbilityByName( sTalentList[7] )
-
-	if abilityWFirstType == nil
-		and (abilityW ~= nil and not abilityW:IsNull() and abilityW:IsTrained())
-	then
-		abilityWFirstType = abilityW:GetTargetType()
-	end
-
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
-	aetherRange = 120
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana() / bot:GetMaxMana()
 	nHP = bot:GetHealth() / bot:GetMaxHealth()
@@ -221,10 +214,6 @@ function X.SkillsComplement()
 	hEnemyList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 	hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 1600 )
 
-
-	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 200 end
---	if talent4:IsTrained() then aetherRange = aetherRange + talent4:GetSpecialValueInt( "value" ) end
 	if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
 
 	
@@ -248,10 +237,9 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		if abilityWFirstType ~= nil
-			and abilityWFirstType ~= abilityW:GetTargetType()
+		if J.CheckBitfieldFlag( abilityW:GetBehavior(), ABILITY_BEHAVIOR_POINT )
 		then
-			bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget:GetLocation() )
+			bot:ActionQueue_UseAbilityOnLocation( abilityW, castWTarget:GetLocation() )
 		else
 			bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
 		end
@@ -300,7 +288,6 @@ function X.ConsiderE()
 	local nRadius = 600
 	local nCastPoint = abilityE:GetCastPoint()
 	local nManaCost = abilityE:GetManaCost()
-	local nDamage = abilityE:GetSpecialValueInt( 'damage' )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
@@ -441,7 +428,7 @@ function X.ConsiderW()
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
 	local nDamage = abilityW:GetSpecialValueInt( 'brain_sap_damage' ) + talent7Damage
-	local nDamageType = DAMAGE_TYPE_MAGICAL
+	local nDamageType = DAMAGE_TYPE_PURE
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
@@ -457,10 +444,10 @@ function X.ConsiderW()
 	for _, npcEnemy in pairs( nInBonusEnemyList )
 	do
 		if J.IsValid( npcEnemy )
-			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 		then
-			if J.WillMagicKillTarget( bot, npcEnemy, nDamage, nCastPoint )
+			if J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_PURE )
 			then
 				hCastTarget = npcEnemy
 				sCastMotive = 'W-击杀敌人'..J.Chat.GetNormName( hCastTarget )
@@ -485,7 +472,7 @@ function X.ConsiderW()
 		for _, npcEnemy in pairs( nInRangeEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				local npcEnemyHealth = npcEnemy:GetHealth()
@@ -510,7 +497,7 @@ function X.ConsiderW()
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
-			and J.CanCastOnNonMagicImmune( botTarget )
+			and J.CanCastOnMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + 50 )
 		then
@@ -533,7 +520,7 @@ function X.ConsiderW()
 		for _, npcEnemy in pairs( nInRangeEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and not J.IsDisabled( npcEnemy )
 				and not npcEnemy:IsDisarmed()
 				and bot:IsFacingLocation( npcEnemy:GetLocation(), 45 )
@@ -551,7 +538,7 @@ function X.ConsiderW()
 		for _, npcEnemy in pairs( nInRangeEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 ) or nLostHealth > nDamage * 2 )
 			then
@@ -657,7 +644,7 @@ function X.ConsiderW()
 		for _, npcEnemy in pairs( nInRangeEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				hCastTarget = npcEnemy
@@ -742,7 +729,9 @@ function X.ConsiderR()
 	local nRadius = 600
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
-	local nDamage = abilityR:GetSpecialValueInt( 'fiend_grip_damage' ) * 6
+	local nChannelTime = abilityR:GetSpecialValueFloat( 'abilitychanneltime' )
+	if nChannelTime <= 0 then nChannelTime = 4.75 end
+	local nDamage = abilityR:GetSpecialValueInt( 'fiend_grip_damage' ) * nChannelTime
 	local nDamageType = DAMAGE_TYPE_PURE
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
@@ -753,7 +742,7 @@ function X.ConsiderR()
 	for _, npcEnemy in pairs( nInBonusEnemyList )
 	do
 		if J.IsValid( npcEnemy )
-			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 		then
 			if npcEnemy:IsChanneling()
@@ -775,10 +764,6 @@ function X.ConsiderR()
 	end
 
 
-	if J.CanCastAbility(abilityW) and bot:GetMana() > abilityR:GetManaCost() + abilityW:GetManaCost()
-	then return 0 end
-
-
 	--团战中控制
 	if J.IsInTeamFight( bot, 1200 )
 	then
@@ -788,7 +773,7 @@ function X.ConsiderR()
 		for _, npcEnemy in pairs( hEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and not J.IsDisabled( npcEnemy )
 			then
@@ -816,7 +801,7 @@ function X.ConsiderR()
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + 50 )
-			and J.CanCastOnNonMagicImmune( botTarget )
+			and J.CanCastOnMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 		then
 			hCastTarget = botTarget
