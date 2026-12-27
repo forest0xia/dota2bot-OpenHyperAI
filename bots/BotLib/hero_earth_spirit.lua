@@ -24,111 +24,121 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 local sRoleItemsBuyList = {}
 
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_quelling_blade",
+    "item_gauntlets",
+    "item_circlet",
+
+    "item_bracer",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_blade_mail",
+    "item_black_king_bar",
+    "item_kaya_and_sange",
+    "item_shivas_guard",
+    "item_octarine_core",
+    "item_heart",
+    "item_aghanims_shard",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_travel_boots",
+    "item_travel_boots_2",
+}
+
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
     "item_faerie_fire",
-    "item_quelling_blade",
 
     "item_bottle",
     "item_magic_wand",
-    "item_boots",
-    "item_urn_of_shadows",
-    "item_spirit_vessel",
+    "item_power_treads",
     "item_blade_mail",
-    "item_heart",--
-    "item_black_king_bar",--
-    "item_travel_boots",
-    "item_shivas_guard",--
-    "item_octarine_core",--
+    "item_black_king_bar",
+    "item_kaya_and_sange",
+    "item_shivas_guard",
+    "item_octarine_core",
+    "item_heart",
+    "item_aghanims_shard",
     "item_ultimate_scepter_2",
     "item_moon_shard",
-    "item_sheepstick",--
-
-    "item_aghanims_shard",
-    "item_travel_boots_2",--
-}
-
-sRoleItemsBuyList['pos_1'] = {
-    "item_tango",
-    "item_double_branches",
-    "item_faerie_fire",
-    "item_quelling_blade",
-    "item_magic_wand",
-
-    "item_boots",
-    "item_urn_of_shadows",
-    "item_spirit_vessel",
-    "item_blade_mail",
-    "item_heart",--
-    "item_black_king_bar",--
     "item_travel_boots",
-    "item_shivas_guard",--
-    "item_octarine_core",--
-    "item_ultimate_scepter_2",
-    "item_moon_shard",
-    "item_sheepstick",--
-
-    "item_aghanims_shard",
-    "item_travel_boots_2",--
+    "item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_tank_outfit",
-	"item_aghanims_shard",
-	"item_crimson_guard",--
-	"item_heavens_halberd",--
-	"item_lotus_orb",--
-	"item_assault",--
-	"item_travel_boots",
-	"item_ultimate_scepter_2",
-	"item_moon_shard",
-	"item_heart",--
-	"item_travel_boots_2",--
+    "item_tango",
+    "item_double_branches",
+    "item_gauntlets",
+    "item_circlet",
+
+    "item_bracer",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_blade_mail",
+    "item_black_king_bar",
+    "item_kaya_and_sange",
+    "item_shivas_guard",
+    "item_octarine_core",
+    "item_heart",
+    "item_aghanims_shard",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_travel_boots",
+    "item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_mekansm",
-	"item_glimmer_cape",
-	"item_aghanims_shard",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
-	--"item_holy_locket",
-	"item_ultimate_scepter",
-	"item_sheepstick",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
-	"item_shivas_guard",
-    "item_moon_shard",
+    "item_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_urn_of_shadows",
+    "item_spirit_vessel",
+    "item_blade_mail",
+    "item_black_king_bar",
+    "item_shivas_guard",
+    "item_octarine_core",
     "item_wind_waker",
+    "item_aghanims_shard",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_boots_of_bearing",
 }
 
-
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
-	"item_ancient_janggo",
-	"item_glimmer_cape",--
-	"item_boots_of_bearing",--
-	"item_pipe",--
-	"item_aghanims_shard",
-	"item_cyclone",
-    "item_shivas_guard",--
-	"item_sheepstick",--
-    "item_heart",--
-	"item_octarine_core",--
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
+    "item_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_urn_of_shadows",
+    "item_spirit_vessel",
+    "item_glimmer_cape",
+    "item_force_staff",
+    "item_black_king_bar",
+    "item_shivas_guard",
+    "item_wind_waker",
+    "item_aghanims_shard",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_guardian_greaves",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_travel_boots",
-	"item_quelling_blade",
-
-	"item_abyssal_blade",
-	"item_magic_wand",
+    "item_blade_mail", "item_quelling_blade",
+    "item_black_king_bar", "item_magic_wand",
+    "item_black_king_bar", "item_bracer",
+    "item_black_king_bar", "item_bottle",
+    "item_shivas_guard", "item_spirit_vessel",
+    "item_heart", "item_blade_mail",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -157,16 +167,15 @@ local RollingBoulder = bot:GetAbilityByName( "earth_spirit_rolling_boulder" )
 local GeomagneticGrip = bot:GetAbilityByName( "earth_spirit_geomagnetic_grip" )
 local StoneRemnant = bot:GetAbilityByName( "earth_spirit_stone_caller" )
 local Magnetize = bot:GetAbilityByName( "earth_spirit_magnetize" )
-local GripAllies = bot:GetAbilityByName( "special_bonus_unique_earth_spirit_2" )
 local EchantRemnant = bot:GetAbilityByName( "earth_spirit_petrify" )
 
 local BoulderSmashDesire, BoulderSmashLocation, CanRemnantSmashCombo, CanKickNearbyStone
 local RollingBoulderDesire, RollingBoulderLocation, CanRemnantRollCombo
-local GeomagneticGripDesire, GeomagneticGripLocation, CanRemnantGrip
+local GeomagneticGripDesire, GeomagneticGripLocation, CanRemnantGrip, bCastOnEntity
 local StoneRemnantDesire
 local EchantRemnantDesire
+local EnchantTarget
 local MagnetizeDesire
-local GripAlliesDesire
 
 local nStone = 0
 
@@ -177,7 +186,6 @@ function X.SkillsComplement()
     GeomagneticGrip = bot:GetAbilityByName( "earth_spirit_geomagnetic_grip" )
     StoneRemnant = bot:GetAbilityByName( "earth_spirit_stone_caller" )
     Magnetize = bot:GetAbilityByName( "earth_spirit_magnetize" )
-    GripAllies = bot:GetAbilityByName( "special_bonus_unique_earth_spirit_2" )
     EchantRemnant = bot:GetAbilityByName( "earth_spirit_petrify" )
 
     if bot:IsUsingAbility()
@@ -243,7 +251,7 @@ function X.SkillsComplement()
 		end
 	end
 
-	GeomagneticGripDesire, GeomagneticGripLocation, CanRemnantGrip = X.ConsiderGeomagneticGrip()
+	GeomagneticGripDesire, GeomagneticGripLocation, CanRemnantGrip, bCastOnEntity = X.ConsiderGeomagneticGrip()
     if GeomagneticGripDesire > 0
 	then
 		if CanRemnantGrip
@@ -253,7 +261,7 @@ function X.SkillsComplement()
 			bot:ActionQueue_UseAbilityOnLocation(GeomagneticGrip, GeomagneticGripLocation)
 			return
 		else
-			if J.HasAghanimsShard(bot)
+			if bCastOnEntity
 			then
 				bot:Action_UseAbilityOnEntity(GeomagneticGrip, GeomagneticGripLocation)
 			else
@@ -271,12 +279,14 @@ function X.ConsiderBoulderSmash()
 		return BOT_ACTION_DESIRE_NONE, 0, false, false
 	end
 
-	local nCastRange = BoulderSmash:GetCastRange()
+	local nRockDistance = BoulderSmash:GetSpecialValueInt('rock_distance')
+	if nRockDistance <= 0 then nRockDistance = 2000 end
+	local nCastRange = math.min(nRockDistance, 1600)
 	local nAttackRange = bot:GetAttackRange()
 	local nSpeed = BoulderSmash:GetSpecialValueInt('speed')
 	local nDamage = BoulderSmash:GetSpecialValueInt('rock_damage')
 	local stoneNearby = IsStoneNearby(bot:GetLocation(), nAttackRange)
-	local nMana = bot:GetMana() / bot:GetMaxMana()
+	local nMana = bot:GetMana() / math.max(1, bot:GetMaxMana())
 
 	local nInRangeEnemy = J.GetNearbyHeroes(bot,nAttackRange, true, BOT_MODE_NONE)
 	local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
@@ -298,7 +308,7 @@ function X.ConsiderBoulderSmash()
 
 	if stoneNearby
 	then
-		local nEnemyHeroes = J.GetNearbyHeroes(bot,math.min(nCastRange, 1600), true, BOT_MODE_NONE)
+		local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
 		local target = J.GetCanBeKilledUnit(nEnemyHeroes, nDamage, DAMAGE_TYPE_MAGICAL, false)
 
 		if target ~= nil
@@ -309,7 +319,7 @@ function X.ConsiderBoulderSmash()
 		end
 	elseif nStone >= 1
 	then
-		local nEnemyHeroes = J.GetNearbyHeroes(bot,math.min(nCastRange, 1600), true, BOT_MODE_NONE)
+		local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
 		local target = J.GetCanBeKilledUnit(nEnemyHeroes, nDamage, DAMAGE_TYPE_MAGICAL, false)
 
 		if target ~= nil
@@ -326,7 +336,7 @@ function X.ConsiderBoulderSmash()
 
 		if J.IsValidTarget(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
-		and J.IsInRange(bot, botTarget, math.min(nCastRange, 1600))
+		and J.IsInRange(bot, botTarget, nCastRange)
 		and not J.IsSuspiciousIllusion(botTarget)
 		then
 			local loc = J.GetCorrectLoc(botTarget, GetUnitToUnitDistance(bot, botTarget) / nSpeed)
@@ -403,8 +413,10 @@ function X.ConsiderRollingBoulder()
 	local nDistance = RollingBoulder:GetSpecialValueInt('distance')
 	local nDelay = RollingBoulder:GetSpecialValueFloat('delay')
 	local nSpeed = RollingBoulder:GetSpecialValueInt('rock_speed')
-	local nDamage = RollingBoulder:GetSpecialValueInt('damage')
-	local nMana = bot:GetMana() bot:GetMaxMana()
+	local nDamageStr = RollingBoulder:GetSpecialValueInt('damage_str')
+	if nDamageStr <= 0 then nDamageStr = 100 end
+	local nDamage = RollingBoulder:GetSpecialValueInt('damage') + (nDamageStr / 100) * bot:GetAttributeValue(ATTRIBUTE_STRENGTH)
+	local nMana = bot:GetMana() / math.max(1, bot:GetMaxMana())
 	local nDistance2 = math.min(nDistance * 2, 1600)
 
 	local nNearbyEnemySearchRange = nDistance
@@ -416,9 +428,11 @@ function X.ConsiderRollingBoulder()
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,math.min(nNearbyEnemySearchRange, 1600), true, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)
 	do
-		if enemyHero:CanBeSeen() and enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero)
+		if J.IsValidHero(enemyHero)
+		and J.CanCastOnNonMagicImmune(enemyHero)
 		and not J.IsSuspiciousIllusion(enemyHero)
 		and not bot:HasModifier('modifier_earth_spirit_rolling_boulder_caster')
+		and (enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero))
 		then
 			local loc = J.GetCorrectLoc(enemyHero, (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nDelay)
 
@@ -517,7 +531,7 @@ function X.ConsiderRollingBoulder()
 		then
 			if nStone >= 1
 			then
-				if J.IsInRange(bot, nEnemyHeroes[1], 600)
+				if #nEnemyHeroes > 0 and J.IsValidHero(nEnemyHeroes[1]) and J.IsInRange(bot, nEnemyHeroes[1], 600)
 				then
 					return BOT_ACTION_DESIRE_HIGH, loc, true
 				else
@@ -573,36 +587,38 @@ end
 function X.ConsiderGeomagneticGrip()
     if not J.CanCastAbility(GeomagneticGrip)
 	then
-		return BOT_ACTION_DESIRE_NONE, 0, false
+		return BOT_ACTION_DESIRE_NONE, 0, false, false
 	end
 
 	local nCastRange = GeomagneticGrip:GetCastRange()
+	local nAllyCastRange = GeomagneticGrip:GetSpecialValueInt('cast_range_heroes')
+	if nAllyCastRange <= 0 then nAllyCastRange = 550 end
 	local nCastPoint = GeomagneticGrip:GetCastPoint()
-	local nMana = bot:GetMana() / bot:GetMaxMana()
+	local nMana = bot:GetMana() / math.max(1, bot:GetMaxMana())
 	local nDamage = GeomagneticGrip:GetSpecialValueInt('rock_damage')
 
-	if J.HasAghanimsShard(bot)
-	then
-		local tableNearbyAllies = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-		local tableNearbyEnemies = J.GetNearbyHeroes(bot,300, false, BOT_MODE_NONE)
+	local tableNearbyAllies = J.GetNearbyHeroes(bot, nAllyCastRange, false, BOT_MODE_NONE)
+	local tableNearbyEnemies = J.GetNearbyHeroes(bot, 300, true, BOT_MODE_NONE)
 
-		for _, ally in pairs(tableNearbyAllies)
-		do
+	for _, ally in pairs(tableNearbyAllies)
+	do
+		if ally ~= bot and J.IsValidHero(ally)
+		then
 			if J.GetHP(ally) < 0.4
-			and J.IsInRange(bot, ally, nCastRange)
-			and not J.IsInRange(bot, ally, nCastRange - 250)
+			and J.IsInRange(bot, ally, nAllyCastRange)
+			and not J.IsInRange(bot, ally, nAllyCastRange - 250)
 			and #tableNearbyEnemies == 0
 			then
-				return BOT_ACTION_DESIRE_HIGH, ally, false
+				return BOT_ACTION_DESIRE_HIGH, ally, false, true
 			end
 
 			if J.IsRetreating(ally)
 			and ally:WasRecentlyDamagedByAnyHero(2.0)
-			and J.IsInRange(bot, ally, nCastRange)
-			and not J.IsInRange(bot, ally, nCastRange - 250)
+			and J.IsInRange(bot, ally, nAllyCastRange)
+			and not J.IsInRange(bot, ally, nAllyCastRange - 250)
 			and #tableNearbyEnemies == 0
 			then
-				return BOT_ACTION_DESIRE_HIGH, ally, false
+				return BOT_ACTION_DESIRE_HIGH, ally, false, true
 			end
 		end
 	end
@@ -619,10 +635,10 @@ function X.ConsiderGeomagneticGrip()
 
 		if isThereStoneNearTarget
 		then
-			return BOT_ACTION_DESIRE_HIGH, loc, false
+			return BOT_ACTION_DESIRE_HIGH, loc, false, false
 		elseif nStone >= 1
 		then
-			return BOT_ACTION_DESIRE_HIGH, loc, true
+			return BOT_ACTION_DESIRE_HIGH, loc, true, false
 		end
 	end
 
@@ -636,21 +652,21 @@ function X.ConsiderGeomagneticGrip()
 		and J.CanKillTarget(botTarget, nDamage, DAMAGE_TYPE_MAGICAL)
 		and not J.IsSuspiciousIllusion(botTarget)
 		then
-			local nTargetAlly  = J.GetNearbyHeroes(botTarget, nCastRange, false, BOT_MODE_NONE)
-			local nTargetEnemy = J.GetNearbyHeroes(botTarget, nCastRange, true, BOT_MODE_NONE)
+			local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+			local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
-			if nTargetAlly ~= nil and nTargetEnemy ~= nil
-			and #nTargetAlly >= #nTargetEnemy
+			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+			and #nInRangeAlly >= #nInRangeEnemy
 			then
 				local loc = J.GetCorrectLoc(botTarget, nCastPoint)
-				local isThereStoneNearTarget = IsStoneNearTarget(target)
+				local isThereStoneNearTarget = IsStoneNearTarget(botTarget)
 
 				if isThereStoneNearTarget
 				then
-					return BOT_ACTION_DESIRE_HIGH, loc, false
+					return BOT_ACTION_DESIRE_HIGH, loc, false, false
 				elseif nStone >= 1
 				then
-					return BOT_ACTION_DESIRE_HIGH, loc, true
+					return BOT_ACTION_DESIRE_HIGH, loc, true, false
 				end
 			end
 		end
@@ -719,7 +735,6 @@ function X.ConsiderMagnetize()
 		local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
-		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nRadius)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and nAllyHeroes ~= nil and nEnemyHeroes ~= nil
@@ -737,7 +752,7 @@ function X.ConsiderMagnetize()
 		if nEnemyHeroes ~= nil and nAllyHeroes ~= nil
 		and #nEnemyHeroes >= 2
 		and bot:WasRecentlyDamagedByAnyHero(2)
-		and J.CanCastOnNonMagicImmune(nEnemyHeroes[1])
+		and J.IsValidHero(nEnemyHeroes[1])
 		and J.IsInRange(bot, nEnemyHeroes[1], nRadius)
 		and not J.IsSuspiciousIllusion(nEnemyHeroes[1])
 		and #nEnemyHeroes > #nAllyHeroes
@@ -786,6 +801,7 @@ function IsStoneInPath(location, dist)
 end
 
 function IsStoneNearTarget(target)
+	if target == nil then return false end
 	local units = GetUnitList(UNIT_LIST_ALLIED_OTHER)
 
 	for _, u in pairs(units)
