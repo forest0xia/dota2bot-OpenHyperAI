@@ -23,17 +23,24 @@ local tTalentTreeList = {
 							['t15'] = {0, 10},
 							['t10'] = {10, 0},
 						},
-						{--po3
+						{--pos3
 							['t25'] = {10, 0},
 							['t20'] = {10, 0},
 							['t15'] = {10, 0},
 							['t10'] = {10, 0},
+						},
+						{--pos4,5
+							['t25'] = {0, 10},
+							['t20'] = {0, 10},
+							['t15'] = {10, 0},
+							['t10'] = {0, 10},
 						}
 }
 
 local tAllAbilityBuildList = {
 						{2,3,2,1,2,6,2,1,1,1,6,3,3,3,6},--pos2
 						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos3
+						{2,3,1,1,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
 local nAbilityBuildList
@@ -43,6 +50,10 @@ if sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[3])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -90,10 +101,10 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_caduceus",--
 	"item_assault",--
 	"item_travel_boots",
-	"item_moon_shard",
 	"item_monkey_king_bar",--
 	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
+	"item_moon_shard",
 	"item_aghanims_shard",
 }
 
@@ -104,16 +115,14 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_faerie_fire",
 	"item_magic_wand",
 
-	"item_boots",
 	"item_phase_boots",
 	"item_phylactery",
-	"item_pipe",
+	"item_pipe",--
 	"item_black_king_bar",--
 	sUtilityItem,--
 	"item_caduceus",--
 	"item_assault",--
 	"item_travel_boots",
-	"item_monkey_king_bar",--
 	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 	"item_moon_shard",
@@ -127,18 +136,17 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_orb_of_frost",
 	"item_magic_wand",
 
-	"item_boots",
 	"item_tranquil_boots",
+	"item_essence_distiller",--
 	"item_ancient_janggo",
-	"item_guardian_greaves",--
-	"item_solar_crest",--
-	"item_heavens_halberd",--
+	"item_force_staff",--
+	"item_boots_of_bearing",--
+	"item_vladmir",--
+	"item_cyclone",--
 	"item_sheepstick",--
-	"item_lotus_orb",--
-	"item_moon_shard",
-	"item_assault",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -148,36 +156,46 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_orb_of_frost",
 	"item_magic_wand",
 
-	"item_boots",
-	"item_arcane_boots",
+	"item_tranquil_boots",
 	"item_ancient_janggo",
-	"item_pipe",--
 	"item_solar_crest",--
+	"item_force_staff",--
 	"item_boots_of_bearing",--
-	-- "item_force_staff",--
-	"item_heavens_halberd",--
-	"item_sheepstick",--
-	"item_moon_shard",
+	"item_consecrated_wraps",--
 	"item_lotus_orb",--
+	"item_sheepstick",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_power_treads",
+	"item_black_king_bar",
 	"item_quelling_blade",
 
-	"item_heavens_halberd",
-	"item_quelling_blade",
+	"item_black_king_bar",
+	"item_bottle",
 
-	"item_abyssal_blade",
+	"item_black_king_bar",
 	"item_magic_wand",
 
 	"item_assault",
-	"item_ancient_janggo",
+	"item_phylactery",
+
+	"item_force_staff",
+	"item_orb_of_frost",
+
+	"item_sheepstick",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
 }
 
 if J.Role.IsPvNMode() then X['sBuyList'], X['sSellList'] = { 'PvN_BH' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -229,7 +247,7 @@ local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local FriendlyShadow = bot:GetAbilityByName( 'bounty_hunter_wind_walk_ally' )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent3 = bot:GetAbilityByName( sTalentList[3] )
+local talent3 = bot:GetAbilityByName( 'special_bonus_unique_bounty_hunter_2' )
 
 local castQDesire, castQTarget
 local castEDesire
@@ -249,10 +267,11 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	FriendlyShadow = bot:GetAbilityByName( 'bounty_hunter_wind_walk_ally' )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent3 = bot:GetAbilityByName( sTalentList[3] )
+	talent3 = bot:GetAbilityByName( 'special_bonus_unique_bounty_hunter_2' )
 
 	nKeepMana = 400
 	aetherRange = 0
+	talent3Damage = 0
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
@@ -332,39 +351,13 @@ function X.ConsiderQ()
 	local nTrackEnemyList = {}
 
 	
-	--击杀和打断
+	--击杀
 	for _, npcEnemy in pairs( hEnemyList )
 	do
 		--计算出视野内被标记的
 		if npcEnemy:HasModifier( "modifier_bounty_hunter_track" )
 		then
 			nTrackEnemyList[#nTrackEnemyList + 1] = npcEnemy
-		end
-
-		--打断施法
-		if npcEnemy:IsChanneling()
-			and not npcEnemy:IsMagicImmune()
-		then
-			if npcEnemy:HasModifier( "modifier_bounty_hunter_track" )
-			then
-				for _, nUnit in pairs( nEnemyUnitList )
-				do
-					if J.IsValid( nUnit )
-						and J.CanCastOnTargetAdvanced( nUnit )
-						and not nUnit:IsMagicImmune()
-					then
-						nCastTarget = nUnit
-						return BOT_ACTION_DESIRE_HIGH, nCastTarget, "Q-通过弹射打断施法:"..J.Chat.GetNormName( npcEnemy )
-					end
-				end
-			end
-
-			if J.IsInRange( bot, npcEnemy, nCastRange + 200 )
-				and J.CanCastOnTargetAdvanced( npcEnemy )
-			then
-				nCastTarget = npcEnemy
-				return BOT_ACTION_DESIRE_HIGH, nCastTarget, "Q-直接打断施法:"..J.Chat.GetNormName( nCastTarget )
-			end
 		end
 
 		--击杀
@@ -376,6 +369,7 @@ function X.ConsiderQ()
 				for _, nUnit in pairs( nEnemyUnitList )
 				do
 					if J.IsValid( nUnit )
+						and J.IsInRange( nUnit, npcEnemy, nRadius - 80 )
 						and J.CanCastOnTargetAdvanced( nUnit )
 						and not nUnit:IsMagicImmune()
 					then
@@ -476,6 +470,7 @@ function X.ConsiderQ()
 
 	--对线期间补刀远程兵
 	if ( bot:GetActiveMode() == BOT_MODE_LANING or ( nLV <= 7 and #hAllyList <= 2 ) )
+		and not bot:IsInvisible()
 		and bot:GetMana() >= 150
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 300, true )
@@ -497,6 +492,7 @@ function X.ConsiderQ()
 
 	--带线期间补刀远程兵
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and not bot:IsInvisible()
 		and J.IsAllowedToSpam( bot, nManaCost * 0.52 )
 		and ( bot:GetAttackDamage() < 300 or nMP > 0.7 )
 		and nSkillLV >= 2 and DotaTime() > 7 * 60
@@ -521,6 +517,7 @@ function X.ConsiderQ()
 
 	--打钱时增加输出
 	if J.IsFarming( bot )
+		and not bot:IsInvisible()
 		and nSkillLV >= 3
 		and J.IsAllowedToSpam( bot, nManaCost )
 	then
@@ -572,7 +569,7 @@ end
 function X.ConsiderE()
 
 
-	if not J.CanCastAbility(abilityE) then return 0 end
+	if not J.CanCastAbility(abilityE) or bot:IsInvisible() then return BOT_ACTION_DESIRE_NONE end
 
 
 	local nSkillLV = abilityE:GetLevel()
@@ -604,11 +601,11 @@ function X.ConsiderE()
 
 
 	--潜行
-	if J.IsInEnemyArea( bot ) and nLV >= 7 and nMP >= 280
+	if J.IsInEnemyArea( bot ) and nLV >= 7 and bot:GetMana() >= 280
 	then
 		local nEnemies = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 		local nEnemyTowers = bot:GetNearbyTowers( 1600, true )
-		if #nEnemies == 0 and nEnemyTowers == 0
+		if #nEnemies == 0 and #nEnemyTowers == 0
 		then
 			return BOT_ACTION_DESIRE_HIGH, "E-潜行"
 		end
@@ -639,14 +636,12 @@ function X.ConsiderR()
 		if J.IsValidHero( npcEnemy )
 			and not npcEnemy:HasModifier( "modifier_bounty_hunter_track" )
 			and not npcEnemy:HasModifier( "modifier_arc_warden_tempest_double" )
-			and J.CanCastAbilityOnTarget( npcEnemy, false )
+			and J.CanCastAbilityOnTarget( npcEnemy, true )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 			and npcEnemy:GetHealth() < nMinHealth
 		then
 			nCastTarget = npcEnemy
 			nMinHealth = npcEnemy:GetHealth()
-		elseif npcEnemy:HasModifier( "modifier_bounty_hunter_track" ) then
-			nMinHealth = 999999
 		end
 	end
 	if nCastTarget ~= nil
