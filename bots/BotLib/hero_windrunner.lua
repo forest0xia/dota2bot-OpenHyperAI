@@ -30,8 +30,8 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,1,2,6,2,3,3,3,1,6,1,1,6},--pos1
-                        {2,3,2,1,2,6,2,3,3,3,1,6,1,1,6},--pos2
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos1
+                        {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos2
                         {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos3
 }
 
@@ -129,18 +129,48 @@ sRoleItemsBuyList['pos_3'] = {
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+    "item_blood_grenade",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_glimmer_cape",--
+    "item_blink",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_sheepstick",--
+    "item_wind_waker",--
+    "item_ultimate_scepter_2",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+    "item_blood_grenade",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_glimmer_cape",--
+    "item_blink",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_sheepstick",--
+    "item_lotus_orb",--
+    "item_ultimate_scepter_2",
+}
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_sheepstick", "item_dragon_lance",
+	"item_blink", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -239,7 +269,7 @@ function X.ConsiderShackleShot()
         and J.IsInRange(bot, enemyHero, nCastRange)
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
-        and enemyHero:IsChanneling()
+        and (enemyHero:IsChanneling() or enemyHero:HasModifier('modifier_teleporting'))
 		then
 			return BOT_ACTION_DESIRE_HIGH, enemyHero
 		end
@@ -272,7 +302,7 @@ function X.ConsiderShackleShot()
             local tAllyHeroes_attacking = J.GetSpecialModeAllies(bot, 900, BOT_MODE_ATTACK)
             if J.IsChasingTarget(bot, target) and #tAllyHeroes_attacking >= 2
             or J.IsAttacking(bot) and bot:GetEstimatedDamageToTarget(true, target, nStunDuration, DAMAGE_TYPE_ALL) > target:GetHealth() then
-                local target__ = X.GetShackleTarget(bot, target, nRadius, nAngle)
+                local target__ = X.GetShackleTarget(bot, target, nRadius, nAngle, nCastRange)
                 if target__ then
                     return BOT_ACTION_DESIRE_HIGH, target__
                 end
@@ -286,31 +316,20 @@ function X.ConsiderShackleShot()
         for _, enemyHero in pairs(tEnemyHeroes)
         do
             if J.IsValidHero(enemyHero)
+            and J.IsInRange(bot, enemyHero, nCastRange)
             and J.CanCastOnNonMagicImmune(enemyHero)
             and J.CanCastOnTargetAdvanced(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and not J.IsDisabled(enemyHero)
             and bot:WasRecentlyDamagedByHero(enemyHero, 3.0)
             then
-                local target = X.GetShackleTarget(bot, enemyHero, nRadius, nAngle)
+                local target = X.GetShackleTarget(bot, enemyHero, nRadius, nAngle, nCastRange)
                 if target ~= nil
                 then
                     return BOT_ACTION_DESIRE_HIGH, target
                 end
             end
         end
-	end
-
-	--打断
-	for _, npcEnemy in pairs( tEnemyHeroes )
-	do
-		if J.IsValid( npcEnemy )
-			and (npcEnemy:IsChanneling() or npcEnemy:HasModifier( 'modifier_teleporting' ) )
-			and J.CanCastOnNonMagicImmune( npcEnemy )
-			and J.CanCastOnTargetAdvanced( npcEnemy )
-		then
-			return BOT_ACTION_DESIRE_HIGH, npcEnemy
-		end
 	end
 
     for _, allyHero in pairs(tAllyHeroes)
@@ -334,7 +353,7 @@ function X.ConsiderShackleShot()
                 and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
                 and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
                 then
-                    local target = X.GetShackleTarget(bot, enemyHero, nRadius, nAngle)
+                    local target = X.GetShackleTarget(bot, enemyHero, nRadius, nAngle, nCastRange)
                     if target ~= nil
                     then
                         return BOT_ACTION_DESIRE_HIGH, target
@@ -355,13 +374,16 @@ function X.ConsiderPowershot()
 
 	local nCastRange = Powershot:GetCastRange()
     local nCastPoint = Powershot:GetCastPoint()
+    local nChannelTime = Powershot:GetChannelTime()
+    if not nChannelTime or nChannelTime <= 0 then
+        nChannelTime = 1.0
+    end
 	local nRadius = Powershot:GetSpecialValueInt('arrow_width')
 	local nSpeed = Powershot:GetSpecialValueInt('arrow_speed')
     local nDamage = Powershot:GetSpecialValueInt('powershot_damage')
 	local nAttackRange = bot:GetAttackRange()
     local botMP = J.GetMP(bot)
 
-    local tAllyHeroes = J.GetNearbyHeroes(bot,1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
 
     for _, enemyHero in pairs(tEnemyHeroes)
@@ -377,7 +399,7 @@ function X.ConsiderPowershot()
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            local eta = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+            local eta = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint + nChannelTime
             return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, eta)
         end
     end
@@ -392,7 +414,7 @@ function X.ConsiderPowershot()
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            local eta = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint
+            local eta = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint + nChannelTime
 
             if bot:GetLevel() < 6 then
                 if J.CanKillTarget(botTarget, nDamage + bot:GetAttackDamage() * 3, DAMAGE_TYPE_ALL) then
@@ -417,7 +439,7 @@ function X.ConsiderPowershot()
             end
         end
 
-        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), math.min(nCastRange, 1600), nRadius, 0, 0)
         if nLocationAoE.count >= 2
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -444,7 +466,6 @@ function X.ConsiderPowershot()
     if J.IsLaning(bot)
     and (J.IsCore(bot) or (not J.IsCore(bot) and not J.IsThereNonSelfCoreNearby(1200)))
 	then
-        local canKill = 0
         local creepList = {}
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
 
@@ -525,7 +546,6 @@ function X.ConsiderWindrun()
     end
 
     local botManaAfter = J.GetManaAfter(Windrun:GetManaCost())
-    local tAllyHeroes = J.GetNearbyHeroes(bot,1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
 
 	if J.IsGoingOnSomeone(bot)
@@ -614,8 +634,20 @@ function X.ConsiderFocusFire()
 	local nDamageReduction = 1 + (FocusFire:GetSpecialValueInt('focusfire_damage_reduction') / 100)
     local nDuration = FocusFire:GetDuration()
 	local nDamage = bot:GetAttackDamage()
+    local nBurstWindow = math.min(nDuration > 0 and nDuration or 20, 4.5)
+    local nBonusAS = FocusFire:GetSpecialValueInt('bonus_attack_speed')
+    local nCurAS = bot:GetAttackSpeed()
+    local nSecPerAttack = bot:GetSecondsPerAttack()
+    local nAttacksPerSec
+    if nSecPerAttack > 0 and nCurAS > 0 then
+        local nBAT = nSecPerAttack * nCurAS
+        local nEffectiveAS = math.min(7.0, nCurAS + (nBonusAS / 100))
+        nAttacksPerSec = nEffectiveAS / nBAT
+    else
+        nAttacksPerSec = 1 / 0.3
+    end
+    local nBurstDamage = (nDamage * nAttacksPerSec * nBurstWindow) * nDamageReduction
 
-    local tAllyHeroes = J.GetNearbyHeroes(bot,1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
 
     for _, enemyHero in pairs(tEnemyHeroes)
@@ -626,7 +658,7 @@ function X.ConsiderFocusFire()
         and enemyHero:GetHealth() > bot:GetAttackDamage() * 2
         and J.CanCastOnTargetAdvanced(enemyHero)
         and J.IsInRange(bot, enemyHero, nCastRange)
-        and J.CanKillTarget(enemyHero, (nDamage * nDuration) * nDamageReduction, DAMAGE_TYPE_PHYSICAL)
+        and J.CanKillTarget(enemyHero, nBurstDamage, DAMAGE_TYPE_PHYSICAL)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
         and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
         and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -701,7 +733,7 @@ function X.ConsiderGaleForce()
 
     if J.IsGoingOnSomeone(bot)
     then
-        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange + nRadius, nRadius, nCastPoint, 0)
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), math.min(nCastRange, 1600), nRadius, nCastPoint, 0)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
 
         if #nInRangeEnemy >= 2
@@ -740,11 +772,12 @@ function X.ConsiderGaleForce()
 end
 
 -- Helper Funcs
-function X.GetShackleCreepTarget(hSource, hTarget, nRadius, nMaxAngle)
+function X.GetShackleCreepTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange)
 	local nCreeps = hTarget:GetNearbyCreeps(nRadius, false)
 	for _, creep in pairs(nCreeps)
     do
         if J.IsValid(creep)
+        and J.IsInRange(hSource, creep, nCastRange)
         then
             local angle = X.GetAngleWithThreeVectors(hSource:GetLocation(), creep:GetLocation(), hTarget:GetLocation())
 
@@ -757,12 +790,14 @@ function X.GetShackleCreepTarget(hSource, hTarget, nRadius, nMaxAngle)
 	return nil
 end
 
-function X.GetShackleHeroTarget(hSource, hTarget, nRadius, nMaxAngle)
+function X.GetShackleHeroTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange)
 	local nEnemyHeroes = hTarget:GetNearbyHeroes(nRadius, false, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
+        and J.IsInRange(hSource, enemyHero, nCastRange)
         and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.CanCastOnTargetAdvanced(enemyHero)
         and enemyHero ~= hTarget
         then
             local angle = X.GetAngleWithThreeVectors(hSource:GetLocation(), enemyHero:GetLocation(), hTarget:GetLocation())
@@ -839,7 +874,7 @@ function X.CanShackleToTree(hSource, hTarget, nRadius, nMaxAngle)
 	return false
 end
 
-function X.GetShackleTarget(hSource, hTarget, nRadius, nMaxAngle)
+function X.GetShackleTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange)
 	local sTarget = nil
 
     if X.CanShackleToHero(hSource, hTarget, nRadius, nMaxAngle)
@@ -847,10 +882,10 @@ function X.GetShackleTarget(hSource, hTarget, nRadius, nMaxAngle)
     or X.CanShackleToCreep(hSource, hTarget, nRadius, nMaxAngle) then
         sTarget = hTarget
     else
-        sTarget = X.GetShackleCreepTarget(hSource, hTarget, nRadius, nMaxAngle)
+        sTarget = X.GetShackleCreepTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange)
 
 		if sTarget == nil then
-			sTarget = X.GetShackleHeroTarget(hSource, hTarget, nRadius, nMaxAngle)
+			sTarget = X.GetShackleHeroTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange)
 		end
     end
 
@@ -858,19 +893,23 @@ function X.GetShackleTarget(hSource, hTarget, nRadius, nMaxAngle)
 end
 
 function X.GetAngleWithThreeVectors(A, B, C)
-    local CA = Vector(C.x - A.x, C.y - A.y, C.z - A.z)
-    local CB = Vector(C.x - B.x, C.y - B.y, C.z - B.z)
+    local abX, abY = B.x - A.x, B.y - A.y
+    local bcX, bcY = C.x - B.x, C.y - B.y
 
-    local magCA = math.sqrt(CA.x^2 + CA.y^2 + CA.z^2)
-    local magCB = math.sqrt(CB.x^2 + CB.y^2 + CB.z^2)
+    local magAB = math.sqrt(abX * abX + abY * abY)
+    local magBC = math.sqrt(bcX * bcX + bcY * bcY)
+    if magAB == 0 or magBC == 0 then
+        return 180
+    end
 
-    local dot = CA.x * CB.x + CA.y * CB.y + CA.z * CB.z
+    local dot = abX * bcX + abY * bcY
+    local cosAngle = math.max(-1, math.min(1, dot / (magAB * magBC)))
 
-    return (math.acos(dot / (magCA * magCB))) * (180 / math.pi)
+    return math.acos(cosAngle) * (180 / math.pi)
 end
 
 function X.IsBeingAttackedByRealHero(unit)
-    for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMIES))
+    for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES))
     do
         if J.IsValidHero(enemy)
         and not J.IsSuspiciousIllusion(enemy)
