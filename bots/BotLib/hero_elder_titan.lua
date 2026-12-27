@@ -24,7 +24,7 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
     {2,3,2,3,2,3,2,3,6,1,1,1,1,6,6},--pos1
-    {2,1,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos3
+    {2,1,2,3,2,6,1,2,3,3,6,3,1,1,6},--pos3
 }
 
 
@@ -71,17 +71,25 @@ sRoleItemsBuyList['pos_1'] = {
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_tank_outfit",
-	"item_vanguard",
+	"item_tango",
+	"item_quelling_blade",
+	"item_double_branches",
+	"item_circlet",
+	"item_gauntlets",
+	"item_bracer",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_echo_sabre",
 	"item_crimson_guard",
-	"item_heavens_halberd",
-	"item_shivas_guard",
+	"item_ultimate_scepter",
+	"item_harpoon",
+	"item_black_king_bar",
+	"item_ultimate_scepter_2",
 	"item_assault",
-	"item_heart",
+	"item_shivas_guard",
 	"item_travel_boots",
 	"item_travel_boots_2",
 	"item_aghanims_shard",
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
@@ -129,7 +137,7 @@ X['sSellList'] = {
 	"item_crimson_guard",
 	"item_quelling_blade",
 
-	"item_heavens_halberd",
+	"item_crimson_guard",
 	"item_bracer",
 
 	"item_solar_crest",
@@ -151,7 +159,6 @@ X['bDeafaultItem'] = false
 
 local EchoStomp             = bot:GetAbilityByName('elder_titan_echo_stomp')
 local AstralSpirit          = bot:GetAbilityByName('elder_titan_ancestral_spirit')
-local MoveAstralSpirit      = bot:GetAbilityByName('elder_titan_move_spirit')
 local ReturnAstralSpirit    = bot:GetAbilityByName('elder_titan_return_spirit')
 local NaturalOrder          = bot:GetAbilityByName('elder_titan_natural_order')
 local EarthSplitter         = bot:GetAbilityByName('elder_titan_earth_splitter')
@@ -159,9 +166,25 @@ local EarthSplitter         = bot:GetAbilityByName('elder_titan_earth_splitter')
 local botTarget
 local nEnemyHeroes, nAllyHeroes
 
-local touchedUnits = { }
+local touchedUnits = {}
+local touchedHeroes = {}
+local touchedCreeps = {}
+local AstralSpiritCastTime = 0
+local lastSpiritMoveTime = 0
 bot.theAstralSpirit = nil
-local targetTouchUnits = nil
+
+local SPIRIT_TOUCH_DISTANCE = 200
+local SPIRIT_MOVE_THROTTLE = 0.18
+local SPIRIT_MAX_RETURN_TIME = 3.5
+
+-- Forward declarations for local helpers
+local SpiritShouldBeAvailable
+local UpdateSpiritTouchedUnits
+local GetNextSpiritMoveLocation
+local ConsiderAstralSpirit
+local ConsiderEarthSplitter
+local ConsiderReturnMinion
+local ConsiderEchoStomp
 
 -- Helper: check if enemy is in Chronosphere or Black Hole
 local function IsInChronoOrBlackHole(enemy)
@@ -187,30 +210,158 @@ local function IsInChronoOrBlackHoleWithDuration(enemy, minDuration)
 	return false
 end
 
+local function IsEchoStompActive()
+	return (EchoStomp ~= nil and not EchoStomp:IsNull() and EchoStomp:IsInAbilityPhase())
+		or bot:IsChanneling()
+end
+
+SpiritShouldBeAvailable = function()
+	return (ReturnAstralSpirit ~= nil and not ReturnAstralSpirit:IsNull() and not ReturnAstralSpirit:IsHidden())
+		and ReturnAstralSpirit:GetCooldownTimeRemaining() == 0
+end
+
+UpdateSpiritTouchedUnits = function(hSpirit)
+	if hSpirit == nil or hSpirit:IsNull() or not hSpirit:IsAlive() then return end
+
+	local vSpiritLoc = hSpirit:GetLocation()
+	local nNearbyHeroes = J.GetEnemiesNearLoc(vSpiritLoc, 1600)
+	for _, enemy in pairs(nNearbyHeroes) do
+		if J.IsValidHero(enemy)
+		and not J.Utils.HasValue(touchedHeroes, enemy)
+		and J.Utils.GetLocationToLocationDistance(vSpiritLoc, enemy:GetLocation()) <= SPIRIT_TOUCH_DISTANCE
+		then
+			table.insert(touchedHeroes, enemy)
+			if not J.Utils.HasValue(touchedUnits, enemy) then
+				table.insert(touchedUnits, enemy)
+			end
+		end
+	end
+
+	local nNearbyCreeps = hSpirit:GetNearbyCreeps(1200, true)
+	if nNearbyCreeps == nil or #nNearbyCreeps == 0 then
+		nNearbyCreeps = bot:GetNearbyCreeps(1600, true)
+	end
+	if nNearbyCreeps ~= nil then
+		for _, creep in pairs(nNearbyCreeps) do
+			if J.IsValid(creep)
+			and not J.Utils.HasValue(touchedCreeps, creep)
+			and J.Utils.GetLocationToLocationDistance(vSpiritLoc, creep:GetLocation()) <= SPIRIT_TOUCH_DISTANCE
+			then
+				table.insert(touchedCreeps, creep)
+				if not J.Utils.HasValue(touchedUnits, creep) then
+					table.insert(touchedUnits, creep)
+				end
+			end
+		end
+	end
+end
+
+GetNextSpiritMoveLocation = function(hSpirit)
+	if hSpirit == nil or hSpirit:IsNull() or not hSpirit:IsAlive() then return nil end
+
+	local vSpiritLoc = hSpirit:GetLocation()
+
+	-- Prioritize closest untouched enemy hero first
+	local bestHeroLoc = nil
+	local bestHeroDist = math.huge
+	local nNearbyHeroes = J.GetEnemiesNearLoc(vSpiritLoc, 1400)
+	for _, enemy in pairs(nNearbyHeroes) do
+		if J.IsValidHero(enemy)
+		and not J.IsSuspiciousIllusion(enemy)
+		and not J.Utils.HasValue(touchedHeroes, enemy)
+		then
+			local dist = J.Utils.GetLocationToLocationDistance(vSpiritLoc, enemy:GetLocation())
+			if dist > SPIRIT_TOUCH_DISTANCE and dist < bestHeroDist then
+				bestHeroDist = dist
+				bestHeroLoc = enemy:GetLocation()
+			end
+		end
+	end
+	if bestHeroLoc ~= nil then
+		return bestHeroLoc
+	end
+
+	-- Then sweep closest untouched enemy creeps near the spirit
+	local bestCreepLoc = nil
+	local bestCreepDist = math.huge
+	local nNearbyCreeps = hSpirit:GetNearbyCreeps(1000, true)
+	if nNearbyCreeps == nil or #nNearbyCreeps == 0 then
+		nNearbyCreeps = bot:GetNearbyCreeps(1600, true)
+	end
+	if nNearbyCreeps ~= nil then
+		for _, creep in pairs(nNearbyCreeps) do
+			if J.IsValid(creep)
+			and not J.Utils.HasValue(touchedCreeps, creep)
+			then
+				local dist = J.Utils.GetLocationToLocationDistance(vSpiritLoc, creep:GetLocation())
+				if dist > SPIRIT_TOUCH_DISTANCE and dist <= 1000 and dist < bestCreepDist then
+					bestCreepDist = dist
+					bestCreepLoc = creep:GetLocation()
+				end
+			end
+		end
+	end
+
+	return bestCreepLoc
+end
+
 function X.MinionThink(hMinionUnit)
+	if hMinionUnit == nil or hMinionUnit:IsNull() or not hMinionUnit:IsAlive() then return end
+
 	-- Re-fetch ability handles each tick
 	EchoStomp          = bot:GetAbilityByName('elder_titan_echo_stomp')
 	ReturnAstralSpirit = bot:GetAbilityByName('elder_titan_return_spirit')
+	EarthSplitter      = bot:GetAbilityByName('elder_titan_earth_splitter')
 
-	if J.Utils.IsUnitWithName(hMinionUnit, 'elder_titan_ancestral_spirit') and SpiritShouldBeAvailable() then
-        bot.theAstralSpirit = hMinionUnit
+	if J.Utils.IsUnitWithName(hMinionUnit, 'elder_titan_ancestral_spirit') then
+		if SpiritShouldBeAvailable() then
+			if bot.theAstralSpirit ~= hMinionUnit then
+				bot.theAstralSpirit = hMinionUnit
+				touchedUnits = {}
+				touchedHeroes = {}
+				touchedCreeps = {}
+				AstralSpiritCastTime = DotaTime()
+				lastSpiritMoveTime = 0
+			end
 
-		if (EchoStomp ~= nil and not EchoStomp:IsNull() and EchoStomp:IsInAbilityPhase()) or bot:IsChanneling() then return end
-		if bot:IsUsingAbility() or bot:IsCastingAbility() then return end
-		if hMinionUnit:IsUsingAbility() or hMinionUnit:IsCastingAbility() then return end
+			-- Refresh combat context in case MinionThink runs before SkillsComplement
+			nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true)
+			nAllyHeroes = J.GetNearbyHeroes(bot, 1600, false)
+			botTarget = J.GetProperTarget(bot)
 
-        if ConsiderEchoStomp(bot.theAstralSpirit) > 0 then
-            bot:Action_UseAbility(EchoStomp)
-            return
-        end
+			UpdateSpiritTouchedUnits(hMinionUnit)
 
-		if J.CanCastAbility(ReturnAstralSpirit) and ConsiderReturnMinion() > 0 then
-			bot:Action_UseAbility(ReturnAstralSpirit)
-            return
-        end
+			-- Never interrupt an active Echo Stomp channel/phase or return mid-stomp
+			if IsEchoStompActive() then return end
+
+			if not (J.CanNotUseAbility(bot) or bot:IsChanneling() or bot:IsCastingAbility() or bot:IsUsingAbility())
+			and not (hMinionUnit:IsUsingAbility() or hMinionUnit:IsCastingAbility())
+			then
+				if ConsiderEchoStomp(bot.theAstralSpirit) > 0 then
+					bot:Action_UseAbility(EchoStomp)
+					return
+				end
+
+				if J.CanCastAbility(ReturnAstralSpirit) and ConsiderReturnMinion(hMinionUnit) > 0 then
+					bot:Action_UseAbility(ReturnAstralSpirit)
+					return
+				end
+			end
+
+			-- Move spirit directly via minion action (throttled) so hero auto-attacks are never canceled
+			local now = DotaTime()
+			if now - lastSpiritMoveTime >= SPIRIT_MOVE_THROTTLE then
+				local targetLoc = GetNextSpiritMoveLocation(hMinionUnit)
+				if targetLoc ~= nil then
+					hMinionUnit:Action_MoveToLocation(targetLoc)
+					lastSpiritMoveTime = now
+				end
+			end
+		end
+		return
 	end
 
-    Minion.MinionThink(hMinionUnit)
+	Minion.MinionThink(hMinionUnit)
 end
 
 function X.SkillsComplement()
@@ -219,111 +370,142 @@ function X.SkillsComplement()
 	-- Re-fetch ability handles each tick
 	EchoStomp          = bot:GetAbilityByName('elder_titan_echo_stomp')
 	AstralSpirit       = bot:GetAbilityByName('elder_titan_ancestral_spirit')
-	MoveAstralSpirit   = bot:GetAbilityByName('elder_titan_move_spirit')
 	ReturnAstralSpirit = bot:GetAbilityByName('elder_titan_return_spirit')
 	NaturalOrder       = bot:GetAbilityByName('elder_titan_natural_order')
 	EarthSplitter      = bot:GetAbilityByName('elder_titan_earth_splitter')
 
-	-- Cache per-tick variables
-    nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true)
-    nAllyHeroes = J.GetNearbyHeroes(bot, 1600, false)
+	-- Clear stale spirit reference if it is no longer active
+	if bot.theAstralSpirit ~= nil and (bot.theAstralSpirit:IsNull() or not bot.theAstralSpirit:IsAlive() or not SpiritShouldBeAvailable()) then
+		bot.theAstralSpirit = nil
+	end
 
-    botTarget = J.GetProperTarget(bot)
+	-- Cache per-tick variables
+	nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true)
+	nAllyHeroes = J.GetNearbyHeroes(bot, 1600, false)
+
+	botTarget = J.GetProperTarget(bot)
 
 	if ConsiderEchoStomp(bot) > 0 then
 		bot:Action_UseAbility(EchoStomp)
 		return
 	end
 
-    local AstralSpiritDesire, AstralSpiritLocation = ConsiderAstralSpirit()
-    if AstralSpiritDesire > 0 then
+	local AstralSpiritDesire, AstralSpiritLocation = ConsiderAstralSpirit()
+	if AstralSpiritDesire > 0 then
 		J.SetQueuePtToINT(bot, false)
-		touchedUnits = { }
-        targetTouchUnits = nil
+		touchedUnits = {}
+		touchedHeroes = {}
+		touchedCreeps = {}
+		AstralSpiritCastTime = DotaTime()
+		lastSpiritMoveTime = 0
 		bot:ActionQueue_UseAbilityOnLocation(AstralSpirit, AstralSpiritLocation)
 		return
-    end
+	end
 
-    local EarthSplitterDesire, EarthSplitterLocation = ConsiderEarthSplitter()
-    if EarthSplitterDesire > 0 then
+	local EarthSplitterDesire, EarthSplitterLocation = ConsiderEarthSplitter()
+	if EarthSplitterDesire > 0 then
 		J.SetQueuePtToINT(bot, false)
 		bot:ActionQueue_UseAbilityOnLocation(EarthSplitter, EarthSplitterLocation)
 		return
-    end
-
-    local castMoveAstralSpiritDesire, castMoveAstralSpiritLocation = ConsiderMoveAstralSpirit();
-	if castMoveAstralSpiritDesire > 0
-    then
-        bot:Action_UseAbilityOnLocation(MoveAstralSpirit, castMoveAstralSpiritLocation);
-        return;
-    end
+	end
 end
 
-function ConsiderAstralSpirit()
+ConsiderAstralSpirit = function()
 	if not J.CanCastAbility(AstralSpirit) then return BOT_ACTION_DESIRE_NONE end
-    if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
-	if bot:HasModifier('modifier_elder_titan_ancestral_spirit_buff') then return BOT_ACTION_DESIRE_NONE end
+	if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
+
+	local bInFight = J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot)
+	if bot:HasModifier('modifier_elder_titan_ancestral_spirit_buff') then
+		if SpiritShouldBeAvailable() then
+			return BOT_ACTION_DESIRE_NONE
+		end
+		if not bInFight and J.GetModifierTime(bot, 'modifier_elder_titan_ancestral_spirit_buff') > 4.0 then
+			return BOT_ACTION_DESIRE_NONE
+		end
+	end
 
 	local nCastRange = J.GetProperCastRange(false, bot, AstralSpirit:GetCastRange())
+	local nRadius = AstralSpirit:GetSpecialValueInt('radius')
+	if nRadius == nil or nRadius <= 0 then nRadius = 275 end
+	local fMana = J.GetMP(bot)
 
-	if J.IsValidTarget(botTarget) and (J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot))
-	then
-        if J.IsInRange(bot, botTarget, nCastRange) then
-			local locationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, 500, 0, 0)
-			if locationAoE.count >= #nEnemyHeroes - 1 then
-                return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
-			end
-        end
+	-- Teamfight / Engage: hit >= 2 heroes or >= 1 valid botTarget in range
+	if bInFight then
+		local locationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+		if locationAoE.count >= 2 then
+			return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
+		end
+		if J.IsValidHero(botTarget) and J.IsInRange(bot, botTarget, nCastRange) then
+			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+		end
 	end
+
+	-- Laning: harass enemy hero (or hero + creeps) when mana > 0.35
+	if J.IsLaning(bot) and fMana > 0.35 then
+		local locationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+		if locationAoE.count >= 2 then
+			return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
+		end
+		for _, npcEnemy in pairs(nEnemyHeroes) do
+			if J.IsValidHero(npcEnemy)
+			and not J.IsSuspiciousIllusion(npcEnemy)
+			and J.IsInRange(bot, npcEnemy, nCastRange)
+			then
+				return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetLocation()
+			end
+		end
+	end
+
+	-- Farming: cast on 3+ neutral or lane creeps when mana > 0.45
+	if J.IsFarming(bot) and fMana > 0.45 then
+		local locationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+		if locationAoE.count >= 3 then
+			return BOT_ACTION_DESIRE_MODERATE, locationAoE.targetloc
+		end
+	end
+
+	-- Defending / Pushing: cast on enemy heroes or 3+ lane creeps
+	if J.IsDefending(bot) or J.IsPushing(bot) then
+		local heroAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+		if heroAoE.count >= 2 then
+			return BOT_ACTION_DESIRE_HIGH, heroAoE.targetloc
+		end
+		if J.IsDefending(bot) and fMana > 0.35 then
+			if J.IsValidHero(botTarget) and J.IsInRange(bot, botTarget, nCastRange) then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+			end
+			for _, npcEnemy in pairs(nEnemyHeroes) do
+				if J.IsValidHero(npcEnemy)
+				and not J.IsSuspiciousIllusion(npcEnemy)
+				and J.IsInRange(bot, npcEnemy, nCastRange)
+				then
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetLocation()
+				end
+			end
+		end
+		if fMana > 0.40 then
+			local creepAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+			if creepAoE.count >= 3 then
+				return BOT_ACTION_DESIRE_MODERATE, creepAoE.targetloc
+			end
+		end
+	end
+
 	return BOT_ACTION_DESIRE_NONE
 end
 
-function SpiritShouldBeAvailable()
-    return (ReturnAstralSpirit ~= nil and not ReturnAstralSpirit:IsNull() and not ReturnAstralSpirit:IsHidden()) and ReturnAstralSpirit:GetCooldownTimeRemaining() == 0
-end
-
-function ConsiderMoveAstralSpirit()
-    if not J.CanCastAbility(MoveAstralSpirit) then return BOT_ACTION_DESIRE_NONE end
-    if not SpiritShouldBeAvailable() then return BOT_ACTION_DESIRE_NONE end
-    if bot.theAstralSpirit == nil or bot.theAstralSpirit:IsNull() or not bot.theAstralSpirit:IsAlive() then
-        bot.theAstralSpirit = nil
-        targetTouchUnits = nil
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    if targetTouchUnits == nil then
-        local enemyCreeps = bot:GetNearbyCreeps(1600, true);
-        targetTouchUnits = J.Utils.CombineTablesUnique(nEnemyHeroes, enemyCreeps)
-    end
-
-    if targetTouchUnits ~= nil then
-        if #targetTouchUnits >= 1 and #touchedUnits < #targetTouchUnits then
-            for i = #targetTouchUnits, 1, -1 do
-                local enemy = targetTouchUnits[i]
-                if J.IsValid(enemy)
-                and (not J.Utils.HasValue(touchedUnits, enemy))
-                and J.Utils.GetLocationToLocationDistance(bot.theAstralSpirit:GetLocation(), enemy:GetLocation()) > 30 then
-                    return BOT_ACTION_DESIRE_VERYHIGH, enemy:GetLocation();
-                else
-                    table.remove(targetTouchUnits, i)
-                    table.insert(touchedUnits, enemy)
-                end
-            end
-        end
-    end
-    return BOT_ACTION_DESIRE_NONE
-end
-
-function ConsiderEarthSplitter()
+ConsiderEarthSplitter = function()
 	if not J.CanCastAbility(EarthSplitter) then return BOT_ACTION_DESIRE_NONE end
-    if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
+	if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
 
 	local nCastRange = J.GetProperCastRange(false, bot, EarthSplitter:GetCastRange())
-    local crack_width = EarthSplitter:GetSpecialValueInt('crack_width')
-    local crack_time = EarthSplitter:GetSpecialValueFloat('crack_time')
-    local nDamagePct = EarthSplitter:GetSpecialValueInt('damage_pct') / 100
+	local crack_width = EarthSplitter:GetSpecialValueInt('crack_width')
+	if crack_width == nil or crack_width <= 0 then crack_width = 315 end
+	local crack_time = EarthSplitter:GetSpecialValueFloat('crack_time')
+	if crack_time == nil or crack_time <= 0 then crack_time = 2.7182 end
+	local nDamagePct = EarthSplitter:GetSpecialValueInt('damage_pct') / 100
 
-	if J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot)
+	if J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot) or J.IsDefending(bot)
 	then
 		-- Check for enemies caught in Chronosphere/Black Hole with enough remaining duration
 		for _, npcEnemy in pairs(nEnemyHeroes) do
@@ -336,35 +518,87 @@ function ConsiderEarthSplitter()
 			end
 		end
 
-		local locationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, crack_width, crack_time, 1500)
-		local nHeroesInAoE = J.GetHeroesNearLocation(true, locationAoE.targetloc, 800)
-        if #nHeroesInAoE >= 3 then
-            return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
-        end
+		-- Combo onto Echo Stomp slept (>= 1.5s remaining) or >= 2 slept/disabled enemies
+		local bestSleepLoc = nil
+		local bestDisabledLoc = nil
+		for _, npcEnemy in pairs(nEnemyHeroes) do
+			if J.IsValidHero(npcEnemy)
+			and not J.IsSuspiciousIllusion(npcEnemy)
+			and J.CanCastOnMagicImmune(npcEnemy)
+			and J.IsInRange(bot, npcEnemy, nCastRange)
+			then
+				local bSlept = npcEnemy:HasModifier('modifier_elder_titan_echo_stomp')
+				local fSleepRem = bSlept and J.GetModifierTime(npcEnemy, 'modifier_elder_titan_echo_stomp') or 0
+				local bDisabled = bSlept or J.IsDisabled(npcEnemy)
 
-		-- Require at least 1 core hero when hitting 2+ enemies
-		if #nHeroesInAoE >= 2 then
-			local bHasCore = false
-			for _, enemy in pairs(nHeroesInAoE) do
-				if J.IsValidHero(enemy) and J.IsCore(enemy) then
-					bHasCore = true
-					break
+				if bDisabled then
+					local nCluster = J.GetHeroesNearLocation(true, npcEnemy:GetLocation(), crack_width)
+					local nClusterDisabled = 0
+					for _, h in pairs(nCluster) do
+						if J.IsValidHero(h) and not J.IsSuspiciousIllusion(h)
+						and (h:HasModifier('modifier_elder_titan_echo_stomp') or J.IsDisabled(h))
+						then
+							nClusterDisabled = nClusterDisabled + 1
+						end
+					end
+					if nClusterDisabled >= 2 then
+						return BOT_ACTION_DESIRE_VERYHIGH, npcEnemy:GetLocation()
+					end
 				end
-			end
-			if bHasCore then
-				return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
+
+				if bSlept and fSleepRem >= 1.5 and bestSleepLoc == nil then
+					bestSleepLoc = npcEnemy:GetLocation()
+				elseif J.IsDisabled(npcEnemy)
+				and (J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot))
+				and (npcEnemy == botTarget or J.IsCore(npcEnemy))
+				and bestDisabledLoc == nil
+				then
+					bestDisabledLoc = npcEnemy:GetLocation()
+				end
 			end
 		end
 
-        if J.IsValidHero( botTarget )
-			and #nEnemyHeroes >= #nAllyHeroes
-			and J.CanCastOnMagicImmune( botTarget )
+		if bestSleepLoc ~= nil then
+			return BOT_ACTION_DESIRE_VERYHIGH, bestSleepLoc
+		end
+		if bestDisabledLoc ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, bestDisabledLoc
+		end
+
+		-- AoE Earth Splitter with nMaxHealth = 0 (never filter out high-HP cores)
+		local locationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, crack_width, crack_time, 0)
+		if locationAoE.count > 0 then
+			local nHeroesInAoE = J.GetHeroesNearLocation(true, locationAoE.targetloc, crack_width)
+			if #nHeroesInAoE >= 3 then
+				return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
+			end
+
+			-- Require at least 1 core hero when hitting 2+ enemies
+			if #nHeroesInAoE >= 2 then
+				local bHasCore = false
+				for _, enemy in pairs(nHeroesInAoE) do
+					if J.IsValidHero(enemy) and J.IsCore(enemy) then
+						bHasCore = true
+						break
+					end
+				end
+				if bHasCore then
+					return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
+				end
+			end
+		end
+
+		-- Single-target kill branch (guarded by nCastRange)
+		if J.IsValidHero(botTarget)
+		and J.IsInRange(bot, botTarget, nCastRange)
+		and #nEnemyHeroes >= #nAllyHeroes
+		and J.CanCastOnMagicImmune(botTarget)
 		then
 			local nHalfDmg = botTarget:GetMaxHealth() * nDamagePct * 0.5
 			if botTarget:GetActualIncomingDamage(nHalfDmg, DAMAGE_TYPE_PHYSICAL)
 				+ botTarget:GetActualIncomingDamage(nHalfDmg, DAMAGE_TYPE_MAGICAL) >= botTarget:GetHealth()
 			then
-                local loc = J.GetCorrectLoc(botTarget, crack_time)
+				local loc = J.GetCorrectLoc(botTarget, crack_time)
 				return BOT_ACTION_DESIRE_HIGH, loc
 			end
 		end
@@ -373,56 +607,124 @@ function ConsiderEarthSplitter()
 	return BOT_ACTION_DESIRE_NONE
 end
 
-function ConsiderReturnMinion()
-    if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
+ConsiderReturnMinion = function(hSpirit)
+	if IsEchoStompActive() then return BOT_ACTION_DESIRE_NONE end
+	if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
+	if hSpirit == nil or hSpirit:IsNull() or not hSpirit:IsAlive() then return BOT_ACTION_DESIRE_NONE end
 
-    if targetTouchUnits ~= nil and #touchedUnits >= #targetTouchUnits * 0.7 then
-        return BOT_ACTION_DESIRE_HIGH
-    end
+	local vSpiritLoc = hSpirit:GetLocation()
+	local elapsed = (AstralSpiritCastTime > 0) and (DotaTime() - AstralSpiritCastTime) or 0
+
+	-- Return after 3.5s elapsed so ET receives the damage/MS buff promptly
+	if elapsed >= SPIRIT_MAX_RETURN_TIME then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	-- Count remaining untouched enemy heroes near the spirit
+	local nUntouchedHeroes = 0
+	local nNearbyHeroes = J.GetEnemiesNearLoc(vSpiritLoc, 1000)
+	for _, enemy in pairs(nNearbyHeroes) do
+		if J.IsValidHero(enemy)
+		and not J.IsSuspiciousIllusion(enemy)
+		and not J.Utils.HasValue(touchedHeroes, enemy)
+		then
+			nUntouchedHeroes = nUntouchedHeroes + 1
+		end
+	end
+
+	-- Return once all nearby enemy heroes have been touched
+	if #touchedHeroes >= 1 and nUntouchedHeroes == 0 then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	-- Return promptly when ET is fighting in melee (< 500u) with >= 1 hero or >= 3 creeps touched
+	local bInMeleeFight = false
+	if J.IsValidHero(botTarget) and J.IsInRange(bot, botTarget, 500) then
+		bInMeleeFight = true
+	else
+		for _, enemy in pairs(nEnemyHeroes) do
+			if J.IsValidHero(enemy) and J.IsInRange(bot, enemy, 500) then
+				bInMeleeFight = true
+				break
+			end
+		end
+	end
+
+	if bInMeleeFight and (#touchedHeroes >= 1 or #touchedCreeps >= 3) then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	-- Return if nothing left to touch near the spirit and we already gained buff stacks
+	if nUntouchedHeroes == 0 and (#touchedHeroes >= 1 or #touchedCreeps >= 1) then
+		local nextLoc = GetNextSpiritMoveLocation(hSpirit)
+		if nextLoc == nil then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
 
 	return BOT_ACTION_DESIRE_NONE
 end
 
-function ConsiderEchoStomp(eveluator)
+ConsiderEchoStomp = function(eveluator)
 	if not J.CanCastAbility(EchoStomp) then return BOT_ACTION_DESIRE_NONE end
 
-	local nRadius = EchoStomp:GetSpecialValueInt("radius");
+	if eveluator == nil or eveluator:IsNull() or not eveluator:IsAlive() then
+		eveluator = bot
+	end
 
-	if eveluator == nil then eveluator = bot end
-	local nInEchoRangeEnemyHeroes = J.GetEnemiesNearLoc(eveluator:GetLocation(), nRadius)
+	local nRadius = EchoStomp:GetSpecialValueInt('radius')
+	if nRadius == nil or nRadius <= 0 then nRadius = 475 end
+	local nEffectiveRadius = math.max(nRadius - 60, 200)
+	local vEvalLoc = eveluator:GetLocation()
+	local bIsRemote = (eveluator ~= bot)
 
+	local nInEchoRangeEnemyHeroes = J.GetEnemiesNearLoc(vEvalLoc, nRadius)
+
+	-- 1. Interrupt any channeling non-magic-immune enemy hero within nRadius
 	for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
-		if npcEnemy:IsChanneling() -- 打断技能
+		if J.IsValidHero(npcEnemy)
+		and J.CanCastOnNonMagicImmune(npcEnemy)
+		and npcEnemy:IsChanneling()
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
 
-	-- Only stomp enemies that are disabled, slow, or caught in Chrono/Black Hole
+	-- 2. Stomp >= 2 valid non-magic-immune enemy heroes within nRadius - 60 (or nRadius if disabled)
 	local nStompableEnemies = 0
 	for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
 		if J.IsValidHero(npcEnemy)
-		and ( J.IsDisabled(npcEnemy)
-			or npcEnemy:GetCurrentMovementSpeed() <= 250
-			or IsInChronoOrBlackHole(npcEnemy) )
+		and not J.IsSuspiciousIllusion(npcEnemy)
+		and J.CanCastOnNonMagicImmune(npcEnemy)
 		then
-			nStompableEnemies = nStompableEnemies + 1
+			local dist = J.Utils.GetLocationToLocationDistance(vEvalLoc, npcEnemy:GetLocation())
+			if dist <= nEffectiveRadius
+			or J.IsDisabled(npcEnemy)
+			or IsInChronoOrBlackHole(npcEnemy)
+			then
+				nStompableEnemies = nStompableEnemies + 1
+			end
 		end
 	end
 
-	if nStompableEnemies >= 3 then
-        return BOT_ACTION_DESIRE_HIGH
+	if nStompableEnemies >= 2 then
+		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	if J.IsRetreating(bot)
+	-- 3. Safe retreat peel against close non-magic-immune pursuers
+	if J.IsRetreating(bot) and (bIsRemote or J.GetHP(bot) > 0.35)
 	then
 		for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
-			if J.IsValidHero(npcEnemy) and bot:WasRecentlyDamagedByHero(npcEnemy, 2)
+			if J.IsValidHero(npcEnemy)
+			and not J.IsSuspiciousIllusion(npcEnemy)
+			and J.CanCastOnNonMagicImmune(npcEnemy)
+			and (bot:WasRecentlyDamagedByHero(npcEnemy, 2.5)
+				or J.IsInRange(bot, npcEnemy, nRadius))
 			then
-				if J.CanCastOnNonMagicImmune(npcEnemy)
-				and ( J.IsDisabled(npcEnemy)
-					or npcEnemy:GetCurrentMovementSpeed() <= 250
-					or IsInChronoOrBlackHole(npcEnemy) )
+				local dist = J.Utils.GetLocationToLocationDistance(vEvalLoc, npcEnemy:GetLocation())
+				if dist <= nEffectiveRadius
+				or J.IsDisabled(npcEnemy)
+				or IsInChronoOrBlackHole(npcEnemy)
 				then
 					return BOT_ACTION_DESIRE_HIGH
 				end
@@ -430,21 +732,40 @@ function ConsiderEchoStomp(eveluator)
 		end
 	end
 
+	-- 4. Fight / Engage / Push / Defend: stomp 1+ enemy around spirit or hero (especially for Earth Splitter setup)
 	if J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot) or J.IsDefending(bot)
 	then
+		local bSplitterReady = J.CanCastAbility(EarthSplitter)
+
 		if J.IsValidHero(botTarget)
-		and J.IsChasingTarget(bot, botTarget)
-		and J.IsInRange(eveluator, botTarget, nRadius)
-		and ( J.IsDisabled(botTarget)
-			or botTarget:GetCurrentMovementSpeed() <= 250
-			or IsInChronoOrBlackHole(botTarget) )
+		and not J.IsSuspiciousIllusion(botTarget)
+		and J.CanCastOnNonMagicImmune(botTarget)
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			local dist = J.Utils.GetLocationToLocationDistance(vEvalLoc, botTarget:GetLocation())
+			if dist <= nEffectiveRadius
+			or (dist <= nRadius and (J.IsDisabled(botTarget) or IsInChronoOrBlackHole(botTarget) or bIsRemote or bSplitterReady))
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+		end
+
+		for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
+			if J.IsValidHero(npcEnemy)
+			and not J.IsSuspiciousIllusion(npcEnemy)
+			and J.CanCastOnNonMagicImmune(npcEnemy)
+			and (bIsRemote or bSplitterReady or J.IsCore(npcEnemy))
+			then
+				local dist = J.Utils.GetLocationToLocationDistance(vEvalLoc, npcEnemy:GetLocation())
+				if dist <= nEffectiveRadius
+				or (dist <= nRadius and (J.IsDisabled(npcEnemy) or IsInChronoOrBlackHole(npcEnemy)))
+				then
+					return BOT_ACTION_DESIRE_HIGH
+				end
+			end
 		end
 	end
 
 	return BOT_ACTION_DESIRE_NONE
-
 end
 
 return X
