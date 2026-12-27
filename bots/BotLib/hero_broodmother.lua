@@ -11,19 +11,19 @@ local tTalentTreeList = {
 						{--pos2
                             ['t25'] = {0, 10},
                             ['t20'] = {10, 0},
-                            ['t15'] = {0, 10},
+                            ['t15'] = {10, 0},
                             ['t10'] = {0, 10},
                         },
                         {--pos3
                             ['t25'] = {0, 10},
                             ['t20'] = {10, 0},
-                            ['t15'] = {0, 10},
+                            ['t15'] = {10, 0},
                             ['t10'] = {10, 0},
                         }
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,3,2,6,2,3,3,1,6,1,1,1,6},--pos2
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos2
                         {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos3
 }
 
@@ -45,43 +45,41 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
+    "item_quelling_blade",
 
-    "item_double_wraith_band",
+    "item_wraith_band",
     "item_power_treads",
     "item_soul_ring",
     "item_magic_wand",
-	"item_orchid",
-    "item_bloodthorn",--
+    "item_orchid",
+    "item_manta",--
     "item_black_king_bar",--
-    "item_sheepstick",--
+    "item_bloodthorn",--
     "item_aghanims_shard",
-    "item_nullifier",--
+    "item_butterfly",--
     "item_skadi",--
-    "item_travel_boots_2",--
     "item_moon_shard",
-    "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
+    "item_quelling_blade",
 
-    "item_double_wraith_band",
+    "item_wraith_band",
     "item_power_treads",
     "item_soul_ring",
     "item_magic_wand",
-	"item_orchid",
-    "item_bloodthorn",--
+    "item_orchid",
+    "item_manta",--
     "item_black_king_bar",--
     "item_assault",--
     "item_aghanims_shard",
-    "item_sheepstick",--
+    "item_bloodthorn",--
     "item_skadi",--
-    "item_travel_boots_2",--
     "item_moon_shard",
-    "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -93,9 +91,12 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_power_treads",
-	"item_quelling_blade",
-
+    "item_orchid", "item_quelling_blade",
+    "item_manta", "item_wraith_band",
+    "item_black_king_bar", "item_magic_wand",
+    "item_bloodthorn", "item_soul_ring",
+    "item_assault", "item_soul_ring",
+    "item_travel_boots_2", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -178,7 +179,6 @@ function X.ConsiderInsatiableHunger()
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
 
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
-        and J.GetHP(bot) < 0.75
         and J.IsAttacking(bot)
         then
 			return BOT_ACTION_DESIRE_HIGH
@@ -191,7 +191,6 @@ function X.ConsiderInsatiableHunger()
         and J.IsInRange(bot, botTarget, nAttackRange + 150)
         and J.IsAttacking(bot)
         and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
@@ -282,7 +281,6 @@ function X.ConsiderSpinWeb()
 		if J.IsValidTarget(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -347,9 +345,20 @@ function X.ConsiderSpinWeb()
 		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
         and not DoesLocationHaveWeb(J.GetCenterOfUnits(nEnemyLaneCreeps), nRadius)
         then
-			return BOT_MODE_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
 		end
 	end
+
+    if J.IsFarming(bot)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        and J.IsAttacking(bot)
+        and not DoesLocationHaveWeb(J.GetCenterOfUnits(nNeutralCreeps), nRadius)
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+        end
+    end
 
     if J.IsDoingRoshan(bot)
 	then
@@ -524,11 +533,13 @@ end
 function X.ConsiderSpawnSpiderlings()
 	if not J.CanCastAbility(SpawnSpiderlings)
     then
-		return BOT_ACTION_DESIRE_NONE, 0
+		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	local nCastRange = J.GetProperCastRange(false, bot, SpawnSpiderlings:GetCastRange())
 	local nDamage = SpawnSpiderlings:GetSpecialValueInt('damage')
+	local fManaAfter = J.GetManaAfter(SpawnSpiderlings:GetManaCost())
+	local botTarget = J.GetProperTarget(bot)
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -547,19 +558,53 @@ function X.ConsiderSpawnSpiderlings()
         end
     end
 
-    local nCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-    for _, creep in pairs(nCreeps)
-    do
-        if J.IsValid(creep)
-        and J.CanBeAttacked(creep)
-        and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
-        and not J.IsRetreating(bot)
+    if J.IsGoingOnSomeone(bot)
+    and fManaAfter > 0.25
+    then
+        if J.IsValidTarget(botTarget)
+        and J.CanBeAttacked(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.CanCastOnTargetAdvanced(botTarget)
+        and not J.IsSuspiciousIllusion(botTarget)
+        and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
+        and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
+        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+        and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
         then
-            return BOT_ACTION_DESIRE_HIGH, creep
+            return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
-	return BOT_ACTION_DESIRE_NONE, 0
+    if not J.IsRetreating(bot)
+    and fManaAfter > 0.35
+    then
+        local nCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        for _, creep in pairs(nCreeps)
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and J.CanCastOnNonMagicImmune(creep)
+            and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+            then
+                return BOT_ACTION_DESIRE_HIGH, creep
+            end
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        for _, creep in pairs(nNeutralCreeps)
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and J.CanCastOnNonMagicImmune(creep)
+            and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+            then
+                return BOT_ACTION_DESIRE_HIGH, creep
+            end
+        end
+    end
+
+	return BOT_ACTION_DESIRE_NONE, nil
 end
 
 -- Helper Funcs
@@ -568,7 +613,7 @@ function DoesLocationHaveWeb(loc, nRadius)
 	do
 		if J.IsValid(u)
         and u:GetUnitName() == 'npc_dota_broodmother_web'
-        and GetUnitToLocationDistance(u, loc) < nRadius
+        and GetUnitToLocationDistance(u, loc) < nRadius * 0.65
 		then
 			return true
 		end
