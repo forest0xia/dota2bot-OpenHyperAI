@@ -160,28 +160,9 @@ sRoleItemsBuyList['pos_1'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_ultimate_scepter",
-	"item_bracer",
-
-	"item_pipe",
-	"item_bottle",
-
-	"item_bloodstone",
-	"item_bracer",
-
-	"item_shivas_guard",
-	"item_magic_wand",
-
-	"item_lotus_orb",
-	"item_magic_wand",
-
-	"item_travel_boots",
-	"item_phase_boots",
-
-	"item_travel_boots",
-	"item_boots",
-
+	"item_ultimate_scepter", "item_bracer",
+	"item_pipe", "item_bottle",
+	"item_guardian_greaves", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -753,7 +734,7 @@ function X.ConsiderDismember(Dismember, botTarget, botHP, nEnemyHeroesNearRot)
     local nSTRMul = Dismember:GetSpecialValueFloat('strength_damage')
     local nDuration = Dismember:GetChannelTime()
     if nDuration == nil or nDuration <= 0 then
-        nDuration = Dismember:GetSpecialValueFloat('abilitychanneltime')
+        nDuration = Dismember:GetSpecialValueFloat('AbilityChannelTime')
     end
     if nDuration == nil or nDuration <= 0 then
         nDuration = 2.75
