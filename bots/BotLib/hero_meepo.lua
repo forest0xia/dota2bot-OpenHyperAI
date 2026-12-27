@@ -33,18 +33,19 @@ sRoleItemsBuyList['pos_1'] = {
     "item_boots",
     "item_magic_wand",
     "item_power_treads",
-    "item_diffusal_blade",
+    "item_sange_and_yasha",--
     "item_aghanims_shard",
     "item_blink",
-    "item_skadi",--
-    "item_nullifier",--
+    "item_diffusal_blade",
     "item_ultimate_scepter",
-    "item_sheepstick",--
+    "item_skadi",--
     "item_disperser",--
     "item_ultimate_scepter_2",
+    "item_butterfly",--
     "item_swift_blink",--
-    "item_moon_shard",
+    "item_travel_boots",
     "item_travel_boots_2",--
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -56,40 +57,22 @@ sRoleItemsBuyList['pos_2'] = {
     "item_boots",
     "item_magic_wand",
     "item_power_treads",
-    "item_diffusal_blade",
+    "item_sange_and_yasha",--
     "item_aghanims_shard",
     "item_blink",
-    "item_skadi",--
-    "item_sheepstick",--
-    "item_ultimate_scepter",
-    "item_disperser",--
-    "item_ultimate_scepter_2",
-    "item_swift_blink",--
-    "item_moon_shard",
-    "item_travel_boots_2",--
-}
-
-sRoleItemsBuyList['pos_3'] = {
-    "item_tango",
-    "item_double_branches",
-    "item_quelling_blade",
-
-    "item_wraith_band",
-    "item_boots",
-    "item_magic_wand",
-    "item_power_treads",
     "item_diffusal_blade",
-    "item_aghanims_shard",
-    "item_blink",
-    "item_skadi",--
     "item_ultimate_scepter",
-    "item_sheepstick",--
+    "item_skadi",--
     "item_disperser",--
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
     "item_swift_blink",--
-    "item_moon_shard",
+    "item_travel_boots",
     "item_travel_boots_2",--
+    "item_moon_shard",
 }
+
+sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 
 sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
 
@@ -98,9 +81,10 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_wraith_band",
-	"item_quelling_blade",
-	"item_magic_wand",
+    "item_blink", "item_quelling_blade",
+    "item_diffusal_blade", "item_wraith_band",
+    "item_skadi", "item_magic_wand",
+    "item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -131,7 +115,6 @@ local function IsEarthBindCoveredByClone(location, radius)
         and member.earth_bind_cast ~= nil
         and (now - member.earth_bind_cast.time) < 2.0
         then
-            local dist = GetUnitToLocationDistance(bot, member.earth_bind_cast.location)
             -- Use distance between the two cast locations
             local dx = location.x - member.earth_bind_cast.location.x
             local dy = location.y - member.earth_bind_cast.location.y
@@ -158,10 +141,12 @@ end
 local EarthBind         = bot:GetAbilityByName('meepo_earthbind')
 local Poof              = bot:GetAbilityByName('meepo_poof')
 local Dig               = bot:GetAbilityByName('meepo_petrify')
+local FlingRelease      = bot:GetAbilityByName('meepo_fling_release')
 
 local EarthBindDesire, EarthBindLocation
 local PoofDesire, PoofTarget
 local DigDesire
+local FlingDesire, FlingTarget
 
 local Meepos = {}
 
@@ -179,6 +164,7 @@ function X.SkillsComplement()
     EarthBind      = bot:GetAbilityByName('meepo_earthbind')
     Poof           = bot:GetAbilityByName('meepo_poof')
     Dig            = bot:GetAbilityByName('meepo_petrify')
+    FlingRelease   = bot:GetAbilityByName('meepo_fling_release')
 
     -- Cache per-tick variables
     Meepos       = J.GetMeepos()
@@ -209,6 +195,20 @@ function X.SkillsComplement()
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnLocation(EarthBind, EarthBindLocation)
         RecordEarthBindCast(EarthBindLocation)
+        return
+    end
+
+    FlingDesire, FlingTarget = X.ConsiderFling()
+    if FlingDesire > 0 and FlingTarget ~= nil
+    then
+        J.SetQueuePtToINT(bot, false)
+        if ABILITY_BEHAVIOR_POINT ~= nil
+        and J.CheckBitfieldFlag(FlingRelease:GetBehavior() or 0, ABILITY_BEHAVIOR_POINT)
+        then
+            bot:ActionQueue_UseAbilityOnLocation(FlingRelease, FlingTarget:GetLocation())
+        else
+            bot:ActionQueue_UseAbilityOnEntity(FlingRelease, FlingTarget)
+        end
         return
     end
 end
@@ -304,31 +304,35 @@ function X.ConsiderEarthBind()
     local nAllyHeroesInRange = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroesInRange)
     do
-        local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, nCastRange, true, BOT_MODE_NONE)
-
-        if J.IsRetreating(allyHero)
-        and allyHero:WasRecentlyDamagedByAnyHero(2.1)
-        and not allyHero:IsIllusion()
-        and J.GetMP(bot) > 0.48
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
         then
-            if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
-            and J.IsValidHero(nAllyInRangeEnemy[1])
-            and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
-            and J.IsInRange(allyHero, nAllyInRangeEnemy[1], 400)
-            and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
-            and J.IsRunning(allyHero)
-            and nAllyInRangeEnemy[1]:IsFacingLocation(allyHero:GetLocation(), 30)
-            and not J.IsDisabled(nAllyInRangeEnemy[1])
-            and not J.IsTaunted(nAllyInRangeEnemy[1])
-            and not J.IsSuspiciousIllusion(nAllyInRangeEnemy[1])
-            and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
-            and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not nAllyInRangeEnemy[1]:HasModifier('modifier_meepo_earthbind')
+            local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, nCastRange, true, BOT_MODE_NONE)
+
+            if J.IsRetreating(allyHero)
+            and allyHero:WasRecentlyDamagedByAnyHero(2.1)
+            and not allyHero:IsIllusion()
+            and J.GetMP(bot) > 0.48
             then
-                local nDelay = (GetUnitToUnitDistance(bot, nAllyInRangeEnemy[1]) / nSpeed) + nCastPoint
-                local loc = nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nDelay + nCastPoint)
-                if not IsEarthBindCoveredByClone(loc, nRadius) then
-                    return BOT_ACTION_DESIRE_HIGH, loc
+                if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
+                and J.IsValidHero(nAllyInRangeEnemy[1])
+                and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
+                and J.IsInRange(allyHero, nAllyInRangeEnemy[1], 400)
+                and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
+                and J.IsRunning(allyHero)
+                and nAllyInRangeEnemy[1]:IsFacingLocation(allyHero:GetLocation(), 30)
+                and not J.IsDisabled(nAllyInRangeEnemy[1])
+                and not J.IsTaunted(nAllyInRangeEnemy[1])
+                and not J.IsSuspiciousIllusion(nAllyInRangeEnemy[1])
+                and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
+                and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                and not nAllyInRangeEnemy[1]:HasModifier('modifier_meepo_earthbind')
+                then
+                    local nDelay = (GetUnitToUnitDistance(bot, nAllyInRangeEnemy[1]) / nSpeed) + nCastPoint
+                    local loc = nAllyInRangeEnemy[1]:GetExtrapolatedLocation(nDelay)
+                    if not IsEarthBindCoveredByClone(loc, nRadius) then
+                        return BOT_ACTION_DESIRE_HIGH, loc
+                    end
                 end
             end
         end
@@ -344,7 +348,7 @@ function X.ConsiderPoof()
     end
 
     local nRadius = Poof:GetSpecialValueInt('radius')
-	local nDamage = Poof:GetAbilityDamage()
+    local nDamage = Poof:GetSpecialValueInt('poof_damage')
 
     ----------------------------------------------------------------
     -- Poof-to-clone: Fountain escape
@@ -518,6 +522,19 @@ function X.ConsiderPoof()
         end
 	end
 
+    if J.IsGoingOnSomeone(bot) and botHP > 0.35 then
+        if J.IsValidHero(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nRadius)
+        and not J.IsSuspiciousIllusion(botTarget)
+        and (J.IsDisabled(botTarget)
+            or botTarget:HasModifier('modifier_meepo_earthbind')
+            or J.CanKillTarget(botTarget, nDamage, DAMAGE_TYPE_MAGICAL))
+        then
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
+    end
+
     if J.IsFarming(bot)
     then
         if bAttacking
@@ -601,7 +618,7 @@ function X.ConsiderPoof()
 		end
 	end
 
-	if botHP
+	if botHP > 0.5
     and not J.IsRetreating(bot)
     then
 		for _, meepo in pairs(Meepos)
@@ -620,7 +637,7 @@ function X.ConsiderPoof()
 		end
 	end
 
-	if botHP
+	if botHP > 0.5
     and not J.IsRetreating(bot)
     then
 		for _, meepo in pairs(Meepos)
@@ -678,6 +695,35 @@ function X.ConsiderDig()
     end
 
     return BOT_ACTION_DESIRE_NONE
+end
+
+function X.ConsiderFling()
+    if FlingRelease == nil
+    or FlingRelease:IsNull()
+    or FlingRelease:IsHidden()
+    or not J.CanCastAbility(FlingRelease)
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
+    local nCastRange = FlingRelease:GetSpecialValueInt('range')
+    if nCastRange == nil or nCastRange <= 0 then
+        nCastRange = FlingRelease:GetCastRange()
+    end
+    nCastRange = J.GetProperCastRange(false, bot, nCastRange)
+
+    if J.IsGoingOnSomeone(bot)
+    then
+        if J.IsValidHero(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and not J.IsSuspiciousIllusion(botTarget)
+        then
+            return BOT_ACTION_DESIRE_HIGH, botTarget
+        end
+    end
+
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X
