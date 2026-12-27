@@ -17,10 +17,18 @@ local sAbilityList = J.Skill.GetAbilityList(bot)
 local sRole = J.Item.GetRoleItemsBuyList(bot)
 
 local tTalentTreeList = {
-	['t25'] = {10, 0},
-	['t20'] = {10, 0},
-	['t15'] = {10, 0},
-	['t10'] = {10, 0},
+	{--pos1,2,3 (core: {2, 4, 6, 8})
+		['t25'] = {10, 0},
+		['t20'] = {10, 0},
+		['t15'] = {10, 0},
+		['t10'] = {10, 0},
+	},
+	{--pos4,5 (support: {1, 3, 5, 8} -2s Starstorm CD, +150 Starstorm Damage)
+		['t25'] = {10, 0},
+		['t20'] = {0, 10},
+		['t15'] = {0, 10},
+		['t10'] = {0, 10},
+	},
 }
 
 local tAllAbilityBuildList = {
@@ -29,61 +37,70 @@ local tAllAbilityBuildList = {
 
 local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
 
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
+local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
+if sRole == 'pos_4' or sRole == 'pos_5' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
 
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-
-	"item_ranged_carry_outfit",
+	"item_tango",
+	"item_double_branches",
+	"item_slippers",
+	"item_circlet",
+	"item_magic_wand",
+	"item_wraith_band",
+	"item_power_treads",
 	"item_dragon_lance",
-	"item_rod_of_atos",
 	"item_maelstrom",
 	"item_black_king_bar",
 	"item_mjollnir",
-	"item_travel_boots",
 	"item_orchid",
 	"item_bloodthorn",
-    "item_force_staff",
 	"item_hurricane_pike",
-	"item_ultimate_scepter",
-	"item_moon_shard",
-	"item_travel_boots_2",
-	"item_ultimate_scepter_2",
 	"item_butterfly",
+	"item_travel_boots",
+	"item_travel_boots_2",
+	"item_aghanims_shard",
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_priest_outfit",
-	"item_mekansm",
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_urn_of_shadows",
+	"item_essence_distiller",
 	"item_glimmer_cape",
-	"item_aghanims_shard",
+	"item_cyclone",
+	"item_force_staff",
 	"item_guardian_greaves",
-	"item_spirit_vessel",
---	"item_wraith_pact",
-	"item_ultimate_scepter",
-	"item_shivas_guard",
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
+	"item_aghanims_shard",
 	"item_sheepstick",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_blood_grenade",
-	"item_mage_outfit",
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+	"item_magic_wand",
+	"item_tranquil_boots",
 	"item_ancient_janggo",
 	"item_glimmer_cape",
 	"item_boots_of_bearing",
-	"item_pipe",
-    "item_ultimate_scepter",
 	"item_cyclone",
---	"item_wraith_pact",
-	"item_shivas_guard",
+	"item_force_staff",
+	"item_pipe",
+	"item_aghanims_shard",
 	"item_sheepstick",
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
@@ -91,10 +108,10 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_black_king_bar", "item_wraith_band",
+	"item_orchid", "item_magic_wand",
+	"item_travel_boots", "item_power_treads",
+	"item_sheepstick", "item_magic_wand",
 }
 
 
@@ -125,15 +142,12 @@ npc_dota_hero_mirana
 "Ability3"		"mirana_leap"
 "Ability4"		"generic_hidden"
 "Ability5"		"generic_hidden"
-"Ability6"		"mirana_invis"
-"Ability10"		"special_bonus_attack_damage_12"
-"Ability11"		"special_bonus_hp_150"
-"Ability12"		"special_bonus_unique_mirana_3"
-"Ability13"		"special_bonus_unique_mirana_1"
-"Ability14"		"special_bonus_spell_amplify_10"
-"Ability15"		"special_bonus_mana_break_20"
-"Ability16"		"special_bonus_unique_mirana_2"
-"Ability17"		"special_bonus_unique_mirana_4"
+"Ability6"		"mirana_invis" -- or "mirana_solar_flare" (Solar Flare facet)
+-- Dota 7.42 talents (indices 1..8 via J.Skill.GetTalentList):
+-- t10: [1] -2s Starstorm Cooldown / [2] Core right talent
+-- t15: [3] Support left talent    / [4] Core right talent
+-- t20: [5] +150 Starstorm Damage  / [6] Core right talent
+-- t25: [7] Left talent            / [8] Right talent
 
 modifier_mirana_starfall_scepter_thinker
 modifier_mirana_starfall_thinker
@@ -163,7 +177,7 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 	
-	if J.CanNotUseAbility(bot) then return end
+	if J.CanNotUseAbility(bot) or bot:IsInvisible() then return end
 
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
@@ -241,7 +255,7 @@ function X.ConsiderQ()
 	local nRadius = abilityQ:GetSpecialValueInt( "starfall_secondary_radius" )
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetAbilityDamage()
+	local nDamage = abilityQ:GetSpecialValueInt( 'damage' )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nRadius )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange )
@@ -344,6 +358,8 @@ function X.ConsiderQ()
 
 		if #hLaneCreepList == 0
 			and #nInRangeEnemyList >= 1
+			and J.IsValidHero( nInRangeEnemyList[1] )
+			and J.CanCastOnNonMagicImmune( nInRangeEnemyList[1] )
 			and nMP > 0.5
 		then
 			hCastTarget = nInRangeEnemyList[1]
@@ -364,7 +380,7 @@ function X.ConsiderQ()
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 			and ( #laneCreepList >= 5 or ( nMP > 0.88 and #laneCreepList >= 4 ) )
 		then
-			hCastTarget = creep
+			hCastTarget = laneCreepList[1]
 			sCastMotive = 'Q-带线'
 			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 		end
@@ -385,7 +401,7 @@ function X.ConsiderQ()
 		then
 			hCastTarget = botTarget
 			sCastMotive = 'Q-打野AOE'..(#creepList)
-			return BOT_ACTION_DESIRE_HIGH, sCastMotive
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 	    end
 	end
 
@@ -631,20 +647,32 @@ function X.ConsiderR()
 
 	if not J.CanCastAbility(abilityR) then return 0 end
 
-	local nSkillLV = abilityR:GetLevel()
-	local nCastRange = abilityR:GetCastRange()
-	local nRadius = 600
-	local nCastPoint = abilityR:GetCastPoint()
-	local nManaCost = abilityR:GetManaCost()
-	local nDamage = abilityR:GetSpecialValueInt( 'dam' )
-	local nDamageType = DAMAGE_TYPE_MAGICAL
-	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
-	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
 	local sCastMotive = nil
 
-	
-	
+	-- Solar Flare facet: cast globally during active teamfights
+	if abilityR:GetName() == 'mirana_solar_flare'
+	then
+		for i = 1, #GetTeamPlayers( GetTeam() )
+		do
+			local npcAlly = GetTeamMember( i )
+			if J.IsValidHero( npcAlly )
+				and J.IsInTeamFight( npcAlly, 1200 )
+			then
+				local enemyList = J.GetNearbyHeroes( npcAlly, 1200, true, BOT_MODE_NONE )
+				if #enemyList >= 2
+				then
+					hCastTarget = npcAlly
+					sCastMotive = 'R-烈日炎威团战:'..J.Chat.GetNormName( hCastTarget )
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+			end
+		end
+
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	-- Moonlight Shadow (mirana_invis): gank approach and retreating escapes
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do 
 		local npcAlly = GetTeamMember( i )
