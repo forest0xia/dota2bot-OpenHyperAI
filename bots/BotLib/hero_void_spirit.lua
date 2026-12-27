@@ -85,7 +85,7 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_bloodthorn",
+	"item_sheepstick",
 	"item_echo_sabre",
 
 }
