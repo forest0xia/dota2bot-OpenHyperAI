@@ -52,16 +52,16 @@ sRoleItemsBuyList['pos_2'] = {
 
     "item_bottle",
     "item_magic_wand",
-    "item_arcane_boots",
+    "item_power_treads",
     "item_diffusal_blade",
-    "item_mage_slayer",--
     "item_blink",
-    "item_ultimate_scepter",
     "item_aghanims_shard",
+    "item_ultimate_scepter",
     "item_basher",
     "item_disperser",--
     "item_octarine_core",--
     "item_abyssal_blade",--
+    "item_shivas_guard",--
     "item_ultimate_scepter_2",
     "item_travel_boots",
     "item_moon_shard",
@@ -75,16 +75,16 @@ sRoleItemsBuyList['pos_3'] = {
     "item_double_branches",
 
     "item_bracer",
-    "item_arcane_boots",
+    "item_power_treads",
     "item_magic_wand",
     "item_diffusal_blade",
     "item_blink",
-    nUtility,--
-    "item_mage_slayer",--
-    "item_ultimate_scepter",
     "item_aghanims_shard",
+    nUtility,--
+    "item_ultimate_scepter",
     "item_octarine_core",--
     "item_disperser",--
+    "item_shivas_guard",--
     "item_ultimate_scepter_2",
     "item_travel_boots",
     "item_moon_shard",
@@ -102,8 +102,11 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
+	"item_diffusal_blade",
 	"item_quelling_blade",
+
+	"item_ultimate_scepter",
+	"item_magic_wand",
 
 }
 
@@ -148,11 +151,6 @@ function X.SkillsComplement()
     EndRollUp         = bot:GetAbilityByName('pangolier_rollup_stop')
     RollingThunder    = bot:GetAbilityByName('pangolier_gyroshell')
     EndRollingThunder = bot:GetAbilityByName('pangolier_gyroshell_stop')
-
-    local botTarget = J.GetProperTarget(bot)
-    local botHP = J.GetHP(bot)
-    local nAllyHeroes = J.GetNearbyHeroes(bot, 1600, false, BOT_MODE_NONE)
-    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 
     EndRollUpDesire = X.ConsiderEndRollUp()
     if EndRollUpDesire > 0
@@ -207,7 +205,7 @@ function X.ConsiderSwashbuckle()
 
 	local nDashRange = Swashbuckle:GetSpecialValueInt('dash_range')
     local nSwashRange = Swashbuckle:GetSpecialValueInt('range')
-	local nRadius = 140
+	local nRadius = Swashbuckle:GetSpecialValueInt('start_radius')
     local nDamage = Swashbuckle:GetSpecialValueInt('damage')
     local nStrikeCount = Swashbuckle:GetSpecialValueInt('strikes')
     local botTarget = J.GetProperTarget(bot)
@@ -341,7 +339,7 @@ function X.ConsiderSwashbuckle()
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nSwashRange)
         if nNeutralCreeps ~= nil
         and ((#nNeutralCreeps >= 3 and nLocationAoE.count >= 3)
-            or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep() and nLocationAoE.count >= 2))
+            or (#nNeutralCreeps >= 2 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep() and nLocationAoE.count >= 2))
         and bot:IsFacingLocation(nLocationAoE.targetloc, 10)
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -407,7 +405,7 @@ function X.ConsiderSwashbuckle()
             end
 		end
 
-        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 1000, nRadius, 0, 0)
+        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCreepRange, nRadius, 0, 0)
 
         if canKill >= 2
         and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
@@ -555,6 +553,7 @@ function X.ConsiderShieldCrash()
         if J.IsAttacking(bot)
         then
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
+            and J.IsValid(nEnemyLaneCreeps[1])
             and bot:IsFacingLocation(nEnemyLaneCreeps[1]:GetLocation(), 30)
             then
                 return BOT_ACTION_DESIRE_HIGH
@@ -570,6 +569,7 @@ function X.ConsiderShieldCrash()
         then
             local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
             if nNeutralCreeps ~= nil
+            and J.IsValid(nNeutralCreeps[1])
             and ((#nNeutralCreeps >= 3)
                 or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
             and bot:IsFacingLocation(nNeutralCreeps[1]:GetLocation(), 15)
@@ -579,6 +579,7 @@ function X.ConsiderShieldCrash()
 
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+            and J.IsValid(nEnemyLaneCreeps[1])
             and bot:IsFacingLocation(nEnemyLaneCreeps[1]:GetLocation(), 15)
             then
                 return BOT_ACTION_DESIRE_HIGH
@@ -634,6 +635,7 @@ function X.ConsiderShieldCrash()
         end
 
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        and J.IsValidHero(nInRangeEnemy[1])
         and bot:IsFacingLocation(nInRangeEnemy[1]:GetLocation(), 15)
         and J.IsInRange(bot, nInRangeEnemy[1], nRadius)
         then
@@ -791,7 +793,7 @@ function X.ConsiderEndRollUp()
         if J.IsValidTarget(weakestTarget)
         and not J.IsSuspiciousIllusion(weakestTarget)
         then
-            if bot:HasModifier('modifier_pangolier_roll')
+            if bot:HasModifier('modifier_pangolier_rollup')
             and bot:IsFacingLocation(weakestTarget:GetLocation(), 15)
             then
                 return BOT_ACTION_DESIRE_HIGH
