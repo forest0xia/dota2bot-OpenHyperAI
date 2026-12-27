@@ -31,74 +31,67 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_enchanted_mango",
 	"item_blood_grenade",
 	"item_priest_outfit",
-	"item_mekansm",
-	"item_glimmer_cape",--
-    "item_maelstrom",
-	"item_guardian_greaves",--
-    "item_mjollnir",--
-	"item_shivas_guard",--
+	"item_essence_distiller",
+	"item_blink",
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
+	"item_force_staff",
+	"item_consecrated_wraps",
 	"item_ultimate_scepter_2",
-	"item_sheepstick",--
-	"item_moon_shard",
-	"item_octarine_core",--
+	"item_sheepstick",
+	"item_guardian_greaves",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	"item_blood_grenade",
-
-	'item_mage_outfit',
-	'item_ancient_janggo',
-	'item_glimmer_cape',
-	'item_boots_of_bearing',
-	'item_pipe',
-	"item_shivas_guard",
-	'item_cyclone',
-	'item_sheepstick',
-	"item_wind_waker",
-	"item_moon_shard",
+	"item_mage_outfit",
+	"item_glimmer_cape",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",
+	"item_force_staff",
+	"item_aghanims_shard",
+	"item_consecrated_wraps",
+	"item_blink",
+	"item_sheepstick",
 	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-    "item_tango",
-    "item_double_branches",
-    "item_blight_stone",
-
-    "item_tranquil_boots",
-    "item_magic_wand",
-    "item_mage_slayer",--
-    "item_maelstrom",
-    "item_force_staff",
-    "item_mjollnir",--
-    "item_boots_of_bearing",--
-    "item_ultimate_scepter",
-    "item_sheepstick",--
-    "item_hurricane_pike",--
-    "item_aghanims_shard",
-    "item_ultimate_scepter_2",
-    "item_greater_crit",--
-    "item_moon_shard",
+	"item_tango",
+	"item_double_branches",
+	"item_blight_stone",
+	"item_tranquil_boots",
+	"item_magic_wand",
+	"item_mage_slayer",
+	"item_maelstrom",
+	"item_force_staff",
+	"item_mjollnir",
+	"item_boots_of_bearing",
+	"item_hurricane_pike",
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
+	"item_sheepstick",
+	"item_greater_crit",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
 	"item_ranged_carry_outfit",
 	"item_dragon_lance",
-	"item_rod_of_atos",
 	"item_maelstrom",
 	"item_black_king_bar",
 	"item_mjollnir",
-	"item_travel_boots",
+	"item_aghanims_shard",
+	"item_force_staff",
+	"item_hurricane_pike",
 	"item_orchid",
 	"item_bloodthorn",
-    "item_force_staff",
-	"item_hurricane_pike",
-	"item_ultimate_scepter",
-	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_butterfly",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -106,9 +99,8 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_consecrated_wraps", "item_magic_wand",
+	"item_sheepstick", "item_blight_stone",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -124,12 +116,13 @@ function X.MinionThink(hMinionUnit)
     Minion.MinionThink(hMinionUnit)
 end
 
-local AcornShot         = bot:GetAbilityByName('hoodwink_acorn_shot')
-local Bushwhack         = bot:GetAbilityByName('hoodwink_bushwhack')
-local Scurry            = bot:GetAbilityByName('hoodwink_scurry')
-local HuntersBoomerang  = bot:GetAbilityByName('hoodwink_hunters_boomerang')
-local Decoy             = bot:GetAbilityByName('hoodwink_decoy')
-local Sharpshooter      = bot:GetAbilityByName('hoodwink_sharpshooter')
+local AcornShot           = bot:GetAbilityByName('hoodwink_acorn_shot')
+local Bushwhack           = bot:GetAbilityByName('hoodwink_bushwhack')
+local Scurry              = bot:GetAbilityByName('hoodwink_scurry')
+local HuntersBoomerang    = bot:GetAbilityByName('hoodwink_hunters_boomerang')
+local Decoy               = bot:GetAbilityByName('hoodwink_decoy')
+local Sharpshooter        = bot:GetAbilityByName('hoodwink_sharpshooter')
+local SharpshooterRelease = bot:GetAbilityByName('hoodwink_sharpshooter_release')
 
 local AcornShotDesire, AcornShotLocation
 local BushwhackDesire, BushwhackLocation
@@ -137,6 +130,9 @@ local ScurryDesire
 local HuntersBoomerangDesire, HuntersBoomerangTarget
 local DecoyDesire
 local SharpshooterDesire, SharpshooterLocation
+local SharpshooterReleaseDesire
+
+local SharpshooterCastTime = 0
 
 function X.SkillsComplement()
 	AcornShot = bot:GetAbilityByName('hoodwink_acorn_shot')
@@ -145,6 +141,25 @@ function X.SkillsComplement()
 	HuntersBoomerang = bot:GetAbilityByName('hoodwink_hunters_boomerang')
 	Decoy = bot:GetAbilityByName('hoodwink_decoy')
 	Sharpshooter = bot:GetAbilityByName('hoodwink_sharpshooter')
+	SharpshooterRelease = bot:GetAbilityByName('hoodwink_sharpshooter_release')
+
+	if bot:HasModifier('modifier_hoodwink_sharpshooter_windup')
+	then
+		if bot:IsAlive()
+		and not bot:IsStunned()
+		and not bot:IsHexed()
+		and not bot:IsSilenced()
+		and not bot:IsNightmared()
+		then
+			SharpshooterReleaseDesire = X.ConsiderSharpshooterRelease()
+			if SharpshooterReleaseDesire > 0
+			then
+				bot:Action_UseAbility(SharpshooterRelease)
+				return
+			end
+		end
+		return
+	end
 
 	if J.CanNotUseAbility(bot)
     then
@@ -190,6 +205,7 @@ function X.SkillsComplement()
     if SharpshooterDesire > 0
     then
         bot:Action_UseAbilityOnLocation(Sharpshooter, SharpshooterLocation)
+        SharpshooterCastTime = DotaTime()
         return
     end
 end
@@ -197,13 +213,21 @@ end
 function X.ConsiderAcornShot()
     if not J.CanCastAbility(AcornShot)
     then
-        return BOT_ACTION_DESIRE_NONE, nil
+        return BOT_ACTION_DESIRE_NONE, 0
+    end
+
+    -- Always Point Target
+    if not AcornShot:GetAutoCastState()
+    then
+        AcornShot:ToggleAutoCast()
     end
 
 	local nCastRange = J.GetProperCastRange(false, bot, AcornShot:GetCastRange())
 	local nCastPoint = AcornShot:GetCastPoint()
 	local nRadius = AcornShot:GetSpecialValueInt('bounce_range')
-    local nDamage = AcornShot:GetSpecialValueInt('acorn_shot_damage') * (bot:GetAttackDamage() * 0.75)
+    local nBaseDamagePct = AcornShot:GetSpecialValueInt('base_damage_pct')
+    if nBaseDamagePct <= 0 then nBaseDamagePct = 80 end
+    local nDamage = AcornShot:GetSpecialValueInt('acorn_shot_damage') + bot:GetAttackDamage() * (nBaseDamagePct / 100)
     local nSpeed = AcornShot:GetSpecialValueInt('projectile_speed')
     local nAbilityLevel = AcornShot:GetLevel()
     local botTarget = J.GetProperTarget(bot)
@@ -283,7 +307,7 @@ function X.ConsiderAcornShot()
 	end
 
 	if (J.IsPushing(bot) or J.IsDefending(bot))
-    and (J.HasItem(bot, 'item_maelstrom') or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_mjollnir'))
+    and (J.HasItem(bot, 'item_maelstrom') or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_gungir'))
     and nAbilityLevel >= 3
     and not J.IsThereNonSelfCoreNearby(600)
 	then
@@ -296,12 +320,6 @@ function X.ConsiderAcornShot()
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
 	end
-
-    -- Always Point Target
-    if not AcornShot:GetAutoCastState()
-    then
-        AcornShot:ToggleAutoCast()
-    end
 
     return BOT_ACTION_DESIRE_NONE, 0
 end
@@ -491,6 +509,10 @@ function X.ConsiderSharpshooter()
 	local nCastRange = 1600
 	local nAttackRange = bot:GetAttackRange()
 	local nSpeed = Sharpshooter:GetSpecialValueInt('arrow_speed')
+	if nSpeed <= 0 then nSpeed = 2200 end
+	local nMaxChargeTime = Sharpshooter:GetSpecialValueFloat('max_charge_time')
+	if nMaxChargeTime <= 0 then nMaxChargeTime = 3.0 end
+	local nChargeWindup = nMaxChargeTime * 0.5
     local botTarget = J.GetProperTarget(bot)
 
 	if J.IsGoingOnSomeone(bot)
@@ -505,16 +527,22 @@ function X.ConsiderSharpshooter()
         and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
-			local nDelay = (GetUnitToUnitDistance(bot, botTarget) / nSpeed)
-			local stability = botTarget:GetMovementDirectionStability()
-			local loc = botTarget:GetExtrapolatedLocation(nDelay)
-
-			if stability < 0.95
-            then
-				loc = botTarget:GetLocation()
+			if J.IsDisabled(botTarget)
+			or botTarget:IsRooted()
+			or botTarget:IsChanneling()
+			then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
 			end
 
-			return BOT_ACTION_DESIRE_HIGH, loc
+			local nDelay = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nChargeWindup
+			local stability = botTarget:GetMovementDirectionStability()
+			if stability >= 0.95
+			then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nDelay)
+			elseif botTarget:GetCurrentMovementSpeed() <= 320
+			then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+			end
 		end
 	end
 
@@ -539,6 +567,71 @@ function X.ConsiderSharpshooter()
 	end
 
     return BOT_ACTION_DESIRE_NONE, 0
+end
+
+function X.ConsiderSharpshooterRelease()
+    if not bot:HasModifier('modifier_hoodwink_sharpshooter_windup')
+    or SharpshooterRelease == nil
+    or SharpshooterRelease:IsNull()
+    or SharpshooterRelease:IsHidden()
+    or not J.CanCastAbility(SharpshooterRelease)
+    then
+        return BOT_ACTION_DESIRE_NONE
+    end
+
+    local nMaxChargeTime = 3.0
+    local nMaxDamage = 550
+    local nArrowRange = 3000
+    local nArrowWidth = 125
+    if Sharpshooter ~= nil and not Sharpshooter:IsNull()
+    then
+        local fMaxCharge = Sharpshooter:GetSpecialValueFloat('max_charge_time')
+        if fMaxCharge ~= nil and fMaxCharge > 0 then nMaxChargeTime = fMaxCharge end
+        local fMaxDmg = Sharpshooter:GetSpecialValueInt('max_damage')
+        if fMaxDmg ~= nil and fMaxDmg > 0 then nMaxDamage = fMaxDmg end
+        local fRange = Sharpshooter:GetSpecialValueInt('arrow_range')
+        if fRange ~= nil and fRange > 0 then nArrowRange = fRange end
+        local fWidth = Sharpshooter:GetSpecialValueInt('arrow_width')
+        if fWidth ~= nil and fWidth > 0 then nArrowWidth = fWidth end
+    end
+
+    local fChargeElapsed = DotaTime() - SharpshooterCastTime
+    if fChargeElapsed >= nMaxChargeTime
+    then
+        return BOT_ACTION_DESIRE_HIGH
+    end
+
+    if fChargeElapsed > 0.25
+    then
+        local fChargeRatio = math.min(1.0, fChargeElapsed / nMaxChargeTime)
+        local nCurrentDamage = nMaxDamage * fChargeRatio
+        local vStart = bot:GetLocation()
+        local vEnd = J.GetFaceTowardDistanceLocation(bot, nArrowRange)
+        local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+
+        for _, enemyHero in pairs(nEnemyHeroes)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+            and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+            then
+                local tResult = PointToLineDistance(vStart, vEnd, enemyHero:GetLocation())
+                if tResult ~= nil
+                and tResult.within
+                and tResult.distance <= nArrowWidth
+                and J.CanKillTarget(enemyHero, nCurrentDamage, DAMAGE_TYPE_MAGICAL)
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+    end
+
+    return BOT_ACTION_DESIRE_NONE
 end
 
 function X.ConsiderHuntersBoomerang()
@@ -599,8 +692,7 @@ function X.ConsiderDecoy()
     and not bot:IsInvulnerable()
     and not bot:IsMagicImmune()
 	then
-		if bot:IsSilenced()
-        or bot:IsRooted()
+		if bot:IsRooted()
         or J.IsStunProjectileIncoming(bot, bot:GetAttackRange())
 		then
 			return BOT_ACTION_DESIRE_HIGH
