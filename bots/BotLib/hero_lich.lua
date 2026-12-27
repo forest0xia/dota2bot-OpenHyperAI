@@ -1195,21 +1195,10 @@ function X.ConsiderSacrifice()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	-- Bot VM GetCurrentCharges is items-only (see hero_sniper.lua); IsFullyCastable() already
-	-- requires >= 1 charge, and pcall guards max-charge detection if charges are ever exposed.
-	local nCharges = nil
-	if abilitySacrifice.GetCurrentCharges ~= nil
-	then
-		local ok, val = pcall( function() return abilitySacrifice:GetCurrentCharges() end )
-		if ok and type( val ) == 'number'
-		then
-			nCharges = val
-		end
-	end
-
-	local bAtMaxCharges = ( nCharges ~= nil and nCharges >= 3 )
+	-- Bot VM GetCurrentCharges is items-only and logs C++ engine warnings when called
+	-- on non-item abilities (see hero_sniper.lua); IsFullyCastable() already requires >= 1 charge.
 	local nMissingMana = bot:GetMaxMana() - bot:GetMana()
-	if not bAtMaxCharges and nMissingMana <= bot:GetMaxMana() * 0.25
+	if nMissingMana <= bot:GetMaxMana() * 0.25
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
