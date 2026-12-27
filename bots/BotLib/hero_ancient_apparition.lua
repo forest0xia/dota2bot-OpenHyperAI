@@ -8,8 +8,8 @@ local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
+						['t25'] = {0, 10},
+						['t20'] = {10, 0},
 						['t15'] = {0, 10},
 						['t10'] = {10, 0},
 }
@@ -27,8 +27,8 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
 
 	"item_crystal_maiden_outfit",
-	"item_force_staff",
 	"item_hand_of_midas",
+	"item_force_staff",
 	"item_ultimate_scepter",
 	"item_aghanims_shard",
 	"item_orchid",
@@ -38,7 +38,6 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_ultimate_scepter_2",
 	"item_bloodthorn",--
 	"item_travel_boots_2",--
-	"item_mystic_staff",--
 	"item_sheepstick",--
 
 }
@@ -48,53 +47,61 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_4'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 
-	'item_priest_outfit',
-	"item_mekansm",
+	"item_priest_outfit",
+	"item_rod_of_atos",
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_guardian_greaves",--
 	"item_spirit_vessel",--
-	--"item_holy_locket",
+	"item_force_staff",--
 	"item_ultimate_scepter",
 	"item_sheepstick",--
-	"item_mystic_staff",--
 	"item_ultimate_scepter_2",
-	"item_shivas_guard",--
+	"item_gungir",--
 
 }
 
 sRoleItemsBuyList['pos_5'] = {
+	"item_blood_grenade",
 
-	"item_mage_outfit",
-	"item_ancient_janggo",
+	"item_crystal_maiden_outfit",
 	"item_glimmer_cape",--
-	"item_boots_of_bearing",--
-	"item_pipe",--
-	--"item_holy_locket",
-	"item_ultimate_scepter",
+	"item_force_staff",--
 	"item_aghanims_shard",
-	"item_mystic_staff",--
-	"item_ultimate_scepter_2",
+	"item_rod_of_atos",--
+	"item_solar_crest",--
+	"item_ultimate_scepter",
 	"item_sheepstick",--
-	"item_cyclone",
-    "item_wind_waker",--
+	"item_ultimate_scepter_2",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-Pos4SellList = {
-	"item_magic_wand",
-}
-
-Pos5SellList = {
-	"item_magic_wand",
-}
-
 X['sSellList'] = {
+	"item_glimmer_cape",
+	"item_null_talisman",
+
+	"item_force_staff",
+	"item_null_talisman",
+
+	"item_orchid",
+	"item_null_talisman",
+
+	"item_rod_of_atos",
+	"item_magic_wand",
+
 	"item_ultimate_scepter",
 	"item_magic_wand",
+
+	"item_solar_crest",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_arcane_boots",
+
+	"item_sheepstick",
+	"item_hand_of_midas",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -122,10 +129,10 @@ local ChillingTouch     = bot:GetAbilityByName('ancient_apparition_chilling_touc
 local IceBlast          = bot:GetAbilityByName('ancient_apparition_ice_blast')
 local IceBlastRelease   = bot:GetAbilityByName('ancient_apparition_ice_blast_release')
 
-local ColdFeetAoETalent = bot:GetAbilityByName('special_bonus_unique_ancient_apparition_7')
+local ColdFeetAoETalent = bot:GetAbilityByName('special_bonus_unique_ancient_apparition_1')
 
 local ColdFeetDesire, ColdFeetTarget
-local IceVortexDesire, IceVortextLocation
+local IceVortexDesire, IceVortexLocation
 local ChillingTouchDesire, ChillingTouchTarget
 local IceBlastDesire, IceBlastLocation
 local IceBlastReleaseDesire
@@ -133,21 +140,27 @@ local IceBlastReleaseDesire
 local IceBlastReleaseLocation
 
 function X.SkillsComplement()
+	IceBlastRelease = bot:GetAbilityByName('ancient_apparition_ice_blast_release')
+	if bot:IsAlive()
+	and not bot:IsStunned()
+	and not bot:IsHexed()
+	and not bot:IsSilenced()
+	then
+		IceBlastReleaseDesire = X.ConsiderIceBlastRelease()
+		if IceBlastReleaseDesire > 0
+		then
+			bot:Action_UseAbility(IceBlastRelease)
+			return
+		end
+	end
+
 	if J.CanNotUseAbility(bot) then return end
 
 	ColdFeet = bot:GetAbilityByName('ancient_apparition_cold_feet')
 	IceVortex = bot:GetAbilityByName('ancient_apparition_ice_vortex')
 	ChillingTouch = bot:GetAbilityByName('ancient_apparition_chilling_touch')
 	IceBlast = bot:GetAbilityByName('ancient_apparition_ice_blast')
-	IceBlastRelease = bot:GetAbilityByName('ancient_apparition_ice_blast_release')
-	ColdFeetAoETalent = bot:GetAbilityByName('special_bonus_unique_ancient_apparition_7')
-
-    IceBlastReleaseDesire = X.ConsiderIceBlastRelease()
-    if IceBlastReleaseDesire > 0
-    then
-        bot:Action_UseAbility(IceBlastRelease)
-        return
-    end
+	ColdFeetAoETalent = bot:GetAbilityByName('special_bonus_unique_ancient_apparition_1')
 
     IceBlastDesire, IceBlastLocation = X.ConsiderIceBlast()
     if IceBlastDesire > 0
@@ -157,10 +170,10 @@ function X.SkillsComplement()
         return
     end
 
-    IceVortexDesire, IceVortextLocation = X.ConsiderIceVortex()
+    IceVortexDesire, IceVortexLocation = X.ConsiderIceVortex()
     if IceVortexDesire > 0
     then
-        bot:Action_UseAbilityOnLocation(IceVortex, IceVortextLocation)
+        bot:Action_UseAbilityOnLocation(IceVortex, IceVortexLocation)
         return
     end
 
@@ -176,8 +189,9 @@ function X.SkillsComplement()
             if nLocationAoE.count >= 2
             then
                 bot:Action_UseAbilityOnLocation(ColdFeet, nLocationAoE.targetloc)
-            else
-                bot:Action_UseAbilityOnEntity(ColdFeet, ColdFeetTarget)
+            elseif ColdFeetTarget ~= nil and not ColdFeetTarget:IsNull()
+            then
+                bot:Action_UseAbilityOnLocation(ColdFeet, ColdFeetTarget:GetLocation())
             end
         else
             bot:Action_UseAbilityOnEntity(ColdFeet, ColdFeetTarget)
@@ -323,7 +337,7 @@ function X.ConsiderIceVortex()
         local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
 
-        if nInRangeEnemy ~= nil and #nInRangeEnemy and GetUnitToLocationDistance(bot, nLocationAoE.targetloc) <= nCastRange
+        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2 and GetUnitToLocationDistance(bot, nLocationAoE.targetloc) <= nCastRange
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
@@ -553,6 +567,8 @@ function X.ConsiderIceBlast()
     local nMinRadius = IceBlast:GetSpecialValueInt('radius_min')
     local nGrowSpeed = IceBlast:GetSpecialValueInt('radius_grow')
     local nMaxRadius = IceBlast:GetSpecialValueInt('radius_max')
+    local nSpeed = IceBlast:GetSpecialValueInt('speed')
+    if nSpeed == nil or nSpeed <= 0 then nSpeed = 1500 end
 
     if J.IsInTeamFight(bot, 1600)
     then
@@ -561,7 +577,7 @@ function X.ConsiderIceBlast()
         if nTeamFightLocation ~= nil
         then
             local dist = GetUnitToLocationDistance(bot, nTeamFightLocation)
-            local nRadius = math.min(nMinRadius + (dist * nGrowSpeed), nMaxRadius)
+            local nRadius = math.min(nMinRadius + (dist / math.max(nSpeed, 1)) * nGrowSpeed, nMaxRadius)
             local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), 1600, nRadius, 0, 0)
             local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
 
@@ -577,7 +593,7 @@ function X.ConsiderIceBlast()
     if nTeamFightLocation ~= nil
     then
         local dist = GetUnitToLocationDistance(bot, nTeamFightLocation)
-        local nRadius = math.min(nMinRadius + (dist * nGrowSpeed), nMaxRadius)
+        local nRadius = math.min(nMinRadius + (dist / math.max(nSpeed, 1)) * nGrowSpeed, nMaxRadius)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nTeamFightLocation, nRadius)
 
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
@@ -597,18 +613,21 @@ function X.ConsiderIceBlastRelease()
     end
 
     local nProjectiles = GetLinearProjectiles()
-
-    for _, p in pairs(nProjectiles)
-	do
-		if p ~= nil and p.ability:GetName() == "ancient_apparition_ice_blast"
-        then
-			if IceBlastReleaseLocation ~= nil
-            and J.GetLocationToLocationDistance(IceBlastReleaseLocation, p.location) < 100
+    if nProjectiles ~= nil
+    then
+        for _, p in pairs(nProjectiles)
+        do
+            if p ~= nil and p.ability ~= nil and not p.ability:IsNull() and p.ability:GetName() == "ancient_apparition_ice_blast"
             then
-				return BOT_ACTION_DESIRE_HIGH
-			end
-		end
-	end
+                if IceBlastReleaseLocation ~= nil
+                and p.location ~= nil
+                and J.GetLocationToLocationDistance(IceBlastReleaseLocation, p.location) < 220
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+    end
 
     return BOT_ACTION_DESIRE_NONE
 end
