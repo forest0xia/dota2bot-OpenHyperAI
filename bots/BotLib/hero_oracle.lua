@@ -87,9 +87,6 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_dagon_5",
-	"item_null_talisman",
-
 	"item_gungir",
 	"item_magic_wand",
 
@@ -154,7 +151,6 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent3 = bot:GetAbilityByName( sTalentList[3] )
 local abilityD = bot:GetAbilityByName( sAbilityList[4] )
 
 local castQDesire, castQTarget
@@ -172,7 +168,6 @@ function X.SkillsComplement()
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent3 = bot:GetAbilityByName( sTalentList[3] )
 	abilityD = bot:GetAbilityByName( sAbilityList[4] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -320,10 +315,6 @@ function X.ConsiderQ()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nRadius = abilityQ:GetSpecialValueInt( 'radius' )
 	if nRadius == 0 then nRadius = 350 end
-	if talent3 ~= nil and not talent3:IsNull() and talent3:IsTrained()
-	then
-		nRadius = nRadius + 100
-	end
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
 
@@ -366,6 +357,7 @@ function X.ConsiderW()
 			and not ally:HasModifier( 'modifier_oracle_fates_edict' )
 			and ally:WasRecentlyDamagedByAnyHero( 2.0 )
 			and J.GetHP( ally ) < 0.75
+			and ( J.IsRetreating( ally ) or J.IsDisabled( ally ) or J.GetHP( ally ) < 0.40 or not J.IsAttacking( ally ) )
 		then
 			local nMagicDamage = 0
 			for _, npcEnemy in pairs( hEnemyList )
@@ -415,6 +407,7 @@ function X.ConsiderW()
 
 	-- 配合E技能治疗受伤队友
 	if J.CanCastAbility( abilityE )
+		and bot:GetMana() >= nManaCost + abilityE:GetManaCost()
 	then
 		for _, ally in pairs( hAllyList )
 		do
@@ -424,7 +417,10 @@ function X.ConsiderW()
 				and not ally:IsMagicImmune()
 				and not ally:IsInvulnerable()
 				and not ally:HasModifier( 'modifier_oracle_fates_edict' )
+				and not ally:HasModifier( 'modifier_fountain_aura' )
+				and not ally:HasModifier( 'modifier_fountain_aura_buff' )
 				and J.GetHP( ally ) < 0.65
+				and ( #hEnemyList == 0 or ( J.IsRetreating( ally ) and not J.IsAttacking( ally ) ) or ( ally == bot and not J.IsAttacking( bot ) ) )
 			then
 				return BOT_ACTION_DESIRE_HIGH, ally, "W-Heal"..J.Chat.GetNormName( ally )
 			end
