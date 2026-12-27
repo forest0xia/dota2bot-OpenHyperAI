@@ -8,10 +8,10 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {10, 0},
+						['t25'] = {0, 10},
+						['t20'] = {0, 10},
 						['t15'] = {10, 0},
-						['t10'] = {0, 10},
+						['t10'] = {10, 0},
 }
 
 local tAllAbilityBuildList = {
@@ -34,12 +34,12 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_power_treads",
 	"item_bfury",--
 	"item_manta",--
+	"item_skadi",--
 	"item_butterfly",--
 	"item_basher",
-	"item_skadi",--
-	"item_moon_shard",
-	"item_disperser",--
 	"item_abyssal_blade",--
+	"item_black_king_bar",--
+	"item_moon_shard",
 	"item_ultimate_scepter_2",
 	"item_aghanims_shard",
 }
@@ -56,8 +56,14 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	'item_skadi',
-	'item_magic_wand',
+	"item_manta",
+	"item_magic_wand",
+
+	"item_skadi",
+	"item_wraith_band",
+
+	"item_black_king_bar",
+	"item_bfury",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -164,7 +170,9 @@ function X.ConsiderBlink()
 	or bot:HasModifier('modifier_bloodseeker_rupture')
 	then return BOT_ACTION_DESIRE_NONE end
 
-	local nCastRange = Blink:GetSpecialValueInt('AbilityCastRange') - 1
+	local nCastRange = Blink:GetCastRange()
+	if nCastRange == nil or nCastRange <= 0 then nCastRange = 875 end
+	nCastRange = nCastRange - 1
 	local nCastPoint = Blink:GetCastPoint()
 	local nAttackPoint = bot:GetAttackPoint()
 
@@ -559,7 +567,7 @@ function X.ConsiderBlinkFragment()
 
 				if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
 				and #nInRangeAlly >= #nTargetInRangeAlly
-				and hp < enemyHero:GetHealth()
+				and enemyHero:GetHealth() < hp
 				then
 					hp = enemyHero:GetHealth()
 					target = enemyHero
@@ -603,6 +611,8 @@ end
 function X.ConsiderBlinkVoid()
 	if not J.CanCastAbility(Blink)
 	or not J.CanCastAbility(ManaVoid)
+	or bot:IsRooted()
+	or bot:HasModifier('modifier_bloodseeker_rupture')
 	then
 		return BOT_ACTION_DESIRE_NONE, 0, nil
 	end
@@ -612,11 +622,12 @@ function X.ConsiderBlinkVoid()
 		return BOT_ACTION_DESIRE_NONE, 0, nil
 	end
 
-	local nCastRange = Blink:GetSpecialValueInt('AbilityCastRange')
+	local nCastRange = Blink:GetCastRange()
+	if nCastRange == nil or nCastRange <= 0 then nCastRange = 875 end
 	local nDamagaPerHealth = ManaVoid:GetSpecialValueFloat('mana_void_damage_per_mana')
 	local nCastTarget = nil
 
-	local nMaxRange = ManaVoid:GetCastRange() + nCastRange
+	local nMaxRange = ManaVoid:GetCastRange() + nCastRange - 50
 
 	local nEnemysHerosCanSeen = GetUnitList(UNIT_LIST_ENEMY_HEROES)
 	for _, enemyHero in pairs(nEnemysHerosCanSeen)
@@ -625,6 +636,7 @@ function X.ConsiderBlinkVoid()
 		and J.IsInRange(bot, enemyHero, nMaxRange)
 		and J.CanCastOnTargetAdvanced(enemyHero)
 		and J.CanCastOnNonMagicImmune(enemyHero)
+		and not J.IsHaveAegis(enemyHero)
 		and not J.IsSuspiciousIllusion(enemyHero)
 		and not enemyHero:HasModifier('modifier_arc_warden_tempest_double')
 		and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -648,7 +660,12 @@ function X.ConsiderBlinkVoid()
 
 	if nCastTarget ~= nil
 	then
-		return BOT_ACTION_DESIRE_HIGH, nCastTarget:GetLocation(), nCastTarget
+		local nTargetLoc = nCastTarget:GetLocation()
+		if GetUnitToUnitDistance(bot, nCastTarget) > nCastRange
+		then
+			nTargetLoc = J.Site.GetXUnitsTowardsLocation(bot, nTargetLoc, nCastRange - 50)
+		end
+		return BOT_ACTION_DESIRE_HIGH, nTargetLoc, nCastTarget
 	end
 
 	return BOT_ACTION_DESIRE_NONE, 0, nil
