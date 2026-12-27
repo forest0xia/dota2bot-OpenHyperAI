@@ -146,18 +146,9 @@ local RearmDesire
 local botTarget
 
 local Blink = nil
-local BlinkLocation
-
-local SoulRing = nil
-local ShivasGuard = nil
-local EtherealBlade = nil
-local ScytheOfVyse = nil
-
-local ComboDesire, ComboTarget
-local ClearCreepsDesire, ClearCreepsTarget
+local BlinkDesire, BlinkLocation
 
 if bot.healInBase == nil then bot.healInBase = false end
-if bot.shouldBlink == nil then bot.shouldBlink = false end
 
 function X.SkillsComplement()
     if J.GetMP(bot) > 0.8
@@ -191,22 +182,44 @@ function X.SkillsComplement()
     and not J.IsDoingTormentor(bot)
     then
         if not bot.healInBase
+        and KeenConveyance ~= nil and not KeenConveyance:IsNull()
+        and KeenConveyance:IsTrained()
+        and KeenConveyance:GetCooldownTimeRemaining() <= 3
         then
+            local hBottle = J.GetItem('item_bottle')
+            local bHasBottle = hBottle ~= nil and hBottle:IsFullyCastable() and hBottle:GetCurrentCharges() > 0
+            local hSoulRing = J.GetItem('item_soul_ring')
+            local bHasSoulRing = hSoulRing ~= nil and hSoulRing:IsFullyCastable()
+
             if J.IsInLaningPhase()
             then
-                if Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() > bot:GetMana()
-                or J.GetHP(bot) < 0.35
+                if J.GetHP(bot) < 0.25
+                or (J.GetMP(bot) < 0.15 and not bHasBottle and not bHasSoulRing)
                 then
                     bot.healInBase = true
                 end
             else
-                if J.GetMP(bot) < 0.3
-                or (J.GetHP(bot) < 0.35 and J.GetMP(bot) < 0.5)
+                local hArcaneBoots = J.GetItem('item_arcane_boots')
+                local bHasArcaneBoots = hArcaneBoots ~= nil and hArcaneBoots:IsFullyCastable()
+                local hGreaves = J.GetItem('item_guardian_greaves')
+                local bHasGreaves = hGreaves ~= nil and hGreaves:IsFullyCastable()
+
+                if J.GetHP(bot) < 0.30
+                or (J.GetMP(bot) < 0.18 and not bHasBottle and not bHasSoulRing and not bHasArcaneBoots and not bHasGreaves)
                 then
                     bot.healInBase = true
                 end
             end
         end
+    end
+
+    BlinkDesire, BlinkLocation = X.ConsiderBlink()
+    if BlinkDesire > 0
+    and Blink ~= nil and Blink:IsFullyCastable()
+    and BlinkLocation ~= nil
+    then
+        bot:Action_UseAbilityOnLocation(Blink, BlinkLocation)
+        return
     end
 
     DeployTurretsDesire, DeployTurretsLocation = X.ConsiderDeployTurrets()
@@ -579,8 +592,10 @@ function X.ConsiderMarchOfTheMachines()
     local nDuration = MarchOfTheMachines:GetSpecialValueInt('duration')
     local nDamage = MarchOfTheMachines:GetSpecialValueInt('damage')
 
-    -- Overlap prevention: don't recast if previous March is still covering the area
-    if DotaTime() < lastMarchCastTime + nDuration / 2
+    -- Overlap prevention: allow tighter recast during waveclear/farming for Rearm double-March
+    local bFarmingOrWave = J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot)
+    local nOverlapDelay = bFarmingOrWave and 1.2 or (nDuration / 2)
+    if DotaTime() < lastMarchCastTime + nOverlapDelay
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -651,25 +666,23 @@ function X.ConsiderMarchOfTheMachines()
     end
 
     if J.IsFarming(bot)
-    and J.GetMP(bot) > 0.3
+    and J.GetMP(bot) > 0.22
     then
-        if J.IsAttacking(bot)
+        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 1200, nRadius, 0, 0)
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1000)
+
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
+        and J.CanBeAttacked(nNeutralCreeps[1])
+        and ((#nNeutralCreeps >= 2 and nLocationAoE.count >= 2)
+            or (#nNeutralCreeps == 1 and (nNeutralCreeps[1]:IsAncientCreep() or J.GetHP(nNeutralCreeps[1]) > 0.5)))
         then
-            local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 1200, nRadius, 0, 0)
-            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1000)
+            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetCenterOfUnits(nNeutralCreeps), nCastRange)
+        end
 
-            if J.CanBeAttacked(nNeutralCreeps[1])
-            and ((#nNeutralCreeps >= 2 and nLocationAoE.count >= 2)
-                or (#nNeutralCreeps == 1 and (nNeutralCreeps[1]:IsAncientCreep() or J.GetHP(nNeutralCreeps[1]) > 0.5)))
-            then
-                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetCenterOfUnits(nNeutralCreeps), nCastRange)
-            end
-
-            if #nEnemyLaneCreeps >= 2
-            and J.CanBeAttacked(nEnemyLaneCreeps[1])
-            then
-                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetCenterOfUnits(nEnemyLaneCreeps), nCastRange)
-            end
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetCenterOfUnits(nEnemyLaneCreeps), nCastRange)
         end
     end
 
@@ -822,22 +835,24 @@ function X.ConsiderKeenConveyance()
     local nChannelTime = (KeenConveyance ~= nil and not KeenConveyance:IsNull() and KeenConveyance:GetChannelTime() or 0)
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), bot:GetCurrentVisionRange())
 
+    local nAssignedLane = bot:GetAssignedLane() or LANE_MID
+
     if bot.healInBase
     and GetUnitToLocationDistance(bot, J.GetTeamFountain()) > 3200
     and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
     then
         if J.IsInLaningPhase()
         then
-            if GetLaneFrontAmount(GetTeam(), LANE_MID, true) < 0.28
+            if GetLaneFrontAmount(GetTeam(), nAssignedLane, true) < 0.28
             then
                 if bot:GetHealth() > J.GetTotalEstimatedDamageToTarget(nEnemyHeroes, bot)
                 then
                     return BOT_ACTION_DESIRE_HIGH, J.GetTeamFountain(), 'loc'
                 end
             end
+        else
+            return BOT_ACTION_DESIRE_HIGH, J.GetTeamFountain(), 'loc'
         end
-
-        return BOT_ACTION_DESIRE_HIGH, J.GetTeamFountain(), 'loc'
     end
 
     if J.IsInTeamFight(bot, 1200)
@@ -851,16 +866,42 @@ function X.ConsiderKeenConveyance()
     and J.GetMP(bot) > 0.65
     and not J.IsRetreating(bot)
     and not J.IsInLaningPhase()
+    and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
     then
         local nInRangeAlly = J.GetAlliesNearLoc(nTeamFightLocation, 1200)
+        local nInRangeEnemy = J.GetEnemiesNearLoc(nTeamFightLocation, 1200)
 
         if GetUnitToLocationDistance(bot, nTeamFightLocation) > 4100
+        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+        and (#nInRangeAlly + 1) >= #nInRangeEnemy
         then
-            if nAbilityLevel > 2 and nInRangeAlly ~= nil and #nInRangeAlly >= 1
+            if nAbilityLevel > 2 and #nInRangeAlly >= 1
             then
-                return BOT_ACTION_DESIRE_HIGH, nInRangeAlly[1], 'unit'
-            else
-                return BOT_ACTION_DESIRE_HIGH, J.GetNearbyLocationToTp(nTeamFightLocation), 'loc'
+                local hSafeAlly = nil
+                for _, allyHero in pairs(nInRangeAlly)
+                do
+                    if J.IsValidHero(allyHero)
+                    and allyHero ~= bot
+                    then
+                        local nEnemiesNearAlly = J.GetEnemiesNearLoc(allyHero:GetLocation(), 600)
+                        if nEnemiesNearAlly == nil or #nEnemiesNearAlly == 0
+                        then
+                            hSafeAlly = allyHero
+                            break
+                        end
+                    end
+                end
+
+                if hSafeAlly ~= nil
+                then
+                    return BOT_ACTION_DESIRE_HIGH, hSafeAlly, 'unit'
+                end
+            end
+
+            local tpLoc = J.GetNearbyLocationToTp(nTeamFightLocation)
+            if tpLoc ~= nil
+            then
+                return BOT_ACTION_DESIRE_HIGH, tpLoc, 'loc'
             end
         end
     end
@@ -872,13 +913,14 @@ function X.ConsiderKeenConveyance()
 
     if J.IsLaning(bot)
     and J.IsInLaningPhase()
+    and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
     then
-        local botAmount = GetAmountAlongLane(LANE_MID, bot:GetLocation())
-        local laneFront = GetLaneFrontAmount(GetTeam(), LANE_MID, false)
+        local botAmount = GetAmountAlongLane(nAssignedLane, bot:GetLocation())
+        local laneFront = GetLaneFrontAmount(GetTeam(), nAssignedLane, false)
         if botAmount.distance > 4100
         or botAmount.amount < laneFront / 5
         then
-            return BOT_ACTION_DESIRE_HIGH, GetLaneFrontLocation(GetTeam(), LANE_MID, -300), 'loc'
+            return BOT_ACTION_DESIRE_HIGH, GetLaneFrontLocation(GetTeam(), nAssignedLane, -300), 'loc'
         end
     end
 
@@ -973,18 +1015,23 @@ function X.ConsiderKeenConveyance()
 	end
 
     if J.IsFarming(bot)
+    and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
     then
         local farmLane, mostFarmDesire = J.GetMostFarmLaneDesire(bot)
 
-        if mostFarmDesire > 0.75
+        if mostFarmDesire > 0.75 and farmLane ~= nil
         then
             local farmTpLoc = GetLaneFrontLocation(GetTeam(), farmLane, 0)
-            local bestTpLoc = J.GetNearbyLocationToTp(farmTpLoc)
+            local bestTpLoc = farmTpLoc ~= nil and J.GetNearbyLocationToTp(farmTpLoc) or nil
 
             if bestTpLoc ~= nil and farmTpLoc ~= nil
-            and GetUnitToLocationDistance( bot, bestTpLoc) > 4000
+            and GetUnitToLocationDistance(bot, bestTpLoc) > 4000
             then
-                return BOT_ACTION_DESIRE_HIGH, farmTpLoc, 'loc'
+                local nEnemiesNearFarm = J.GetEnemiesNearLoc(farmTpLoc, 1400)
+                if nEnemiesNearFarm ~= nil and #nEnemiesNearFarm == 0
+                then
+                    return BOT_ACTION_DESIRE_HIGH, farmTpLoc, 'loc'
+                end
             end
         end
     end
@@ -1036,6 +1083,31 @@ function X.ConsiderRearm()
         or (MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:IsTrained() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
         or (DeployTurrets ~= nil and not DeployTurrets:IsNull() and DeployTurrets:IsTrained() and DeployTurrets:GetCooldownTimeRemaining() > nChannelTime)
 
+    local function IsSafeToRearm()
+        local nDangerRange = J.GetHP(bot) < 0.65 and 850 or 700
+        local nCloseEnemiesRaw = J.GetEnemiesNearLoc(bot:GetLocation(), nDangerRange)
+        local nAlliesNearBot = J.GetAlliesNearLoc(bot:GetLocation(), 900)
+        local nActiveCloseEnemies = 0
+        if nCloseEnemiesRaw ~= nil
+        then
+            for _, enemyHero in pairs(nCloseEnemiesRaw)
+            do
+                if J.IsValidHero(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                then
+                    nActiveCloseEnemies = nActiveCloseEnemies + 1
+                end
+            end
+        end
+        local nAllyCount = nAlliesNearBot ~= nil and #nAlliesNearBot or 0
+        if nActiveCloseEnemies > 0 and nAllyCount <= nActiveCloseEnemies
+        then
+            return false
+        end
+        return true
+    end
+
     local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
     if bot.healInBase
     and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
@@ -1044,14 +1116,18 @@ function X.ConsiderRearm()
         return BOT_ACTION_DESIRE_HIGH
     end
 
-    if not J.IsRetreating(bot)
+    local bSafeToRearm = IsSafeToRearm()
+
+    if bSafeToRearm
+    and not J.IsRetreating(bot)
     and (J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot))
     and bHasSpellOnCooldown
     then
         return BOT_ACTION_DESIRE_HIGH
     end
 
-	if J.IsGoingOnSomeone(bot)
+	if bSafeToRearm
+    and J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
 		and J.IsInRange(bot, botTarget, 1500)
@@ -1063,7 +1139,8 @@ function X.ConsiderRearm()
 
     local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
 
-    if J.IsPushing(bot) or J.IsDefending(bot)
+    if bSafeToRearm
+    and (J.IsPushing(bot) or J.IsDefending(bot))
     then
         -- if GetUnitToLocationDistance(bot, GetLaneFrontLocation(GetTeam(), bot.laneToPush, 0)) > 4000
         -- and KeenConveyance ~= nil and KeenConveyance:IsTrained() and KeenConveyance:GetCooldownTimeRemaining() > 5
@@ -1087,27 +1164,25 @@ function X.ConsiderRearm()
         end
     end
 
-    if J.IsFarming(bot)
+    if bSafeToRearm
+    and J.IsFarming(bot)
     then
-        if J.IsAttacking(bot)
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(800)
+        if nNeutralCreeps ~= nil
+        and (#nNeutralCreeps >= 2 or (#nNeutralCreeps >= 1 and nNeutralCreeps[1]:IsAncientCreep()))
+        and J.GetMP(bot) > 0.25
+        and (Laser ~= nil and not Laser:IsNull() and Laser:GetCooldownTimeRemaining() > nChannelTime
+            or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
         then
-            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(800)
-            if nNeutralCreeps ~= nil
-            and (#nNeutralCreeps >= 2 or (#nNeutralCreeps >= 1 and nNeutralCreeps[1]:IsAncientCreep()))
-            and J.GetMP(bot) > 0.25
-            and (Laser ~= nil and not Laser:IsNull() and Laser:GetCooldownTimeRemaining() > nChannelTime
-                or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
+            return BOT_ACTION_DESIRE_HIGH
+        end
 
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
-            and J.GetMP(bot) > 0.25
-            and (Laser ~= nil and not Laser:IsNull() and Laser:GetCooldownTimeRemaining() > nChannelTime
-                or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
+        and J.GetMP(bot) > 0.25
+        and (Laser ~= nil and not Laser:IsNull() and Laser:GetCooldownTimeRemaining() > nChannelTime
+            or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
+        then
+            return BOT_ACTION_DESIRE_HIGH
         end
     end
 
@@ -1210,343 +1285,36 @@ function X.ConsiderWarpFlare()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
----------
--- Combos
----------
-function X.ConsiderCombos()
-    local ComboFlag = 0
-
-    if CanDoCombo5()
-    then
-        ComboFlag = 5
-    elseif CanDoCombo4()
-    then
-        ComboFlag = 4
-    elseif CanDoCombo3()
-    then
-        ComboFlag = 3
-    elseif CanDoCombo2()
-    then
-        ComboFlag = 2
-    elseif CanDoCombo1()
-    then
-        ComboFlag = 1
-    end
-
-    if J.IsGoingOnSomeone(bot)
-    then
-        local target = nil
-        local hp = 20000
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,1199, true, BOT_MODE_NONE)
-        for _, enemyHero in pairs(nInRangeEnemy)
-        do
-            if J.IsValidHero(enemyHero)
-            and not J.IsSuspiciousIllusion(enemyHero)
-            and not enemyHero:IsMagicImmune()
-            and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-            then
-                local nInRangeAlly = enemyHero:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = enemyHero:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
-
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and #nInRangeAlly >= #nTargetInRangeAlly
-                and hp > enemyHero:GetHealth()
-                then
-                    hp = enemyHero:GetHealth()
-                    target = enemyHero
-                end
-            end
-        end
-
-        if target ~= nil
-        then
-            bot.shouldBlink = true
-            local nLaserRange = (Laser ~= nil and not Laser:IsNull() and Laser:GetCastRange() or 0)
-            BlinkLocation = J.GetRandomLocationWithinDist(target:GetLocation(), nLaserRange * 0.7, nLaserRange)
-            return BOT_ACTION_DESIRE_HIGH, target, ComboFlag
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE, nil, 0
-end
-
-function CanDoCombo1()
-    if HasBlink()
-    and J.CanCastAbility(Laser)
-    then
-        local nManaCost = Laser:GetManaCost()
-                        + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
-
-        if bot:GetMana() >= nManaCost
-        then
-            bot.shouldBlink = true
-            return true
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
-function CanDoCombo2()
-    if HasBlink()
-    and J.CanCastAbility(Laser)
-    then
-        ShivasGuard = J.Utils.GetItem('item_shivas_guard')
-        if ShivasGuard ~= nil and ShivasGuard:IsFullyCastable()
-        then
-            local nManaCost = Laser:GetManaCost()
-                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
-                            + 75
-
-            if bot:GetMana() >= nManaCost
-            then
-                bot.shouldBlink = true
-                return true
-            end
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
-function CanDoCombo3()
-    if HasBlink()
-    and J.CanCastAbility(Laser)
-    then
-        ScytheOfVyse = J.Utils.GetItem('item_sheepstick')
-        if ScytheOfVyse ~= nil and ScytheOfVyse:IsFullyCastable()
-        then
-            local nManaCost = Laser:GetManaCost()
-                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
-                            + 250
-
-            if bot:GetMana() >= nManaCost
-            then
-                bot.shouldBlink = true
-                return true
-            end
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
-function CanDoCombo4()
-    if HasBlink()
-    and J.CanCastAbility(Laser)
-    then
-        EtherealBlade = J.Utils.GetItem('item_ethereal_blade')
-        if EtherealBlade ~= nil and EtherealBlade:IsFullyCastable()
-        then
-            local nManaCost = Laser:GetManaCost()
-                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
-                            + 100
-
-            if bot:GetMana() >= nManaCost
-            then
-                bot.shouldBlink = true
-                return true
-            end
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
-function CanDoCombo5()
-    if HasBlink()
-    and J.CanCastAbility(Laser)
-    then
-        ScytheOfVyse = J.Utils.GetItem('item_sheepstick')
-        EtherealBlade = J.Utils.GetItem('item_ethereal_blade')
-        if EtherealBlade ~= nil and EtherealBlade:IsFullyCastable()
-        and ScytheOfVyse ~= nil and ScytheOfVyse:IsFullyCastable()
-        then
-            local nManaCost = Laser:GetManaCost()
-                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
-                            + 250
-                            + 100
-
-            if bot:GetMana() >= nManaCost
-            then
-                bot.shouldBlink = true
-                return true
-            end
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
--- Clear Creeps
-function X.ConsiderClearCreeps()
-    local ClearCreepFlag = 0
-
-    if CanClearCreeps2()
-    then
-        ClearCreepFlag = 2
-    elseif CanClearCreeps1()
-    then
-        ClearCreepFlag = 1
-    end
-
-    local nCastRange = 1199
-
-    if J.IsPushing(bot) or J.IsDefending(bot)
-    then
-        local target = nil
-        local range = 1000
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-        for _, creep in pairs(nEnemyLaneCreeps)
-        do
-            if J.IsValid(creep)
-            and J.CanBeAttacked(creep)
-            and range > creep:GetAttackRange()
-            then
-                range = creep:GetAttackRange()
-                target = creep
-            end
-        end
-
-        if target ~= nil
-        then
-            local nInRangeEnemy = J.GetEnemiesNearLoc(target:GetLocation(), 1600)
-            local nEnemyTowers = bot:GetNearbyTowers(1600, true)
-
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-            and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-            and nEnemyTowers ~= nil
-                and (#nEnemyTowers == 0 or (#nEnemyTowers >= 1 and GetUnitToLocationDistance(nEnemyTowers[1], J.GetCenterOfUnits(nEnemyLaneCreeps)) > 750))
-            then
-                BlinkLocation = J.GetCenterOfUnits(nEnemyLaneCreeps)
-                return BOT_ACTION_DESIRE_HIGH, target, ClearCreepFlag
-            end
-        end
-    end
-
-    if J.IsFarming(bot)
-    then
-        local target = nil
-        local range = 1000
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-        then
-            for _, creep in pairs(nEnemyLaneCreeps)
-            do
-                if J.IsValid(creep)
-                and J.CanBeAttacked(creep)
-                and range > creep:GetAttackRange()
-                then
-                    range = creep:GetAttackRange()
-                    target = creep
-                end
-            end
-
-            if target ~= nil
-            then
-                local nInRangeEnemy = J.GetEnemiesNearLoc(target:GetLocation(), 1600)
-                local nEnemyTowers = bot:GetNearbyTowers(1600, true)
-
-                if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-                and nEnemyTowers ~= nil
-                    and (#nEnemyTowers == 0 or (#nEnemyTowers >= 1 and GetUnitToLocationDistance(nEnemyTowers[1], J.GetCenterOfUnits(nEnemyLaneCreeps)) > 750))
-                then
-                    BlinkLocation = J.GetCenterOfUnits(nEnemyLaneCreeps)
-                    return BOT_ACTION_DESIRE_HIGH, target, ClearCreepFlag
-                end
-            end
-        end
-
-        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(800)
-        if nNeutralCreeps ~= nil and (#nNeutralCreeps >= 2 or #nNeutralCreeps == 1 and nNeutralCreeps[1]:IsAncientCreep())
-        then
-            for _, creep in pairs(nNeutralCreeps)
-            do
-                if J.IsValid(creep)
-                and J.CanBeAttacked(creep)
-                and range < creep:GetAttackRange()
-                then
-                    range = creep:GetAttackRange()
-                    target = creep
-                end
-            end
-
-            if target ~= nil
-            then
-                local nInRangeEnemy = J.GetEnemiesNearLoc(target:GetLocation(), 1600)
-                if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-                then
-                    BlinkLocation = J.GetCenterOfUnits(nNeutralCreeps)
-                    return BOT_ACTION_DESIRE_HIGH, target, ClearCreepFlag
-                end
-            end
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE, nil, 0
-end
-
-function CanClearCreeps1()
-    if HasBlink()
-    and J.CanCastAbility(Laser)
-    then
-        local nManaCost = Laser:GetManaCost()
-                        + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
-
-        if bot:GetMana() >= nManaCost
-        then
-            return true
-        end
-    end
-
-    return false
-end
-
-function CanClearCreeps2()
-    if HasBlink()
-    and J.CanCastAbility(Laser)
-    then
-        ShivasGuard = J.Utils.GetItem('item_shivas_guard')
-        local nManaCost = Laser:GetManaCost()
-                        + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
-                        + 75
-
-        if bot:GetMana() >= nManaCost
-        then
-            return true
-        end
-    end
-
-    return false
-end
-
 --------
 -- Items
 --------
 
--- Blink Dagger
+-- Blink Dagger (defensive escape toward fountain when threatened)
 function X.ConsiderBlink()
-    if HasBlink()
+    if not HasBlink()
     then
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,500, true, BOT_MODE_NONE)
-        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
-        then
-            BlinkLocation = J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), 1199)
-            return BOT_ACTION_DESIRE_HIGH
-        end
+        return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    return BOT_ACTION_DESIRE_NONE
+    local nHP = J.GetHP(bot)
+    local nEnemies700 = J.GetNearbyHeroes(bot, 700, true, BOT_MODE_NONE)
+    local nEnemies600 = J.GetNearbyHeroes(bot, 600, true, BOT_MODE_NONE)
+    local nEnemies550 = J.GetNearbyHeroes(bot, 550, true, BOT_MODE_NONE)
+
+    if (J.IsRetreating(bot) and nEnemies700 ~= nil and #nEnemies700 >= 1)
+    or (nHP < 0.45 and nEnemies600 ~= nil and #nEnemies600 >= 1)
+    or (nEnemies550 ~= nil and ((#nEnemies550 >= 1 and nHP < 0.70) or #nEnemies550 >= 2))
+    then
+        local vBlinkLoc = J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), 1199)
+        BlinkLocation = vBlinkLoc
+        return BOT_ACTION_DESIRE_HIGH, vBlinkLoc
+    end
+
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 function HasBlink()
+    Blink = nil
     local blink = nil
 
     for i = 0, 5
@@ -1569,51 +1337,6 @@ function HasBlink()
 	end
 
     return false
-end
-
--- Soul Ring
-function X.ConsiderSoulRing()
-    if (Rearm == nil or Rearm:IsNull() or not Rearm:IsTrained())
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    SoulRing = J.Utils.GetItem('item_soul_ring')
-    if SoulRing ~= nil and SoulRing:IsFullyCastable()
-    then
-        if J.GetHP(bot) > 0.3
-        and J.GetMP(bot) < 0.8
-        then
-            return BOT_ACTION_DESIRE_HIGH
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE
-end
-
--- Shiva's Guard
-function X.ConsiderShivasGuard()
-    if (Rearm == nil or Rearm:IsNull() or not Rearm:IsTrained())
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    ShivasGuard = J.Utils.GetItem('item_shivas_guard')
-    if ShivasGuard ~= nil and ShivasGuard:IsFullyCastable()
-    then
-        if J.IsGoingOnSomeone(bot)
-        and not CanDoCombo2()
-        then
-            if J.IsValidTarget(botTarget)
-            and J.IsInRange(bot, botTarget, 900)
-            and not J.IsSuspiciousIllusion(botTarget)
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE
 end
 
 return X
