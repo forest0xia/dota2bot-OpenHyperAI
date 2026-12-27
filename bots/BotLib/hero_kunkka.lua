@@ -66,17 +66,15 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_aghanims_shard",
 	"item_black_king_bar",--
 	"item_shivas_guard",--
-	"item_octarine_core",--
-	"item_travel_boots",
 	"item_heart",--
-	"item_refresher",--
 	"item_ultimate_scepter_2",
+	"item_refresher",--
+	"item_octarine_core",--
 	"item_travel_boots_2",--
-	"item_moon_shard"
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-
 	"item_tango",
 	"item_double_branches",
 	"item_quelling_blade",
@@ -85,65 +83,70 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_magic_wand",
 	"item_double_bracer",
 	"item_phase_boots",
-	"item_blade_mail",
+	"item_armlet",
 	"item_ultimate_scepter",
 	"item_aghanims_shard",
 	"item_black_king_bar",--
+	"item_berserkers_sabatons",--
 	"item_shivas_guard",--
+	"item_heart",--
+	"item_ultimate_scepter_2",
 	"item_refresher",--
 	"item_sheepstick",--
-	"item_travel_boots",
-	"item_heart",--
-	"item_travel_boots_2",--
-
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
+	"item_double_tango",
+	"item_faerie_fire",
+	"item_double_branches",
+	"item_blood_grenade",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_urn_of_shadows",
+	"item_spirit_vessel",--
 	"item_glimmer_cape",--
 	"item_guardian_greaves",--
-    "item_basher",
-    "item_monkey_king_bar",--
-	"item_assault",--
-	"item_heavens_halberd",--
 	"item_aghanims_shard",
-    "item_abyssal_blade",--
-	"item_ultimate_scepter",
-	"item_moon_shard",
+	"item_pipe",--
+	"item_shivas_guard",--
+	"item_lotus_orb",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
+	"item_double_tango",
+	"item_faerie_fire",
+	"item_double_branches",
+	"item_blood_grenade",
+
+	"item_magic_wand",
+	"item_arcane_boots",
 	"item_glimmer_cape",--
-	"item_pipe",--
-    "item_basher",
-    "item_monkey_king_bar",--
-	"item_assault",--
-	"item_heavens_halberd",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
 	"item_aghanims_shard",
-    "item_abyssal_blade",--
-	"item_ultimate_scepter",
-	"item_moon_shard",
+	"item_pipe",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_ultimate_scepter", "item_quelling_blade",
+	"item_black_king_bar", "item_bottle",
+	"item_shivas_guard", "item_bracer",
+	"item_heart", "item_magic_wand",
+	"item_refresher", "item_blade_mail",
+	"item_pipe", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -228,7 +231,7 @@ local Combo2Time = 0 --X船
 local Combo3Time = 0 --X水
 
 local C1Delay = 2.25 --2.3MAX
-local C2Delay = 3.35 --3.4MAX
+local C2Delay = 2.75 --3.0MAX
 local C3Delay = 1.95 --2.0MAX 0.4 + 0.4 + 1.6 - 0.4
 
 function X.SkillsComplement()
@@ -283,7 +286,7 @@ function X.SkillsComplement()
 	--正在连招的过程中
 	if Combo1Time ~= 0
 		or Combo2Time ~= 0
-		or Combo2Time ~= 0
+		or Combo3Time ~= 0
 	then
 		return
 	end
@@ -498,7 +501,10 @@ function X.ConsiderCombo3()
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange + 200, true, BOT_MODE_NONE )
 	for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 	do
-		if ( npcEnemy:IsChanneling() )
+		if J.IsValidHero( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
+			and npcEnemy:IsChanneling()
 		then
 			return BOT_ACTION_DESIRE_MODERATE, npcEnemy, npcEnemy:GetLocation()
 		end
@@ -564,13 +570,14 @@ function X.ConsiderQ()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
+	local nCastRange = J.GetProperCastRange(false, bot, abilityQ:GetCastRange())
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nDelay = abilityQ:GetSpecialValueFloat( "delay" )
 
 	if ( bot:GetActiveMode() == BOT_MODE_ROSHAN )
 	then
 		local npcTarget = bot:GetAttackTarget()
-		if ( J.IsRoshan( npcTarget ) and J.CanCastOnMagicImmune( npcTarget ) and J.IsInRange( npcTarget, bot, 600 ) )
+		if ( J.IsRoshan( npcTarget ) and J.CanCastOnNonMagicImmune( npcTarget ) and J.IsInRange( npcTarget, bot, 600 ) )
 		then
 			return BOT_ACTION_DESIRE_LOW, npcTarget:GetLocation()
 		end
@@ -599,7 +606,10 @@ function X.ConsiderQ()
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 	for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 	do
-		if ( npcEnemy:IsChanneling() )
+		if J.IsValidHero( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
+			and npcEnemy:IsChanneling()
 		then
 			return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetLocation()
 		end
@@ -650,12 +660,15 @@ function X.ConsiderE()
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE )
 	for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 	do
-		if ( npcEnemy:IsChanneling()
-			or ( bot:GetActiveMode() == BOT_MODE_ATTACK
-				and #tableNearbyEnemyHeroes == 1
-				and bot:GetLevel() >= 6
-				and bot:IsFacingLocation( npcEnemy:GetLocation(), 30 )
-				and npcEnemy:IsFacingLocation( J.GetEnemyFountain(), 30 ) ) )
+		if J.IsValidHero( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
+			and ( npcEnemy:IsChanneling()
+				or ( bot:GetActiveMode() == BOT_MODE_ATTACK
+					and #tableNearbyEnemyHeroes == 1
+					and bot:GetLevel() >= 6
+					and bot:IsFacingLocation( npcEnemy:GetLocation(), 30 )
+					and npcEnemy:IsFacingLocation( J.GetEnemyFountain(), 30 ) ) )
 		then
 			return BOT_ACTION_DESIRE_MODERATE, npcEnemy
 		end
@@ -691,7 +704,10 @@ function X.ConsiderR()
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE )
 	for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 	do
-		if ( npcEnemy:IsChanneling() )
+		if J.IsValidHero( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
+			and npcEnemy:IsChanneling()
 		then
 			return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetLocation()
 		end
@@ -780,8 +796,9 @@ function X.ConsiderAS()
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nRadius = 350
-	local nCastRange = 750
+	local nRadius = kunkka_tidal_wave:GetSpecialValueInt('radius')
+	if nRadius == nil or nRadius <= 0 then nRadius = 750 end
+	local nCastRange = J.GetProperCastRange(false, bot, kunkka_tidal_wave:GetCastRange())
 	local nCastPoint = kunkka_tidal_wave:GetCastPoint()
 	local nManaCost = kunkka_tidal_wave:GetManaCost()
 
@@ -802,8 +819,13 @@ function X.ConsiderAS()
 		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nCastRange, nRadius, 2 )
 		if nAoeLoc ~= nil
 		then
-			local loc = bot:GetLocation() + (bot:GetLocation() - nAoeLoc)
-			return BOT_ACTION_DESIRE_HIGH, nAoeLoc
+			local vBotLoc = bot:GetLocation()
+			local loc = vBotLoc + (vBotLoc - nAoeLoc)
+			if J.GetDistance( vBotLoc, loc ) > nCastRange
+			then
+				loc = J.VectorTowards( vBotLoc, loc, nCastRange )
+			end
+			return BOT_ACTION_DESIRE_HIGH, loc
 		end		
 	end
 	
