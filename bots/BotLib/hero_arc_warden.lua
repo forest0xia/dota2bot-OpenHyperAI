@@ -86,7 +86,6 @@ then
 	sTempList = {
 		"item_tango",
 		"item_double_branches",
-		"item_circlet",
 		"item_faerie_fire",
 
 		"item_bottle",
@@ -99,13 +98,13 @@ then
 		"item_blink",
 		"item_octarine_core",--
 		"item_ultimate_scepter",
+		"item_ultimate_scepter_2",
 		"item_orchid",
 		"item_sheepstick",--
 		"item_overwhelming_blink",--
 		"item_bloodthorn",--
 		"item_moon_shard",
 		"item_travel_boots_2",--
-		"item_ultimate_scepter_2",
 		"item_aghanims_shard",
 	}
 else
@@ -886,7 +885,7 @@ end
 function X.IsDoubleMidasCooldown()
 	if npcDouble == nil or npcDouble:IsNull() then X.UpdateDoubleStatus() end
 
-	if npcDouble ~= nil and not npcDouble:IsNull() and npcDouble:IsAlive()
+	if npcDouble ~= nil and not npcDouble:IsNull()
 	then
 		local Midas = J.GetComboItem(npcDouble, 'item_hand_of_midas')
 		if Midas ~= nil
@@ -900,7 +899,7 @@ function X.IsDoubleMidasCooldown()
 end
 
 function X.UpdateDoubleStatus()
-	if npcDouble ~= nil and (npcDouble:IsNull() or not npcDouble:IsAlive())
+	if npcDouble ~= nil and npcDouble:IsNull()
 	then
 		npcDouble = nil
 	end
