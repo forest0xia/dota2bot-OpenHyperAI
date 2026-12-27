@@ -150,6 +150,12 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	GraveChill = bot:GetAbilityByName('visage_grave_chill')
+	SoulAssumption = bot:GetAbilityByName('visage_soul_assumption')
+	GravekeepersCloak = bot:GetAbilityByName('visage_gravekeepers_cloak')
+	SilentAsTheGrave = bot:GetAbilityByName('visage_silent_as_the_grave')
+	SummonFamiliars = bot:GetAbilityByName('visage_summon_familiars')
+
     botTarget = J.GetProperTarget(bot)
 
     GraveChillDesire, GraveChillTarget = X.ConsiderGraveChill()
@@ -190,7 +196,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderGraveChill()
-    if not GraveChill:IsFullyCastable()
+    if not J.CanCastAbility(GraveChill)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -278,7 +284,7 @@ function X.ConsiderGraveChill()
 end
 
 function X.ConsiderSoulAssumption()
-    if not SoulAssumption:IsFullyCastable()
+    if not J.CanCastAbility(SoulAssumption)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -384,8 +390,8 @@ function X.ConsiderSoulAssumption()
 end
 
 function X.ConsiderGravekeepersCloak()
-    if GravekeepersCloak:IsPassive()
-    or not GravekeepersCloak:IsFullyCastable()
+    if (GravekeepersCloak ~= nil and not GravekeepersCloak:IsNull() and GravekeepersCloak:IsPassive())
+    or not J.CanCastAbility(GravekeepersCloak)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -401,7 +407,7 @@ end
 local lastSummonCheckTime = 0
 local deltaSummonCheckTime = 20
 function X.ConsiderSummonFamiliars()
-    if not SummonFamiliars:IsFullyCastable() or (DotaTime() - lastSummonCheckTime <= deltaSummonCheckTime)
+    if not J.CanCastAbility(SummonFamiliars) or (DotaTime() - lastSummonCheckTime <= deltaSummonCheckTime)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -427,8 +433,8 @@ function X.ConsiderSummonFamiliars()
 end
 
 function X.ConsiderSilentAsTheGrave()
-    if not SilentAsTheGrave:IsTrained()
-    or not SilentAsTheGrave:IsFullyCastable()
+    if (SilentAsTheGrave == nil or SilentAsTheGrave:IsNull() or not SilentAsTheGrave:IsTrained())
+    or not J.CanCastAbility(SilentAsTheGrave)
     then
         return BOT_ACTION_DESIRE_NONE
     end

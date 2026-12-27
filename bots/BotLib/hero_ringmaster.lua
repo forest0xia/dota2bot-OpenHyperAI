@@ -156,6 +156,20 @@ local TameTheBeastsCastTime
 local botTarget, botLevel
 
 function X.SkillsComplement()
+	TameTheBeasts = bot:GetAbilityByName('ringmaster_tame_the_beasts')
+	TameTheBeastsCrack = bot:GetAbilityByName('ringmaster_tame_the_beasts_crack')
+	EscapeAct = bot:GetAbilityByName('ringmaster_the_box')
+	ImpalementArts = bot:GetAbilityByName('ringmaster_impalement')
+	Spotlight = bot:GetAbilityByName('ringmaster_spotlight')
+	WheelOfWonder = bot:GetAbilityByName('ringmaster_wheel')
+	EmptySouvenir = bot:GetAbilityByName('ringmaster_empty_souvenir')
+	FunhouseMirror = bot:GetAbilityByName('ringmaster_funhouse_mirror')
+	StrongmanTonic = bot:GetAbilityByName('ringmaster_strongman_tonic')
+	WhoopeeCushion = bot:GetAbilityByName('ringmaster_whoopee_cushion')
+	CrystalBall = bot:GetAbilityByName("ringmaster_crystal_ball")
+	WeightedPie = bot:GetAbilityByName("ringmaster_weighted_pie")
+	Unicycle = bot:GetAbilityByName("ringmaster_summon_unicycle")
+
 	if J.CanNotUseAbility(bot) or bot:IsCastingAbility() or bot:IsChanneling() then return end
 
     botTarget = J.GetProperTarget(bot)
@@ -493,14 +507,14 @@ function X.ConsiderTameTheBeastsCrack()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nChannelTime = TameTheBeasts:GetChannelTime()
-    local nCastRange = J.GetProperCastRange(bot, false, TameTheBeasts:GetCastRange())
-    local nCastPoint = TameTheBeasts:GetCastPoint()
-    local nOuterRadius = TameTheBeasts:GetSpecialValueInt('start_width')
-    local nInnerRadius = TameTheBeasts:GetSpecialValueInt('end_width')
-    local nMinDamage = TameTheBeasts:GetSpecialValueInt('damage_min')
-    local nMaxDamage = TameTheBeasts:GetSpecialValueInt('damage_max')
-    local nManaCost = TameTheBeasts:GetManaCost()
+    local nChannelTime = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetChannelTime() or 0)
+    local nCastRange = J.GetProperCastRange(bot, false, (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetCastRange() or 0))
+    local nCastPoint = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetCastPoint() or 0)
+    local nOuterRadius = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetSpecialValueInt('start_width') or 0)
+    local nInnerRadius = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetSpecialValueInt('end_width') or 0)
+    local nMinDamage = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetSpecialValueInt('damage_min') or 0)
+    local nMaxDamage = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetSpecialValueInt('damage_max') or 0)
+    local nManaCost = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetManaCost() or 0)
 
     local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)

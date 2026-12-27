@@ -170,6 +170,13 @@ local botTarget
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    Dispose = bot:GetAbilityByName( "marci_grapple" )
+    Rebound = bot:GetAbilityByName( "marci_companion_run" )
+    Sidekick = bot:GetAbilityByName( "marci_guardian" )
+    Unleash = bot:GetAbilityByName( "marci_unleash" )
+    Bodyguard = bot:GetAbilityByName('marci_bodyguard')
+    SpecialDelivery = bot:GetAbilityByName('marci_special_delivery')
+
     botTarget = J.GetProperTarget(bot)
     UnleashDesire = X.ConsiderUnleash()
     if UnleashDesire > 0 then
@@ -351,10 +358,10 @@ function X.ConsiderRebound()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nDamage = Rebound:GetSpecialValueInt('impact_damage')
-    local nRadius = Rebound:GetSpecialValueInt('landing_radius')
-    local nJumpDistance = Rebound:GetSpecialValueInt('max_jump_distance')
-    local nManaAfter = J.GetManaAfter(Rebound:GetManaCost())
+    local nDamage = (Rebound ~= nil and not Rebound:IsNull() and Rebound:GetSpecialValueInt('impact_damage') or 0)
+    local nRadius = (Rebound ~= nil and not Rebound:IsNull() and Rebound:GetSpecialValueInt('landing_radius') or 0)
+    local nJumpDistance = (Rebound ~= nil and not Rebound:IsNull() and Rebound:GetSpecialValueInt('max_jump_distance') or 0)
+    local nManaAfter = J.GetManaAfter((Rebound ~= nil and not Rebound:IsNull() and Rebound:GetManaCost() or 0))
 
     local nAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)

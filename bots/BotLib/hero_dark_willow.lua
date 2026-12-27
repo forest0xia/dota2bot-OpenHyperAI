@@ -149,6 +149,12 @@ local function CanCommitComboTarget(target)
 end
 
 function X.SkillsComplement()
+	BrambleMaze = bot:GetAbilityByName('dark_willow_bramble_maze')
+	ShadowRealm = bot:GetAbilityByName('dark_willow_shadow_realm')
+	CurseCrown = bot:GetAbilityByName('dark_willow_cursed_crown')
+	Bedlam = bot:GetAbilityByName('dark_willow_bedlam')
+	Terrorize = bot:GetAbilityByName('dark_willow_terrorize')
+
 	if J.CanNotUseAbility(bot)
     then
         return
@@ -158,7 +164,7 @@ function X.SkillsComplement()
     local hasScepter = bot:HasScepter()
 
     -- 1. Emergency defensive Shadow Realm (instant 0-cast-point untargetable save!)
-    if ShadowRealm:IsFullyCastable() and not inRealm then
+    if J.CanCastAbility(ShadowRealm) and not inRealm then
         local nearEnemies = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
         local nearTowers = bot:GetNearbyTowers(880, true)
         local towerAggro = J.IsValidBuilding(nearTowers[1]) and nearTowers[1]:GetAttackTarget() == bot
@@ -234,7 +240,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderBrambleMaze()
-    if not BrambleMaze:IsFullyCastable()
+    if not J.CanCastAbility(BrambleMaze)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -289,7 +295,7 @@ function X.ConsiderBrambleMaze()
 end
 
 function X.ConsiderShadowRealm()
-    if not ShadowRealm:IsFullyCastable()
+    if not J.CanCastAbility(ShadowRealm)
     or bot:HasModifier('modifier_dark_willow_shadow_realm_buff')
     then
         return BOT_ACTION_DESIRE_NONE
@@ -329,8 +335,8 @@ function X.ConsiderShadowRealm()
                 return BOT_ACTION_DESIRE_HIGH
             end
             -- Dive/burst: pop Shadow Realm when Crown/Bramble are down or target is within combo range
-            local crownOnCD = not CurseCrown:IsTrained() or not CurseCrown:IsFullyCastable()
-            local brambleOnCD = not BrambleMaze:IsTrained() or not BrambleMaze:IsFullyCastable()
+            local crownOnCD = (CurseCrown == nil or CurseCrown:IsNull() or not CurseCrown:IsTrained()) or not J.CanCastAbility(CurseCrown)
+            local brambleOnCD = (BrambleMaze == nil or BrambleMaze:IsNull() or not BrambleMaze:IsTrained()) or not J.CanCastAbility(BrambleMaze)
             if (crownOnCD and brambleOnCD)
             or J.GetHP(bot) < 0.60
             or #(bot:GetNearbyTowers(880, true) or {}) >= 1
@@ -365,7 +371,7 @@ function X.ConsiderShadowRealm()
 end
 
 function X.ConsiderCurseCrown()
-	if not CurseCrown:IsFullyCastable()
+	if not J.CanCastAbility(CurseCrown)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -496,14 +502,14 @@ function X.ConsiderCurseCrown()
 end
 
 function X.ConsiderBedlam()
-    if not Bedlam:IsFullyCastable()
+    if not J.CanCastAbility(Bedlam)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
-    if Terrorize ~= nil and Terrorize:IsTrained()
+    if Terrorize ~= nil and not Terrorize:IsNull() and Terrorize:IsTrained()
     then
-        local nFearDuration = Terrorize:GetSpecialValueFloat('destination_status_duration') or 3.0
+        local nFearDuration = (Terrorize ~= nil and not Terrorize:IsNull() and Terrorize:GetSpecialValueFloat('destination_status_duration') or 0) or 3.0
         if DotaTime() - TerrorizeTime <= nFearDuration
         then
             return BOT_ACTION_DESIRE_NONE
@@ -540,7 +546,7 @@ function X.ConsiderBedlam()
 end
 
 function X.ConsiderTerrorize()
-    if not Terrorize:IsFullyCastable()
+    if not J.CanCastAbility(Terrorize)
     or bot:HasModifier('modifier_dark_willow_bedlam')
     or DotaTime() - BedlamTime <= 5.5
     then

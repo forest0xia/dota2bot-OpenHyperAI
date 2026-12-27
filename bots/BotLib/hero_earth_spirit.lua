@@ -172,6 +172,14 @@ local nStone = 0
 
 function X.SkillsComplement()
 
+    BoulderSmash = bot:GetAbilityByName( "earth_spirit_boulder_smash" )
+    RollingBoulder = bot:GetAbilityByName( "earth_spirit_rolling_boulder" )
+    GeomagneticGrip = bot:GetAbilityByName( "earth_spirit_geomagnetic_grip" )
+    StoneRemnant = bot:GetAbilityByName( "earth_spirit_stone_caller" )
+    Magnetize = bot:GetAbilityByName( "earth_spirit_magnetize" )
+    GripAllies = bot:GetAbilityByName( "special_bonus_unique_earth_spirit_2" )
+    EchantRemnant = bot:GetAbilityByName( "earth_spirit_petrify" )
+
     if bot:IsUsingAbility()
 	or bot:IsChanneling()
 	or bot:IsSilenced()
@@ -180,7 +188,7 @@ function X.SkillsComplement()
 		return
 	end
 
-    if StoneRemnant:IsFullyCastable()
+    if J.CanCastAbility(StoneRemnant)
     then
         nStone = 1
     else
@@ -258,7 +266,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderBoulderSmash()
-    if not BoulderSmash:IsFullyCastable()
+    if not J.CanCastAbility(BoulderSmash)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0, false, false
 	end
@@ -363,7 +371,7 @@ function X.ConsiderBoulderSmash()
 		if nStone >= 1
 		and nMana > 0.33
 		then
-			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(StoneRemnant:GetCastRange(), true)
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps((StoneRemnant ~= nil and not StoneRemnant:IsNull() and StoneRemnant:GetCastRange() or 0), true)
 
 			for _, creep in pairs(nEnemyLaneCreeps)
 			do
@@ -387,7 +395,7 @@ function X.ConsiderBoulderSmash()
 end
 
 function X.ConsiderRollingBoulder()
-    if not RollingBoulder:IsFullyCastable() or bot:IsRooted()
+    if not J.CanCastAbility(RollingBoulder) or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0, false
 	end
@@ -563,7 +571,7 @@ function X.ConsiderRollingBoulder()
 end
 
 function X.ConsiderGeomagneticGrip()
-    if not GeomagneticGrip:IsFullyCastable()
+    if not J.CanCastAbility(GeomagneticGrip)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0, false
 	end
@@ -653,7 +661,7 @@ function X.ConsiderGeomagneticGrip()
 		if nStone >= 1
 		and nMana > 0.33
 		then
-			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(StoneRemnant:GetCastRange(), true)
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps((StoneRemnant ~= nil and not StoneRemnant:IsNull() and StoneRemnant:GetCastRange() or 0), true)
 
 			for _, creep in pairs(nEnemyLaneCreeps)
 			do
@@ -677,8 +685,8 @@ function X.ConsiderGeomagneticGrip()
 end
 
 function X.ConsiderEchantRemnant()
-	if not EchantRemnant:IsTrained()
-	or not EchantRemnant:IsFullyCastable()
+	if (EchantRemnant == nil or EchantRemnant:IsNull() or not EchantRemnant:IsTrained())
+	or not J.CanCastAbility(EchantRemnant)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -687,7 +695,7 @@ function X.ConsiderEchantRemnant()
 end
 
 function X.ConsiderMagnetize()
-	if not Magnetize:IsFullyCastable()
+	if not J.CanCastAbility(Magnetize)
 	then 
 		return BOT_ACTION_DESIRE_NONE
 	end

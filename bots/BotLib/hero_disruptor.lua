@@ -136,6 +136,12 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	ThunderStrike = bot:GetAbilityByName('disruptor_thunder_strike')
+	Glimpse = bot:GetAbilityByName('disruptor_glimpse')
+	KineticField = bot:GetAbilityByName('disruptor_kinetic_field')
+	KineticFence = bot:GetAbilityByName('disruptor_kinetic_fence')
+	StaticStorm = bot:GetAbilityByName('disruptor_static_storm')
+
     botTarget = J.GetProperTarget(bot)
 
     KineticStormDesire, KineticStormLocation = X.ConsiderKineticStorm()
@@ -187,7 +193,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderThunderStrike()
-    if not ThunderStrike:IsFullyCastable()
+    if not J.CanCastAbility(ThunderStrike)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -227,7 +233,7 @@ function X.ConsiderThunderStrike()
         and allyHero:WasRecentlyDamagedByAnyHero(2)
         and allyHero:GetActiveModeDesire() >= 0.5
         and not allyHero:IsIllusion()
-        and not Glimpse:IsFullyCastable()
+        and not J.CanCastAbility(Glimpse)
         then
             if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
             and J.IsValidHero(nAllyInRangeEnemy[1])
@@ -364,7 +370,7 @@ function X.ConsiderThunderStrike()
 end
 
 function X.ConsiderGlimpse()
-    if not Glimpse:IsFullyCastable()
+    if not J.CanCastAbility(Glimpse)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -712,7 +718,7 @@ function X.ConsiderKineticField()
 end
 
 function X.ConsiderStaticStorm()
-	if not StaticStorm:IsFullyCastable()
+	if not J.CanCastAbility(StaticStorm)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -741,8 +747,8 @@ end
 function X.ConsiderKineticStorm()
     if CanCastKineticStorm()
     then
-	    local nCastRange = J.GetProperCastRange(false, bot, KineticField:GetCastRange())
-        local nRadius = KineticField:GetSpecialValueInt('radius')
+	    local nCastRange = J.GetProperCastRange(false, bot, (KineticField ~= nil and not KineticField:IsNull() and KineticField:GetCastRange() or 0))
+        local nRadius = (KineticField ~= nil and not KineticField:IsNull() and KineticField:GetSpecialValueInt('radius') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -764,7 +770,7 @@ end
 
 function CanCastKineticStorm()
     if J.CanCastAbility(KineticField)
-    and StaticStorm:IsFullyCastable()
+    and J.CanCastAbility(StaticStorm)
     then
         local nManaCost = KineticField:GetManaCost() + StaticStorm:GetManaCost()
 

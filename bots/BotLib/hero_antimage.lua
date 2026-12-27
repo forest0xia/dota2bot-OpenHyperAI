@@ -100,6 +100,12 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Blink = bot:GetAbilityByName('antimage_blink')
+	CounterSpell = bot:GetAbilityByName('antimage_counterspell')
+	CounterSpellAlly = bot:GetAbilityByName('antimage_counterspell_ally')
+	BlinkFragment = bot:GetAbilityByName('antimage_mana_overload')
+	ManaVoid = bot:GetAbilityByName('antimage_mana_void')
+
 	botTarget = J.GetProperTarget(bot)
 
 	BlinkVoidDesire, BlinkVoidLocation, BlinkVoidTarget = X.ConsiderBlinkVoid()
@@ -153,7 +159,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderBlink()
-	if not Blink:IsFullyCastable()
+	if not J.CanCastAbility(Blink)
 	or bot:IsRooted()
 	or bot:HasModifier('modifier_bloodseeker_rupture')
 	then return BOT_ACTION_DESIRE_NONE end
@@ -169,14 +175,14 @@ function X.ConsiderBlink()
 	end
 
 	if (J.IsStunProjectileIncoming(bot, 600) or J.IsUnitTargetProjectileIncoming(bot, 400))
-	and not CounterSpell:IsFullyCastable()
+	and not J.CanCastAbility(CounterSpell)
     then
         return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), nCastRange)
     end
 
 	if not bot:HasModifier('modifier_sniper_assassinate')
 	and not bot:IsMagicImmune()
-	and not CounterSpell:IsFullyCastable()
+	and not J.CanCastAbility(CounterSpell)
 	then
 		if J.IsWillBeCastUnitTargetSpell(bot, 400)
 		then
@@ -387,7 +393,7 @@ function X.ConsiderBlink()
 end
 
 function X.ConsiderCounterSpell()
-	if not CounterSpell:IsFullyCastable()
+	if not J.CanCastAbility(CounterSpell)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -410,7 +416,7 @@ function X.ConsiderCounterSpell()
 end
 
 function X.ConsiderManaVoid()
-	if not ManaVoid:IsFullyCastable()
+	if not J.CanCastAbility(ManaVoid)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -526,7 +532,7 @@ function X.ConsiderBlinkFragment()
 	if not bot:HasScepter()
 	or not BlinkFragment
 	or not BlinkFragment:IsTrained()
-	or not BlinkFragment:IsFullyCastable()
+	or not J.CanCastAbility(BlinkFragment)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -595,8 +601,8 @@ function X.ConsiderBlinkFragment()
 end
 
 function X.ConsiderBlinkVoid()
-	if not Blink:IsFullyCastable()
-	or not ManaVoid:IsFullyCastable()
+	if not J.CanCastAbility(Blink)
+	or not J.CanCastAbility(ManaVoid)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0, nil
 	end

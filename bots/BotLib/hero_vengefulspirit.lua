@@ -136,6 +136,10 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	MagicMissile = bot:GetAbilityByName('vengefulspirit_magic_missile')
+	WaveOfTerror = bot:GetAbilityByName('vengefulspirit_wave_of_terror')
+	NetherSwap = bot:GetAbilityByName('vengefulspirit_nether_swap')
+
     botTarget = J.GetProperTarget(bot)
 
     NetherSwapDesire, NetherSwapTarget = X.ConsiderNetherSwap()
@@ -161,7 +165,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderMagicMissile()
-    if not MagicMissile:IsFullyCastable()
+    if not J.CanCastAbility(MagicMissile)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -344,7 +348,7 @@ function X.ConsiderMagicMissile()
 end
 
 function X.ConsiderWaveOfTerror()
-    if not WaveOfTerror:IsFullyCastable()
+    if not J.CanCastAbility(WaveOfTerror)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -528,7 +532,7 @@ function X.ConsiderWaveOfTerror()
 end
 
 function X.ConsiderNetherSwap()
-    if not NetherSwap:IsFullyCastable()
+    if not J.CanCastAbility(NetherSwap)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

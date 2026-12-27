@@ -166,6 +166,10 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	VenomousGale = bot:GetAbilityByName('venomancer_venomous_gale')
+	PlagueWard = bot:GetAbilityByName('venomancer_plague_ward')
+	NoxiousPlague = bot:GetAbilityByName('venomancer_noxious_plague')
+
     botTarget = J.GetProperTarget(bot)
 
     NoxiousPlagueDesire, NoxiousPlagueTarget = X.ConsiderNoxiousPlague()

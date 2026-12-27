@@ -233,6 +233,13 @@ local C3Delay = 1.95 --2.0MAX 0.4 + 0.4 + 1.6 - 0.4
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityE2 = bot:GetAbilityByName( 'kunkka_return' )
+	kunkka_tidal_wave = bot:GetAbilityByName( 'kunkka_tidal_wave' )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+
 	if not bot:IsAlive()
 	then
 		Combo1Time = 0
@@ -252,8 +259,8 @@ function X.SkillsComplement()
 
 
 	--三连的最后一下
-	if abilityE2:IsHidden() == false
-		and abilityE2:IsFullyCastable()
+	if (abilityE2 == nil or abilityE2:IsNull() or abilityE2:IsHidden()) == false
+		and J.CanCastAbility(abilityE2)
 		and ( ( Combo3Time ~= 0 and DotaTime() >= Combo3Time + C3Delay )
 			or ( Combo1Time ~= 0 and DotaTime() >= Combo1Time + C1Delay )
 			or ( Combo2Time ~= 0 and DotaTime() >= Combo2Time + C2Delay ) )
@@ -265,8 +272,8 @@ function X.SkillsComplement()
 		return
 	end
 
-	if abilityE2:IsHidden() == true
-		or abilityE:IsFullyCastable()
+	if (abilityE2 == nil or abilityE2:IsNull() or abilityE2:IsHidden()) == true
+		or J.CanCastAbility(abilityE)
 	then
 		Combo1Time = 0
 		Combo2Time = 0
@@ -404,9 +411,9 @@ end
 --X船水
 function X.ConsiderCombo1()
 
-	if not abilityQ:IsFullyCastable()
-		or not abilityE:IsFullyCastable()
-		or not abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityQ)
+		or not J.CanCastAbility(abilityE)
+		or not J.CanCastAbility(abilityR)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -440,7 +447,7 @@ end
 --X船
 function X.ConsiderCombo2()
 
-	if not abilityR:IsFullyCastable() or not abilityE:IsFullyCastable()
+	if not J.CanCastAbility(abilityR) or not J.CanCastAbility(abilityE)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil, {}
 	end
@@ -472,7 +479,7 @@ end
 
 --X水
 function X.ConsiderCombo3()
-	if not abilityQ:IsFullyCastable() or not abilityE:IsFullyCastable() or abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityQ) or not J.CanCastAbility(abilityE) or J.CanCastAbility(abilityR)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil, {}
 	end
@@ -552,7 +559,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable()
+	if not J.CanCastAbility(abilityQ)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -569,8 +576,8 @@ function X.ConsiderQ()
 		end
 	end
 
-	if abilityE:GetLevel() >= 3
-		and abilityE:IsFullyCastable()
+	if (abilityE ~= nil and not abilityE:IsNull() and abilityE:GetLevel() or 0) >= 3
+		and J.CanCastAbility(abilityE)
 		and bot:GetMana() > 160
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
@@ -618,9 +625,9 @@ end
 
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable()
-		or abilityQ:IsFullyCastable()
-		or abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityE)
+		or J.CanCastAbility(abilityQ)
+		or J.CanCastAbility(abilityR)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -660,7 +667,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() or abilityE:IsFullyCastable() then
+	if not J.CanCastAbility(abilityR) or J.CanCastAbility(abilityE) then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
@@ -710,7 +717,7 @@ function X.ConsiderW()
 
 	if not J.IsRunning( bot )
 		or abilityW == nil
-		or not abilityW:IsFullyCastable()
+		or not J.CanCastAbility(abilityW)
 	then return 0 end
 
 	local npcTarget = J.GetProperTarget( bot )
@@ -767,8 +774,8 @@ end
 
 function X.ConsiderAS()
 
-	if not kunkka_tidal_wave:IsTrained()
-		or not kunkka_tidal_wave:IsFullyCastable() 
+	if (kunkka_tidal_wave == nil or kunkka_tidal_wave:IsNull() or not kunkka_tidal_wave:IsTrained())
+		or not J.CanCastAbility(kunkka_tidal_wave) 
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end

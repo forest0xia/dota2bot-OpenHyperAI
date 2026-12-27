@@ -236,6 +236,13 @@ modifier_warlock_golem_permanent_immolation_debuff
 
 
 function X.SkillsComplement()
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent2 = bot:GetAbilityByName( sTalentList[2] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
+
 	X.WarlockShouldMove()
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -329,9 +336,9 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE, nil	end
+	if not J.CanCastAbility(abilityR) then return BOT_ACTION_DESIRE_NONE, nil	end
 
-	if abilityQ:IsFullyCastable()
+	if J.CanCastAbility(abilityQ)
 		and bot:GetMana() >= ( abilityQ:GetManaCost() + abilityR:GetManaCost() )
 		and nHP > 0.5
 	then
@@ -376,12 +383,12 @@ end
 
 function X.ConsiderRFR()
 
-	if not abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityR)
 		or abilityRef == nil
 		or not abilityRef:IsFullyCastable()
 	then return BOT_ACTION_DESIRE_NONE, nil end
 
-	if abilityQ:IsFullyCastable()
+	if J.CanCastAbility(abilityQ)
 		and bot:GetMana() >= ( abilityQ:GetManaCost() + abilityR:GetManaCost() )
 		and nHP > 0.5
 	then
@@ -418,11 +425,11 @@ end
 
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE, nil end
+	if not J.CanCastAbility(abilityE) then return BOT_ACTION_DESIRE_NONE, nil end
 
-	if abilityR:IsFullyCastable()
-		or abilityQ:IsFullyCastable()
-		or abilityW:IsFullyCastable()
+	if J.CanCastAbility(abilityR)
+		or J.CanCastAbility(abilityQ)
+		or J.CanCastAbility(abilityW)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -461,14 +468,14 @@ end
 local lastCheck = -90
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() then	return BOT_ACTION_DESIRE_NONE, nil	end
+	if not J.CanCastAbility(abilityW) then	return BOT_ACTION_DESIRE_NONE, nil	end
 
 	local nCastRange = abilityW:GetCastRange() + 50 + aetherRange
 	local nCastPoint = abilityW:GetCastPoint()
 	local manaCost = abilityW:GetManaCost()
 	local nRadius = 0
 
-	if talent6:IsTrained() then nRadius = 250 end
+	if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) then nRadius = 250 end
 
 	if DotaTime() >= lastCheck + 0.5 then
 		local weakest = nil
@@ -496,7 +503,7 @@ function X.ConsiderW()
 	if J.IsInTeamFight( bot, 1200 )
 	then
 
-		if talent6:IsTrained() and false
+		if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) and false
 		then
 			local locationAoE = bot:FindAoELocation( true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
 			if ( locationAoE.count >= 2 )
@@ -550,7 +557,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE, nil end
+	if not J.CanCastAbility(abilityQ) then return BOT_ACTION_DESIRE_NONE, nil end
 
 	local nCastRange = abilityQ:GetCastRange() + 50 + aetherRange
 	local nCastPoint = abilityQ:GetCastPoint()

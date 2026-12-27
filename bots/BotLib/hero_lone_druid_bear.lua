@@ -72,6 +72,9 @@ local hEnemyList, hAllyList, botTarget, distanceFromHero
 
 function X.SkillsComplement()
 
+    abilityQ = bear:GetAbilityByName('lone_druid_spirit_bear_return')
+    SavageRoar = bear:GetAbilityByName('lone_druid_savage_roar_bear')
+
     if J.CanNotUseAbility(bear) or bear:IsInvisible() then return end
 
     SummonDruid = bear:GetAbilityByName('lone_druid_spirit_bear_summon_druid')
@@ -79,7 +82,7 @@ function X.SkillsComplement()
     and not SummonDruid:IsNull()
     and not SummonDruid:IsHidden()
     and SummonDruid:IsActivated()
-    and SummonDruid:IsFullyCastable()
+    and J.CanCastAbility(SummonDruid)
     then
         bear:Action_UseAbility(SummonDruid)
         return
@@ -137,7 +140,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderQ()
-    if abilityQ == nil or not abilityQ:IsFullyCastable() or bear:IsRooted() then return 0 end
+    if abilityQ == nil or not J.CanCastAbility(abilityQ) or bear:IsRooted() then return 0 end
     local hero = Utils.GetLoneDruid(bear).hero
     if hero == nil or hero:IsNull() or not hero:IsAlive() then return 0 end
 
@@ -169,7 +172,7 @@ function X.ConsiderQ()
 end
 
 function X.ConsiderSavageRoar()
-    if SavageRoar == nil or not SavageRoar:IsFullyCastable() then return 0 end
+    if SavageRoar == nil or not J.CanCastAbility(SavageRoar) then return 0 end
 
     local nRadius = SavageRoar:GetSpecialValueInt('radius')
     if nRadius <= 0 then nRadius = 375 end

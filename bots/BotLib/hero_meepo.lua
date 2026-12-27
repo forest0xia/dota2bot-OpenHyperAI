@@ -214,7 +214,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderEarthBind()
-    if not EarthBind:IsFullyCastable()
+    if not J.CanCastAbility(EarthBind)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -338,7 +338,7 @@ function X.ConsiderEarthBind()
 end
 
 function X.ConsiderPoof()
-    if not Poof:IsFullyCastable()
+    if not J.CanCastAbility(Poof)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -647,8 +647,8 @@ function X.ConsiderPoof()
 end
 
 function X.ConsiderDig()
-    if not Dig:IsTrained()
-    or not Dig:IsFullyCastable()
+    if (Dig == nil or Dig:IsNull() or not Dig:IsTrained())
+    or not J.CanCastAbility(Dig)
     then
         return BOT_ACTION_DESIRE_NONE
     end

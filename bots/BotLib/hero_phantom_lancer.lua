@@ -149,6 +149,13 @@ local boostRange = 0
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent4 = bot:GetAbilityByName( sTalentList[4] )
+	talent5 = bot:GetAbilityByName( sTalentList[5] )
+
 	if J.CanNotUseAbility( bot )
 		or bot:IsInvisible()
 		or bot:HasModifier( 'modifier_phantom_lancer_phantom_edge_boost' )
@@ -166,9 +173,9 @@ function X.SkillsComplement()
 	hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 1600 )
 
 
-	if abilityE:IsTrained() then boostRange = abilityE:GetSpecialValueInt( "max_distance" ) end
+	if (abilityE ~= nil and not abilityE:IsNull() and abilityE:IsTrained()) then boostRange = abilityE:GetSpecialValueInt( "max_distance" ) end
 --	if talent4:IsTrained() then talent4Damage = talent4:GetSpecialValueInt( "value" ) end
-	if talent5:IsTrained() then boostRange = boostRange + talent5:GetSpecialValueInt( "value" ) end
+	if (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) then boostRange = boostRange + talent5:GetSpecialValueInt( "value" ) end
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
 
@@ -211,7 +218,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityR)
 		or not bot:HasScepter()
 		or true
 	then
@@ -242,7 +249,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -413,7 +420,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() or bot:DistanceFromFountain() < 600 then return 0 end
+	if not J.CanCastAbility(abilityW) or bot:DistanceFromFountain() < 600 then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange

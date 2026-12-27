@@ -135,6 +135,13 @@ local IceBlastReleaseLocation
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	ColdFeet = bot:GetAbilityByName('ancient_apparition_cold_feet')
+	IceVortex = bot:GetAbilityByName('ancient_apparition_ice_vortex')
+	ChillingTouch = bot:GetAbilityByName('ancient_apparition_chilling_touch')
+	IceBlast = bot:GetAbilityByName('ancient_apparition_ice_blast')
+	IceBlastRelease = bot:GetAbilityByName('ancient_apparition_ice_blast_release')
+	ColdFeetAoETalent = bot:GetAbilityByName('special_bonus_unique_ancient_apparition_7')
+
     IceBlastReleaseDesire = X.ConsiderIceBlastRelease()
     if IceBlastReleaseDesire > 0
     then
@@ -160,10 +167,10 @@ function X.SkillsComplement()
     ColdFeetDesire, ColdFeetTarget = X.ConsiderColdFeet()
     if ColdFeetDesire > 0
     then
-        if ColdFeetAoETalent:IsTrained()
+        if (ColdFeetAoETalent ~= nil and not ColdFeetAoETalent:IsNull() and ColdFeetAoETalent:IsTrained())
         then
             local nAoERadius = 450
-            local nCastRange = J.GetProperCastRange(false, bot, ColdFeet:GetCastRange())
+            local nCastRange = J.GetProperCastRange(false, bot, (ColdFeet ~= nil and not ColdFeet:IsNull() and ColdFeet:GetCastRange() or 0))
             local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nAoERadius, 0, 0)
 
             if nLocationAoE.count >= 2
@@ -188,7 +195,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderColdFeet()
-    if not ColdFeet:IsFullyCastable()
+    if not J.CanCastAbility(ColdFeet)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -301,7 +308,7 @@ function X.ConsiderColdFeet()
 end
 
 function X.ConsiderIceVortex()
-    if not IceVortex:IsFullyCastable()
+    if not J.CanCastAbility(IceVortex)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -410,7 +417,7 @@ function X.ConsiderIceVortex()
 end
 
 function X.ConsiderChillingTouch()
-    if not ChillingTouch:IsFullyCastable()
+    if not J.CanCastAbility(ChillingTouch)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -538,7 +545,7 @@ function X.ConsiderChillingTouch()
 end
 
 function X.ConsiderIceBlast()
-    if not IceBlast:IsFullyCastable()
+    if not J.CanCastAbility(IceBlast)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -583,8 +590,8 @@ function X.ConsiderIceBlast()
 end
 
 function X.ConsiderIceBlastRelease()
-    if IceBlastRelease:IsHidden()
-    or not IceBlastRelease:IsFullyCastable()
+    if (IceBlastRelease == nil or IceBlastRelease:IsNull() or IceBlastRelease:IsHidden())
+    or not J.CanCastAbility(IceBlastRelease)
     then
         return BOT_ACTION_DESIRE_NONE
     end

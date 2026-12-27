@@ -130,6 +130,11 @@ local AstralStepDesire, AstralStepLocation
 local RemnantCastTime = -100
 
 function X.SkillsComplement()
+    AetherRemnant = bot:GetAbilityByName( "void_spirit_aether_remnant" )
+    Dissimilate = bot:GetAbilityByName( "void_spirit_dissimilate" )
+    ResonantPulse = bot:GetAbilityByName( "void_spirit_resonant_pulse" )
+    AstralStep = bot:GetAbilityByName( "void_spirit_astral_step" )
+
     if J.CanNotUseAbility(bot)
 	or bot:NumQueuedActions() > 0
 	then
@@ -177,7 +182,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderAetherRemnant()
-    if not AetherRemnant:IsFullyCastable()
+    if not J.CanCastAbility(AetherRemnant)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -252,7 +257,7 @@ function X.ConsiderAetherRemnant()
 end
 
 function X.ConsiderDissimilate()
-    if not Dissimilate:IsFullyCastable()
+    if not J.CanCastAbility(Dissimilate)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -307,7 +312,7 @@ function X.ConsiderDissimilate()
 end
 
 function X.ConsiderResonantPulse()
-    if not ResonantPulse:IsFullyCastable()
+    if not J.CanCastAbility(ResonantPulse)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -428,7 +433,7 @@ function X.ConsiderResonantPulse()
 end
 
 function X.ConsiderAstralStep()
-	if not AstralStep:IsFullyCastable()
+	if not J.CanCastAbility(AstralStep)
 	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0

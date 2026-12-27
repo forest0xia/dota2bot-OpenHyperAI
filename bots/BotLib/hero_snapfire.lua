@@ -118,6 +118,13 @@ local MortimerKissesDesire, MortimerKissesLocation
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	ScatterBlast = bot:GetAbilityByName('snapfire_scatterblast')
+	FiresnapCookie = bot:GetAbilityByName('snapfire_firesnap_cookie')
+	LilShredder = bot:GetAbilityByName('snapfire_lil_shredder')
+	GobbleUp = bot:GetAbilityByName('snapfire_gobble_up')
+	SpitOut = bot:GetAbilityByName('snapfire_spit_creep')
+	MortimerKisses = bot:GetAbilityByName('snapfire_mortimer_kisses')
+
     MortimerKissesDesire, MortimerKissesLocation = X.ConsiderMortimerKisses()
     if MortimerKissesDesire > 0
     then
@@ -162,7 +169,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderScatterBlast()
-    if not ScatterBlast:IsFullyCastable()
+    if not J.CanCastAbility(ScatterBlast)
     or bot:HasModifier('modifier_snapfire_mortimer_kisses')
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -363,7 +370,7 @@ function X.ConsiderScatterBlast()
 end
 
 function X.ConsiderFiresnapCookie()
-    if not FiresnapCookie:IsFullyCastable()
+    if not J.CanCastAbility(FiresnapCookie)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -533,7 +540,7 @@ function X.ConsiderFiresnapCookie()
 end
 
 function X.ConsiderLilShredder()
-    if not LilShredder:IsFullyCastable()
+    if not J.CanCastAbility(LilShredder)
     or bot:HasModifier('modifier_snapfire_mortimer_kisses')
     then
         return BOT_ACTION_DESIRE_NONE
@@ -630,7 +637,7 @@ function X.ConsiderLilShredder()
 end
 
 function X.ConsiderMortimerKisses()
-    if not MortimerKisses:IsFullyCastable()
+    if not J.CanCastAbility(MortimerKisses)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -684,14 +691,14 @@ end
 
 function X.ConsiderGobbleUp()
     if not bot:HasScepter()
-    or not GobbleUp:IsFullyCastable()
+    or not J.CanCastAbility(GobbleUp)
     or bot:HasModifier('modifier_snapfire_mortimer_kisses')
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
 	local nCastRange = J.GetProperCastRange(false, bot, GobbleUp:GetCastRange())
-    local nSpitRange = J.GetProperCastRange(false, bot, MortimerKisses:GetCastRange())
+    local nSpitRange = J.GetProperCastRange(false, bot, (MortimerKisses ~= nil and not MortimerKisses:IsNull() and MortimerKisses:GetCastRange() or 0))
     local botTarget = J.GetProperTarget(bot)
 
 	if J.IsGoingOnSomeone(bot)
@@ -748,13 +755,13 @@ function X.ConsiderGobbleUp()
 end
 
 function X.ConsiderSpitOut()
-    if not SpitOut:IsFullyCastable()
+    if not J.CanCastAbility(SpitOut)
     or not bot:HasModifier('modifier_snapfire_gobble_up_belly_has_unit')
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-	local nSpitRange = J.GetProperCastRange(false, bot, MortimerKisses:GetCastRange())
+	local nSpitRange = J.GetProperCastRange(false, bot, (MortimerKisses ~= nil and not MortimerKisses:IsNull() and MortimerKisses:GetCastRange() or 0))
     local botTarget = J.GetProperTarget(bot)
 
 	if J.IsGoingOnSomeone(bot)

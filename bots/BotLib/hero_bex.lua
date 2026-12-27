@@ -524,7 +524,7 @@ function X.SkillsComplement()
 	local shriekDesire, shriekLoc = X.ConsiderShriekCone()
 	if shriekDesire > 0 and shriekLoc ~= nil then
 		-- Guard against R transform cast-point race: never queue POINT Shriek if R is winding up or Shriek already flipped to NO_TARGET
-		local sBeh = Shriek ~= nil and Shriek:GetBehavior() or 0
+		local sBeh = Shriek ~= nil and not Shriek:IsNull() and Shriek:GetBehavior() or 0
 		local isNoTargetShriek = ( type(sBeh) == "number" and bit.band( sBeh, ABILITY_BEHAVIOR_NO_TARGET ) ~= 0 )
 		if ( HowlingMass == nil or not HowlingMass:IsInAbilityPhase() ) and not isNoTargetShriek then
 			J.SetQueuePtToINT( bot, false )

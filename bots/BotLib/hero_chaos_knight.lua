@@ -188,6 +188,12 @@ local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityD = bot:GetAbilityByName( 'chaos_knight_armageddon' )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	botTarget = J.GetProperTarget( bot )
@@ -254,7 +260,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE end
+	if not J.CanCastAbility(abilityQ) then return BOT_ACTION_DESIRE_NONE end
 
 	local nCastRange = abilityQ:GetCastRange()
 	local nCastPoint = abilityQ:GetCastPoint()
@@ -380,13 +386,13 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() or bot:IsRooted() then return BOT_ACTION_DESIRE_NONE end
+	if not J.CanCastAbility(abilityW) or bot:IsRooted() then return BOT_ACTION_DESIRE_NONE end
 
 	local nCastRange = abilityW:GetCastRange()
 	local nCastPoint = abilityW:GetCastPoint()
 	local nSkillLV = abilityW:GetLevel()
 	local nDamage = 0
-	local bIgnoreMagicImmune = talent6 ~= nil and talent6:IsTrained()
+	local bIgnoreMagicImmune = talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()
 
 	local nEnemysHeroesInCastRange = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
@@ -456,7 +462,7 @@ function X.ConsiderW()
 		and J.GetHP(botTarget) > 0.5
 		and J.IsAttacking(bot)
 		and (J.IsEarlyGame() or J.IsMidGame())
-		and J.GetManaAfter(abilityR:GetManaCost()) > 0.35
+		and J.GetManaAfter((abilityR ~= nil and not abilityR:IsNull() and abilityR:GetManaCost() or 0)) > 0.35
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
@@ -480,14 +486,14 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() or bot:DistanceFromFountain() < 500 then return BOT_ACTION_DESIRE_NONE end
+	if not J.CanCastAbility(abilityR) or bot:DistanceFromFountain() < 500 then return BOT_ACTION_DESIRE_NONE end
 
 	local nNearbyAllyHeroes = J.GetAlliesNearLoc( bot:GetLocation(), 1200 )
 	local nNearbyEnemyHeroes = J.GetEnemyList( bot, 1600 )
 	local nNearbyEnemyTowers = bot:GetNearbyTowers( 700, true )
 	local nNearbyEnemyBarracks = bot:GetNearbyBarracks( 400, true )
 	local nNearbyAlliedCreeps = bot:GetNearbyLaneCreeps( 1000, false )
-	local nCastRange = abilityW:IsFullyCastable() and 1200 or 900
+	local nCastRange = J.CanCastAbility(abilityW) and 1200 or 900
 
 	-- if #nNearbyAllyHeroes + #nNearbyEnemyHeroes >= 3
 		-- and  #hEnemyHeroList - #nNearbyAllyHeroes <= 2

@@ -202,6 +202,11 @@ if bot.shouldBlink == nil then bot.shouldBlink = false end
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Telekinesis = bot:GetAbilityByName('rubick_telekinesis')
+	TelekinesisLand = bot:GetAbilityByName('rubick_telekinesis_land')
+	FadeBolt = bot:GetAbilityByName('rubick_fade_bolt')
+	SpellSteal = bot:GetAbilityByName('rubick_spell_steal')
+
     -- if Rubick is in good health condition and is casting an ability with some enmey still nearby, don't consider any other spells.
     if J.GetHP(bot) > 0.3
     and not J.IsRetreating(bot)
@@ -261,8 +266,8 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderTelekinesis()
-    if Telekinesis:IsHidden()
-    or not Telekinesis:IsFullyCastable()
+    if (Telekinesis == nil or Telekinesis:IsNull() or Telekinesis:IsHidden())
+    or not J.CanCastAbility(Telekinesis)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -411,13 +416,13 @@ function X.ConsiderTelekinesis()
 end
 
 function X.ConsiderTelekinesisLand()
-    if TelekinesisLand:IsHidden()
-    or not TelekinesisLand:IsFullyCastable()
+    if (TelekinesisLand == nil or TelekinesisLand:IsNull() or TelekinesisLand:IsHidden())
+    or not J.CanCastAbility(TelekinesisLand)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nDistance = Telekinesis ~= nil and Telekinesis:GetSpecialValueInt('max_land_distance') or 0
+    local nDistance = Telekinesis ~= nil and not Telekinesis:IsNull() and Telekinesis:GetSpecialValueInt('max_land_distance') or 0
     if nDistance <= 0 then nDistance = 375 end
 
     local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
@@ -489,7 +494,7 @@ function X.ConsiderTelekinesisLand()
 end
 
 function X.ConsiderFadeBolt()
-    if not FadeBolt:IsFullyCastable()
+    if not J.CanCastAbility(FadeBolt)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -716,7 +721,7 @@ end
 function X.ConsiderStolenSpell1()
     if StolenSpell1 == nil
     or StolenSpell1:GetName() == 'rubick_empty1'
-    or not StolenSpell1:IsFullyCastable()
+    or not J.CanCastAbility(StolenSpell1)
     then
         return false
     end
@@ -727,7 +732,7 @@ end
 function X.ConsiderStolenSpell2()
     if StolenSpell2 == nil
     or StolenSpell2:GetName() == 'rubick_empty2'
-    or not StolenSpell2:IsFullyCastable()
+    or not J.CanCastAbility(StolenSpell2)
     then
         return false
     end
@@ -736,25 +741,25 @@ function X.ConsiderStolenSpell2()
 end
 
 function X.ConsiderSpellSteal()
-    if not SpellSteal:IsFullyCastable()
+    if not J.CanCastAbility(SpellSteal)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
     if DotaTime() - lastTimeStealSpell < 60 then
         -- or low cd high dmg spells
-        if StolenSpell1 ~= nil and StolenSpell1:IsFullyCastable() and StolenSpell1:IsUltimate() and not bot:HasScepter() then
+        if StolenSpell1 ~= nil and J.CanCastAbility(StolenSpell1) and StolenSpell1:IsUltimate() and not bot:HasScepter() then
             return BOT_ACTION_DESIRE_NONE, nil
         end
-        if StolenSpell2 ~= nil and StolenSpell2:IsFullyCastable() and StolenSpell2:IsUltimate() then
+        if StolenSpell2 ~= nil and J.CanCastAbility(StolenSpell2) and StolenSpell2:IsUltimate() then
             return BOT_ACTION_DESIRE_NONE, nil
         end
     end
-    if StolenSpell1 ~= nil and StolenSpell1:GetCooldownTimeRemaining() < 5
-        and math.max(StolenSpell1:GetAbilityDamage() or 0, StolenSpell1:GetSpecialValueInt('damage') or 0) >= 280 then
+    if StolenSpell1 ~= nil and not StolenSpell1:IsNull() and StolenSpell1:GetCooldownTimeRemaining() < 5
+        and math.max((StolenSpell1 ~= nil and not StolenSpell1:IsNull() and StolenSpell1:GetAbilityDamage() or 0) or 0, StolenSpell1:GetSpecialValueInt('damage') or 0) >= 280 then
         return BOT_ACTION_DESIRE_NONE, nil
     end
-    if StolenSpell2 ~= nil and StolenSpell2:GetCooldownTimeRemaining() < 5
-        and math.max(StolenSpell2:GetAbilityDamage() or 0, StolenSpell2:GetSpecialValueInt('damage') or 0) >= 280 then
+    if StolenSpell2 ~= nil and not StolenSpell2:IsNull() and StolenSpell2:GetCooldownTimeRemaining() < 5
+        and math.max((StolenSpell2 ~= nil and not StolenSpell2:IsNull() and StolenSpell2:GetAbilityDamage() or 0) or 0, StolenSpell2:GetSpecialValueInt('damage') or 0) >= 280 then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 

@@ -173,6 +173,12 @@ local botTarget
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    ShackleShot = bot:GetAbilityByName('windrunner_shackleshot')
+    Powershot = bot:GetAbilityByName('windrunner_powershot')
+    Windrun = bot:GetAbilityByName('windrunner_windrun')
+    GaleForce = bot:GetAbilityByName('windrunner_gale_force')
+    FocusFire = bot:GetAbilityByName('windrunner_focusfire')
+
     botTarget = J.GetProperTarget(bot)
 
     ShackleShotDesire, ShackleShotTarget = X.ConsiderShackleShot()

@@ -141,6 +141,10 @@ local botTarget
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+
 	J.ConsiderForMkbDisassembleMask( bot )
 	X.SvenConsiderTarget()
 
@@ -192,7 +196,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nCastRange = abilityQ:GetCastRange()
 	
@@ -502,7 +506,7 @@ end
 
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable()
+	if not J.CanCastAbility(abilityE)
 		or ( #hEnemyHeroList == 0 and nHP > 0.2 )
 	then
 		return 0
@@ -569,7 +573,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityR)
 	then
 		return 0
 	end

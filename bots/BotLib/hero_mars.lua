@@ -654,9 +654,9 @@ end
 function X.ConsiderSpearToAlly()
     if X.CanSpearToAlly()
     then
-		local nCastRange = SpearOfMars:GetCastRange()
-		local nCastPoint = SpearOfMars:GetCastPoint()
-		local nSpeed = SpearOfMars:GetSpecialValueInt('spear_speed')
+		local nCastRange = (SpearOfMars ~= nil and not SpearOfMars:IsNull() and SpearOfMars:GetCastRange() or 0)
+		local nCastPoint = (SpearOfMars ~= nil and not SpearOfMars:IsNull() and SpearOfMars:GetCastPoint() or 0)
+		local nSpeed = (SpearOfMars ~= nil and not SpearOfMars:IsNull() and SpearOfMars:GetSpecialValueInt('spear_speed') or 0)
 
 		if J.IsGoingOnSomeone(bot) then
 			if  J.IsValidTarget(botTarget)

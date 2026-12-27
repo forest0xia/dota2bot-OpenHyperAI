@@ -178,6 +178,15 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+	talent2 = bot:GetAbilityByName( sTalentList[2] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
+	SaltwaterShiv = bot:GetAbilityByName('slark_saltwater_shiv')
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
@@ -264,7 +273,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange()
@@ -392,7 +401,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetSpecialValueInt( 'pounce_distance' )
@@ -465,8 +474,8 @@ end
 function X.ConsiderAS()
 
 
-	if not abilityAS:IsTrained() 
-		or not abilityAS:IsFullyCastable() 
+	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained()) 
+		or not J.CanCastAbility(abilityAS) 
 		or bot:HasModifier( "modifier_slark_shadow_dance" )
 		or nHP > 0.85
 	then return 0 end
@@ -527,7 +536,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() or nHP > 0.8 then return 0 end
+	if not J.CanCastAbility(abilityR) or nHP > 0.8 then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange()

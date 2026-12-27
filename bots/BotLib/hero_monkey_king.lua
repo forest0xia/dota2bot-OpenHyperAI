@@ -141,6 +141,14 @@ local WukongsCommandDesire, WukongsCommandLocation
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    BoundlessStrike = bot:GetAbilityByName('monkey_king_boundless_strike')
+    TreeDance = bot:GetAbilityByName('monkey_king_tree_dance')
+    PrimalSpring = bot:GetAbilityByName('monkey_king_primal_spring')
+    SpringEarly = bot:GetAbilityByName('monkey_king_primal_spring_early')
+    Mischief = bot:GetAbilityByName('monkey_king_mischief')
+    RevertForm = bot:GetAbilityByName('monkey_king_untransform')
+    WukongsCommand = bot:GetAbilityByName('monkey_king_wukongs_command')
+
     WukongsCommandDesire, WukongsCommandLocation = X.ConsiderWukongsCommand()
     if WukongsCommandDesire > 0
     then
@@ -161,8 +169,8 @@ function X.SkillsComplement()
         bot:Action_ClearActions(false)
         bot:ActionQueue_UseAbility(Mischief)
 
-        if not RevertForm:IsHidden()
-        or RevertForm:IsFullyCastable()
+        if (RevertForm ~= nil and not RevertForm:IsNull() and not RevertForm:IsHidden())
+        or J.CanCastAbility(RevertForm)
         then
             bot:ActionQueue_Delay(0.2)
             bot:ActionQueue_UseAbility(RevertForm)
@@ -191,7 +199,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderBoundlessStrike()
-    if not BoundlessStrike:IsFullyCastable()
+    if not J.CanCastAbility(BoundlessStrike)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -424,7 +432,7 @@ function X.ConsiderBoundlessStrike()
 end
 
 function X.ConsiderTreeDance()
-    if not TreeDance:IsFullyCastable()
+    if not J.CanCastAbility(TreeDance)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -446,8 +454,8 @@ function X.ConsiderTreeDance()
 
 	if J.IsGoingOnSomeone(bot)
     and PrimalSpring ~= nil
-    and PrimalSpring:IsCooldownReady()
-    and bot:GetMana() >= PrimalSpring:GetManaCost()
+    and (PrimalSpring ~= nil and not PrimalSpring:IsNull() and PrimalSpring:IsCooldownReady())
+    and bot:GetMana() >= (PrimalSpring ~= nil and not PrimalSpring:IsNull() and PrimalSpring:GetManaCost() or 0)
 	then
         local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
 
@@ -528,8 +536,8 @@ function X.ConsiderTreeDance()
     if J.IsFarming(bot)
     and J.GetMP(bot) > 0.35
     and PrimalSpring ~= nil
-    and PrimalSpring:IsCooldownReady()
-    and bot:GetMana() >= PrimalSpring:GetManaCost()
+    and (PrimalSpring ~= nil and not PrimalSpring:IsNull() and PrimalSpring:IsCooldownReady())
+    and bot:GetMana() >= (PrimalSpring ~= nil and not PrimalSpring:IsNull() and PrimalSpring:GetManaCost() or 0)
     then
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
         if nNeutralCreeps ~= nil
@@ -576,8 +584,8 @@ function X.ConsiderTreeDance()
 end
 
 function X.ConsiderPrimalSpring()
-    if PrimalSpring:IsHidden()
-    or not PrimalSpring:IsFullyCastable()
+    if (PrimalSpring == nil or PrimalSpring:IsNull() or PrimalSpring:IsHidden())
+    or not J.CanCastAbility(PrimalSpring)
     or not PrimalSpring:IsActivated()
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -702,7 +710,7 @@ function X.ConsiderPrimalSpring()
 end
 
 function X.ConsiderMischief()
-    if not Mischief:IsFullyCastable()
+    if not J.CanCastAbility(Mischief)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -716,7 +724,7 @@ function X.ConsiderMischief()
 end
 
 function X.ConsiderWukongsCommand()
-    if not WukongsCommand:IsFullyCastable()
+    if not J.CanCastAbility(WukongsCommand)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end

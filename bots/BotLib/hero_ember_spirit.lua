@@ -134,6 +134,12 @@ local remnantActivateGap = 0.5
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    SearingChains = bot:GetAbilityByName( "ember_spirit_searing_chains" )
+    SleightOfFist = bot:GetAbilityByName( "ember_spirit_sleight_of_fist" )
+    FlameGuard = bot:GetAbilityByName( "ember_spirit_flame_guard" )
+    ActivateFireRemnant = bot:GetAbilityByName( "ember_spirit_activate_fire_remnant" )
+    FireRemnant = bot:GetAbilityByName( "ember_spirit_fire_remnant" )
+
 	SleightChainsDesire, SCLocation = X.ConsiderSleightChains()
 	if SleightChainsDesire > 0
 	then
@@ -162,10 +168,10 @@ function X.SkillsComplement()
 	then
 		bot:Action_UseAbilityOnLocation(FireRemnant, FireRemnantLocation)
 		remnantCastTime = DotaTime()
-		local nSpeed = bot:GetCurrentMovementSpeed() * (FireRemnant:GetSpecialValueInt('speed_multiplier') / 100)
+		local nSpeed = bot:GetCurrentMovementSpeed() * ((FireRemnant ~= nil and not FireRemnant:IsNull() and FireRemnant:GetSpecialValueInt('speed_multiplier') or 0) / 100)
 		if bot:HasScepter()
 		then
-			local nScepterMult = FireRemnant:GetSpecialValueFloat('scepter_speed_multiplier')
+			local nScepterMult = (FireRemnant ~= nil and not FireRemnant:IsNull() and FireRemnant:GetSpecialValueFloat('scepter_speed_multiplier') or 0)
 			if nScepterMult == nil or nScepterMult <= 0 then nScepterMult = 2 end
 			nSpeed = nSpeed * nScepterMult
 		end
@@ -196,7 +202,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderSearingChains()
-	if not SearingChains:IsFullyCastable()
+	if not J.CanCastAbility(SearingChains)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -303,7 +309,7 @@ function X.ConsiderSearingChains()
 end
 
 function X.ConsiderSleightOfFist()
-	if not SleightOfFist:IsFullyCastable()
+	if not J.CanCastAbility(SleightOfFist)
 	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -446,7 +452,7 @@ function X.ConsiderSleightOfFist()
 end
 
 function X.ConsiderFlameGuard()
-	if not FlameGuard:IsFullyCastable()
+	if not J.CanCastAbility(FlameGuard)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -514,7 +520,7 @@ function X.ConsiderFlameGuard()
 end
 
 function X.ConsiderActivateFireRemnant()
-	if not ActivateFireRemnant:IsFullyCastable()
+	if not J.CanCastAbility(ActivateFireRemnant)
 	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -592,8 +598,8 @@ function X.ConsiderActivateFireRemnant()
 end
 
 function X.ConsiderFireRemnant()
-	if not FireRemnant:IsFullyCastable()
-	or not ActivateFireRemnant:IsFullyCastable()
+	if not J.CanCastAbility(FireRemnant)
+	or not J.CanCastAbility(ActivateFireRemnant)
 	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -698,7 +704,7 @@ end
 function X.ConsiderSleightChains()
 	if CanDoSleightChains()
 	then
-		local nCastRange = SleightOfFist:GetCastRange()
+		local nCastRange = (SleightOfFist ~= nil and not SleightOfFist:IsNull() and SleightOfFist:GetCastRange() or 0)
 		local botTarget = J.GetProperTarget(bot)
 
 		if J.IsGoingOnSomeone(bot)
@@ -749,8 +755,8 @@ function X.ConsiderSleightChains()
 end
 
 function CanDoSleightChains()
-	if SleightOfFist:IsFullyCastable()
-    and SearingChains:IsFullyCastable()
+	if J.CanCastAbility(SleightOfFist)
+    and J.CanCastAbility(SearingChains)
     and not bot:IsRooted()
     then
         local manaCost = SleightOfFist:GetManaCost() + SearingChains:GetManaCost()

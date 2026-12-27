@@ -215,6 +215,14 @@ local castRDesire
 local nKeepMana, nMP, nHP, nLV, nInRangeEnemy, botTarget
 
 function X.SkillsComplement()
+	abilityZ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityX = bot:GetAbilityByName( sAbilityList[2] )
+	abilityC = bot:GetAbilityByName( sAbilityList[3] )
+	abilityN = bot:GetAbilityByName( sAbilityList[4] )
+	FeastOfSouls = bot:GetAbilityByName('nevermore_frenzy')
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent4 = bot:GetAbilityByName( sTalentList[4] )
+
 	if bot.invisUltCombo then return end
 
 	J.ConsiderTarget()
@@ -239,7 +247,7 @@ function X.SkillsComplement()
 	end
 
 	-- invis ult can be a good combo, dont use other spells yet.
-	if abilityR:IsFullyCastable()
+	if J.CanCastAbility(abilityR)
 	and J.Utils.IsTruelyInvisible(bot)
 	then return end
 
@@ -295,9 +303,9 @@ end
 
 function X.ConsiderN()
 
-	if not abilityN:IsTrained()
+	if (abilityN == nil or abilityN:IsNull() or not abilityN:IsTrained())
 		or abilityN:IsPassive()
-		or not abilityN:IsFullyCastable()
+		or not J.CanCastAbility(abilityN)
 		or bot:IsDisarmed()
 		or abilityN:GetAutoCastState()
 	then
@@ -317,7 +325,7 @@ end
 
 function X.ConsiderR()
 	-- the ult can be used for dealing with dmg or retreating like when hp is low.
-	if not abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityR)
 	then
 		return 0
 	end
@@ -377,7 +385,7 @@ end
 
 function X.Consider( nAbility, nDistance )
 
-	if not nAbility:IsFullyCastable() then
+	if not J.CanCastAbility(nAbility) then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
@@ -388,7 +396,7 @@ function X.Consider( nAbility, nDistance )
 	local nSkillLV	 = nAbility:GetLevel()
 	local nDamage	 = 20 + 70 * nSkillLV
 	
-	if talent4:IsTrained() then nDamage = nDamage + talent4:GetSpecialValueInt( "value" ) end
+	if (talent4 ~= nil and not talent4:IsNull() and talent4:IsTrained()) then nDamage = nDamage + talent4:GetSpecialValueInt( "value" ) end
 	
 	local nBonus	 = nAbility:GetSpecialValueInt( 'stack_bonus_damage' )
 	local keyWord	 = "ranged"
@@ -493,7 +501,7 @@ function X.Consider( nAbility, nDistance )
 end
 
 function X.ConsiderFeastOfSouls()
-	if not FeastOfSouls:IsFullyCastable()
+	if not J.CanCastAbility(FeastOfSouls)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end

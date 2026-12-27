@@ -141,7 +141,7 @@ local aetherRange = 0
 
 local function IsPressTheAttackPointTargeted()
 	if abilityW == nil or bit == nil or ABILITY_BEHAVIOR_POINT == nil then return false end
-	local wBeh = abilityW:GetBehavior()
+	local wBeh = (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetBehavior() or 0)
 	return type( wBeh ) == "number" and bit.band( wBeh, ABILITY_BEHAVIOR_POINT ) ~= 0
 end
 
@@ -157,6 +157,11 @@ end
 
 
 function X.SkillsComplement()
+
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -182,14 +187,14 @@ function X.SkillsComplement()
 
 		bot:Action_ClearActions( false )
 
-		local nRemainingMana = bot:GetMana() - abilityR:GetManaCost()
+		local nRemainingMana = bot:GetMana() - (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetManaCost() or 0)
 		local bInterruptChanneling = castRTarget ~= nil and castRTarget:IsChanneling()
 
 		if not bInterruptChanneling
 		then
 			--释放强攻给自己
-			if abilityW:IsTrained()
-				and abilityW:IsFullyCastable()
+			if (abilityW ~= nil and not abilityW:IsNull() and abilityW:IsTrained())
+				and J.CanCastAbility(abilityW)
 				and not bot:IsMagicImmune()
 				and nRemainingMana >= abilityW:GetManaCost()
 			then
@@ -198,8 +203,8 @@ function X.SkillsComplement()
 			end
 
 			--释放压倒性优势获取攻速和护盾
-			if abilityQ:IsTrained()
-				and abilityQ:IsFullyCastable()
+			if (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:IsTrained())
+				and J.CanCastAbility(abilityQ)
 				and J.IsInRange( bot, castRTarget, 450 )
 				and nRemainingMana >= abilityQ:GetManaCost()
 			then
@@ -254,7 +259,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nRadius = abilityQ:GetSpecialValueInt( 'radius' )
@@ -390,7 +395,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange()
@@ -481,7 +486,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange()

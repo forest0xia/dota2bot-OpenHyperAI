@@ -144,6 +144,14 @@ local Chakram1CastTime = 0
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	WhirlingDeath = bot:GetAbilityByName( 'shredder_whirling_death' )
+	TimberChain = bot:GetAbilityByName( 'shredder_timber_chain' )
+	ReactiveArmor = bot:GetAbilityByName( 'shredder_reactive_armor' )
+	Chakram = bot:GetAbilityByName( 'shredder_chakram' )
+	ChakramReturn = bot:GetAbilityByName( 'shredder_return_chakram' )
+	Flamethrower = bot:GetAbilityByName( 'shredder_flamethrower' )
+	TwistedChakram = bot:GetAbilityByName( 'shredder_twisted_chakram' )
+
 	ChakramReturnDesire = X.ConsiderChakramReturn()
 	if ChakramReturnDesire > 0
 	then
@@ -223,7 +231,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderWhirlingDeath()
-	if not WhirlingDeath:IsFullyCastable()
+	if not J.CanCastAbility(WhirlingDeath)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -368,7 +376,7 @@ function X.ConsiderWhirlingDeath()
 end
 
 function X.ConsiderTimberChain()
-	if not TimberChain:IsFullyCastable()
+	if not J.CanCastAbility(TimberChain)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -378,7 +386,7 @@ function X.ConsiderTimberChain()
 	local nSpeed = TimberChain:GetSpecialValueInt('speed')
 	local nCastRange = J.GetProperCastRange(false, bot, TimberChain:GetCastRange())
 	local nDamage = TimberChain:GetSpecialValueInt('damage')
-	local nWhirlingDamage = WhirlingDeath:GetSpecialValueInt('whirling_damage')
+	local nWhirlingDamage = (WhirlingDeath ~= nil and not WhirlingDeath:IsNull() and WhirlingDeath:GetSpecialValueInt('whirling_damage') or 0)
 	local botTarget = J.GetProperTarget(bot)
 
 	if J.IsStuck(bot)
@@ -407,7 +415,7 @@ function X.ConsiderTimberChain()
 			if nTargetTree ~= nil
 			then
 				if bot:GetLevel() < 6
-				and WhirlingDeath:IsTrained()
+				and (WhirlingDeath ~= nil and not WhirlingDeath:IsNull() and WhirlingDeath:IsTrained())
 				and not J.CanKillTarget(botTarget, nDamage + nWhirlingDamage, DAMAGE_TYPE_PURE)
 				then
 					return BOT_ACTION_DESIRE_LOW, GetTreeLocation(nTargetTree)
@@ -445,7 +453,7 @@ function X.ConsiderTimberChain()
 end
 
 function X.ConsiderReactiveArmor()
-	if not ReactiveArmor:IsFullyCastable()
+	if not J.CanCastAbility(ReactiveArmor)
 	or ReactiveArmor:IsPassive()
 	or not bot:HasScepter()
 	then
@@ -489,7 +497,7 @@ function X.ConsiderReactiveArmor()
 end
 
 function X.ConsiderChakram()
-	if not Chakram:IsFullyCastable()
+	if not J.CanCastAbility(Chakram)
 	or Chakram:IsHidden()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0, 0
@@ -722,7 +730,7 @@ end
 
 function X.ConsiderChakramReturn()
 	if (Chakram1Location == 0 or Chakram1Location == nil)
-	or not ChakramReturn:IsFullyCastable()
+	or not J.CanCastAbility(ChakramReturn)
 	or ChakramReturn:IsHidden()
 	then
 		return BOT_ACTION_DESIRE_NONE
@@ -734,8 +742,8 @@ function X.ConsiderChakramReturn()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nCastRange = J.GetProperCastRange(false, bot, Chakram:GetCastRange())
-	local nRadius = Chakram:GetSpecialValueFloat('radius')
+	local nCastRange = J.GetProperCastRange(false, bot, (Chakram ~= nil and not Chakram:IsNull() and Chakram:GetCastRange() or 0))
+	local nRadius = (Chakram ~= nil and not Chakram:IsNull() and Chakram:GetSpecialValueFloat('radius') or 0)
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 
 	local unitCount = 0
@@ -977,8 +985,8 @@ end
 -- end
 
 function X.ConsiderFlamethrower()
-	if not Flamethrower:IsTrained()
-	or not Flamethrower:IsFullyCastable()
+	if (Flamethrower == nil or Flamethrower:IsNull() or not Flamethrower:IsTrained())
+	or not J.CanCastAbility(Flamethrower)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end

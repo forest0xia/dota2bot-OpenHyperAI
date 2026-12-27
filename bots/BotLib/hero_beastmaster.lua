@@ -279,7 +279,7 @@ local function HasAegisOrReincarnation(unit)
 end
 
 function X.ConsiderWildAxes()
-    if not WildAxes:IsFullyCastable()
+    if not J.CanCastAbility(WildAxes)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -477,7 +477,7 @@ function X.ConsiderWildAxes()
 end
 
 function X.ConsiderCallOfTheWildBoar()
-	if not CallOfTheWildBoar:IsFullyCastable()
+	if not J.CanCastAbility(CallOfTheWildBoar)
     then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -563,7 +563,7 @@ function X.ConsiderCallOfTheWildBoar()
 end
 
 function X.ConsiderCallOfTheWildHawk()
-    if not CallOfTheWildHawk:IsFullyCastable()
+    if not J.CanCastAbility(CallOfTheWildHawk)
     then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -669,7 +669,7 @@ function X.ConsiderSummonThunderhide()
 end
 
 function X.ConsiderPrimalRoar()
-	if not PrimalRoar:IsFullyCastable()
+	if not J.CanCastAbility(PrimalRoar)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -715,7 +715,7 @@ function X.ConsiderPrimalRoar()
             and J.IsRunning(enemyHero)
             and bot:IsFacingLocation(enemyHero:GetLocation(), 30)
             and not enemyHero:IsFacingLocation(bot:GetLocation(), 30)
-            and not WildAxes:IsFullyCastable()
+            and not J.CanCastAbility(WildAxes)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
@@ -844,7 +844,7 @@ end
 function X.ConsiderBlinkRoar()
     if CanDoBlinkRoar()
     then
-        local nDuration = PrimalRoar:GetSpecialValueInt('duration')
+        local nDuration = (PrimalRoar ~= nil and not PrimalRoar:IsNull() and PrimalRoar:GetSpecialValueInt('duration') or 0)
 
         if J.IsGoingOnSomeone(bot)
         then
@@ -889,7 +889,7 @@ function X.ConsiderBlinkRoar()
 end
 
 function CanDoBlinkRoar()
-    if PrimalRoar:IsFullyCastable()
+    if J.CanCastAbility(PrimalRoar)
     and HasBlink()
     then
         local nManaCost = PrimalRoar:GetManaCost()

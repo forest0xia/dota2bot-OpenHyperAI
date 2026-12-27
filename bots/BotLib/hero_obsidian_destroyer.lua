@@ -100,20 +100,20 @@ local ObjurgationDesire
 
 local function GetSpellManaReserve()
     local nReserve = 0
-    if AstralImprisonment ~= nil and AstralImprisonment:IsTrained()
+    if AstralImprisonment ~= nil and not AstralImprisonment:IsNull() and AstralImprisonment:IsTrained()
     and AstralImprisonment:GetCooldownTimeRemaining() <= 3
     then
-        nReserve = math.max(nReserve, AstralImprisonment:GetManaCost() or 0)
+        nReserve = math.max(nReserve, (AstralImprisonment ~= nil and not AstralImprisonment:IsNull() and AstralImprisonment:GetManaCost() or 0) or 0)
     end
-    if Objurgation ~= nil and Objurgation:IsTrained()
+    if Objurgation ~= nil and not Objurgation:IsNull() and Objurgation:IsTrained()
     and Objurgation:GetCooldownTimeRemaining() <= 3
     then
-        nReserve = math.max(nReserve, Objurgation:GetManaCost() or 0)
+        nReserve = math.max(nReserve, (Objurgation ~= nil and not Objurgation:IsNull() and Objurgation:GetManaCost() or 0) or 0)
     end
-    if SanitysEclipse ~= nil and SanitysEclipse:IsTrained()
+    if SanitysEclipse ~= nil and not SanitysEclipse:IsNull() and SanitysEclipse:IsTrained()
     and SanitysEclipse:GetCooldownTimeRemaining() <= 5
     then
-        nReserve = math.max(nReserve, SanitysEclipse:GetManaCost() or 0)
+        nReserve = math.max(nReserve, (SanitysEclipse ~= nil and not SanitysEclipse:IsNull() and SanitysEclipse:GetManaCost() or 0) or 0)
     end
     return nReserve
 end
@@ -121,13 +121,18 @@ end
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
-	if ArcaneOrb ~= nil and ArcaneOrb:IsTrained()
+    ArcaneOrb = bot:GetAbilityByName('obsidian_destroyer_arcane_orb')
+    AstralImprisonment = bot:GetAbilityByName('obsidian_destroyer_astral_imprisonment')
+    SanitysEclipse = bot:GetAbilityByName('obsidian_destroyer_sanity_eclipse')
+    Objurgation = bot:GetAbilityByName('obsidian_destroyer_objurgation')
+
+	if ArcaneOrb ~= nil and not ArcaneOrb:IsNull() and ArcaneOrb:IsTrained()
 	then
 		local nManaReserve = GetSpellManaReserve()
 		local nCurMana = bot:GetMana()
 		local nMP = J.GetMP(bot)
 
-		if ArcaneOrb:GetAutoCastState()
+		if (ArcaneOrb ~= nil and not ArcaneOrb:IsNull() and ArcaneOrb:GetAutoCastState())
 		then
 			if nCurMana < nManaReserve or nMP < 0.20
 			then
@@ -171,7 +176,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderArcaneOrb()
-    if ArcaneOrb == nil or not ArcaneOrb:IsFullyCastable()
+    if ArcaneOrb == nil or not J.CanCastAbility(ArcaneOrb)
     or ArcaneOrb:GetAutoCastState()
     then
         return BOT_ACTION_DESIRE_NONE, nil
@@ -254,7 +259,7 @@ function X.ConsiderArcaneOrb()
 end
 
 function X.ConsiderAstralImprisonment()
-    if AstralImprisonment == nil or not AstralImprisonment:IsFullyCastable()
+    if AstralImprisonment == nil or not J.CanCastAbility(AstralImprisonment)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -485,7 +490,7 @@ function X.ConsiderAstralImprisonment()
 end
 
 function X.ConsiderSanitysEclipse()
-    if SanitysEclipse == nil or not SanitysEclipse:IsFullyCastable()
+    if SanitysEclipse == nil or not J.CanCastAbility(SanitysEclipse)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -571,7 +576,7 @@ function X.ConsiderSanitysEclipse()
 end
 
 function X.ConsiderObjurgation()
-    if Objurgation == nil or not Objurgation:IsFullyCastable()
+    if Objurgation == nil or not J.CanCastAbility(Objurgation)
     then
         return BOT_ACTION_DESIRE_NONE
     end

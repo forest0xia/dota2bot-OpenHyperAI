@@ -151,6 +151,13 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent7 = bot:GetAbilityByName( sTalentList[7] )
+	talent5 = bot:GetAbilityByName( sTalentList[5] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
@@ -209,12 +216,12 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	
 	local nRadius = abilityQ:GetSpecialValueInt( 'radius' )
-	if talent7:IsTrained() then nRadius = nRadius + talent7:GetSpecialValueInt( 'value' ) end
+	if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) then nRadius = nRadius + talent7:GetSpecialValueInt( 'value' ) end
 	
 	local nCastRange = nRadius
 	
@@ -332,7 +339,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
@@ -507,7 +514,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange()
@@ -516,7 +523,7 @@ function X.ConsiderR()
 	local nManaCost = abilityR:GetManaCost()
 	
 	local nKillDamage = 150 + 100 * nSkillLV
-	if talent5:IsTrained() then nKillDamage = nKillDamage + talent5:GetSpecialValueInt( 'value' ) end
+	if (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) then nKillDamage = nKillDamage + talent5:GetSpecialValueInt( 'value' ) end
 	
 	local nDamageType = DAMAGE_TYPE_PURE
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )

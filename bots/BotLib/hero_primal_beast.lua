@@ -347,7 +347,7 @@ function X.ConsiderBeginOnslaughtDesire()
 end
 
 function X.ConsiderTrample()
-    if not Trample:IsFullyCastable()
+    if not J.CanCastAbility(Trample)
     or bot:IsRooted()
     then
         return BOT_ACTION_DESIRE_NONE

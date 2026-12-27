@@ -204,6 +204,11 @@ local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
 local aetherRange = 0
 
 function X.SkillsComplement()
+	abilityQ = bot:GetAbilityByName('silencer_curse_of_the_silent')
+	abilityW = bot:GetAbilityByName('silencer_glaives_of_wisdom')
+	abilityE = bot:GetAbilityByName('silencer_last_word')
+	abilityR = bot:GetAbilityByName('silencer_global_silence')
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	talent20Left = bot:GetAbilityByName('special_bonus_unique_silencer_4')

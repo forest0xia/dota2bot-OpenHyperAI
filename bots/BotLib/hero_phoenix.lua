@@ -142,6 +142,15 @@ if bot.sun_ray_target == nil then bot.sun_ray_target = bot end
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	IcarusDive = bot:GetAbilityByName('phoenix_icarus_dive')
+	IcarusDiveStop = bot:GetAbilityByName('phoenix_icarus_dive_stop')
+	FireSpirits = bot:GetAbilityByName('phoenix_fire_spirits')
+	FireSpiritsLaunch = bot:GetAbilityByName('phoenix_launch_fire_spirit')
+	SunRay = bot:GetAbilityByName('phoenix_sun_ray')
+	SunRayStop = bot:GetAbilityByName('phoenix_sun_ray_stop')
+	ToggleMovement = bot:GetAbilityByName('phoenix_sun_ray_toggle_move')
+	Supernova = bot:GetAbilityByName('phoenix_supernova')
+
     FireSpiritsDesire = X.ConsiderFireSpirits()
     if FireSpiritsDesire > 0
     then
@@ -168,7 +177,7 @@ function X.SkillsComplement()
         else
             -- use Fire Spirits before exploding
             if J.CanCastAbility(FireSpirits)
-            and bot:GetMana() >= FireSpirits:GetManaCost() + Supernova:GetManaCost()
+            and bot:GetMana() >= FireSpirits:GetManaCost() + (Supernova ~= nil and not Supernova:IsNull() and Supernova:GetManaCost() or 0)
             then
                 bot:ActionQueue_UseAbility(FireSpirits)
 
@@ -243,12 +252,12 @@ function X.SkillsComplement()
     then
 		if State == 'on'
         then
-			if not ToggleMovement:GetToggleState()
+			if (ToggleMovement == nil or ToggleMovement:IsNull() or not ToggleMovement:GetToggleState())
             then
 				bot:Action_UseAbility(ToggleMovement)
 			end
 		else
-			if ToggleMovement:GetToggleState()
+			if (ToggleMovement ~= nil and not ToggleMovement:IsNull() and ToggleMovement:GetToggleState())
             then
 				bot:Action_UseAbility(ToggleMovement)
 			end
@@ -560,11 +569,11 @@ function X.ConsiderFireSpiritsLaunch()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nCastRange = FireSpirits:GetCastRange()
-	local nRadius = FireSpirits:GetSpecialValueInt('radius')
-    local nSpeed = FireSpirits:GetSpecialValueInt('spirit_speed')
-    local nDuration = FireSpirits:GetSpecialValueFloat('duration')
-	local nDamage = FireSpirits:GetSpecialValueInt('damage_per_second') * nDuration
+    local nCastRange = (FireSpirits ~= nil and not FireSpirits:IsNull() and FireSpirits:GetCastRange() or 0)
+	local nRadius = (FireSpirits ~= nil and not FireSpirits:IsNull() and FireSpirits:GetSpecialValueInt('radius') or 0)
+    local nSpeed = (FireSpirits ~= nil and not FireSpirits:IsNull() and FireSpirits:GetSpecialValueInt('spirit_speed') or 0)
+    local nDuration = (FireSpirits ~= nil and not FireSpirits:IsNull() and FireSpirits:GetSpecialValueFloat('duration') or 0)
+	local nDamage = (FireSpirits ~= nil and not FireSpirits:IsNull() and FireSpirits:GetSpecialValueInt('damage_per_second') or 0) * nDuration
     local botTarget = J.GetProperTarget(bot)
 
     local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)

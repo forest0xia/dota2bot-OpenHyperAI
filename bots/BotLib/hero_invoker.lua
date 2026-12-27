@@ -328,6 +328,21 @@ local nEnemyHeroes, nAllyHeroes, isInLaningPhase
 
 function X.SkillsComplement()
 
+    Quas = bot:GetAbilityByName('invoker_quas')
+    Wex = bot:GetAbilityByName('invoker_wex')
+    Exort = bot:GetAbilityByName('invoker_exort')
+    Invoke = bot:GetAbilityByName('invoker_invoke')
+    ColdSnap = bot:GetAbilityByName('invoker_cold_snap')
+    GhostWalk = bot:GetAbilityByName('invoker_ghost_walk')
+    Tornado = bot:GetAbilityByName('invoker_tornado')
+    EMP = bot:GetAbilityByName('invoker_emp')
+    Alacrity = bot:GetAbilityByName('invoker_alacrity')
+    ChaosMeteor = bot:GetAbilityByName('invoker_chaos_meteor')
+    Sunstrike = bot:GetAbilityByName('invoker_sun_strike')
+    ForgeSpirit = bot:GetAbilityByName('invoker_forge_spirit')
+    IceWall = bot:GetAbilityByName('invoker_ice_wall')
+    DeafeningBlast = bot:GetAbilityByName('invoker_deafening_blast')
+
     CheckAbilityUsage()
     if J.CanNotUseAbility(bot) then return end
 
@@ -342,7 +357,7 @@ function X.SkillsComplement()
     end
 
     botTarget = J.GetProperTarget(bot)
-    TornadoLiftTime = Tornado:GetSpecialValueFloat('lift_duration')
+    TornadoLiftTime = (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetSpecialValueFloat('lift_duration') or 0)
     -- CheckForCooldownReductions()
 
     ConsiderFirstSpell()
@@ -372,7 +387,7 @@ function X.SkillsComplement()
     local deltaTime = 2
 
     -- 雷的等级大于4级优先考虑磁暴消耗
-    if Wex:GetLevel() >= 4 then
+    if (Wex ~= nil and not Wex:IsNull() and Wex:GetLevel() or 0) >= 4 then
         TornadoDesire, TornadoLocation = X.ConsiderTornado()
         if TornadoDesire > 0 then X.CastInvokerSpell(Tornado, TornadoLocation) return end
         EMPDesire, EMPLocation = X.ConsiderEMP()
@@ -380,7 +395,7 @@ function X.SkillsComplement()
     end
 
     -- 火的等级大于4级优先考虑陨石连招
-    if Exort:GetLevel() >= 4 then
+    if (Exort ~= nil and not Exort:IsNull() and Exort:GetLevel() or 0) >= 4 then
         -- TornadoDesire, TornadoLocation = X.ConsiderTornado()
         -- if TornadoDesire > 0 then X.CastInvokerSpell(Tornado, TornadoLocation) return end
 
@@ -530,7 +545,7 @@ end
 -- a somewhat better strategy can be using matrix to calculate weighted fields for decisition making. but it means a lot of calculation EVERY frame.
 -- nCreep, nEnemyHero, nTower, nDistance, bTeamFight, bOnSomeone, bTargetHero, nTargetHp, nTargetMp, bInAttackRange, bHasModifier..., nModifierRemainTime..., bLaning, bRetreating, bDefending, 
 function X.ConsiderInvoke()
-    if not Invoke:IsFullyCastable() then return end
+    if not J.CanCastAbility(Invoke) then return end
     -- TODO: Implement the logic.
 
 end
@@ -543,16 +558,16 @@ local lastTimeChangeModifierAbilities = 0
 function X.ConsiderPreInvoke()
 
     -- temp don't consider cast-save if not all basic skills are trained.
-    if Quas:IsTrained()
-        and Wex:IsTrained()
-        and Exort:IsTrained() then
+    if (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained())
+        and (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained())
+        and (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained()) then
 
         -- reverse the abilities in slots to keep not-in-cd ability longer
         local abilityD = bot:GetAbilityInSlot(3)  -- First invoked slot
         local abilityF = bot:GetAbilityInSlot(4)  -- Second invoked slot
         if abilityD ~= nil and abilityF ~= nil
-        and not abilityD:IsFullyCastable()
-        and abilityF:IsFullyCastable() and Invoke:IsFullyCastable() then
+        and not J.CanCastAbility(abilityD)
+        and J.CanCastAbility(abilityF) and J.CanCastAbility(Invoke) then
             -- bot:Action_ClearActions(false)
             if abilityF == ColdSnap then
                 X.InvokeActualSpell(ColdSnap)
@@ -584,7 +599,7 @@ function X.ConsiderPreInvoke()
         if J.IsGoingOnSomeone(bot)
         and not J.IsAttacking(bot)
         and not bot:WasRecentlyDamagedByAnyHero(4)
-        and Invoke:IsFullyCastable() then
+        and J.CanCastAbility(Invoke) then
             if nEnemyHeroes == nil or #nEnemyHeroes <= 0 then
                 if X.CanAbilityPossiblyBeCasted(Tornado) and not X.IsAbilityAvailableOnSlots(Tornado) then
                     print('Invoke Tornado as idel spell')
@@ -600,23 +615,23 @@ function X.ConsiderPreInvoke()
 
         -- 切满3个一样的球
         if J.GetHP(bot) < 0.6 then
-            if Wex:IsTrained()
+            if (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained())
             and J.IsRetreating(bot)
             and (bot:HasModifier('modifier_invoker_quas_instance') or bot:HasModifier('modifier_invoker_exort_instance')) then
                 X.QueueElements(Wex, Wex, Wex)
-            elseif Quas:IsTrained()
+            elseif (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained())
             and (bot:HasModifier('modifier_invoker_wex_instance') or bot:HasModifier('modifier_invoker_exort_instance')) then
                 X.QueueElements(Quas, Quas, Quas)
             end
         else
-            if Wex:IsTrained() then
-                if (not Exort:IsTrained() or Wex:GetLevel() >= Exort:GetLevel())
+            if (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained()) then
+                if ((Exort == nil or Exort:IsNull() or not Exort:IsTrained()) or (Wex ~= nil and not Wex:IsNull() and Wex:GetLevel() or 0) >= Exort:GetLevel())
                 and (bot:HasModifier('modifier_invoker_quas_instance') or bot:HasModifier('modifier_invoker_exort_instance')) then
                     X.QueueElements(Wex, Wex, Wex)
                 elseif (bot:HasModifier('modifier_invoker_quas_instance') or bot:HasModifier('modifier_invoker_wex_instance')) then
                     X.QueueElements(Exort, Exort, Exort)
                 end
-            elseif Exort:IsTrained() and (bot:HasModifier('modifier_invoker_quas_instance') or bot:HasModifier('modifier_invoker_wex_instance')) then
+            elseif (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained()) and (bot:HasModifier('modifier_invoker_quas_instance') or bot:HasModifier('modifier_invoker_wex_instance')) then
                 X.QueueElements(Exort, Exort, Exort)
             end
         end
@@ -638,10 +653,11 @@ end
 
 -- 卡尔特殊判断，因为卡尔不太需要关注大招cd而主要关注某一些特殊技能（在或不在当前可见技能栏中）的cd
 function X.CanUseRefresherShard()
-    local ChaosMeteorMana = ChaosMeteor:GetManaCost()
-    local SunstrikeMana = Sunstrike:GetManaCost()
+    local ChaosMeteorMana = (ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetManaCost() or 0)
+    local SunstrikeMana = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetManaCost() or 0)
 
-    if Sunstrike:GetCooldownTimeRemaining() >= 10 -- 技能快好了的话没必要刷新
+    if Sunstrike ~= nil and not Sunstrike:IsNull()
+    and Sunstrike:GetCooldownTimeRemaining() >= 10 -- 技能快好了的话没必要刷新
     and (Sunstrike:GetCooldownTimeRemaining()/Sunstrike:GetCooldown() <= 0.7 -- 不想马上就刷新因为可能可以再连一些技能，或者技能已经快好了
         or X.CanAbilityPossiblyBeCasted(Cataclysm)
     )
@@ -653,7 +669,8 @@ function X.CanUseRefresherShard()
             end
     end
     
-    if ChaosMeteor:GetCooldownTimeRemaining() >= 10 -- 技能快好了的话没必要刷新
+    if ChaosMeteor ~= nil and not ChaosMeteor:IsNull()
+    and ChaosMeteor:GetCooldownTimeRemaining() >= 10 -- 技能快好了的话没必要刷新
     and ChaosMeteor:GetCooldownTimeRemaining()/ChaosMeteor:GetCooldown() <= 0.7 -- 不想马上就刷新因为可能可以再连一些技能，或者技能已经快好了
     and X.IsAbilityAvailableOnSlots(ChaosMeteor)
     and #nEnemyHeroes > 0
@@ -750,14 +767,14 @@ function X.ConsiderColdSnap()
     end
 
     local castDeltaRange = 60
-	local nCastRange = J.GetProperCastRange(false, bot, ColdSnap:GetCastRange())
+	local nCastRange = J.GetProperCastRange(false, bot, (ColdSnap ~= nil and not ColdSnap:IsNull() and ColdSnap:GetCastRange() or 0))
 
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.IsInRange(bot, enemyHero, nCastRange - castDeltaRange)
-        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter(ColdSnap:GetManaCost()) > 0.5) or J.GetHP(enemyHero) < 0.5)
+        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((ColdSnap ~= nil and not ColdSnap:IsNull() and ColdSnap:GetManaCost() or 0)) > 0.5) or J.GetHP(enemyHero) < 0.5)
         and (
             enemyHero:IsChanneling() -- 打断技能
             or enemyHero:HasModifier('modifier_item_urn_damage') -- 配合骨灰
@@ -778,7 +795,7 @@ function X.ConsiderColdSnap()
         and J.IsInRange(bot, botTarget, nCastRange - castDeltaRange)
         and not J.IsSuspiciousIllusion(botTarget)
         and (not isInLaningPhase
-            or (isInLaningPhase and J.GetManaAfter(ColdSnap:GetManaCost()) > 0.5 and J.IsAttacking(bot))
+            or (isInLaningPhase and J.GetManaAfter((ColdSnap ~= nil and not ColdSnap:IsNull() and ColdSnap:GetManaCost() or 0)) > 0.5 and J.IsAttacking(bot))
             or (isInLaningPhase and J.GetMP(bot) > 0.5 and J.IsAttacking(botTarget)) -- 妨碍补刀
             or J.GetHP(botTarget) < 0.5)
 		then
@@ -797,8 +814,8 @@ function X.ConsiderColdSnap()
         -- and J.IsAttacking(bot, enemyHero)
         and J.IsInRange(bot, enemyHero, bot:GetAttackRange() - castDeltaRange)
         and not J.IsSuspiciousIllusion(enemyHero)
-        and bot:GetMana() - ColdSnap:GetManaCost() >= saveManaInLaning
-        and ((J.GetManaAfter(ColdSnap:GetManaCost()) > 0.4 and J.IsAttacking(bot))
+        and bot:GetMana() - (ColdSnap ~= nil and not ColdSnap:IsNull() and ColdSnap:GetManaCost() or 0) >= saveManaInLaning
+        and ((J.GetManaAfter((ColdSnap ~= nil and not ColdSnap:IsNull() and ColdSnap:GetManaCost() or 0)) > 0.4 and J.IsAttacking(bot))
             or (J.GetMP(bot) > 0.5 and J.IsAttacking(enemyHero)) -- 妨碍补刀
         )
 		then
@@ -883,10 +900,10 @@ function X.ConsiderTornado()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-	local nCastRange = J.GetProperCastRange(false, bot, Tornado:GetCastRange())
-    local nCastPoint = Tornado:GetCastPoint()
-	local nRadius = Tornado:GetSpecialValueInt('area_of_effect')
-	local nSpeed = Tornado:GetSpecialValueInt('travel_speed')
+	local nCastRange = J.GetProperCastRange(false, bot, (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetCastRange() or 0))
+    local nCastPoint = (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetCastPoint() or 0)
+	local nRadius = (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetSpecialValueInt('area_of_effect') or 0)
+	local nSpeed = (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetSpecialValueInt('travel_speed') or 0)
 
     if J.IsInTeamFight(bot, 1200) then
 		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
@@ -918,7 +935,7 @@ function X.ConsiderTornado()
 		if J.IsValidHero(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
-        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter(Tornado:GetManaCost()) > 0.5) or J.GetHP(botTarget) < 0.5)
+        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((Tornado ~= nil and not Tornado:IsNull() and Tornado:GetManaCost() or 0)) > 0.5) or J.GetHP(botTarget) < 0.5)
         and not J.IsInRange(bot, botTarget, bot:GetAttackRange())
         and not J.IsSuspiciousIllusion(botTarget)
         and not J.IsDisabled(botTarget)
@@ -940,7 +957,7 @@ function X.ConsiderTornado()
 	end
 
 	--对线消耗
-	if J.IsLaning( bot ) and (bot:GetMana() - Tornado:GetManaCost() >= saveManaInLaning) then
+	if J.IsLaning( bot ) and (bot:GetMana() - (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetManaCost() or 0) >= saveManaInLaning) then
         local enemyHero
         if nEnemyHeroes ~= nil and #nEnemyHeroes <= 2 and nEnemyHeroes[1] ~= nil then enemyHero = nEnemyHeroes[1] else return BOT_ACTION_DESIRE_NONE, nil end
 		
@@ -994,11 +1011,11 @@ function X.ConsiderEMP()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    EMPDelay = EMP:GetSpecialValueFloat('delay')
+    EMPDelay = (EMP ~= nil and not EMP:IsNull() and EMP:GetSpecialValueFloat('delay') or 0)
 
-	local nCastRange = EMP:GetCastRange()
-    local nCastPoint = EMP:GetCastPoint()
-	local nRadius = EMP:GetSpecialValueInt('area_of_effect')
+	local nCastRange = (EMP ~= nil and not EMP:IsNull() and EMP:GetCastRange() or 0)
+    local nCastPoint = (EMP ~= nil and not EMP:IsNull() and EMP:GetCastPoint() or 0)
+	local nRadius = (EMP ~= nil and not EMP:IsNull() and EMP:GetSpecialValueInt('area_of_effect') or 0)
     local nDelay = EMPDelay + nCastPoint
 
 	if J.IsInTeamFight(bot, 1300)
@@ -1015,7 +1032,7 @@ function X.ConsiderEMP()
 	then
 		if J.IsValidHero(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
-        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter(EMP:GetManaCost()) > 0.5) or J.GetHP(botTarget) < 0.5)
+        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((EMP ~= nil and not EMP:IsNull() and EMP:GetManaCost() or 0)) > 0.5) or J.GetHP(botTarget) < 0.5)
 		and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_brewmaster_storm_cyclone')
@@ -1033,7 +1050,7 @@ function X.ConsiderEMP()
     if J.IsValidHero(botTarget)
     and J.CanCastOnNonMagicImmune(botTarget)
     and J.IsInRange(bot, botTarget, nCastRange)
-    and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter(EMP:GetManaCost()) > 0.5) or J.GetHP(botTarget) < 0.5)
+    and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((EMP ~= nil and not EMP:IsNull() and EMP:GetManaCost() or 0)) > 0.5) or J.GetHP(botTarget) < 0.5)
     and botTarget:HasModifier(modifier_invoker_tornado)
     then
         return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, nDelay)
@@ -1048,7 +1065,7 @@ function X.ConsiderAlacrity()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-	local nCastRange = J.GetProperCastRange(false, bot, Alacrity:GetCastRange())
+	local nCastRange = J.GetProperCastRange(false, bot, (Alacrity ~= nil and not Alacrity:IsNull() and Alacrity:GetCastRange() or 0))
 
     local suitableTarget = bot
 	local nMaxDamage = 0
@@ -1074,7 +1091,7 @@ function X.ConsiderAlacrity()
         and J.IsAttacking(bot)
         and J.CanBeAttacked(botTarget)
         and not J.IsSuspiciousIllusion(botTarget)
-        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter(Alacrity:GetManaCost()) > 0.5) or J.GetHP(botTarget) < 0.5)
+        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((Alacrity ~= nil and not Alacrity:IsNull() and Alacrity:GetManaCost() or 0)) > 0.5) or J.GetHP(botTarget) < 0.5)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_brewmaster_storm_cyclone')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
@@ -1115,7 +1132,7 @@ function X.ConsiderAlacrity()
 
 	--对线
 	if J.IsLaning( bot )
-    and bot:GetMana() - Alacrity:GetManaCost() >= saveManaInLaning
+    and bot:GetMana() - (Alacrity ~= nil and not Alacrity:IsNull() and Alacrity:GetManaCost() or 0) >= saveManaInLaning
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(700, true)
 		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
@@ -1174,7 +1191,7 @@ function X.ConsiderCmToTarget(target, nDelay, nTravelDistance, nRadius)
         or (J.IsValidTarget(target) and (J.Unit.IsUnitWithName(target, "roshan") or J.Unit.IsUnitWithName(target, "boss")))) -- can be roshan or others
     and J.CanCastOnNonMagicImmune(target)
     and not J.IsSuspiciousIllusion(target)
-    and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter(ChaosMeteor:GetManaCost()) > 0.5) or J.GetHP(target) < 0.5)
+    and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetManaCost() or 0)) > 0.5) or J.GetHP(target) < 0.5)
     and not target:HasModifier('modifier_abaddon_borrowed_time')
     and (J.GetHP(target) <= 0.9 and J.GetHP(target) > 0.15) or target:GetMovementDirectionStability() >= 0.75
     then
@@ -1214,10 +1231,10 @@ function X.ConsiderChaosMeteor()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-	local nCastRange = J.GetProperCastRange(false, bot, ChaosMeteor:GetCastRange())
-    local nLandTime = ChaosMeteor:GetSpecialValueFloat('land_time')
-	local nRadius = ChaosMeteor:GetSpecialValueInt('area_of_effect')
-	local nTravelDistance = ChaosMeteor:GetSpecialValueInt('travel_distance')
+	local nCastRange = J.GetProperCastRange(false, bot, (ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetCastRange() or 0))
+    local nLandTime = (ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetSpecialValueFloat('land_time') or 0)
+	local nRadius = (ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetSpecialValueInt('area_of_effect') or 0)
+	local nTravelDistance = (ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetSpecialValueInt('travel_distance') or 0)
     -- local nCastPoint = ChaosMeteor:GetCastPoint()
     -- local nManaCost = ChaosMeteor:GetManaCost()
     local nDelay = nLandTime -- + nCastPoint
@@ -1382,8 +1399,8 @@ function X.ConsiderCataclysm_()
         return BOT_ACTION_DESIRE_HIGH, 0
     end
 
-    local nCastPoint = Sunstrike:GetCastPoint()
-    local nDelay = Sunstrike:GetSpecialValueFloat('delay') + nCastPoint
+    local nCastPoint = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetCastPoint() or 0)
+    local nDelay = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetSpecialValueFloat('delay') or 0) + nCastPoint
 
     if J.IsGoingOnSomeone(bot)
     then
@@ -1420,9 +1437,9 @@ function X.ConsiderCataclysm_()
 end
 
 function X.GoodTimeToUseCataclysmGlobally()
-    local nDamage = Sunstrike:GetSpecialValueInt('damage')
-    local nCastPoint = Sunstrike:GetCastPoint()
-    local nDelay = Sunstrike:GetSpecialValueFloat('delay') + nCastPoint
+    local nDamage = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetSpecialValueInt('damage') or 0)
+    local nCastPoint = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetCastPoint() or 0)
+    local nDelay = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetSpecialValueFloat('delay') or 0) + nCastPoint
 
     for _, enemyHero in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES))
     do
@@ -1485,9 +1502,9 @@ function X.ConsiderSunstrike()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nDelay = Sunstrike:GetSpecialValueFloat('delay')
+    local nDelay = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetSpecialValueFloat('delay') or 0)
     local nCastPoint = 0 -- Sunstrike:GetCastPoint()
-    local nDamage = Sunstrike:GetSpecialValueInt('damage')
+    local nDamage = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetSpecialValueInt('damage') or 0)
 
     local nAllEnemyHeroes = GetUnitList(UNIT_LIST_ENEMY_HEROES)
     for _, enemyHero in pairs(nAllEnemyHeroes)
@@ -1570,7 +1587,7 @@ function X.ConsiderForgeSpirit()
     
     if (J.IsLaning( bot ) or J.IsFarming(bot))
     and J.IsAttacking(bot)
-    and bot:GetMana() - ForgeSpirit:GetManaCost() >= saveManaInLaning
+    and bot:GetMana() - (ForgeSpirit ~= nil and not ForgeSpirit:IsNull() and ForgeSpirit:GetManaCost() or 0) >= saveManaInLaning
 	then
 		return BOT_ACTION_DESIRE_HIGH
 	end
@@ -1610,7 +1627,7 @@ function X.ConsiderIceWall()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nSpawnDistance = IceWall:GetSpecialValueInt('wall_place_distance')
+    local nSpawnDistance = (IceWall ~= nil and not IceWall:IsNull() and IceWall:GetSpecialValueInt('wall_place_distance') or 0)
     local nSimpleIceWallCheckDistance = 300
     local nCastRange = 300
     local nRadius = 1000
@@ -1689,11 +1706,11 @@ function X.ConsiderDeafeningBlast()
         return BOT_ACTION_DESIRE_NONE, 0
     end
     
-	local nCastRange = J.GetProperCastRange(false, bot, DeafeningBlast:GetCastRange())
-    local nCastPoint = DeafeningBlast:GetCastPoint()
-    local nDamage = DeafeningBlast:GetSpecialValueInt('damage')
-	local nRadius = DeafeningBlast:GetSpecialValueInt('radius_end')
-    local nSpeed = DeafeningBlast:GetSpecialValueInt('travel_speed')
+	local nCastRange = J.GetProperCastRange(false, bot, (DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetCastRange() or 0))
+    local nCastPoint = (DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetCastPoint() or 0)
+    local nDamage = (DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetSpecialValueInt('damage') or 0)
+	local nRadius = (DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetSpecialValueInt('radius_end') or 0)
+    local nSpeed = (DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetSpecialValueInt('travel_speed') or 0)
 
     if (nSpeed == nil) then
         nSpeed = 1000
@@ -1719,7 +1736,7 @@ function X.ConsiderDeafeningBlast()
 		if J.IsValidHero(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
-        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter(DeafeningBlast:GetManaCost()) > 0.5) or J.GetHP(botTarget) < 0.5)
+        and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetManaCost() or 0)) > 0.5) or J.GetHP(botTarget) < 0.5)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_brewmaster_storm_cyclone')
         and not botTarget:HasModifier('modifier_eul_cyclone')
@@ -1775,15 +1792,15 @@ end
 function ConsiderFirstSpell()
     if bot:GetLevel() == 1
     then
-        if Quas:IsTrained()
+        if (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained())
             and not X.IsAbilityAvailableOnSlots(ColdSnap)
         then
             X.InvokeSpell(Quas, Quas, Quas)
-        elseif Wex:IsTrained()
+        elseif (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained())
             and not X.IsAbilityAvailableOnSlots(EMP)
         then
             X.InvokeSpell(Wex, Wex, Wex)
-        elseif Exort:IsTrained()
+        elseif (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained())
             and not X.IsAbilityAvailableOnSlots(Sunstrike)
         then
             X.InvokeSpell(Exort, Exort, Exort)
@@ -1841,12 +1858,12 @@ end
 -- Check if the ability is ready to be invoked+casted, including those that are not displayed on the ability panel list.
 -- First the bot should consider if it can cast the ability, if not, consider invoke the ability. Secondly, only if bot already has the ability on slots, the bot can then consider casting it - to avoid overridding/conflicting actions.
 function X.IsAbilityReadyForInvoke(ability)
-    return not X.IsAbilityAvailableOnSlots(ability) and X.CanAbilityPossiblyBeCasted(ability) and Invoke:IsFullyCastable()
+    return not X.IsAbilityAvailableOnSlots(ability) and X.CanAbilityPossiblyBeCasted(ability) and J.CanCastAbility(Invoke)
 end
 
 -- check if the ability is actually castble at the moment without doing anything else.
 function X.IsAbilityReadyForCast(ability)
-    return X.IsAbilityAvailableOnSlots(ability) and ability:IsFullyCastable()
+    return X.IsAbilityAvailableOnSlots(ability) and J.CanCastAbility(ability)
 end
 
 -- check if the ability could be casted if assuming it's available on slots right now, so we can consider invoke it or cast it.
@@ -1861,7 +1878,7 @@ function X.CanAbilityPossiblyBeCasted(_ability)
     end
 
     if not X.HaveElementsTrainedToInvokeAbility(_ability) then return false end
-    return tAbility:IsFullyCastable()
+    return J.CanCastAbility(tAbility)
 
 end
 
@@ -1870,25 +1887,25 @@ function X.HaveElementsTrainedToInvokeAbility(ability)
     if type(ability) == "string" and ability == Cataclysm then
         return bot:HasScepter() and X.HaveElementsTrainedToInvokeAbility(Sunstrike)
     elseif ability == DeafeningBlast then
-        return Quas:IsTrained() and Wex:IsTrained() and Exort:IsTrained()
+        return (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained()) and (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained()) and (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained())
     elseif ability == ChaosMeteor then
-        return Wex:IsTrained() and Exort:IsTrained()
+        return (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained()) and (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained())
     elseif ability == ForgeSpirit then
-        return Quas:IsTrained() and Exort:IsTrained()
+        return (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained()) and (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained())
     elseif ability == Sunstrike then
-        return Exort:IsTrained()
+        return (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained())
     elseif ability == Alacrity then
-        return Wex:IsTrained() and Exort:IsTrained()
+        return (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained()) and (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained())
     elseif ability == EMP then
-        return Wex:IsTrained()
+        return (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained())
     elseif ability == IceWall then
-        return Quas:IsTrained() and Exort:IsTrained()
+        return (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained()) and (Exort ~= nil and not Exort:IsNull() and Exort:IsTrained())
     elseif ability == GhostWalk then
-        return Quas:IsTrained() and Wex:IsTrained()
+        return (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained()) and (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained())
     elseif ability == Tornado then
-        return Quas:IsTrained() and Wex:IsTrained()
+        return (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained()) and (Wex ~= nil and not Wex:IsNull() and Wex:IsTrained())
     elseif ability == ColdSnap then
-        return Quas:IsTrained()
+        return (Quas ~= nil and not Quas:IsNull() and Quas:IsTrained())
     else
         print('[ERROR] Checks invokability on an unsupported ability')
 		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end

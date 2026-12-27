@@ -121,6 +121,12 @@ local IsRetreatOrb = false
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    IllusoryOrb = bot:GetAbilityByName('puck_illusory_orb')
+    WaningRift = bot:GetAbilityByName('puck_waning_rift')
+    PhaseShift = bot:GetAbilityByName('puck_phase_shift')
+    EtherealJaunt = bot:GetAbilityByName('puck_ethereal_jaunt')
+    DreamCoil = bot:GetAbilityByName('puck_dream_coil')
+
     PhaseOrbDesire, PhaseOrbLocation, PhaseDuration = X.ConsiderPhaseOrb()
     if PhaseOrbDesire > 0
     then
@@ -170,7 +176,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderIllusoryOrb()
-    if not IllusoryOrb:IsFullyCastable()
+    if not J.CanCastAbility(IllusoryOrb)
     or bot:HasModifier('modifier_puck_phase_shift')
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -353,7 +359,7 @@ function X.ConsiderIllusoryOrb()
 end
 
 function X.ConsiderWaningRift()
-    if not WaningRift:IsFullyCastable()
+    if not J.CanCastAbility(WaningRift)
     or bot:HasModifier('modifier_puck_phase_shift')
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -537,7 +543,7 @@ function X.ConsiderWaningRift()
 end
 
 function X.ConsiderPhaseShift()
-    if not PhaseShift:IsFullyCastable()
+    if not J.CanCastAbility(PhaseShift)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -600,7 +606,7 @@ function X.ConsiderPhaseShift()
 end
 
 function X.ConsiderEtherealJaunt()
-    if not EtherealJaunt:IsFullyCastable()
+    if not J.CanCastAbility(EtherealJaunt)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -687,7 +693,7 @@ function X.ConsiderEtherealJaunt()
 end
 
 function X.ConsiderDreamCoil()
-    if not DreamCoil:IsFullyCastable()
+    if not J.CanCastAbility(DreamCoil)
     or bot:HasModifier('modifier_puck_phase_shift')
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -773,8 +779,8 @@ function X.ConsiderDreamCoil()
 end
 
 function CanDoPhaseOrb()
-    if PhaseShift:IsFullyCastable()
-    and IllusoryOrb:IsFullyCastable()
+    if J.CanCastAbility(PhaseShift)
+    and J.CanCastAbility(IllusoryOrb)
     then
         local nManaCost = PhaseShift:GetManaCost() + IllusoryOrb:GetManaCost()
 
@@ -790,8 +796,8 @@ end
 function X.ConsiderPhaseOrb()
     if CanDoPhaseOrb()
     then
-        local nCastRange = J.GetProperCastRange(false, bot, IllusoryOrb:GetCastRange())
-        local nDuration = PhaseShift:GetSpecialValueInt('duration')
+        local nCastRange = J.GetProperCastRange(false, bot, (IllusoryOrb ~= nil and not IllusoryOrb:IsNull() and IllusoryOrb:GetCastRange() or 0))
+        local nDuration = (PhaseShift ~= nil and not PhaseShift:IsNull() and PhaseShift:GetSpecialValueInt('duration') or 0)
 
         local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), 800)
         local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)

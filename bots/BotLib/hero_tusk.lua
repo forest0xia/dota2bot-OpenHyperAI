@@ -134,6 +134,14 @@ if bot.snowballHeroRetreat then bot.snowballHeroRetreat = false end
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	IceShards = bot:GetAbilityByName('tusk_ice_shards')
+	Snowball = bot:GetAbilityByName('tusk_snowball')
+	LaunchSnowball = bot:GetAbilityByName('tusk_launch_snowball')
+	TagTeam = bot:GetAbilityByName('tusk_tag_team')
+	WalrusKick = bot:GetAbilityByName('tusk_walrus_kick')
+	WalrusPunch = bot:GetAbilityByName('tusk_walrus_punch')
+	DrinkingBuddies = bot:GetAbilityByName('tusk_drinking_buddies')
+
     botTarget = J.GetProperTarget(bot)
 
     TagTeamDesire = X.ConsiderTagTeam()
@@ -187,7 +195,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderIceShards()
-    if not IceShards:IsFullyCastable()
+    if not J.CanCastAbility(IceShards)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -406,7 +414,7 @@ function X.ConsiderDrinkingBuddies()
 end
 
 function X.ConsiderSnowball()
-    if not Snowball:IsFullyCastable()
+    if not J.CanCastAbility(Snowball)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -539,8 +547,8 @@ function X.ConsiderSnowball()
 end
 
 function X.ConsiderLaunchSnowball()
-    if LaunchSnowball:IsHidden()
-    or not LaunchSnowball:IsFullyCastable()
+    if (LaunchSnowball == nil or LaunchSnowball:IsNull() or LaunchSnowball:IsHidden())
+    or not J.CanCastAbility(LaunchSnowball)
     or bot.snowballHeroRetreat
     then
         return BOT_ACTION_DESIRE_NONE
@@ -618,7 +626,7 @@ function X.ConsiderTagTeam()
 end
 
 function X.ConsiderWalrusPunch()
-    if not WalrusPunch:IsFullyCastable()
+    if not J.CanCastAbility(WalrusPunch)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

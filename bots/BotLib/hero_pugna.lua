@@ -245,6 +245,12 @@ end
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent7 = bot:GetAbilityByName( sTalentList[7] )
+
 	if CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
@@ -260,7 +266,7 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
-	if talent7 ~= nil and talent7:IsTrained() then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
+	if talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained() then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
 
 
 	castQDesire, castQLocation, sMotive = X.ConsiderQ()
@@ -314,7 +320,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -507,7 +513,7 @@ function X.ConsiderQ()
 	if J.IsAllowedToSpam( bot, 120 )
 		and nSkillLV >= 4
 		and ( nLV >= 8 or DotaTime() > 8 * 60 )
-		and bot:GetMana() > abilityR:GetManaCost() + 200
+		and bot:GetMana() > (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetManaCost() or 0) + 200
 	then
 		local nTowerList = bot:GetNearbyTowers( 990, true )
 		local nBarrackList = bot:GetNearbyBarracks( 990, true )
@@ -550,7 +556,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
@@ -663,7 +669,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange
@@ -748,7 +754,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	if IsChannelingLifeDrain() then return BOT_ACTION_DESIRE_NONE end
 

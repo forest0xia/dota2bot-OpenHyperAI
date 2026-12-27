@@ -205,12 +205,20 @@ local botTarget, botHP
 local nAllyHeroes, nEnemyHeroes
 
 function X.SkillsComplement()
+    CatchyLick = bot:GetAbilityByName('largo_catchy_lick')
+    Frogstomp = bot:GetAbilityByName('largo_frogstomp')
+    CroakOfGenius = bot:GetAbilityByName('largo_croak_of_genius')
+    AmphibianRhapsody = bot:GetAbilityByName('largo_amphibian_rhapsody')
+    BullbellyBlitz = bot:GetAbilityByName('largo_song_fight_song')
+    HotfeetHustle = bot:GetAbilityByName('largo_song_double_time')
+    IslandElixir = bot:GetAbilityByName('largo_song_good_vibrations')
+
     if not bot:HasModifier('modifier_largo_amphibian_rhapsody_self') then
         songs.strumTime = 0
         songs.wasInWindow = false
     else
-        if AmphibianRhapsody and AmphibianRhapsody:IsTrained() and songs.strumTime > 0 then
-            local nStrumInterval = AmphibianRhapsody:GetSpecialValueInt('rhythm_interval')
+        if AmphibianRhapsody and (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:IsTrained()) and songs.strumTime > 0 then
+            local nStrumInterval = (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:GetSpecialValueInt('rhythm_interval') or 0)
             if DotaTime() >= songs.strumTime + nStrumInterval then
                 songs.strumTime = songs.strumTime + nStrumInterval
             end
@@ -639,7 +647,7 @@ function X.ConsiderCroakOfGenius()
 end
 
 function X.ConsiderAmphibianRhapsody()
-    if not AmphibianRhapsody or not AmphibianRhapsody:IsTrained() then
+    if not AmphibianRhapsody or (AmphibianRhapsody == nil or AmphibianRhapsody:IsNull() or not AmphibianRhapsody:IsTrained()) then
         return BOT_ACTION_DESIRE_NONE
     end
 
@@ -650,8 +658,8 @@ function X.ConsiderAmphibianRhapsody()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nRadius = AmphibianRhapsody:GetSpecialValueInt('radius')
-    local bCanPlayDouble = AmphibianRhapsody:GetSpecialValueInt('double_song') > 0
+    local nRadius = (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:GetSpecialValueInt('radius') or 0)
+    local bCanPlayDouble = (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:GetSpecialValueInt('double_song') or 0) > 0
     local fManaThreshold1 = J.GetManaThreshold(bot, 150, {CatchyLick, Frogstomp, CroakOfGenius})
     local botMP = J.GetMP(bot)
 
@@ -854,7 +862,7 @@ function X.IsGoodToHeal(hUnit)
 end
 
 function X.Strum(song1, song2)
-    local fGracePeriod = AmphibianRhapsody:GetSpecialValueFloat('rhythm_grace_period')
+    local fGracePeriod = (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:GetSpecialValueFloat('rhythm_grace_period') or 0)
     local now = DotaTime()
 
     local inWindow = (songs.strumTime == 0)

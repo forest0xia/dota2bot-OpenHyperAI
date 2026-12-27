@@ -199,6 +199,9 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
+	abilityAS = sAbilityList[4] and bot:GetAbilityByName( sAbilityList[4] ) or nil
+	talent7 = sTalentList[7] and bot:GetAbilityByName( sTalentList[7] ) or nil
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	-- Re-fetch ability handles each tick for safety (explicit 7.42 names + sAbilityList fallback)
@@ -289,7 +292,7 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( 'heal' )
 
-	if talent7 ~= nil and talent7:IsTrained() then nDamage = nDamage + talent7:GetSpecialValueInt( 'value' ) end
+	if talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained() then nDamage = nDamage + talent7:GetSpecialValueInt( 'value' ) end
 
 	local nDamageType = DAMAGE_TYPE_PURE
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange + nRadius )

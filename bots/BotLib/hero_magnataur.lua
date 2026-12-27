@@ -162,7 +162,7 @@ local BlinkHornTossSkewerDesire
 if bot.shouldBlink == nil then bot.shouldBlink = false end
 
 local function GetPostBlinkSkewerLocation(blinkLoc)
-    local nDist = Skewer:GetSpecialValueInt('range')
+    local nDist = (Skewer ~= nil and not Skewer:IsNull() and Skewer:GetSpecialValueInt('range') or 0)
     local targetLoc = J.GetEscapeLoc()
     local nearestDist = math.huge
     local nAllies = J.GetAlliesNearLoc(blinkLoc, 1200)
@@ -188,12 +188,18 @@ end
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    Shockwave = bot:GetAbilityByName('magnataur_shockwave')
+    Empower = bot:GetAbilityByName('magnataur_empower')
+    Skewer = bot:GetAbilityByName('magnataur_skewer')
+    HornToss = bot:GetAbilityByName('magnataur_horn_toss')
+    ReversePolarity = bot:GetAbilityByName('magnataur_reverse_polarity')
+
     BlinkRPSkewerDesire = X.ConsiderBlinkRPSkewer()
     if BlinkRPSkewerDesire > 0
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB(ReversePolarity:GetManaCost() + Skewer:GetManaCost())
+        if CanBKB((ReversePolarity ~= nil and not ReversePolarity:IsNull() and ReversePolarity:GetManaCost() or 0) + (Skewer ~= nil and not Skewer:IsNull() and Skewer:GetManaCost() or 0))
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -212,7 +218,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB(Skewer:GetManaCost())
+        if CanBKB((Skewer ~= nil and not Skewer:IsNull() and Skewer:GetManaCost() or 0))
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -229,7 +235,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB(ReversePolarity:GetManaCost())
+        if CanBKB((ReversePolarity ~= nil and not ReversePolarity:IsNull() and ReversePolarity:GetManaCost() or 0))
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -245,7 +251,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
 
-        if CanBKB(HornToss:GetManaCost() + Skewer:GetManaCost())
+        if CanBKB((HornToss ~= nil and not HornToss:IsNull() and HornToss:GetManaCost() or 0) + (Skewer ~= nil and not Skewer:IsNull() and Skewer:GetManaCost() or 0))
         then
             bot:ActionQueue_UseAbility(BlackKingBar)
         end
@@ -296,7 +302,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderShockwave()
-    if not Shockwave:IsFullyCastable()
+    if not J.CanCastAbility(Shockwave)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -455,7 +461,7 @@ function X.ConsiderShockwave()
 end
 
 function X.ConsiderEmpower()
-    if not Empower:IsFullyCastable()
+    if not J.CanCastAbility(Empower)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -631,7 +637,7 @@ function X.ConsiderSkewer()
 end
 
 function X.ConsiderReversePolarity()
-    if not ReversePolarity:IsFullyCastable()
+    if not J.CanCastAbility(ReversePolarity)
     or bot:HasModifier('modifier_magnataur_skewer_movement')
     then
         return BOT_ACTION_DESIRE_NONE
@@ -750,8 +756,8 @@ function X.ConsiderBlinkRP()
     if CanDoBlinkRP()
     then
         local nCastRange = 1199
-        local nCastPoint = ReversePolarity:GetCastPoint()
-        local nRadius = ReversePolarity:GetSpecialValueInt('pull_radius')
+        local nCastPoint = (ReversePolarity ~= nil and not ReversePolarity:IsNull() and ReversePolarity:GetCastPoint() or 0)
+        local nRadius = (ReversePolarity ~= nil and not ReversePolarity:IsNull() and ReversePolarity:GetSpecialValueInt('pull_radius') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -776,7 +782,7 @@ function X.ConsiderBlinkRP()
 end
 
 function CanDoBlinkRP()
-    if ReversePolarity:IsFullyCastable()
+    if J.CanCastAbility(ReversePolarity)
     and HasBlink()
     then
         local nManaCost = ReversePolarity:GetManaCost()
@@ -821,7 +827,7 @@ function X.ConsiderBlinkForSkewer()
 end
 
 function CanDoBlinkSkewer()
-    if Skewer:IsFullyCastable()
+    if J.CanCastAbility(Skewer)
     and HasBlink()
     then
         local nManaCost = Skewer:GetManaCost()
@@ -841,8 +847,8 @@ function X.ConsiderBlinkRPSkewer()
     if CanDoBlinkRPSkewer()
     then
         local nCastRange = 1199
-        local nCastPoint = Skewer:GetCastPoint() + ReversePolarity:GetCastPoint()
-        local nRPRadius = ReversePolarity:GetSpecialValueInt('pull_radius')
+        local nCastPoint = (Skewer ~= nil and not Skewer:IsNull() and Skewer:GetCastPoint() or 0) + (ReversePolarity ~= nil and not ReversePolarity:IsNull() and ReversePolarity:GetCastPoint() or 0)
+        local nRPRadius = (ReversePolarity ~= nil and not ReversePolarity:IsNull() and ReversePolarity:GetSpecialValueInt('pull_radius') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -867,8 +873,8 @@ function X.ConsiderBlinkRPSkewer()
 end
 
 function CanDoBlinkRPSkewer()
-    if Skewer:IsFullyCastable()
-    and ReversePolarity:IsFullyCastable()
+    if J.CanCastAbility(Skewer)
+    and J.CanCastAbility(ReversePolarity)
     and HasBlink()
     then
         local nManaCost = Skewer:GetManaCost() + ReversePolarity:GetManaCost()
@@ -915,7 +921,7 @@ end
 
 function CanDoBlinkHornTossSkewer()
     if J.CanCastAbility(HornToss)
-    and Skewer:IsFullyCastable()
+    and J.CanCastAbility(Skewer)
     and HasBlink()
     then
         local nManaCost = Skewer:GetManaCost() + HornToss:GetManaCost()

@@ -94,6 +94,10 @@ local OverpowerDesire
 local EnrageDesire
 
 function X.SkillsComplement()
+	Earthshock = bot:GetAbilityByName( "ursa_earthshock" )
+	Overpower = bot:GetAbilityByName( "ursa_overpower" )
+	Enrage = bot:GetAbilityByName( "ursa_enrage" )
+
 	if bot:IsAlive()
 	and bot:HasScepter()
 	and bot:IsStunned()
@@ -140,12 +144,12 @@ function X.ConsiderEarthshock()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nRadius = Earthshock:GetSpecialValueInt('shock_radius')
-	local nHopDistance = Earthshock:GetSpecialValueInt('hop_distance')
+	local nRadius = (Earthshock ~= nil and not Earthshock:IsNull() and Earthshock:GetSpecialValueInt('shock_radius') or 0)
+	local nHopDistance = (Earthshock ~= nil and not Earthshock:IsNull() and Earthshock:GetSpecialValueInt('hop_distance') or 0)
 	local nLeapRange = bot:IsRooted() and nRadius or (nRadius + math.max(0, nHopDistance - 50))
-	local nLeapDuration = Earthshock:GetSpecialValueFloat('hop_duration')
+	local nLeapDuration = (Earthshock ~= nil and not Earthshock:IsNull() and Earthshock:GetSpecialValueFloat('hop_duration') or 0)
 	if nLeapDuration == nil or nLeapDuration <= 0 then nLeapDuration = 0.25 end
-	local nDamage = Earthshock:GetAbilityDamage()
+	local nDamage = (Earthshock ~= nil and not Earthshock:IsNull() and Earthshock:GetAbilityDamage() or 0)
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 	local botTarget = J.GetProperTarget(bot)
 

@@ -161,6 +161,12 @@ local lastToggleTime = 0
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	GorgonGrasp = bot:GetAbilityByName('medusa_gorgon_grasp')
+
 	J.ConsiderForMkbDisassembleMask( bot )
 	J.ConsiderTarget()
 
@@ -213,7 +219,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderGorgonGrasp()
-	if not GorgonGrasp:IsFullyCastable()
+	if not J.CanCastAbility(GorgonGrasp)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -320,7 +326,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nCastRange = bot:GetAttackRange() + 150
 	local nSkillLv = abilityQ:GetLevel()
@@ -357,7 +363,7 @@ end
 
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	if nHP > 0.8 and nMP < 0.88 and nLV < 15
 	  and J.GetEnemyCount( bot, 1600 ) <= 1
@@ -408,7 +414,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nCastRange = abilityW:GetCastRange() + 20
 	local nSnakeJumps = abilityW:GetSpecialValueInt( 'snake_jumps' )
@@ -527,7 +533,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then return 0	end
+	if not J.CanCastAbility(abilityR) then return 0	end
 
 	local nCastRange = abilityR:GetSpecialValueInt( "radius" )
 	local nAttackRange = bot:GetAttackRange()

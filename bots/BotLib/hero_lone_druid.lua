@@ -97,6 +97,11 @@ local botTarget
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    Entangle = bot:GetAbilityByName('lone_druid_entangle')
+    SummonSpiritBear = bot:GetAbilityByName('lone_druid_spirit_bear')
+    SavageRoar = bot:GetAbilityByName('lone_druid_savage_roar')
+    TrueForm = bot:GetAbilityByName('lone_druid_true_form')
+
     botTarget = J.GetProperTarget(bot)
 
     TrueFormDesire = X.ConsiderTrueForm()
@@ -129,7 +134,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderEntangle()
-    if Entangle == nil or not Entangle:IsFullyCastable()
+    if Entangle == nil or not J.CanCastAbility(Entangle)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -191,7 +196,7 @@ function X.ConsiderEntangle()
 end
 
 function X.ConsiderSummonSpiritBear()
-    if SummonSpiritBear == nil or not SummonSpiritBear:IsFullyCastable() or Utils.GetLoneDruid(bot).roleType ~= 'pos_1_w_bear'
+    if SummonSpiritBear == nil or not J.CanCastAbility(SummonSpiritBear) or Utils.GetLoneDruid(bot).roleType ~= 'pos_1_w_bear'
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -205,7 +210,7 @@ function X.ConsiderSummonSpiritBear()
 end
 
 function X.ConsiderSavageRoar()
-    if SavageRoar == nil or not SavageRoar:IsFullyCastable()
+    if SavageRoar == nil or not J.CanCastAbility(SavageRoar)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -248,7 +253,7 @@ end
 function X.ConsiderTrueForm()
     if TrueForm == nil
     or TrueForm:IsHidden()
-    or not TrueForm:IsFullyCastable()
+    or not J.CanCastAbility(TrueForm)
     then
         return BOT_ACTION_DESIRE_NONE
     end

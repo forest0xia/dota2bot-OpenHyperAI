@@ -95,7 +95,12 @@ local botTarget
 
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
-    if not Chronosphere or Chronosphere:IsHidden() then Chronosphere = bot:GetAbilityByName('faceless_void_time_zone') end
+
+    TimeWalk = bot:GetAbilityByName('faceless_void_time_walk')
+    TimeDilation = bot:GetAbilityByName('faceless_void_time_dilation')
+    TimeWalkReverse = bot:GetAbilityByName('faceless_void_time_walk_reverse')
+
+    if not Chronosphere or (Chronosphere == nil or Chronosphere:IsNull() or Chronosphere:IsHidden()) then Chronosphere = bot:GetAbilityByName('faceless_void_time_zone') end
 
 	botTarget = J.GetProperTarget(bot)
 
@@ -108,7 +113,7 @@ function X.SkillsComplement()
 
 	TimeWalkDesire, TimeWalkLocation = X.ConsiderTimeWalk()
     if TimeWalkDesire > 0
-	and IsAllowedToCast(TimeWalk:GetManaCost())
+	and IsAllowedToCast((TimeWalk ~= nil and not TimeWalk:IsNull() and TimeWalk:GetManaCost() or 0))
 	then
         J.SetQueuePtToINT(bot, false)
 
@@ -119,7 +124,7 @@ function X.SkillsComplement()
 
 	TimeDilationDesire = X.ConsiderTimeDilation()
 	if TimeDilationDesire > 0
-	and IsAllowedToCast(TimeDilation:GetManaCost())
+	and IsAllowedToCast((TimeDilation ~= nil and not TimeDilation:IsNull() and TimeDilation:GetManaCost() or 0))
 	then
         J.SetQueuePtToINT(bot, false)
 
@@ -128,7 +133,7 @@ function X.SkillsComplement()
 	end
 
 	-- Chronosphere = bot:GetAbilityByName('faceless_void_chronosphere')
-	if Chronosphere and not Chronosphere:IsNull() and not Chronosphere:IsHidden() then
+	if Chronosphere and not Chronosphere:IsNull() and (Chronosphere ~= nil and not Chronosphere:IsNull() and not Chronosphere:IsHidden()) then
 		if bot.needRefreshAbilitiesFor737 then
 			Chronosphere = bot:GetAbilityByName('faceless_void_chronosphere')
 			sAbilityList = J.Skill.GetAbilityList( bot )
@@ -172,7 +177,7 @@ function X.CanUseRefresherShard()
 end
 
 function X.ConsiderTimeWalk()
-	if not TimeWalk:IsFullyCastable()
+	if not J.CanCastAbility(TimeWalk)
 	or bot:HasModifier("modifier_faceless_void_chronosphere_speed")
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -368,7 +373,7 @@ function X.ConsiderTimeWalk()
 end
 
 function X.ConsiderTimeDilation()
-	if not TimeDilation:IsFullyCastable()
+	if not J.CanCastAbility(TimeDilation)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -560,8 +565,8 @@ function X.ConsiderChronosphere()
 end
 
 function X.ConsiderTimeWalkReverse()
-	if not TimeWalkReverse:IsTrained()
-	or not TimeWalkReverse:IsFullyCastable()
+	if (TimeWalkReverse == nil or TimeWalkReverse:IsNull() or not TimeWalkReverse:IsTrained())
+	or not J.CanCastAbility(TimeWalkReverse)
 	or not TimeWalkReverse:IsActivated()
 	then
 		return BOT_ACTION_DESIRE_NONE
@@ -615,7 +620,7 @@ function IsAllowedToCast(manaCost)
 	if Chronosphere ~= nil
 	and not Chronosphere:IsNull()
 	and Chronosphere:IsTrained()
-	and Chronosphere:IsFullyCastable()
+	and J.CanCastAbility(Chronosphere)
 	then
 		local ultCost = Chronosphere:GetManaCost()
 		if bot:GetMana() - manaCost * 2 > ultCost

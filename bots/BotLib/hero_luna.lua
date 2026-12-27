@@ -98,10 +98,15 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	LucentBeam = bot:GetAbilityByName('luna_lucent_beam')
+	LunarOrbit = bot:GetAbilityByName("luna_lunar_orbit")
+	Eclipse = bot:GetAbilityByName('luna_eclipse')
+	talent6 = bot:GetAbilityByName(sTalentList[6])
+
 	botTarget = J.GetProperTarget(bot)
 	J.ConsiderTarget()
 
-	if talent6:IsTrained() then talent6BonusDamage = talent6:GetSpecialValueInt('value') end
+	if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) then talent6BonusDamage = talent6:GetSpecialValueInt('value') end
 
 	-- MoonGlaivesDesire = X.ConsiderMoonGlaives()
 	-- if MoonGlaivesDesire > 0
@@ -157,7 +162,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderLucentBeam()
-	if not LucentBeam:IsFullyCastable()
+	if not J.CanCastAbility(LucentBeam)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -311,7 +316,7 @@ function X.ConsiderLucentBeam()
 		and not J.IsRoshan(targetCreep)
 		and not J.CanKillTarget(targetCreep, bot:GetAttackDamage() * 1.68, DAMAGE_TYPE_PHYSICAL)
 		and not J.CanKillTarget(targetCreep, nDamage - 10, DAMAGE_TYPE_MAGICAL)
-		and J.GetManaAfter(LucentBeam:GetManaCost()) * bot:GetMana() > Eclipse:GetManaCost() * 2
+		and J.GetManaAfter(LucentBeam:GetManaCost()) * bot:GetMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
 		then
 			return BOT_ACTION_DESIRE_HIGH, targetCreep
 		end
@@ -372,8 +377,8 @@ function X.ConsiderLucentBeam()
 	return BOT_ACTION_DESIRE_NONE, nil
 end
 function X.ConsiderLunarOrbit()
-	if not LunarOrbit:IsTrained()
-	or not LunarOrbit:IsFullyCastable()
+	if (LunarOrbit == nil or LunarOrbit:IsNull() or not LunarOrbit:IsTrained())
+	or not J.CanCastAbility(LunarOrbit)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -431,7 +436,7 @@ function X.ConsiderLunarOrbit()
 		and (#nCreeps >= 3 or (#nCreeps >= 2 and nCreeps[1]:IsAncientCreep()))
 		and J.CanBeAttacked(nCreeps[1])
 		and J.IsAttacking(bot)
-		and J.GetManaAfter(LunarOrbit:GetManaCost()) * bot:GetMana() > Eclipse:GetManaCost() * 2
+		and J.GetManaAfter(LunarOrbit:GetManaCost()) * bot:GetMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -500,7 +505,7 @@ function X.ConsiderMoonGlaives()
 		and (#nCreeps >= 3 or (#nCreeps >= 2 and nCreeps[1]:IsAncientCreep()))
 		and J.CanBeAttacked(nCreeps[1])
 		and J.IsAttacking(bot)
-		and J.GetManaAfter(MoonGlaives:GetManaCost()) * bot:GetMana() > Eclipse:GetManaCost() * 2
+		and J.GetManaAfter(MoonGlaives:GetManaCost()) * bot:GetMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -510,13 +515,13 @@ function X.ConsiderMoonGlaives()
 end
 
 function X.ConsiderEclipse()
-	if not Eclipse:IsFullyCastable()
+	if not J.CanCastAbility(Eclipse)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
 	local nRadius = Eclipse:GetSpecialValueInt('radius')
-	local nDamage = LucentBeam:GetSpecialValueInt('beam_damage')
+	local nDamage = (LucentBeam ~= nil and not LucentBeam:IsNull() and LucentBeam:GetSpecialValueInt('beam_damage') or 0)
 
 	if J.IsInTeamFight(bot, 1200)
 	then

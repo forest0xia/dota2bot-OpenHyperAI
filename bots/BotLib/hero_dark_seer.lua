@@ -142,6 +142,11 @@ if bot.shouldBlink == nil then bot.shouldBlink = false end
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Vacuum = bot:GetAbilityByName('dark_seer_vacuum')
+	IonShell = bot:GetAbilityByName('dark_seer_ion_shell')
+	Surge = bot:GetAbilityByName('dark_seer_surge')
+	WallOfReplica = bot:GetAbilityByName('dark_seer_wall_of_replica')
+
     botTarget = J.GetProperTarget(bot)
 
     VacuumWallDesire, VacuumwallLocation = X.ConsiderVacuumWall()
@@ -187,7 +192,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderVacuum()
-    if not Vacuum:IsFullyCastable()
+    if not J.CanCastAbility(Vacuum)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -258,7 +263,7 @@ function X.ConsiderVacuum()
 end
 
 function X.ConsiderIonShell()
-	if not IonShell:IsFullyCastable()
+	if not J.CanCastAbility(IonShell)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -334,7 +339,7 @@ function X.ConsiderIonShell()
 
     if J.IsRetreating(bot)
     and bot:GetActiveModeDesire() > 0.75
-    and not Vacuum:IsFullyCastable()
+    and not J.CanCastAbility(Vacuum)
 	then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
         for _, enemyHero in pairs(nInRangeEnemy)
@@ -443,7 +448,7 @@ function X.ConsiderIonShell()
 end
 
 function X.ConsiderSurge()
-	if not Surge:IsFullyCastable()
+	if not J.CanCastAbility(Surge)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -518,8 +523,8 @@ function X.ConsiderSurge()
     if J.IsDoingRoshan(bot)
 	then
         if GetUnitToLocationDistance(bot, RoshanLocation) > 1600
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > Vacuum:GetManaCost()
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > WallOfReplica:GetManaCost()
+        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetManaCost() or 0)
+        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetManaCost() or 0)
         and nAbilityLevel >= 3
         then
             return BOT_ACTION_DESIRE_HIGH, bot
@@ -529,8 +534,8 @@ function X.ConsiderSurge()
     if J.IsDoingTormentor(bot)
 	then
         if GetUnitToLocationDistance(bot, TormentorLocation) > 1600
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > Vacuum:GetManaCost()
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > WallOfReplica:GetManaCost()
+        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetManaCost() or 0)
+        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetManaCost() or 0)
         and nAbilityLevel >= 2
         then
             return BOT_ACTION_DESIRE_HIGH, bot
@@ -567,7 +572,7 @@ function X.ConsiderSurge()
 end
 
 function X.ConsiderWallOfReplica()
-	if not WallOfReplica:IsFullyCastable()
+	if not J.CanCastAbility(WallOfReplica)
     or CanDoVacuumWall()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -575,7 +580,7 @@ function X.ConsiderWallOfReplica()
 
 	local nCastRange = J.GetProperCastRange(false, bot, WallOfReplica:GetCastRange())
 	local nCastPoint = WallOfReplica:GetCastPoint() + 0.73
-	local nRadius = Vacuum:GetSpecialValueInt('radius')
+	local nRadius = (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetSpecialValueInt('radius') or 0)
 
 	if J.IsInTeamFight(bot, 1200)
 	then
@@ -594,9 +599,9 @@ end
 function X.ConsiderVacuumWall()
     if CanDoVacuumWall()
     then
-        local nWallOfReplicaCastPoint = WallOfReplica:GetCastPoint() + 0.73
-        local nVacuumCastRange = J.GetProperCastRange(false, bot, Vacuum:GetCastRange())
-        local nVacuumRadius = Vacuum:GetSpecialValueInt('radius')
+        local nWallOfReplicaCastPoint = (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetCastPoint() or 0) + 0.73
+        local nVacuumCastRange = J.GetProperCastRange(false, bot, (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetCastRange() or 0))
+        local nVacuumRadius = (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetSpecialValueInt('radius') or 0)
 
         if J.IsInTeamFight(bot, 1600)
         then
@@ -614,8 +619,8 @@ function X.ConsiderVacuumWall()
 end
 
 function CanDoVacuumWall()
-    if Vacuum:IsFullyCastable()
-    and WallOfReplica:IsFullyCastable()
+    if J.CanCastAbility(Vacuum)
+    and J.CanCastAbility(WallOfReplica)
     and HasBlink()
     then
         local manaCost = Vacuum:GetManaCost() + WallOfReplica:GetManaCost()

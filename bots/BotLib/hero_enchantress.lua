@@ -161,6 +161,12 @@ local SproinkDesire
 local LittleFriendsDesire, LittleFriendsTarget
 
 function X.SkillsComplement()
+	Impetus = bot:GetAbilityByName('enchantress_impetus')
+	Enchant = bot:GetAbilityByName('enchantress_enchant')
+	NaturesAttendant = bot:GetAbilityByName('enchantress_natures_attendants')
+	Sproink = bot:GetAbilityByName('enchantress_bunny_hop')
+	LittleFriends = bot:GetAbilityByName('enchantress_little_friends')
+
 	if J.CanNotUseAbility(bot)
     then
         return
@@ -202,7 +208,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderImpetus()
-    if not Impetus:IsFullyCastable()
+    if not J.CanCastAbility(Impetus)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -313,7 +319,7 @@ function X.ConsiderImpetus()
 end
 
 function X.ConsiderEnchant()
-    if not Enchant:IsFullyCastable()
+    if not J.CanCastAbility(Enchant)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -401,7 +407,7 @@ function X.ConsiderEnchant()
 end
 
 function X.ConsiderNaturesAttendant()
-    if not NaturesAttendant:IsFullyCastable()
+    if not J.CanCastAbility(NaturesAttendant)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -419,8 +425,8 @@ function X.ConsiderNaturesAttendant()
 end
 
 function X.ConsiderSproink()
-    if not Sproink:IsTrained()
-    or not Sproink:IsFullyCastable()
+    if (Sproink == nil or Sproink:IsNull() or not Sproink:IsTrained())
+    or not J.CanCastAbility(Sproink)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -429,7 +435,7 @@ function X.ConsiderSproink()
 
     local nAllyHeroes = J.GetNearbyHeroes(bot,nAttackRange + 100, false, BOT_MODE_NONE)
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nAttackRange, true, BOT_MODE_NONE)
-    local nImpetusMul = Impetus:GetSpecialValueFloat('value') / 100
+    local nImpetusMul = (Impetus ~= nil and not Impetus:IsNull() and Impetus:GetSpecialValueFloat('value') or 0) / 100
     local botTarget = J.GetProperTarget(bot)
 
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -473,8 +479,8 @@ function X.ConsiderSproink()
 end
 
 function X.ConsiderLittleFriends()
-    if not LittleFriends:IsTrained()
-    or not LittleFriends:IsFullyCastable()
+    if (LittleFriends == nil or LittleFriends:IsNull() or not LittleFriends:IsTrained())
+    or not J.CanCastAbility(LittleFriends)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

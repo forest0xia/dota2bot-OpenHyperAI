@@ -198,7 +198,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderSwashbuckle()
-    if not Swashbuckle:IsFullyCastable()
+    if not J.CanCastAbility(Swashbuckle)
     or bot:HasModifier('modifier_pangolier_gyroshell')
     or bot:HasModifier('modifier_pangolier_swashbuckle_stunned')
     then
@@ -453,7 +453,7 @@ function X.ConsiderSwashbuckle()
 end
 
 function X.ConsiderShieldCrash()
-    if not ShieldCrash:IsFullyCastable()
+    if not J.CanCastAbility(ShieldCrash)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -672,7 +672,7 @@ function X.ConsiderShieldCrash()
 end
 
 function X.ConsiderRollingThunder()
-    if not RollingThunder:IsFullyCastable()
+    if not J.CanCastAbility(RollingThunder)
     or bot:HasModifier('modifier_bloodseeker_rupture')
     then
         return BOT_ACTION_DESIRE_NONE
@@ -714,8 +714,8 @@ function X.ConsiderRollingThunder()
 end
 
 function X.ConsiderEndRollingThunder()
-    if EndRollingThunder:IsHidden()
-    or not EndRollingThunder:IsFullyCastable()
+    if (EndRollingThunder == nil or EndRollingThunder:IsNull() or EndRollingThunder:IsHidden())
+    or not J.CanCastAbility(EndRollingThunder)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -731,9 +731,9 @@ function X.ConsiderEndRollingThunder()
 end
 
 function X.ConsiderRollUp()
-    if not RollUp:IsTrained()
+    if (RollUp == nil or RollUp:IsNull() or not RollUp:IsTrained())
     or RollUp:IsHidden()
-    or not RollUp:IsFullyCastable()
+    or not J.CanCastAbility(RollUp)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -778,8 +778,8 @@ function X.ConsiderRollUp()
 end
 
 function X.ConsiderEndRollUp()
-    if EndRollUp:IsHidden()
-    or not EndRollUp:IsFullyCastable()
+    if (EndRollUp == nil or EndRollUp:IsNull() or EndRollUp:IsHidden())
+    or not J.CanCastAbility(EndRollUp)
     then
         return BOT_ACTION_DESIRE_NONE
     end

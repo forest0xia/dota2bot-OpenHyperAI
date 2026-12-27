@@ -104,7 +104,7 @@ function X.MinionThink(hMinionUnit)
 			local distance = GetUnitToUnitDistance( bot, hMinionUnit )
 			if not bot:IsAlive() then distance = 9999 end
 
-			if abilitySTP:IsFullyCastable()
+			if J.CanCastAbility(abilitySTP)
 			then
 				if ( #nEnemies >= 1 )
 					and ( distance < 1200 or #nAllies >= 1 or X.IsEnemyRegenning( nEnemies ) ) 
@@ -233,6 +233,10 @@ local botTarget
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+
 	X.TAConsiderTarget()
 
 	if J.CanNotUseAbility( bot ) or bot:HasModifier( 'modifier_templar_assassin_meld' ) then return end
@@ -288,7 +292,7 @@ end
 
 function X.ConsiderQ()
 
-	if ( not abilityQ:IsFullyCastable() ) then
+	if ( not J.CanCastAbility(abilityQ) ) then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
@@ -455,7 +459,7 @@ end
 function X.ConsiderW()
 
 	local nEnemyTowers = bot:GetNearbyTowers( 888, true )
-	if not abilityW:IsFullyCastable()
+	if not J.CanCastAbility(abilityW)
 		or #nEnemyTowers > 0
 		or bot:HasModifier( "modifier_item_dustofappearance" )
 	then
@@ -594,7 +598,7 @@ end
 function X.ConsiderR()
 
 
-	if ( not abilityR:IsFullyCastable() )
+	if ( not J.CanCastAbility(abilityR) )
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end

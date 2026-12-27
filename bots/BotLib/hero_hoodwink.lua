@@ -139,6 +139,13 @@ local DecoyDesire
 local SharpshooterDesire, SharpshooterLocation
 
 function X.SkillsComplement()
+	AcornShot = bot:GetAbilityByName('hoodwink_acorn_shot')
+	Bushwhack = bot:GetAbilityByName('hoodwink_bushwhack')
+	Scurry = bot:GetAbilityByName('hoodwink_scurry')
+	HuntersBoomerang = bot:GetAbilityByName('hoodwink_hunters_boomerang')
+	Decoy = bot:GetAbilityByName('hoodwink_decoy')
+	Sharpshooter = bot:GetAbilityByName('hoodwink_sharpshooter')
+
 	if J.CanNotUseAbility(bot)
     then
         return
@@ -188,7 +195,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderAcornShot()
-    if not AcornShot:IsFullyCastable()
+    if not J.CanCastAbility(AcornShot)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -300,7 +307,7 @@ function X.ConsiderAcornShot()
 end
 
 function X.ConsiderBushwhack()
-    if not Bushwhack:IsFullyCastable()
+    if not J.CanCastAbility(Bushwhack)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -440,7 +447,7 @@ function X.ConsiderBushwhack()
 end
 
 function X.ConsiderScurry()
-    if not Scurry:IsFullyCastable()
+    if not J.CanCastAbility(Scurry)
     or bot:HasModifier('modifier_hoodwink_scurry_active')
     or J.IsRealInvisible(bot)
     then
@@ -476,7 +483,7 @@ function X.ConsiderScurry()
 end
 
 function X.ConsiderSharpshooter()
-    if not Sharpshooter:IsFullyCastable()
+    if not J.CanCastAbility(Sharpshooter)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -535,8 +542,8 @@ function X.ConsiderSharpshooter()
 end
 
 function X.ConsiderHuntersBoomerang()
-    if not HuntersBoomerang:IsTrained()
-    or not HuntersBoomerang:IsFullyCastable()
+    if (HuntersBoomerang == nil or HuntersBoomerang:IsNull() or not HuntersBoomerang:IsTrained())
+    or not J.CanCastAbility(HuntersBoomerang)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -574,8 +581,8 @@ function X.ConsiderHuntersBoomerang()
 end
 
 function X.ConsiderDecoy()
-    if not Decoy:IsTrained()
-    or not Decoy:IsFullyCastable()
+    if (Decoy == nil or Decoy:IsNull() or not Decoy:IsTrained())
+    or not J.CanCastAbility(Decoy)
     then
         return BOT_ACTION_DESIRE_NONE
     end

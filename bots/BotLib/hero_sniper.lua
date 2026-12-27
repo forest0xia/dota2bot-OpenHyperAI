@@ -153,6 +153,11 @@ local botTarget
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityAS = bot:GetAbilityByName( 'sniper_concussive_grenade' )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+
 	X.ConsiderTarget()
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -237,7 +242,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable()
+	if not J.CanCastAbility(abilityQ)
 		or DotaTime() - lastAbilityQTime < 1.5
 	then return 0 end
 
@@ -440,7 +445,7 @@ end
 -- plus an active component that grants bonus range (75/150/225/300) with a 65% self-slow.
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable()
+	if not J.CanCastAbility(abilityE)
 		or bot:IsDisarmed()
 		or J.IsRetreating( bot )
 	then return BOT_ACTION_DESIRE_NONE end
@@ -487,7 +492,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nCastRange = abilityR:GetCastRange()
 	local nAttackRange = bot:GetAttackRange()
@@ -581,7 +586,7 @@ end
 
 function X.GetCastPoint( bot, unit )
 
-		local nCastTime = abilityR:GetCastPoint()
+		local nCastTime = (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetCastPoint() or 0)
 
 		local nDist = GetUnitToUnitDistance( bot, unit )
 		local nDistTime = nDist/2500
@@ -710,7 +715,7 @@ function X.ShouldUseR( nAttackTarget, nEnemy, nMagicDamage, nAttackDamage )
 				and not X.HasAssassinateImmunity( nEnemy, nDelay )
 			then
 				local zAbility = member:GetAbilityByName( "zuus_thundergods_wrath" )
-				if zAbility ~= nil and zAbility:IsFullyCastable()
+				if zAbility ~= nil and J.CanCastAbility(zAbility)
 				then
 					local zAbilityDamage = zAbility:GetAbilityDamage() * ( 1 + member:GetSpellAmp() )
 					local nSniperDamage = X.GetAssassinateDamage( nEnemy, nMagicDamage, nEnemy:IsAttackImmune() and 0 or ( nAttackDamage or 0 ), nDelay )

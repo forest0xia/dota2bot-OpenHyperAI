@@ -96,6 +96,12 @@ local StampedeDesire
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	HoofStomp = bot:GetAbilityByName('centaur_hoof_stomp')
+	DoubleEdge = bot:GetAbilityByName('centaur_double_edge')
+	WorkHorse = bot:GetAbilityByName('centaur_work_horse')
+	HitchARide = bot:GetAbilityByName('centaur_mount')
+	Stampede = bot:GetAbilityByName('centaur_stampede')
+
     HitchARideDesire, HitchARideTarget = X.ConsiderHitchARide()
     if HitchARideDesire > 0
     then
@@ -133,7 +139,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderHoofStomp()
-    if not HoofStomp:IsFullyCastable()
+    if not J.CanCastAbility(HoofStomp)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -181,8 +187,8 @@ function X.ConsiderHoofStomp()
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
-                if Stampede:IsTrained()
-                and Stampede:IsFullyCastable()
+                if (Stampede ~= nil and not Stampede:IsNull() and Stampede:IsTrained())
+                and J.CanCastAbility(Stampede)
                 then
                     if bot:GetMana() - HoofStomp:GetManaCost() > Stampede:GetManaCost()
                     then
@@ -246,7 +252,7 @@ function X.ConsiderHoofStomp()
 end
 
 function X.ConsiderDoubleEdge()
-	if not DoubleEdge:IsFullyCastable()
+	if not J.CanCastAbility(DoubleEdge)
     then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -417,7 +423,7 @@ function X.ConsiderDoubleEdge()
 end
 
 function X.ConsiderStampede()
-	if not Stampede:IsFullyCastable()
+	if not J.CanCastAbility(Stampede)
     or bot:HasModifier('modifier_centaur_cart')
     or bot:HasModifier('modifier_centaur_stampede')
     then
@@ -468,8 +474,8 @@ function X.ConsiderStampede()
 end
 
 function X.ConsiderWorkHorse()
-    if not WorkHorse:IsTrained()
-    or not WorkHorse:IsFullyCastable()
+    if (WorkHorse == nil or WorkHorse:IsNull() or not WorkHorse:IsTrained())
+    or not J.CanCastAbility(WorkHorse)
     or bot:HasModifier('modifier_centaur_stampede')
     then
         return BOT_ACTION_DESIRE_NONE, nil
@@ -519,8 +525,8 @@ function X.ConsiderWorkHorse()
 end
 
 function X.ConsiderHitchARide()
-    if HitchARide:IsHidden()
-    or not HitchARide:IsFullyCastable()
+    if (HitchARide == nil or HitchARide:IsNull() or HitchARide:IsHidden())
+    or not J.CanCastAbility(HitchARide)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

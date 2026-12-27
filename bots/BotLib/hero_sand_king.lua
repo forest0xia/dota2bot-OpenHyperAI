@@ -176,6 +176,12 @@ function X.SkillsComplement()
 
 	if J.CanNotUseAbility( bot ) then return end
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	Stinger = bot:GetAbilityByName('sandking_scorpion_strike')
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+
 	nKeepMana = 400
 	aetherRange = 0
 	nLV = bot:GetLevel()
@@ -235,7 +241,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -378,7 +384,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange()
@@ -485,7 +491,7 @@ function X.ConsiderW()
 end
 
 function X.ConsiderStinger()
-	if not Stinger:IsFullyCastable()
+	if not J.CanCastAbility(Stinger)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -545,7 +551,7 @@ function X.ConsiderStinger()
             and J.IsChasingTarget(enemyHero, bot)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
-			and (not abilityQ:IsFullyCastable() and not abilityW:IsFullyCastable())
+			and (not J.CanCastAbility(abilityQ) and not J.CanCastAbility(abilityW))
             then
                 local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
                 local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
@@ -562,7 +568,7 @@ function X.ConsiderStinger()
     end
 
 	if (J.IsPushing(bot) or J.IsDefending(bot))
-	and nManaAfter > abilityQ:GetManaCost() + abilityW:GetManaCost()
+	and nManaAfter > (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0) + (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetManaCost() or 0)
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 5
@@ -574,7 +580,7 @@ function X.ConsiderStinger()
 	end
 
     if J.IsFarming(bot)
-	and nManaAfter > abilityQ:GetManaCost() + abilityW:GetManaCost()
+	and nManaAfter > (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0) + (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetManaCost() or 0)
     then
         if J.IsAttacking(bot)
         then
@@ -595,7 +601,7 @@ function X.ConsiderStinger()
     end
 
     if J.IsLaning(bot)
-	and nManaAfter > abilityQ:GetManaCost() + abilityW:GetManaCost()
+	and nManaAfter > (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0) + (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetManaCost() or 0)
 	and nAbilityLevel >= 2
 	then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
@@ -612,7 +618,7 @@ function X.ConsiderStinger()
 	end
 
     if J.IsDoingRoshan(bot)
-	and nManaAfter > abilityQ:GetManaCost() + abilityW:GetManaCost()
+	and nManaAfter > (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0) + (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetManaCost() or 0)
     then
         if J.IsRoshan(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
@@ -624,7 +630,7 @@ function X.ConsiderStinger()
     end
 
     if J.IsDoingTormentor(bot)
-	and nManaAfter > abilityQ:GetManaCost() + abilityW:GetManaCost()
+	and nManaAfter > (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0) + (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetManaCost() or 0)
     then
         if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, 600)
@@ -640,7 +646,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange()

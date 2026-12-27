@@ -208,7 +208,7 @@ function X.SkillsComplement()
         then
             if J.IsInLaningPhase()
             then
-                if Rearm ~= nil and Rearm:GetManaCost() > bot:GetMana()
+                if Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() > bot:GetMana()
                 or J.GetHP(bot) < 0.35
                 then
                     bot.healInBase = true
@@ -754,9 +754,9 @@ function X.ConsiderKeenConveyance()
 
     local RoshanLocation = J.GetCurrentRoshanLocation()
     local TormentorLocation = J.GetTormentorLocation(GetTeam())
-    local nAbilityLevel = KeenConveyance:GetLevel()
+    local nAbilityLevel = (KeenConveyance ~= nil and not KeenConveyance:IsNull() and KeenConveyance:GetLevel() or 0)
     local nMode = bot:GetActiveMode()
-    local nChannelTime = KeenConveyance:GetChannelTime()
+    local nChannelTime = (KeenConveyance ~= nil and not KeenConveyance:IsNull() and KeenConveyance:GetChannelTime() or 0)
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), bot:GetCurrentVisionRange())
 
     if bot.healInBase
@@ -972,13 +972,13 @@ function X.ConsiderRearm()
     local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
     if bot.healInBase
     and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-    and KeenConveyance ~= nil and KeenConveyance:IsTrained() and KeenConveyance:GetCooldownTimeRemaining() > nChannelTime
+    and KeenConveyance ~= nil and not KeenConveyance:IsNull() and KeenConveyance:IsTrained() and KeenConveyance:GetCooldownTimeRemaining() > nChannelTime
     then
         return BOT_ACTION_DESIRE_HIGH
     end
 
-    if Laser ~= nil and Laser:IsTrained() and Laser:GetCooldownTimeRemaining() > nChannelTime
-    or MarchOfTheMachines ~= nil and MarchOfTheMachines:IsTrained() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime
+    if Laser ~= nil and not Laser:IsNull() and Laser:IsTrained() and Laser:GetCooldownTimeRemaining() > nChannelTime
+    or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:IsTrained() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime
     then
         return BOT_ACTION_DESIRE_HIGH
     end
@@ -987,7 +987,7 @@ function X.ConsiderRearm()
 	then
 		if J.IsValidTarget(botTarget)
 		and J.IsInRange(bot, botTarget, 1500)
-        and (MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime
+        and ((MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
             or not J.CanBlinkDagger(GetBot()))
 		then
             return BOT_ACTION_DESIRE_HIGH
@@ -1013,7 +1013,7 @@ function X.ConsiderRearm()
         local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), 1600, 900, 0, 0)
         if nLocationAoE.count > 0
         and GetUnitToLocationDistance(bot, nLocationAoE.targetloc) > 880
-        and MarchOfTheMachines ~= nil and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime
+        and MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -1027,16 +1027,16 @@ function X.ConsiderRearm()
             if nNeutralCreeps ~= nil
             and (#nNeutralCreeps >= 2 or (#nNeutralCreeps >= 1 and nNeutralCreeps[1]:IsAncientCreep()))
             and J.GetMP(bot) > 0.25
-            and (Laser ~= nil and Laser:GetCooldownTimeRemaining() > nChannelTime
-                or MarchOfTheMachines ~= nil and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
+            and (Laser ~= nil and not Laser:IsNull() and Laser:GetCooldownTimeRemaining() > nChannelTime
+                or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
 
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
             and J.GetMP(bot) > 0.25
-            and (Laser ~= nil and Laser:GetCooldownTimeRemaining() > nChannelTime
-                or MarchOfTheMachines ~= nil and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
+            and (Laser ~= nil and not Laser:IsNull() and Laser:GetCooldownTimeRemaining() > nChannelTime
+                or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -1048,8 +1048,8 @@ function X.ConsiderRearm()
         if J.IsRoshan(botTarget)
         and J.IsInRange(bot, botTarget, 800)
         and J.IsAttacking(bot)
-        and (DeployTurrets ~= nil and DeployTurrets:GetCooldownTimeRemaining() > nChannelTime
-            or MarchOfTheMachines ~= nil and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
+        and (DeployTurrets ~= nil and not DeployTurrets:IsNull() and DeployTurrets:GetCooldownTimeRemaining() > nChannelTime
+            or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -1060,8 +1060,8 @@ function X.ConsiderRearm()
         if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, 800)
         and J.IsAttacking(bot)
-        and (DeployTurrets ~= nil and DeployTurrets:GetCooldownTimeRemaining() > nChannelTime
-            or MarchOfTheMachines ~= nil and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
+        and (DeployTurrets ~= nil and not DeployTurrets:IsNull() and DeployTurrets:GetCooldownTimeRemaining() > nChannelTime
+            or MarchOfTheMachines ~= nil and not MarchOfTheMachines:IsNull() and MarchOfTheMachines:GetCooldownTimeRemaining() > nChannelTime)
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -1194,7 +1194,7 @@ function X.ConsiderCombos()
         if target ~= nil
         then
             bot.shouldBlink = true
-            BlinkLocation = J.GetRandomLocationWithinDist(target:GetLocation(), Laser:GetCastRange() * 0.7, Laser:GetCastRange())
+            BlinkLocation = J.GetRandomLocationWithinDist(target:GetLocation(), (Laser ~= nil and not Laser:IsNull() and Laser:GetCastRange() or 0) * 0.7, Laser:GetCastRange())
             return BOT_ACTION_DESIRE_HIGH, target, ComboFlag
         end
     end
@@ -1204,10 +1204,10 @@ end
 
 function CanDoCombo1()
     if HasBlink()
-    and Laser:IsFullyCastable()
+    and J.CanCastAbility(Laser)
     then
         local nManaCost = Laser:GetManaCost()
-                        + Rearm:GetManaCost()
+                        + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
 
         if bot:GetMana() >= nManaCost
         then
@@ -1222,13 +1222,13 @@ end
 
 function CanDoCombo2()
     if HasBlink()
-    and Laser:IsFullyCastable()
+    and J.CanCastAbility(Laser)
     then
         ShivasGuard = J.Utils.GetItem('item_shivas_guard')
         if ShivasGuard ~= nil and ShivasGuard:IsFullyCastable()
         then
             local nManaCost = Laser:GetManaCost()
-                            + Rearm:GetManaCost()
+                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
                             + 75
 
             if bot:GetMana() >= nManaCost
@@ -1245,13 +1245,13 @@ end
 
 function CanDoCombo3()
     if HasBlink()
-    and Laser:IsFullyCastable()
+    and J.CanCastAbility(Laser)
     then
         ScytheOfVyse = J.Utils.GetItem('item_sheepstick')
         if ScytheOfVyse ~= nil and ScytheOfVyse:IsFullyCastable()
         then
             local nManaCost = Laser:GetManaCost()
-                            + Rearm:GetManaCost()
+                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
                             + 250
 
             if bot:GetMana() >= nManaCost
@@ -1268,13 +1268,13 @@ end
 
 function CanDoCombo4()
     if HasBlink()
-    and Laser:IsFullyCastable()
+    and J.CanCastAbility(Laser)
     then
         EtherealBlade = J.Utils.GetItem('item_ethereal_blade')
         if EtherealBlade ~= nil and EtherealBlade:IsFullyCastable()
         then
             local nManaCost = Laser:GetManaCost()
-                            + Rearm:GetManaCost()
+                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
                             + 100
 
             if bot:GetMana() >= nManaCost
@@ -1291,7 +1291,7 @@ end
 
 function CanDoCombo5()
     if HasBlink()
-    and Laser:IsFullyCastable()
+    and J.CanCastAbility(Laser)
     then
         ScytheOfVyse = J.Utils.GetItem('item_sheepstick')
         EtherealBlade = J.Utils.GetItem('item_ethereal_blade')
@@ -1299,7 +1299,7 @@ function CanDoCombo5()
         and ScytheOfVyse ~= nil and ScytheOfVyse:IsFullyCastable()
         then
             local nManaCost = Laser:GetManaCost()
-                            + Rearm:GetManaCost()
+                            + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
                             + 250
                             + 100
 
@@ -1427,10 +1427,10 @@ end
 
 function CanClearCreeps1()
     if HasBlink()
-    and Laser:IsFullyCastable()
+    and J.CanCastAbility(Laser)
     then
         local nManaCost = Laser:GetManaCost()
-                        + Rearm:GetManaCost()
+                        + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
 
         if bot:GetMana() >= nManaCost
         then
@@ -1443,11 +1443,11 @@ end
 
 function CanClearCreeps2()
     if HasBlink()
-    and Laser:IsFullyCastable()
+    and J.CanCastAbility(Laser)
     then
         ShivasGuard = J.Utils.GetItem('item_shivas_guard')
         local nManaCost = Laser:GetManaCost()
-                        + Rearm:GetManaCost()
+                        + (Rearm ~= nil and not Rearm:IsNull() and Rearm:GetManaCost() or 0)
                         + 75
 
         if bot:GetMana() >= nManaCost
@@ -1505,7 +1505,7 @@ end
 
 -- Soul Ring
 function X.ConsiderSoulRing()
-    if not Rearm:IsTrained()
+    if (Rearm == nil or Rearm:IsNull() or not Rearm:IsTrained())
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -1525,7 +1525,7 @@ end
 
 -- Shiva's Guard
 function X.ConsiderShivasGuard()
-    if not Rearm:IsTrained()
+    if (Rearm == nil or Rearm:IsNull() or not Rearm:IsTrained())
     then
         return BOT_ACTION_DESIRE_NONE
     end

@@ -141,6 +141,10 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Firestorm = bot:GetAbilityByName('abyssal_underlord_firestorm')
+	PitOfMalice = bot:GetAbilityByName('abyssal_underlord_pit_of_malice')
+	FiendsGate = bot:GetAbilityByName('abyssal_underlord_dark_portal')
+
     botTarget = J.GetProperTarget(bot)
 
     PitOfMaliceDesire, PitOfMaliceLocation = X.ConsiderPitOfMalice()
@@ -175,7 +179,7 @@ local function GetClampedCastLocation(vTargetLoc, nCastRange)
 end
 
 function X.ConsiderFirestorm()
-    if not Firestorm:IsFullyCastable()
+    if not J.CanCastAbility(Firestorm)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -292,7 +296,7 @@ function X.ConsiderFirestorm()
 end
 
 function X.ConsiderPitOfMalice()
-    if not PitOfMalice:IsFullyCastable()
+    if not J.CanCastAbility(PitOfMalice)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -381,7 +385,7 @@ function X.ConsiderPitOfMalice()
 end
 
 function X.ConsiderFiendsGate()
-    if not FiendsGate:IsFullyCastable()
+    if not J.CanCastAbility(FiendsGate)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end

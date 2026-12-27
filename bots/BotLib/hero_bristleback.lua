@@ -202,6 +202,12 @@ local botTarget, botHP
 local nAllyHeroes, nEnemyHeroes
 
 function X.SkillsComplement()
+	ViscousNasalGoo = bot:GetAbilityByName('bristleback_viscous_nasal_goo')
+	QuillSpray = bot:GetAbilityByName('bristleback_quill_spray')
+	Bristleback = bot:GetAbilityByName('bristleback_bristleback')
+	Hairball = bot:GetAbilityByName('bristleback_hairball')
+	Warpath = bot:GetAbilityByName('bristleback_warpath')
+
 	bot = GetBot()
 
 	if J.CanNotUseAbility(bot) then return end

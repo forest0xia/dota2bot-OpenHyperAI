@@ -180,6 +180,16 @@ local abilityASBonus = 0
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityD = bot:GetAbilityByName( sAbilityList[4] )
+	abilityAS = bot:GetAbilityByName( sAbilityList[5] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent5 = bot:GetAbilityByName( sTalentList[5] )
+	talent7 = bot:GetAbilityByName( sTalentList[7] )
+	talent8 = bot:GetAbilityByName( sTalentList[8] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
@@ -195,8 +205,8 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
-	if abilityAS:IsTrained() then abilityASBonus = 0.09 end
-	if talent8:IsTrained() then talentDamage = talentDamage + talent8:GetSpecialValueInt( "value" ) end
+	if (abilityAS ~= nil and not abilityAS:IsNull() and abilityAS:IsTrained()) then abilityASBonus = 0.09 end
+	if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) then talentDamage = talentDamage + talent8:GetSpecialValueInt( "value" ) end
 
 	castRDesire = X.ConsiderR()
 	if ( castRDesire > 0 )
@@ -216,7 +226,7 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, true )
 		
 		
-		if talent7:IsTrained() 
+		if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) 
 		then
 			bot:ActionQueue_UseAbilityOnLocation( abilityW, castWTarget:GetLocation() )
 		else
@@ -271,7 +281,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable() then	return BOT_ACTION_DESIRE_NONE, nil	end
+	if not J.CanCastAbility(abilityQ) then	return BOT_ACTION_DESIRE_NONE, nil	end
 
 	local nCastRange = abilityQ:GetCastRange()
 	local nCastPoint = abilityQ:GetCastPoint()
@@ -388,7 +398,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE, nil end
+	if not J.CanCastAbility(abilityW) then return BOT_ACTION_DESIRE_NONE, nil end
 
 	local nCastRange = abilityW:GetCastRange()
 	local nCastPoint = abilityW:GetCastPoint()
@@ -427,7 +437,7 @@ end
 
 function X.ConsiderW2()
 
-	if not abilityW:IsFullyCastable() then
+	if not J.CanCastAbility(abilityW) then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
@@ -528,7 +538,7 @@ end
 function X.ConsiderD()
 
 	if not bot:HasScepter()
-		or not abilityD:IsFullyCastable()
+		or not J.CanCastAbility(abilityD)
 		or bot:IsInvisible()
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
@@ -569,7 +579,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then
+	if not J.CanCastAbility(abilityR) then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
@@ -578,7 +588,7 @@ function X.ConsiderR()
 	local manaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetSpecialValueInt( 'damage' )
 	
-	if talent5:IsTrained() then nDamage = nDamage + talent5:GetSpecialValueInt('value') end
+	if (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) then nDamage = nDamage + talent5:GetSpecialValueInt('value') end
 	
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
@@ -694,7 +704,7 @@ end
 
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable() 
+	if not J.CanCastAbility(abilityE) 
 		or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE

@@ -198,6 +198,12 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 	
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
+
 	if J.CanNotUseAbility(bot) or bot:IsInvisible() then return end
 	
 	nKeepMana = 400
@@ -271,7 +277,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 	
 	local nSkillLV    = abilityQ:GetLevel()
 	local nCastRange  = abilityQ:GetCastRange()
@@ -407,7 +413,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() 
+	if not J.CanCastAbility(abilityW) 
 		or bot:IsRooted()
 		or bot:HasModifier( "modifier_bloodseeker_rupture" )
 	then return 0 end
@@ -418,7 +424,7 @@ function X.ConsiderW()
 	local nCastPoint  = abilityW:GetCastPoint()
 	local nManaCost   = abilityW:GetManaCost()
 	local nDamage     = abilityW:GetAbilityDamage()
-	local ScreamOfPainDamage     = abilityE:GetAbilityDamage()
+	local ScreamOfPainDamage     = (abilityE ~= nil and not abilityE:IsNull() and abilityE:GetAbilityDamage() or 0)
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local hCastTarget = nil
@@ -566,7 +572,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 	
 	local nSkillLV    = abilityE:GetLevel()
 	local nCastRange  = abilityE:GetCastRange()
@@ -759,7 +765,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 	
 	local nSkillLV    = abilityR:GetLevel()
 	local nCastRange  = abilityR:GetCastRange()

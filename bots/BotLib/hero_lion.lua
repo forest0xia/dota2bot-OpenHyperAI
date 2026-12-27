@@ -194,6 +194,14 @@ local lastCastQTime = -99
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent4 = bot:GetAbilityByName( sTalentList[4] )
+	talent5 = bot:GetAbilityByName( sTalentList[5] )
+	talent8 = bot:GetAbilityByName( sTalentList[8] )
+
 	if X.ConsiderStopDrain() > 0
 	then
 		bot:Action_ClearActions( true )
@@ -261,7 +269,7 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		if talent8:IsTrained()
+		if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 		then
 			bot:ActionQueue_UseAbilityOnLocation( abilityW, castWTarget )
 		else
@@ -317,7 +325,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange + 20
@@ -514,7 +522,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable()
+	if not J.CanCastAbility(abilityW)
 		or lastCastQTime > DotaTime() - 0.8
 	then return 0 end
 
@@ -531,12 +539,12 @@ function X.ConsiderW()
 	for _, npcEnemy in pairs( nInBonusEnemyList )
 	do
 		if J.IsValidHero( npcEnemy )
-			and ( J.CanCastOnTargetAdvanced( npcEnemy ) or talent8:IsTrained() )
+			and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) )
 			and J.CanCastOnNonMagicImmune( npcEnemy )
 		then
 			if npcEnemy:IsChanneling()
 			then
-				if talent8:IsTrained()
+				if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 				then
 					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'W-打断吟唱:'..J.Chat.GetNormName( npcEnemy )
 				else
@@ -547,7 +555,7 @@ function X.ConsiderW()
 			if npcEnemy:IsCastingAbility()
 				and J.IsInRange( bot, npcEnemy, nCastRange + 50 )
 			then
-				if talent8:IsTrained()
+				if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 				then
 					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'W-打断施法:'..J.Chat.GetNormName( npcEnemy )
 				else
@@ -563,7 +571,7 @@ function X.ConsiderW()
 		and ( #nInBonusEnemyList >= 2 or #hAllyList >= 3 )
 	then
 
-		if talent8:IsTrained()
+		if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 		then
 			local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nCastRange, 250, 2 )
 			if nAoeLoc ~= nil
@@ -579,7 +587,7 @@ function X.ConsiderW()
 		do
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
-				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or talent8:IsTrained() )
+				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) )
 				and not J.IsDisabled( npcEnemy )
 				and not J.IsTaunted( npcEnemy )
 				and not npcEnemy:IsDisarmed()
@@ -596,7 +604,7 @@ function X.ConsiderW()
 		if npcMostDangerousEnemy ~= nil
 			and J.IsInRange( bot, npcMostDangerousEnemy, nCastRange + 50 )
 		then
-			if talent8:IsTrained()
+			if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcMostDangerousEnemy:GetLocation(), 'W-团战:'..J.Chat.GetNormName( npcMostDangerousEnemy )
 			else
@@ -612,13 +620,13 @@ function X.ConsiderW()
 	then
 		if J.IsValidHero( botTarget )
 			and J.CanCastOnNonMagicImmune( botTarget )
-			and ( J.CanCastOnTargetAdvanced( botTarget ) or talent8:IsTrained() )
+			and ( J.CanCastOnTargetAdvanced( botTarget ) or (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) )
 			and J.IsInRange( bot, botTarget, nCastRange + 150 )
 			and not J.IsDisabled( botTarget )
 			and not J.IsTaunted( botTarget )
 			and not botTarget:IsDisarmed()
 		then
-			if talent8:IsTrained()
+			if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), 'W-进攻:'..J.Chat.GetNormName( botTarget )
 			else
@@ -637,12 +645,12 @@ function X.ConsiderW()
 		do
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
-				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or talent8:IsTrained() )
+				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) )
 				and not J.IsDisabled( npcEnemy )
 				and not J.IsTaunted( npcEnemy )
 				and not npcEnemy:IsDisarmed()
 			then
-				if talent8:IsTrained()
+				if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 				then
 					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'W-保护自己:'..J.Chat.GetNormName( npcEnemy )
 				else
@@ -662,12 +670,12 @@ function X.ConsiderW()
 				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 4.0 )
 						or GetUnitToUnitDistance( bot, npcEnemy ) <= 600 )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
-				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or talent8:IsTrained() )
+				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) )
 				and not J.IsDisabled( npcEnemy )
 				and not J.IsTaunted( npcEnemy )
 				and not npcEnemy:IsDisarmed()
 			then
-				if talent8:IsTrained()
+				if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 				then
 					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'W-撤退:'..J.Chat.GetNormName( npcEnemy )
 				else
@@ -685,7 +693,7 @@ function X.ConsiderW()
 			and not J.IsDisabled( botTarget )
 			and not botTarget:IsDisarmed()
 		then
-			if talent8:IsTrained()
+			if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), 'W-肉山:'..J.Chat.GetNormName( botTarget )
 			else
@@ -703,7 +711,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange
@@ -818,7 +826,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nRadius	 = 0
@@ -1003,8 +1011,8 @@ end
 
 function X.GetAbilityRDamageBonus()
 
-	local nTalantDamage = talent5:IsTrained() and talent5:GetSpecialValueInt( 'value' ) or 0
-	local nDamageBonus = abilityR:GetSpecialValueInt( 'damage_per_kill' ) + nTalantDamage
+	local nTalantDamage = (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) and talent5:GetSpecialValueInt( 'value' ) or 0
+	local nDamageBonus = (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetSpecialValueInt( 'damage_per_kill' ) or 0) + nTalantDamage
 	local sModifierName = "modifier_lion_finger_of_death_kill_counter"
 	local nModifierCount = J.GetModifierCount( bot, sModifierName )
 	
@@ -1030,7 +1038,7 @@ end
 
 function X.IsOtherAbilityFullyCastable()
 
-	return abilityQ:IsFullyCastable() or abilityW:IsFullyCastable() or abilityR:IsFullyCastable()
+	return J.CanCastAbility(abilityQ) or J.CanCastAbility(abilityW) or J.CanCastAbility(abilityR)
 
 end
 

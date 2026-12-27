@@ -165,6 +165,13 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent3 = bot:GetAbilityByName( sTalentList[3] )
+	abilityD = bot:GetAbilityByName( sAbilityList[4] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
@@ -224,7 +231,7 @@ function X.SkillsComplement()
 
 		bot:ActionQueue_UseAbilityOnEntity( abilityQ, castQTarget )
 
-		if abilityE:IsFullyCastable()
+		if J.CanCastAbility(abilityE)
 		then
 			bot:ActionQueue_UseAbilityOnEntity( abilityE, castQTarget )
 		end
@@ -251,7 +258,7 @@ end
 function X.ConsiderD()
 
 
-	if not abilityD:IsTrained()	or not abilityD:IsFullyCastable() then return 0 end
+	if (abilityD == nil or abilityD:IsNull() or not abilityD:IsTrained())	or not J.CanCastAbility(abilityD) then return 0 end
 
 	local nSkillLV = abilityD:GetLevel()
 	local nCastRange = 650 + aetherRange
@@ -284,7 +291,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -314,7 +321,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
@@ -375,7 +382,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange
@@ -480,7 +487,7 @@ function X.ConsiderE()
 					return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀远程兵"
 				end
 
-				if bot:GetMana() > abilityR:GetManaCost() * 2 and nSkillLV >= 4
+				if bot:GetMana() > (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetManaCost() or 0) * 2 and nSkillLV >= 4
 					and J.IsKeyWordUnit( 'melee', creep )
 					and creep:GetHealth() > nDamage * 0.7
 					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
@@ -518,7 +525,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + aetherRange

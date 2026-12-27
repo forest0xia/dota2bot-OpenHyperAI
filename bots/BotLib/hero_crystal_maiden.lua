@@ -156,6 +156,13 @@ local nKeepMana, nMP, nHP, nLV
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	CrystalClone = bot:GetAbilityByName( sAbilityList[4] )
+	talent2 = bot:GetAbilityByName( sTalentList[2] )
+	ArcaneAura = bot:GetAbilityByName("crystal_maiden_brilliance_aura")
+
 	X.ConsiderCombo()
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -280,7 +287,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then
+	if not J.CanCastAbility(abilityQ) then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
@@ -591,7 +598,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() then
+	if not J.CanCastAbility(abilityW) then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
@@ -853,7 +860,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable()
+	if not J.CanCastAbility(abilityR)
 		or bot:DistanceFromFountain() < 300
 	then
 		return BOT_ACTION_DESIRE_NONE
@@ -911,8 +918,8 @@ function X.ConsiderR()
 		local npcTarget = nEnemysHeroesNearby[1]
 		if J.IsValidHero( npcTarget )
 			and J.CanCastOnNonMagicImmune( npcTarget )
-			and not abilityQ:IsFullyCastable()
-			and not abilityW:IsFullyCastable()
+			and not J.CanCastAbility(abilityQ)
+			and not J.CanCastAbility(abilityW)
 			and nHP > 0.38 * #nEnemysHeroesFurther
 		then
 			return BOT_ACTION_DESIRE_HIGH
@@ -924,8 +931,8 @@ function X.ConsiderR()
 end
 
 function X.ConsiderCrystalClone()
-	if not CrystalClone:IsTrained()
-	or not CrystalClone:IsFullyCastable()
+	if (CrystalClone == nil or CrystalClone:IsNull() or not CrystalClone:IsTrained())
+	or not J.CanCastAbility(CrystalClone)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end

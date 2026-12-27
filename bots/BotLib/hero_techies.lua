@@ -147,10 +147,17 @@ local botTarget, nBlastOffDamage, nPMineDamage, nPMineTotalDmg, nComboDmg
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	StickyBomb = bot:GetAbilityByName('techies_sticky_bomb')
+	ReactiveTazer = bot:GetAbilityByName('techies_reactive_tazer')
+	ReactiveTazerStop = bot:GetAbilityByName('techies_reactive_tazer_stop')
+	BlastOff = bot:GetAbilityByName('techies_suicide')
+	MineFieldSign = bot:GetAbilityByName('techies_minefield_sign')
+	ProximityMines = bot:GetAbilityByName('techies_land_mines')
+
     botTarget = J.GetProperTarget(bot)
 
-    nBlastOffDamage = BlastOff:GetSpecialValueInt('damage')
-    nPMineDamage = ProximityMines:GetSpecialValueInt('damage')
+    nBlastOffDamage = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetSpecialValueInt('damage') or 0)
+    nPMineDamage = (ProximityMines ~= nil and not ProximityMines:IsNull() and ProximityMines:GetSpecialValueInt('damage') or 0)
     nPMineTotalDmg = nPMineDamage * 2 -- ProximityMines:GetCurrentCharges()
     nComboDmg = nBlastOffDamage + nPMineTotalDmg
 
@@ -158,12 +165,12 @@ function X.SkillsComplement()
     if ComboDesire > 0
     then
         bot:Action_ClearActions(false)
-        local nCastPoint = BlastOff:GetCastPoint()
-        local nLeapDuration = BlastOff:GetSpecialValueInt('stun_radius')
+        local nCastPoint = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetCastPoint() or 0)
+        local nLeapDuration = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetSpecialValueInt('stun_radius') or 0)
 
         if Flag == 1
         then
-            if J.CheckBitfieldFlag(ReactiveTazer:GetBehavior(), ABILITY_BEHAVIOR_UNIT_TARGET)
+            if J.CheckBitfieldFlag((ReactiveTazer ~= nil and not ReactiveTazer:IsNull() and ReactiveTazer:GetBehavior() or 0), ABILITY_BEHAVIOR_UNIT_TARGET)
             then
                 bot:ActionQueue_UseAbilityOnEntity(ReactiveTazer, bot)
             else
@@ -173,7 +180,7 @@ function X.SkillsComplement()
             bot:ActionQueue_Delay(0.6)
             bot:ActionQueue_UseAbilityOnLocation(BlastOff, ComboLocation)
             bot:ActionQueue_Delay(nCastPoint + nLeapDuration)
-            if not ReactiveTazerStop:IsHidden()
+            if (ReactiveTazerStop ~= nil and not ReactiveTazerStop:IsNull() and not ReactiveTazerStop:IsHidden())
             then
                 bot:ActionQueue_UseAbility(ReactiveTazerStop)
             end
@@ -192,7 +199,7 @@ function X.SkillsComplement()
     ReactiveTazerDesire = X.ConsiderReactiveTazer()
     if ReactiveTazerDesire > 0
     then
-        if J.CheckBitfieldFlag(ReactiveTazer:GetBehavior(), ABILITY_BEHAVIOR_UNIT_TARGET)
+        if J.CheckBitfieldFlag((ReactiveTazer ~= nil and not ReactiveTazer:IsNull() and ReactiveTazer:GetBehavior() or 0), ABILITY_BEHAVIOR_UNIT_TARGET)
         then
             bot:Action_UseAbilityOnEntity(ReactiveTazer, bot)
         else
@@ -226,7 +233,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderStickyBomb()
-    if not StickyBomb:IsFullyCastable()
+    if not J.CanCastAbility(StickyBomb)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -460,7 +467,7 @@ function X.ConsiderStickyBomb()
 end
 
 function X.ConsiderReactiveTazer()
-    if not ReactiveTazer:IsFullyCastable()
+    if not J.CanCastAbility(ReactiveTazer)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -515,7 +522,7 @@ function X.ConsiderReactiveTazer()
 end
 
 function X.ConsiderBlastOff()
-    if not BlastOff:IsFullyCastable()
+    if not J.CanCastAbility(BlastOff)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -656,8 +663,8 @@ function X.ConsiderBlastOff()
 end
 
 function X.ConsiderMineFieldSign()
-    if not ProximityMines:IsTrained()
-    or not MineFieldSign:IsFullyCastable()
+    if (ProximityMines == nil or ProximityMines:IsNull() or not ProximityMines:IsTrained())
+    or not J.CanCastAbility(MineFieldSign)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -691,7 +698,7 @@ function X.ConsiderMineFieldSign()
 end
 
 function X.ConsiderProximityMines()
-    if not ProximityMines:IsFullyCastable()
+    if not J.CanCastAbility(ProximityMines)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -863,7 +870,7 @@ function X.ConsiderProximityMines()
     end
 
     -- General Mines
-    local nManaCost = ReactiveTazer:GetManaCost() + BlastOff:GetManaCost()
+    local nManaCost = (ReactiveTazer ~= nil and not ReactiveTazer:IsNull() and ReactiveTazer:GetManaCost() or 0) + (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetManaCost() or 0)
 
     if DotaTime() > MineCooldownTime + 1.5
     and J.GetManaAfter(nManaCost) * bot:GetMana() > ProximityMines:GetManaCost() * 2
@@ -968,10 +975,10 @@ function X.ConsiderCombo()
 
     if ComboFlag > 0
     then
-        local nCastRange = J.GetProperCastRange(false, bot, BlastOff:GetCastRange())
-        local nCastPoint = BlastOff:GetCastPoint()
-        local nRadius = BlastOff:GetSpecialValueInt('radius')
-        local nLeapDuration = BlastOff:GetSpecialValueFloat('duration')
+        local nCastRange = J.GetProperCastRange(false, bot, (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetCastRange() or 0))
+        local nCastPoint = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetCastPoint() or 0)
+        local nRadius = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetSpecialValueInt('radius') or 0)
+        local nLeapDuration = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetSpecialValueFloat('duration') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -1025,8 +1032,8 @@ function X.ConsiderCombo()
 end
 
 function CanDoCombo1()
-    if ReactiveTazer:IsFullyCastable()
-    and BlastOff:IsFullyCastable()
+    if J.CanCastAbility(ReactiveTazer)
+    and J.CanCastAbility(BlastOff)
     then
         local nManaCost = ReactiveTazer:GetManaCost()
                         + BlastOff:GetManaCost()

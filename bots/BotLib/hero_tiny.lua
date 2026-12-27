@@ -191,6 +191,13 @@ local BlinkLocation
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Avalanche = bot:GetAbilityByName("tiny_avalanche")
+	Toss = bot:GetAbilityByName("tiny_toss")
+	TreeGrab = bot:GetAbilityByName("tiny_tree_grab")
+	TreeThrow = bot:GetAbilityByName("tiny_toss_tree")
+	TreeVolley = bot:GetAbilityByName("tiny_tree_channel")
+	Grow = bot:GetAbilityByName("tiny_grow")
+
 	-- Not sure why not tossing to ally..?
 	BlinkTossDesire, BlinkTossTarget = X.ConsiderBlinkToss()
 	if BlinkTossDesire > 0
@@ -391,7 +398,7 @@ function X.ConsiderToss()
 	end
 
 	local nCastRange = J.GetProperCastRange(false, bot, Toss:GetCastRange())
-	local nGrowBonus = (Grow ~= nil and Grow:IsTrained()) and Grow:GetSpecialValueInt('toss_bonus_damage') or 0
+	local nGrowBonus = (Grow ~= nil and not Grow:IsNull() and Grow:IsTrained()) and Grow:GetSpecialValueInt('toss_bonus_damage') or 0
 	local nDamage = (Toss:GetSpecialValueInt('toss_damage') + nGrowBonus) * (1 + bot:GetSpellAmp())
 	local nRadius = Toss:GetSpecialValueInt('grab_radius')
 	local botTarget = J.GetProperTarget(bot)
@@ -404,7 +411,7 @@ function X.ConsiderToss()
 		and not J.IsSuspiciousIllusion(enemyHero)
 		then
 			if (enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero))
-			and Avalanche:IsTrained() and not Avalanche:IsCooldownReady()
+			and (Avalanche ~= nil and not Avalanche:IsNull() and Avalanche:IsTrained()) and not Avalanche:IsCooldownReady()
 			then
 				return BOT_ACTION_DESIRE_HIGH, enemyHero
 			end
@@ -724,8 +731,8 @@ function X.ConsiderBlinkToss()
     if CanDoBlinkToss()
     then
 		local nBlinkRange = 1150
-		local nTossRange = Toss:GetCastRange()
-		local nRadius = Toss:GetSpecialValueInt('grab_radius')
+		local nTossRange = (Toss ~= nil and not Toss:IsNull() and Toss:GetCastRange() or 0)
+		local nRadius = (Toss ~= nil and not Toss:IsNull() and Toss:GetSpecialValueInt('grab_radius') or 0)
 		local botTarget = J.GetProperTarget(bot)
 
 		if J.IsGoingOnSomeone(bot)

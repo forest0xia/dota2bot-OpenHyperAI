@@ -239,7 +239,7 @@ function X.SkillsComplement()
 end
 
 function ConsiderAstralSpirit()
-	if not AstralSpirit:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE end
+	if not J.CanCastAbility(AstralSpirit) then return BOT_ACTION_DESIRE_NONE end
     if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
 	if bot:HasModifier('modifier_elder_titan_ancestral_spirit_buff') then return BOT_ACTION_DESIRE_NONE end
 
@@ -258,11 +258,11 @@ function ConsiderAstralSpirit()
 end
 
 function SpiritShouldBeAvailable()
-    return not ReturnAstralSpirit:IsHidden() and ReturnAstralSpirit:GetCooldownTimeRemaining() == 0
+    return (ReturnAstralSpirit ~= nil and not ReturnAstralSpirit:IsNull() and not ReturnAstralSpirit:IsHidden()) and ReturnAstralSpirit:GetCooldownTimeRemaining() == 0
 end
 
 function ConsiderMoveAstralSpirit()
-    if not MoveAstralSpirit:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE end
+    if not J.CanCastAbility(MoveAstralSpirit) then return BOT_ACTION_DESIRE_NONE end
     if not SpiritShouldBeAvailable() then return BOT_ACTION_DESIRE_NONE end
     if bot.theAstralSpirit == nil then return BOT_ACTION_DESIRE_NONE end
 
@@ -290,7 +290,7 @@ function ConsiderMoveAstralSpirit()
 end
 
 function ConsiderEarthSplitter()
-	if not EarthSplitter:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE end
+	if not J.CanCastAbility(EarthSplitter) then return BOT_ACTION_DESIRE_NONE end
     if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
 
 	local nCastRange = EarthSplitter:GetSpecialValueInt('AbilityCastRange')
@@ -354,7 +354,7 @@ function ConsiderReturnMinion()
 end
 
 function ConsiderEchoStomp(eveluator)
-	if not EchoStomp:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE end
+	if not J.CanCastAbility(EchoStomp) then return BOT_ACTION_DESIRE_NONE end
 
 	local nRadius = EchoStomp:GetSpecialValueInt("radius");
 	local nDamage = EchoStomp:GetSpecialValueInt("stomp_damage");

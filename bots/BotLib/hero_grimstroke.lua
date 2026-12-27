@@ -141,6 +141,13 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	StrokeOfFate = bot:GetAbilityByName('grimstroke_dark_artistry')
+	PhantomsEmbrace = bot:GetAbilityByName('grimstroke_ink_creature')
+	InkSwell = bot:GetAbilityByName('grimstroke_spirit_walk')
+	InkExplosion = bot:GetAbilityByName('grimstroke_return')
+	DarkPortrait = bot:GetAbilityByName('grimstroke_dark_portrait')
+	SoulBind = bot:GetAbilityByName('grimstroke_soul_chain')
+
     botTarget = J.GetProperTarget(bot)
 
     InkSwellDesire, InkSwellTarget = X.ConsiderInkSwell()
@@ -188,7 +195,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderStrokeOfFate()
-    if not StrokeOfFate:IsFullyCastable()
+    if not J.CanCastAbility(StrokeOfFate)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -344,7 +351,7 @@ function X.ConsiderStrokeOfFate()
 end
 
 function X.ConsiderPhantomsEmbrace()
-    if not PhantomsEmbrace:IsFullyCastable()
+    if not J.CanCastAbility(PhantomsEmbrace)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -367,7 +374,7 @@ function X.ConsiderPhantomsEmbrace()
         and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
-        and not StrokeOfFate:IsFullyCastable()
+        and not J.CanCastAbility(StrokeOfFate)
 		then
             return BOT_ACTION_DESIRE_HIGH, enemyHero
 		end
@@ -449,7 +456,7 @@ function X.ConsiderPhantomsEmbrace()
 end
 
 function X.ConsiderInkSwell()
-    if not InkSwell:IsFullyCastable()
+    if not J.CanCastAbility(InkSwell)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -536,7 +543,7 @@ function X.ConsiderInkSwell()
 
     if J.IsRetreating(bot)
     and bot:GetActiveModeDesire() > 0.75
-    and not StrokeOfFate:IsFullyCastable()
+    and not J.CanCastAbility(StrokeOfFate)
 	then
         local nInRangeEnemy = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
         if J.IsValidHero(nInRangeEnemy[1])
@@ -590,8 +597,8 @@ function X.ConsiderInkExplosion()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nRadius = InkSwell:GetSpecialValueInt('radius')
-    local nDuration = InkSwell:GetSpecialValueInt('buff_duration')
+    local nRadius = (InkSwell ~= nil and not InkSwell:IsNull() and InkSwell:GetSpecialValueInt('radius') or 0)
+    local nDuration = (InkSwell ~= nil and not InkSwell:IsNull() and InkSwell:GetSpecialValueInt('buff_duration') or 0)
 
     if DotaTime() < InkSwellCastTime + nDuration
     then
@@ -634,7 +641,7 @@ function X.ConsiderInkExplosion()
 end
 
 function X.ConsiderSoulBind()
-    if not SoulBind:IsFullyCastable()
+    if not J.CanCastAbility(SoulBind)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -673,8 +680,8 @@ function X.ConsiderSoulBind()
 end
 
 function X.ConsiderDarkPortrait()
-    if not DarkPortrait:IsTrained()
-    or not DarkPortrait:IsFullyCastable()
+    if (DarkPortrait == nil or DarkPortrait:IsNull() or not DarkPortrait:IsTrained())
+    or not J.CanCastAbility(DarkPortrait)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

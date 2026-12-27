@@ -97,6 +97,10 @@ if bot.ShukuchiKillTarget == nil then bot.ShukuchiKillTarget = nil end
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    TheSwarm = bot:GetAbilityByName('weaver_the_swarm')
+    Shukuchi = bot:GetAbilityByName('weaver_shukuchi')
+    TimeLapse = bot:GetAbilityByName('weaver_time_lapse')
+
     TimeLapseAlly = bot:GetAbilityByName('weaver_time_lapse_ally')
     botTarget = J.GetProperTarget(bot)
     if not bot:HasModifier("modifier_weaver_shukuchi")
@@ -136,7 +140,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderTheSwarm()
-    if not TheSwarm:IsFullyCastable()
+    if not J.CanCastAbility(TheSwarm)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -240,7 +244,7 @@ function X.ConsiderTheSwarm()
 end
 
 function X.ConsiderShukuchi()
-    if not Shukuchi:IsFullyCastable()
+    if not J.CanCastAbility(Shukuchi)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -459,7 +463,7 @@ function X.ConsiderShukuchi()
 end
 
 function X.ConsiderTimeLapse()
-    if not TimeLapse:IsFullyCastable()
+    if not J.CanCastAbility(TimeLapse)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -480,7 +484,7 @@ function X.ConsiderTimeLapse()
                 and ((#nTargetInRangeAlly > #nInRangeAlly))
                 then
                     if J.GetHP(bot) < 0.42
-                    and Shukuchi:IsTrained() and Shukuchi:GetCooldownTimeRemaining() < 2.5
+                    and (Shukuchi ~= nil and not Shukuchi:IsNull() and Shukuchi:IsTrained()) and Shukuchi:GetCooldownTimeRemaining() < 2.5
                     and J.IsChasingTarget(enemyHero, bot)
                     then
                         return BOT_ACTION_DESIRE_HIGH, 'self'

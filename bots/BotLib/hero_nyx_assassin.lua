@@ -131,6 +131,13 @@ if bot.vendettaTarget == nil then bot.vendettaTarget = nil end
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Impale = bot:GetAbilityByName('nyx_assassin_impale')
+	Mindflare = bot:GetAbilityByName('nyx_assassin_jolt')
+	SpikedCarapace = bot:GetAbilityByName('nyx_assassin_spiked_carapace')
+	Burrow = bot:GetAbilityByName('nyx_assassin_burrow')
+	UnBurrow = bot:GetAbilityByName('nyx_assassin_unburrow')
+	Vendetta = bot:GetAbilityByName('nyx_assassin_vendetta')
+
     VendettaDesire = X.ConsiderVendetta()
     if VendettaDesire > 0
     then
@@ -175,7 +182,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderImpale()
-    if not Impale:IsFullyCastable()
+    if not J.CanCastAbility(Impale)
     or bot:HasModifier('modifier_nyx_assassin_vendetta')
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -362,7 +369,7 @@ function X.ConsiderImpale()
 end
 
 function X.ConsiderMindflare()
-    if not Mindflare:IsFullyCastable()
+    if not J.CanCastAbility(Mindflare)
     or bot:HasModifier('modifier_nyx_assassin_vendetta')
     then
         return BOT_ACTION_DESIRE_NONE, nil
@@ -429,14 +436,14 @@ function X.ConsiderMindflare()
 end
 
 function X.ConsiderSpikedCarapace()
-    if not SpikedCarapace:IsFullyCastable()
+    if not J.CanCastAbility(SpikedCarapace)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
     if bot:HasModifier('modifier_nyx_assassin_burrow')
     then
-        local nRadius = Burrow and Burrow:GetSpecialValueInt('carapace_radius') or 350
+        local nRadius = Burrow and (Burrow ~= nil and not Burrow:IsNull() and Burrow:GetSpecialValueInt('carapace_radius') or 0) or 350
         if nRadius <= 0 then nRadius = 350 end
         local nEnemyHeroes = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
         for _, enemyHero in pairs(nEnemyHeroes)
@@ -511,7 +518,7 @@ function X.ConsiderUnBurrow()
 end
 
 function X.ConsiderVendetta()
-    if not Vendetta:IsFullyCastable()
+    if not J.CanCastAbility(Vendetta)
     or bot:HasModifier('modifier_nyx_assassin_burrow')
     or J.IsRealInvisible(bot)
     then

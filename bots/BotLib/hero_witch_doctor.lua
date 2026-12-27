@@ -182,6 +182,12 @@ local talentDamage = 0
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityAS = bot:GetAbilityByName( 'witch_doctor_voodoo_switcheroo' )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+
 	X.ConsiderCombo()
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -309,7 +315,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -521,7 +527,7 @@ end
 
 
 function X.ConsiderW()
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nRadius = abilityW:GetSpecialValueInt( 'radius' )
 	local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
@@ -656,7 +662,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange
@@ -700,9 +706,9 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
-	if abilityQ:IsFullyCastable()
+	if J.CanCastAbility(abilityQ)
 		and bot:GetMana() > abilityR:GetManaCost() + abilityQ:GetManaCost()
 	then
 		local nQEnemies = J.GetNearbyHeroes( bot, abilityQ:GetCastRange() + aetherRange, true, BOT_MODE_NONE )
@@ -716,7 +722,7 @@ function X.ConsiderR()
 		end
 	end
 
-	if abilityE:IsFullyCastable()
+	if J.CanCastAbility(abilityE)
 		and bot:GetMana() > abilityR:GetManaCost() + abilityE:GetManaCost()
 	then
 		local nEEnemies = J.GetNearbyHeroes( bot, abilityE:GetCastRange() + aetherRange, true, BOT_MODE_NONE )
@@ -823,7 +829,7 @@ function X.ConsiderAS()
 	
 	
 	
-	if abilityR:IsFullyCastable()
+	if J.CanCastAbility(abilityR)
 	then
 		return BOT_ACTION_DESIRE_NONE, ''
 	end	

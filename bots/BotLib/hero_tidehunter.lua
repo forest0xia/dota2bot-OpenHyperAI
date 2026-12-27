@@ -228,6 +228,13 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	DeadInTheWater = bot:GetAbilityByName( 'tidehunter_dead_in_the_water' )
+	talent3 = bot:GetAbilityByName( sTalentList[3] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
@@ -351,7 +358,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -368,7 +375,7 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	
 	local nDamage = abilityQ:GetSpecialValueInt( 'gush_damage' )
-	if talent3 ~= nil and talent3:IsTrained() then nDamage = nDamage + talent3:GetSpecialValueInt( 'value' ) end
+	if talent3 ~= nil and not talent3:IsNull() and talent3:IsTrained() then nDamage = nDamage + talent3:GetSpecialValueInt( 'value' ) end
 	
 	local nDamageType = DAMAGE_TYPE_MAGICAL 
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
@@ -567,7 +574,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nAdditionalRange = abilityE:GetSpecialValueInt( 'additional_range' )
@@ -747,7 +754,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetSpecialValueInt( 'radius' )

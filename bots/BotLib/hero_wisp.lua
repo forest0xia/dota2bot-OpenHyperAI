@@ -125,7 +125,7 @@ local function considerTether()
     if not bot:HasModifier("modifier_wisp_tether") then
         bot.stateTetheredHero = nil
     end
-    if not abilityTether:IsFullyCastable() or not abilityBreakTether:IsHidden() then
+    if not jmz.CanCastAbility(abilityTether) or (abilityBreakTether ~= nil and not abilityBreakTether:IsNull() and not abilityBreakTether:IsHidden()) then
         return BotActionDesire.None, nil
     end
     local castRange = abilityTether:GetCastRange()
@@ -159,7 +159,7 @@ local function considerTether()
     return BotActionDesire.None, nil
 end
 local function considerOvercharge()
-    if not abilityOvercharge:IsFullyCastable() then
+    if not jmz.CanCastAbility(abilityOvercharge) then
         return BotActionDesire.None
     end
     if bot:HasModifier("modifier_wisp_tether") and bot.stateTetheredHero ~= nil and ShouldUseOvercharge(bot.stateTetheredHero) then
@@ -168,7 +168,7 @@ local function considerOvercharge()
     return BotActionDesire.None
 end
 local function considerSpirits()
-    if not abilitySpirits:IsFullyCastable() then
+    if not jmz.CanCastAbility(abilitySpirits) then
         return BotActionDesire.None
     end
     if #nearbyEnemies >= 1 then
@@ -177,6 +177,9 @@ local function considerSpirits()
     return BotActionDesire.None
 end
 local function considerRelocate()
+    if not jmz.CanCastAbility(abilityRelocate) then
+        return BotActionDesire.None, nil
+    end
     if bot:HasModifier("modifier_wisp_tether") and bot.stateTetheredHero ~= nil and (jmz.GetHP(bot.stateTetheredHero) <= 0.2 or jmz.GetHP(bot) <= 0.2) then
         local allyNearbyEnemies = bot.stateTetheredHero:GetNearbyHeroes(1200, true, BotMode.None)
         if #allyNearbyEnemies >= 1 and jmz.GetHP(bot.stateTetheredHero) < jmz.GetHP(allyNearbyEnemies[1]) or #nearbyEnemies >= 1 and jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[1]) then
@@ -196,6 +199,12 @@ local function considerRelocate()
     return BotActionDesire.None, nil
 end
 local function SkillsComplement()
+    abilityTether = bot:GetAbilityByName(allAbilitiesList[1])
+    abilitySpirits = bot:GetAbilityByName(allAbilitiesList[2])
+    abilityOvercharge = bot:GetAbilityByName(allAbilitiesList[3])
+    abilityRelocate = bot:GetAbilityByName(allAbilitiesList[6])
+    abilityBreakTether = bot:GetAbilityByName("wisp_tether_break")
+
     if jmz.CanNotUseAbility(bot) or bot:IsInvisible() then
         return
     end

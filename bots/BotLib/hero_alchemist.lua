@@ -355,7 +355,7 @@ local LastConcoctionThrowTime = -100
 
 local function IsBrewingConcoction()
 	return bot:HasModifier('modifier_alchemist_unstable_concoction')
-		or (UnstableConcoctionThrow ~= nil and not UnstableConcoctionThrow:IsHidden())
+		or (UnstableConcoctionThrow ~= nil and not UnstableConcoctionThrow:IsNull() and not UnstableConcoctionThrow:IsHidden())
 end
 
 -- If silenced/unable to throw while brewing Unstable Concoction, self-detonation STILL stuns
@@ -374,8 +374,8 @@ local function TryHugEnemyForSelfDetonate()
 	local brewElapsed = DotaTime() - ConcoctionBrewStartTime
 	local cannotThrow = bot:IsSilenced()
 		or UnstableConcoctionThrow == nil
-		or UnstableConcoctionThrow:IsHidden()
-		or (not UnstableConcoctionThrow:IsFullyCastable() and brewElapsed >= 2.8)
+		or (UnstableConcoctionThrow == nil or UnstableConcoctionThrow:IsNull() or UnstableConcoctionThrow:IsHidden())
+		or (not J.CanCastAbility(UnstableConcoctionThrow) and brewElapsed >= 2.8)
 	if not cannotThrow then
 		return false
 	end
@@ -409,6 +409,13 @@ end
 
 function X.SkillsComplement()
 	-- Must run BEFORE J.CanNotUseAbility(bot) because J.CanNotUseAbility returns true when silenced!
+
+	AcidSpray = bot:GetAbilityByName( "alchemist_acid_spray" )
+	UnstableConcoction = bot:GetAbilityByName( "alchemist_unstable_concoction" )
+	UnstableConcoctionThrow = bot:GetAbilityByName( "alchemist_unstable_concoction_throw" )
+	ChemicalRage = bot:GetAbilityByName( "alchemist_chemical_rage" )
+	BerserkPotion = bot:GetAbilityByName( "alchemist_berserk_potion" )
+
 	if TryHugEnemyForSelfDetonate() then
 		return
 	end
@@ -458,7 +465,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderAcidSpray()
-	if AcidSpray == nil or not AcidSpray:IsFullyCastable()
+	if AcidSpray == nil or not J.CanCastAbility(AcidSpray)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -628,7 +635,7 @@ function X.ConsiderAcidSpray()
 end
 
 function X.ConsiderUnstableConcoction()
-	if UnstableConcoction == nil or not UnstableConcoction:IsFullyCastable()
+	if UnstableConcoction == nil or not J.CanCastAbility(UnstableConcoction)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -722,13 +729,13 @@ end
 function X.ConsiderUnstableConcoctionThrow()
 	if UnstableConcoctionThrow == nil
 	or UnstableConcoctionThrow:IsHidden()
-	or not UnstableConcoctionThrow:IsFullyCastable()
+	or not J.CanCastAbility(UnstableConcoctionThrow)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	local nCastRange = UnstableConcoctionThrow:GetCastRange()
-	local nDamage = UnstableConcoction:GetSpecialValueInt("max_damage")
+	local nDamage = (UnstableConcoction ~= nil and not UnstableConcoction:IsNull() and UnstableConcoction:GetSpecialValueInt("max_damage") or 0)
 	local brewElapsed = DotaTime() - ConcoctionBrewStartTime
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
@@ -829,7 +836,7 @@ function X.ConsiderUnstableConcoctionThrow()
 end
 
 function X.ConsiderChemicalRage()
-	if ChemicalRage == nil or not ChemicalRage:IsFullyCastable()
+	if ChemicalRage == nil or not J.CanCastAbility(ChemicalRage)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -916,7 +923,7 @@ end
 function X.ConsiderBerserkPotion()
 	if BerserkPotion == nil
 	or not BerserkPotion:IsTrained()
-	or not BerserkPotion:IsFullyCastable()
+	or not J.CanCastAbility(BerserkPotion)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end

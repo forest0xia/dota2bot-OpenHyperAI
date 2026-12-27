@@ -98,11 +98,11 @@ const itemBuildList: string[] = roleItemBuyList[role];
 
 const sellList: string[] = ["item_black_king_bar", "item_quelling_blade"];
 
-const abilityTether = bot.GetAbilityByName(allAbilitiesList[0]);
-const abilitySpirits = bot.GetAbilityByName(allAbilitiesList[1]);
-const abilityOvercharge = bot.GetAbilityByName(allAbilitiesList[2]);
-const abilityRelocate = bot.GetAbilityByName(allAbilitiesList[5]);
-const abilityBreakTether = bot.GetAbilityByName("wisp_tether_break");
+let abilityTether = bot.GetAbilityByName(allAbilitiesList[0]);
+let abilitySpirits = bot.GetAbilityByName(allAbilitiesList[1]);
+let abilityOvercharge = bot.GetAbilityByName(allAbilitiesList[2]);
+let abilityRelocate = bot.GetAbilityByName(allAbilitiesList[5]);
+let abilityBreakTether = bot.GetAbilityByName("wisp_tether_break");
 
 let nearbyEnemies: Unit[] = [];
 
@@ -122,7 +122,7 @@ function considerTether(): LuaMultiReturn<[number, Unit | null]> {
     if (!bot.HasModifier("modifier_wisp_tether")) {
         bot.stateTetheredHero = null;
     }
-    if (!abilityTether.IsFullyCastable() || !abilityBreakTether.IsHidden()) {
+    if (!jmz.CanCastAbility(abilityTether) || (abilityBreakTether !== null && !abilityBreakTether.IsNull() && !abilityBreakTether.IsHidden())) {
         return $multi(BotActionDesire.None, null);
     }
     const castRange = abilityTether.GetCastRange();
@@ -148,7 +148,7 @@ function considerTether(): LuaMultiReturn<[number, Unit | null]> {
 }
 
 function considerOvercharge(): number {
-    if (!abilityOvercharge.IsFullyCastable()) {
+    if (!jmz.CanCastAbility(abilityOvercharge)) {
         return BotActionDesire.None;
     }
     if (bot.HasModifier("modifier_wisp_tether") && bot.stateTetheredHero !== null && ShouldUseOvercharge(bot.stateTetheredHero)) {
@@ -158,7 +158,7 @@ function considerOvercharge(): number {
 }
 
 function considerSpirits(): number {
-    if (!abilitySpirits.IsFullyCastable()) {
+    if (!jmz.CanCastAbility(abilitySpirits)) {
         return BotActionDesire.None;
     }
     if (nearbyEnemies.length >= 1) {
@@ -168,6 +168,9 @@ function considerSpirits(): number {
 }
 
 function considerRelocate(): LuaMultiReturn<[number, Location | null]> {
+    if (!jmz.CanCastAbility(abilityRelocate)) {
+        return $multi(BotActionDesire.None, null);
+    }
     if (bot.HasModifier("modifier_wisp_tether") && bot.stateTetheredHero !== null && (jmz.GetHP(bot.stateTetheredHero) <= 0.2 || jmz.GetHP(bot) <= 0.2)) {
         const allyNearbyEnemies = bot.stateTetheredHero.GetNearbyHeroes(1200, true, BotMode.None);
         if (
@@ -193,6 +196,12 @@ function considerRelocate(): LuaMultiReturn<[number, Location | null]> {
 }
 
 function SkillsComplement() {
+    abilityTether = bot.GetAbilityByName(allAbilitiesList[0]);
+    abilitySpirits = bot.GetAbilityByName(allAbilitiesList[1]);
+    abilityOvercharge = bot.GetAbilityByName(allAbilitiesList[2]);
+    abilityRelocate = bot.GetAbilityByName(allAbilitiesList[5]);
+    abilityBreakTether = bot.GetAbilityByName("wisp_tether_break");
+
     if (jmz.CanNotUseAbility(bot) || bot.IsInvisible()) {
         return;
     }

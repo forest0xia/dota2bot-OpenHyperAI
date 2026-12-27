@@ -136,6 +136,13 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	BatteryAssault = bot:GetAbilityByName('rattletrap_battery_assault')
+	PowerCogs = bot:GetAbilityByName('rattletrap_power_cogs')
+	RocketFlare = bot:GetAbilityByName('rattletrap_rocket_flare')
+	Jetpack = bot:GetAbilityByName('rattletrap_jetpack')
+	Overclocking = bot:GetAbilityByName('rattletrap_overclocking')
+	Hookshot = bot:GetAbilityByName('rattletrap_hookshot')
+
     botTarget = J.GetProperTarget(bot)
 
     OverclockingDesire = X.ConsiderOverclocking()
@@ -474,7 +481,7 @@ function X.ConsiderRocketFlare()
 
         if GetUnitToLocationDistance(bot, RoshanLocation) > 1600
         and DotaTime() > ScoutRoshanTime + 15
-        and J.GetManaAfter(RocketFlare:GetManaCost()) * bot:GetMana() > Hookshot:GetManaCost()
+        and J.GetManaAfter(RocketFlare:GetManaCost()) * bot:GetMana() > (Hookshot ~= nil and not Hookshot:IsNull() and Hookshot:GetManaCost() or 0)
         then
             ScoutRoshanTime = DotaTime()
             return BOT_ACTION_DESIRE_HIGH, RoshanLocation

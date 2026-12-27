@@ -168,6 +168,12 @@ local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	BloodMist = bot:GetAbilityByName( 'bloodseeker_blood_mist' )
+	Thirst = bot:GetAbilityByName("bloodseeker_thirst")
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 300
@@ -289,7 +295,7 @@ end
 function X.ConsiderQ()
 
 	-- 7.41: Bloodrage is now a no-target self-buff (no longer unit-target)
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	if bot:HasModifier( 'modifier_bloodseeker_bloodrage' ) then return 0 end
 
@@ -353,7 +359,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable()  then return 0 end
+	if not J.CanCastAbility(abilityW)  then return 0 end
 
 	local nRadius = 600
 	local nCastRange = abilityW:GetCastRange()
@@ -464,7 +470,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then 	return 0 end
+	if not J.CanCastAbility(abilityR) then 	return 0 end
 
 	local nCastRange = abilityR:GetCastRange()
 	local nCastPoint = abilityR:GetCastPoint()

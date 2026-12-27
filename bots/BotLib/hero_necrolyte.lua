@@ -205,6 +205,12 @@ function X.SkillsComplement()
 
 
 	if J.CanNotUseAbility( bot ) then return end
+
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityAS = bot:GetAbilityByName( 'necrolyte_death_seeker' )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+
 	botTarget = J.GetProperTarget( bot )
 
 	nKeepMana = 400
@@ -262,7 +268,7 @@ end
 
 function X.ConsiderW()
 
-	if ( not abilityW:IsFullyCastable() ) then
+	if ( not J.CanCastAbility(abilityW) ) then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
@@ -307,17 +313,17 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable()
+	if not J.CanCastAbility(abilityQ)
 		or bot:IsInvisible()
-		or ( J.GetHP( bot ) > 0.62 and abilityR:GetCooldownTimeRemaining() < 6 and bot:GetMana() < abilityR:GetManaCost() )
+		or ( J.GetHP( bot ) > 0.62 and abilityR ~= nil and not abilityR:IsNull() and abilityR:GetCooldownTimeRemaining() < 6 and bot:GetMana() < abilityR:GetManaCost() )
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
 
-	local nRadius = abilityQ:GetSpecialValueInt( "area_of_effect" )
+	local nRadius = (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetSpecialValueInt( "area_of_effect" ) or 0)
 	local nCastRange = 0
-	local nDamage = abilityQ:GetAbilityDamage()
+	local nDamage = (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetAbilityDamage() or 0)
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 	if J.IsRetreating( bot ) or J.GetHP( bot ) < 0.5
@@ -332,7 +338,7 @@ function X.ConsiderQ()
 		end
 	end
 
-	if abilityQ:GetLevel() >= 3
+	if (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetLevel() or 0) >= 3
 	then
 		local tableNearbyEnemyCreeps = bot:GetNearbyLaneCreeps( nRadius, true )
 		local nCanHurtCount = 0
@@ -466,7 +472,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then
+	if not J.CanCastAbility(abilityR) then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 

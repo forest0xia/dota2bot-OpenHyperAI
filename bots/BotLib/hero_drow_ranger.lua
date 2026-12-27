@@ -141,6 +141,11 @@ local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	Glacier = bot:GetAbilityByName( 'drow_ranger_glacier' )
+
 	J.ConsiderForMkbDisassembleMask( bot )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -217,7 +222,7 @@ end
 
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable()
+	if not J.CanCastAbility(abilityE)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -303,8 +308,8 @@ function X.ConsiderWM()
 	if nLV < 15
 		or abilityM == nil
 		or not abilityM:IsFullyCastable()
-		or not abilityW:IsFullyCastable()
-		or not abilityQ:GetAutoCastState()
+		or not J.CanCastAbility(abilityW)
+		or (abilityQ == nil or abilityQ:IsNull() or not abilityQ:GetAutoCastState())
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -358,7 +363,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable()
+	if not J.CanCastAbility(abilityW)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -459,8 +464,8 @@ function X.ConsiderM()
 			and J.IsInRange( npcTarget, bot, nCastRange + 300 )
 			and bot:IsFacingLocation( npcTarget:GetLocation(), 30 )
 			and not npcTarget:IsFacingLocation( bot:GetLocation(), 30 )
-			and abilityQ:GetAutoCastState() == true
-			and abilityW:GetCooldownTimeRemaining() > 5.0
+			and (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetAutoCastState()) == true
+			and abilityW ~= nil and not abilityW:IsNull() and abilityW:GetCooldownTimeRemaining() > 5.0
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -503,7 +508,7 @@ end
 local lastAutoTime = 0
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable()
+	if not J.CanCastAbility(abilityQ)
 		or bot:IsDisarmed()
 		or J.GetDistanceFromEnemyFountain( bot ) < 800
 	then
@@ -745,8 +750,8 @@ function X.ConsiderQ()
 end
 
 function X.ConsiderGlacier()
-	if not Glacier:IsTrained()
-	or not Glacier:IsFullyCastable()
+	if (Glacier == nil or Glacier:IsNull() or not Glacier:IsTrained())
+	or not J.CanCastAbility(Glacier)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -778,7 +783,7 @@ function X.ConsiderGlacier()
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
-		and (abilityE:IsFullyCastable() and J.CanCastOnNonMagicImmune(botTarget))
+		and (J.CanCastAbility(abilityE) and J.CanCastOnNonMagicImmune(botTarget))
 		and J.IsInRange(bot, botTarget, abilityE:GetCastRange() + 200)
 		then
 			return BOT_ACTION_DESIRE_HIGH

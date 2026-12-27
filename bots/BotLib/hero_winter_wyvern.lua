@@ -153,6 +153,11 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	ArcticBurn = bot:GetAbilityByName('winter_wyvern_arctic_burn')
+	SplinterBlast = bot:GetAbilityByName('winter_wyvern_splinter_blast')
+	ColdEmbrace = bot:GetAbilityByName('winter_wyvern_cold_embrace')
+	WintersCurse = bot:GetAbilityByName('winter_wyvern_winters_curse')
+
     botTarget = J.GetProperTarget(bot)
 
     WintersCurseDesire, WintersCurseTarget = X.ConsiderWintersCurse()
@@ -185,7 +190,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderArcticBurn()
-    if not ArcticBurn:IsFullyCastable()
+    if not J.CanCastAbility(ArcticBurn)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -340,7 +345,7 @@ function X.ConsiderArcticBurn()
 end
 
 function X.ConsiderSplinterBlast()
-    if not SplinterBlast:IsFullyCastable()
+    if not J.CanCastAbility(SplinterBlast)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -610,7 +615,7 @@ function X.ConsiderSplinterBlast()
 end
 
 function X.ConsiderColdEmbrace()
-    if not ColdEmbrace:IsFullyCastable()
+    if not J.CanCastAbility(ColdEmbrace)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -765,7 +770,7 @@ function X.ConsiderColdEmbrace()
 end
 
 function X.ConsiderWintersCurse()
-    if not WintersCurse:IsFullyCastable()
+    if not J.CanCastAbility(WintersCurse)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

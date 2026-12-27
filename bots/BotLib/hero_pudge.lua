@@ -209,12 +209,12 @@ function X.SkillsComplement()
     -- [Improvement #9] Cache per-tick variables
     local botTarget = J.GetProperTarget(bot)
     local botHP = J.GetHP(bot)
-    local nRotRadius = Rot:GetSpecialValueInt('rot_radius')
+    local nRotRadius = (Rot ~= nil and not Rot:IsNull() and Rot:GetSpecialValueInt('rot_radius') or 0)
     local nEnemyHeroesNearRot = J.GetNearbyHeroes(bot, nRotRadius + 50, true, BOT_MODE_NONE)
     local nAllyHeroes = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
     local nEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
 
-    if Rot:GetToggleState() and #nEnemyHeroesNearRot <= 0 then
+    if (Rot ~= nil and not Rot:IsNull() and Rot:GetToggleState()) and #nEnemyHeroesNearRot <= 0 then
         bot:Action_UseAbility(Rot)
         return
     end
@@ -257,7 +257,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderMeatHook(MeatHook, Rot, Dismember, botTarget, botHP, nEnemyHeroesNearRot)
-    if not MeatHook:IsFullyCastable()
+    if not J.CanCastAbility(MeatHook)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -504,7 +504,7 @@ function X.ConsiderMeatHook(MeatHook, Rot, Dismember, botTarget, botHP, nEnemyHe
 end
 
 function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
-    if not Rot:IsFullyCastable()
+    if not J.CanCastAbility(Rot)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -697,7 +697,7 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
 end
 
 function X.ConsiderMeatShield(MeatShield)
-    if not MeatShield:IsFullyCastable()
+    if not J.CanCastAbility(MeatShield)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -734,7 +734,7 @@ function X.ConsiderMeatShield(MeatShield)
 end
 
 function X.ConsiderDismember(Dismember, botTarget, botHP, nEnemyHeroesNearRot)
-    if not Dismember:IsFullyCastable()
+    if not J.CanCastAbility(Dismember)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

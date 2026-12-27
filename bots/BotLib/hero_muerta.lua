@@ -239,7 +239,7 @@ function X.ConsiderTarget()
 end
 
 function X.ConsiderQ()
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nCastRange = J.GetProperCastRange(false, bot, abilityQ:GetCastRange())
     local nDamage = abilityQ:GetSpecialValueInt('damage')
@@ -330,7 +330,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nCastRange = abilityW:GetCastRange() + 200
 	local nSkillLV = abilityW:GetLevel()
@@ -486,7 +486,7 @@ function X.ConsiderW()
 end
 
 function X.ConsiderE()
-	if not abilityE:IsTrained() or not abilityE:IsFullyCastable() then 
+	if (abilityE == nil or abilityE:IsNull() or not abilityE:IsTrained()) or not J.CanCastAbility(abilityE) then 
         return BOT_ACTION_DESIRE_NONE 
     end
 
@@ -498,7 +498,7 @@ end
 
 function X.ConsiderR()
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
     local nAttackRange = bot:GetAttackRange()
 	local nEnemyHeroes = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE )
@@ -549,8 +549,8 @@ end
 
 function X.ConsiderAS()
 
-	if not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable()
+	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained())
+		or not J.CanCastAbility(abilityAS)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end

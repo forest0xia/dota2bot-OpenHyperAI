@@ -244,6 +244,13 @@ function X.SkillsComplement()
 
 	if J.CanNotUseAbility( bot ) then return end
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	FriendlyShadow = bot:GetAbilityByName( 'bounty_hunter_wind_walk_ally' )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent3 = bot:GetAbilityByName( sTalentList[3] )
+
 	nKeepMana = 400
 	aetherRange = 0
 	nLV = bot:GetLevel()
@@ -255,7 +262,7 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
-	if talent3:IsTrained() then talent3Damage = talent3:GetSpecialValueInt( "value" ) end
+	if (talent3 ~= nil and not talent3:IsNull() and talent3:IsTrained()) then talent3Damage = talent3:GetSpecialValueInt( "value" ) end
 
 
 
@@ -308,7 +315,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -565,7 +572,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 
 	local nSkillLV = abilityE:GetLevel()
@@ -614,7 +621,7 @@ function X.ConsiderE()
 end
 
 function X.ConsiderR()
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	-- local nSkillLV = abilityR:GetLevel()
 	-- local nCastPoint = abilityR:GetCastPoint()
@@ -651,8 +658,8 @@ function X.ConsiderR()
 end
 
 function X.ConsiderFriendlyShadow()
-	if not FriendlyShadow:IsTrained()
-	or not FriendlyShadow:IsFullyCastable()
+	if (FriendlyShadow == nil or FriendlyShadow:IsNull() or not FriendlyShadow:IsTrained())
+	or not J.CanCastAbility(FriendlyShadow)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end

@@ -137,6 +137,12 @@ function X.SkillsComplement()
 
 	if J.CanNotUseAbility( bot ) then return end
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+	Immaterial = bot:GetAbilityByName('phantom_assassin_immaterial')
+
 	nKeepMana = 300
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
@@ -193,7 +199,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable() then
+	if not J.CanCastAbility(abilityQ) then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
@@ -498,7 +504,7 @@ end
 
 function X.ConsiderW()
 
-	if not abilityW:IsFullyCastable() or bot:IsRooted() then
+	if not J.CanCastAbility(abilityW) or bot:IsRooted() then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
@@ -707,7 +713,7 @@ function X.ConsiderE()
 
 	local nEnemyTowers = bot:GetNearbyTowers( 878, true )
 
-	if not abilityE:IsFullyCastable()
+	if not J.CanCastAbility(abilityE)
 		or bot:IsInvisible()
 		or #nEnemyTowers >= 1
 		or bot:DistanceFromFountain() < 600
@@ -759,8 +765,8 @@ end
 function X.ConsiderAS()
 
 
-	if not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable() 
+	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained())
+		or not J.CanCastAbility(abilityAS) 
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end

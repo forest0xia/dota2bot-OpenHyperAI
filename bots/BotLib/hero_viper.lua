@@ -153,6 +153,11 @@ local ViperStrikeDesire, ViperStrikeTarget
 local botTarget
 
 function X.SkillsComplement()
+	PoisonAttack = bot:GetAbilityByName('viper_poison_attack')
+	NetherToxin = bot:GetAbilityByName('viper_nethertoxin')
+	Nosedive = bot:GetAbilityByName( 'viper_nose_dive' )
+	ViperStrike = bot:GetAbilityByName('viper_viper_strike')
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	botTarget = J.GetProperTarget(bot)
@@ -208,7 +213,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderPoisonAttack()
-	if not PoisonAttack:IsFullyCastable()
+	if not J.CanCastAbility(PoisonAttack)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -253,9 +258,9 @@ function X.ConsiderPoisonAttack()
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
-			and (not ViperStrike:IsTrained()
+			and ((ViperStrike == nil or ViperStrike:IsNull() or not ViperStrike:IsTrained())
 				or ViperStrike:GetCooldownTimeRemaining() >= 5
-				or J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost())
+				or J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > (ViperStrike ~= nil and not ViperStrike:IsNull() and ViperStrike:GetManaCost() or 0))
             then
                 if J.IsInRange(bot, botTarget, nAttackRange)
 				and not botTarget:IsAttackImmune()
@@ -294,9 +299,9 @@ function X.ConsiderPoisonAttack()
 
 	if J.IsLaning(bot)
 	and J.GetMP(bot) > 0.35
-	and (not ViperStrike:IsTrained()
+	and ((ViperStrike == nil or ViperStrike:IsNull() or not ViperStrike:IsTrained())
 		or ViperStrike:GetCooldownTimeRemaining() >= 5
-		or J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost())
+		or J.GetManaAfter(PoisonAttack:GetManaCost()) * bot:GetMaxMana() > (ViperStrike ~= nil and not ViperStrike:IsNull() and ViperStrike:GetManaCost() or 0))
 	then
 		local nEnemyTowers = bot:GetNearbyTowers(700, true)
 		if nEnemyTowers == nil or #nEnemyTowers == 0
@@ -405,7 +410,7 @@ function X.ConsiderPoisonAttack()
 end
 
 function X.ConsiderNetherToxin()
-	if not NetherToxin:IsFullyCastable()
+	if not J.CanCastAbility(NetherToxin)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -477,14 +482,14 @@ function X.ConsiderNetherToxin()
     end
 
 	if J.IsFarming(bot)
-	and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost()
+	and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMaxMana() > (ViperStrike ~= nil and not ViperStrike:IsNull() and ViperStrike:GetManaCost() or 0)
 	and nAbilityLevel >= 2
     then
 		if J.IsAttacking(bot)
 		then
 			local nNeutralCreeps = bot:GetNearbyNeutralCreeps(bot:GetAttackRange() + 200)
 			if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
-			and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMaxMana() > ViperStrike:GetManaCost()
+			and J.GetManaAfter(NetherToxin:GetManaCost()) * bot:GetMaxMana() > (ViperStrike ~= nil and not ViperStrike:IsNull() and ViperStrike:GetManaCost() or 0)
 			then
 				local nCreepCount = J.GetNearbyAroundLocationUnitCount(true, false, nRadius, J.GetCenterOfUnits(nNeutralCreeps))
 				if J.IsBigCamp(nNeutralCreeps)
@@ -543,7 +548,7 @@ function X.ConsiderNetherToxin()
 end
 
 function X.ConsiderViperStrike()
-	if not ViperStrike:IsFullyCastable()
+	if not J.CanCastAbility(ViperStrike)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -676,7 +681,7 @@ end
 function X.ConsiderNosedive()
 	if Nosedive == nil
 	or not Nosedive:IsTrained()
-	or not Nosedive:IsFullyCastable()
+	or not J.CanCastAbility(Nosedive)
 	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0

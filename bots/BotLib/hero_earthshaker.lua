@@ -135,6 +135,11 @@ local Blink
 local botTarget
 
 function X.SkillsComplement()
+	Fissure = bot:GetAbilityByName('earthshaker_fissure')
+	EnchantTotem = bot:GetAbilityByName('earthshaker_enchant_totem')
+	Aftershock = bot:GetAbilityByName('earthshaker_aftershock')
+	EchoSlam = bot:GetAbilityByName('earthshaker_echo_slam')
+
 	if J.CanNotUseAbility(bot)
     or bot:NumQueuedActions() > 0
     then return end
@@ -155,7 +160,7 @@ function X.SkillsComplement()
     TotemSlamDesire, TotemSlamLocation = X.ConsiderTotemSlam()
     if TotemSlamDesire > 0
     then
-        local nLeapDuration = EnchantTotem:GetSpecialValueFloat('scepter_leap_duration')
+        local nLeapDuration = (EnchantTotem ~= nil and not EnchantTotem:IsNull() and EnchantTotem:GetSpecialValueFloat('scepter_leap_duration') or 0)
 
         bot:Action_ClearActions(false)
         bot:ActionQueue_UseAbilityOnLocation(EnchantTotem, TotemSlamLocation)
@@ -199,7 +204,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderFissure()
-    if not Fissure:IsFullyCastable()
+    if not J.CanCastAbility(Fissure)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -353,7 +358,7 @@ function X.ConsiderFissure()
 
     nEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
 	if (J.IsPushing(bot) or J.IsDefending(bot))
-    and J.GetManaAfter(Fissure:GetManaCost()) * bot:GetMana() > EchoSlam:GetManaCost()
+    and J.GetManaAfter(Fissure:GetManaCost()) * bot:GetMana() > (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetManaCost() or 0)
     and nAbilityLevel >= 3
     and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
     and not J.IsThereNonSelfCoreNearby(1000)
@@ -398,13 +403,13 @@ function X.ConsiderFissure()
 end
 
 function X.ConsiderEnchantTotem()
-    if not EnchantTotem:IsFullyCastable()
+    if not J.CanCastAbility(EnchantTotem)
     then
         return BOT_ACTION_DESIRE_NONE, 0, false
     end
 
     local nCastRange = bot:HasScepter() and EnchantTotem:GetSpecialValueInt('distance_scepter') or 0
-	local nRadius = Aftershock:GetSpecialValueInt('aftershock_range')
+	local nRadius = (Aftershock ~= nil and not Aftershock:IsNull() and Aftershock:GetSpecialValueInt('aftershock_range') or 0)
     local nLeapDuration = EnchantTotem:GetSpecialValueFloat('scepter_leap_duration')
 
 	if bot:HasScepter() and J.IsStuck(bot)
@@ -519,8 +524,8 @@ function X.ConsiderEnchantTotem()
     end
 
     if (J.IsPushing(bot) or J.IsDefending(bot))
-    and J.GetManaAfter(EnchantTotem:GetManaCost()) * bot:GetMana() > Fissure:GetManaCost() * 2
-    and J.GetManaAfter(EnchantTotem:GetManaCost()) * bot:GetMana() > EchoSlam:GetManaCost()
+    and J.GetManaAfter(EnchantTotem:GetManaCost()) * bot:GetMana() > (Fissure ~= nil and not Fissure:IsNull() and Fissure:GetManaCost() or 0) * 2
+    and J.GetManaAfter(EnchantTotem:GetManaCost()) * bot:GetMana() > (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetManaCost() or 0)
     and not bot:HasModifier('modifier_earthshaker_enchant_totem')
     then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1400, true)
@@ -601,7 +606,7 @@ function X.ConsiderEnchantTotem()
 end
 
 function X.ConsiderEchoSlam()
-    if not EchoSlam:IsFullyCastable()
+    if not J.CanCastAbility(EchoSlam)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -675,7 +680,7 @@ function X.ConsiderBlinkSlam()
     if X.CanDoBlinkSlam()
     then
         local nCastRange = 1199
-        local nRadius = EchoSlam:GetSpecialValueInt('echo_slam_echo_range')
+        local nRadius = (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetSpecialValueInt('echo_slam_echo_range') or 0)
 
         if J.IsGoingOnSomeone(bot)
         then
@@ -694,7 +699,7 @@ end
 
 function X.CanDoBlinkSlam()
     if X.HasBlink()
-    and EchoSlam:IsFullyCastable()
+    and J.CanCastAbility(EchoSlam)
     then
         local nManaCost = EchoSlam:GetManaCost()
 
@@ -713,9 +718,9 @@ end
 function X.ConsiderTotemSlam()
     if X.CanDoTotemSlam()
     then
-        local nETCastRange = EnchantTotem:GetSpecialValueInt('distance_scepter')
-        local nETLeapDuration = EnchantTotem:GetSpecialValueFloat('scepter_leap_duration')
-        local nRadius = EchoSlam:GetSpecialValueInt('echo_slam_echo_range')
+        local nETCastRange = (EnchantTotem ~= nil and not EnchantTotem:IsNull() and EnchantTotem:GetSpecialValueInt('distance_scepter') or 0)
+        local nETLeapDuration = (EnchantTotem ~= nil and not EnchantTotem:IsNull() and EnchantTotem:GetSpecialValueFloat('scepter_leap_duration') or 0)
+        local nRadius = (EchoSlam ~= nil and not EchoSlam:IsNull() and EchoSlam:GetSpecialValueInt('echo_slam_echo_range') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -734,8 +739,8 @@ end
 
 function X.CanDoTotemSlam()
     if bot:HasScepter()
-    and EnchantTotem:IsFullyCastable()
-    and EchoSlam:IsFullyCastable()
+    and J.CanCastAbility(EnchantTotem)
+    and J.CanCastAbility(EchoSlam)
     then
         local nManaCost = EnchantTotem:GetManaCost() + EchoSlam:GetManaCost()
 
@@ -750,7 +755,7 @@ end
 
 function X.CanJump()
     if bot:HasScepter()
-    and EnchantTotem:IsFullyCastable()
+    and J.CanCastAbility(EnchantTotem)
     then
         return true
     end

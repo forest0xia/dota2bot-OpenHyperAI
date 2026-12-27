@@ -161,6 +161,13 @@ local drunkenBrawlerState = 1
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	ThunderClap = bot:GetAbilityByName('brewmaster_thunder_clap')
+	CinderBrew = bot:GetAbilityByName('brewmaster_cinder_brew')
+	DrunkenBrawler = bot:GetAbilityByName('brewmaster_drunken_brawler')
+	PrimalCompanion = bot:GetAbilityByName('brewmaster_primal_companion')
+	PrimalSplit = bot:GetAbilityByName('brewmaster_primal_split')
+	LiquidCourage = bot:GetAbilityByName('brewmaster_liquid_courage')
+
     CinderBrewDesire, CinderBrewLocation = X.ConsiderCinderBrew()
     if CinderBrewDesire > 0
     then
@@ -580,7 +587,7 @@ function X.ConsiderPrimalCompanion()
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
     local botTarget = J.GetProperTarget(bot)
 
-    if PrimalSplit ~= nil and (PrimalSplit:IsFullyCastable() or PrimalSplit:GetCooldownTimeRemaining() < 5)
+    if PrimalSplit ~= nil and (J.CanCastAbility(PrimalSplit) or PrimalSplit:GetCooldownTimeRemaining() < 5)
     then
         return BOT_ACTION_DESIRE_NONE
     end

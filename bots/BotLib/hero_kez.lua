@@ -185,6 +185,17 @@ local SwitchDisciplineDesire
 local nKezMode = 1
 
 function X.SkillsComplement()
+	SwitchWeapons = bot:GetAbilityByName( 'kez_switch_weapons' )
+	EchoSlash = bot:GetAbilityByName( 'kez_echo_slash' )
+	GrapplingClaw = bot:GetAbilityByName( 'kez_grappling_claw' )
+	KazuraiKatana = bot:GetAbilityByName( 'kez_kazurai_katana' )
+	RaptorDance = bot:GetAbilityByName( 'kez_raptor_dance' )
+	FalconRush = bot:GetAbilityByName( 'kez_falcon_rush' )
+	TalonToss = bot:GetAbilityByName( 'kez_talon_toss' )
+	ShodoSai = bot:GetAbilityByName( 'kez_shodo_sai' )
+	ShodoSaiParryCancel = bot:GetAbilityByName( 'kez_shodo_sai_parry_cancel' )
+	RavensVeil = bot:GetAbilityByName( 'kez_ravens_veil' )
+
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana() / bot:GetMaxMana()
 	nHP = bot:GetHealth() / bot:GetMaxHealth()
@@ -866,7 +877,7 @@ function X.ConsiderSwitchDiscipline()
     if J.IsGoingOnSomeone(bot) then
         if J.IsValidHero(botTarget)
         and J.IsInRange(bot, botTarget, 600)
-        and (J.GetHP(botTarget) < 0.6 or (bot:GetNetWorth() > 18000 and FalconRush:IsFullyCastable()))
+        and (J.GetHP(botTarget) < 0.6 or (bot:GetNetWorth() > 18000 and J.CanCastAbility(FalconRush)))
 		and bot.kez_mode == 'katana'
         then
             return BOT_ACTION_DESIRE_HIGH
@@ -909,7 +920,7 @@ function X.DoCombo()
                 local nManaCost_echoSlash = 85  -- + (15 * (FalconRush:GetLevel() - 1))
 
                 if J.GetManaAfter(nManaCost_falconRush + nManaCost_ravensVeil + nManaCost_grapplingClaw + nManaCost_echoSlash) > 0.1 then
-                    local nCastRange = 700 + (100 * (TalonToss:GetLevel() - 1))
+                    local nCastRange = 700 + (100 * ((TalonToss ~= nil and not TalonToss:IsNull() and TalonToss:GetLevel() or 0) - 1))
 
                     local target = nil
                     local targetDamage = 0

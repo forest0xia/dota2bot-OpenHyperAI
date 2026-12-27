@@ -130,6 +130,13 @@ local DemonicPurgeDesire, DemonicPurgeTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Disruption = bot:GetAbilityByName('shadow_demon_disruption')
+	Disseminate = bot:GetAbilityByName('shadow_demon_disseminate')
+	ShadowPoison = bot:GetAbilityByName('shadow_demon_shadow_poison')
+	ShadowPoisonRelease = bot:GetAbilityByName('shadow_demon_shadow_poison_release')
+	DemonicCleanse = bot:GetAbilityByName('shadow_demon_demonic_cleanse')
+	DemonicPurge = bot:GetAbilityByName('shadow_demon_demonic_purge')
+
     DisruptionDesire, DisruptionTarget = X.ConsiderDisruption()
     if DisruptionDesire > 0
     then
@@ -174,7 +181,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderDisruption()
-    if not Disruption:IsFullyCastable()
+    if not J.CanCastAbility(Disruption)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -363,7 +370,7 @@ function X.ConsiderDisruption()
 end
 
 function X.ConsiderDisseminate()
-    if not Disseminate:IsFullyCastable()
+    if not J.CanCastAbility(Disseminate)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -420,7 +427,7 @@ function X.ConsiderDisseminate()
 end
 
 function X.ConsiderShadowPoisonRelease()
-    if not ShadowPoisonRelease:IsFullyCastable()
+    if not J.CanCastAbility(ShadowPoisonRelease)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -433,7 +440,7 @@ function X.ConsiderShadowPoisonRelease()
 		and not J.IsSuspiciousIllusion(enemyHero)
         then
             local spCount = J.GetModifierCount( enemyHero, "modifier_shadow_demon_shadow_poison" )
-            local nDamage = ShadowPoison:GetSpecialValueFloat("stack_damage")
+            local nDamage = (ShadowPoison ~= nil and not ShadowPoison:IsNull() and ShadowPoison:GetSpecialValueFloat("stack_damage") or 0)
             if spCount >= 5
             or (spCount >= 1 and spCount <= 4 and J.CanKillTarget( enemyHero, nDamage * multiplier[spCount], DAMAGE_TYPE_MAGICAL ))
             then
@@ -445,7 +452,7 @@ function X.ConsiderShadowPoisonRelease()
 end
 
 function X.ConsiderShadowPoison()
-    if not ShadowPoison:IsFullyCastable()
+    if not J.CanCastAbility(ShadowPoison)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -543,7 +550,7 @@ function X.ConsiderShadowPoison()
 end
 
 function X.ConsiderDemonicPurge()
-    if not DemonicPurge:IsFullyCastable()
+    if not J.CanCastAbility(DemonicPurge)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -632,7 +639,7 @@ function X.ConsiderDemonicCleanse()
     if DemonicCleanse == nil
     or DemonicCleanse:IsHidden()
     or not DemonicCleanse:IsTrained()
-    or not DemonicCleanse:IsFullyCastable()
+    or not J.CanCastAbility(DemonicCleanse)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

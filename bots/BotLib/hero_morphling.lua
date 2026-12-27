@@ -144,12 +144,18 @@ local STR_GROWTH_RATE = 2.8
 -- do similar thing as Rubick's
 -- TODO: Update some bot fields from select heroes to not give errors
 local heroAbilityUsage = {}
-local function HandleSpell(spell)
-    if spell == nil then return end
+local lastHeroErrorTime = {}
+local function HandleSpell(spell, handledHeroes)
+    if spell == nil or spell:IsNull() then return end
 
     local heroName = SPL.GetSpellHeroName(spell:GetName())
 
     if heroName == nil then return end
+
+    if handledHeroes ~= nil then
+        if handledHeroes[heroName] then return end
+        handledHeroes[heroName] = true
+    end
 
     if not heroAbilityUsage[heroName]
     then
@@ -159,7 +165,14 @@ local function HandleSpell(spell)
     local heroSpells = heroAbilityUsage[heroName]
     if heroSpells and heroSpells.SkillsComplement
     then
-        heroSpells.SkillsComplement()
+        local ok, err = pcall(heroSpells.SkillsComplement)
+        if not ok then
+            local now = DotaTime()
+            if lastHeroErrorTime[heroName] == nil or now - lastHeroErrorTime[heroName] >= 30 then
+                lastHeroErrorTime[heroName] = now
+                print('[Morphling] Error in replicated ' .. heroName .. '.SkillsComplement(): ' .. tostring(err))
+            end
+        end
     end
 end
 
@@ -168,13 +181,20 @@ local nMorphTime = {0, math.huge}
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    Waveform            = bot:GetAbilityByName('morphling_waveform')
+    AdaptiveStrikeAGI   = bot:GetAbilityByName('morphling_adaptive_strike_agi')
+    AttributeShiftAGI   = bot:GetAbilityByName('morphling_morph_agi')
+    AttributeShiftSTR   = bot:GetAbilityByName('morphling_morph_str')
+    Morph               = bot:GetAbilityByName('morphling_replicate')
+    MorphReplicate      = bot:GetAbilityByName('morphling_morph_replicate')
+
     nAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
     botTarget = J.GetProperTarget(bot)
     botHP = J.GetHP(bot)
     botMP = J.GetMP(bot)
 
-    if bot:GetAbilityInSlot(0) == Waveform then bot.IsMorphling = true else bot.IsMorphling = false end
+    if Waveform ~= nil and bot:GetAbilityInSlot(0) == Waveform then bot.IsMorphling = true else bot.IsMorphling = false end
 
     if bot:HasModifier('modifier_morphling_replicate_manager') then
         -- Replicate back if it's a good hero
@@ -186,17 +206,19 @@ function X.SkillsComplement()
                 and J.IsValidHero(botTarget)
                 and J.IsInRange(bot, botTarget, 900)
                 then
+                    heroAbilityUsage = {}
                     bot:Action_UseAbility(MorphReplicate)
                     nMorphTime[1] = DotaTime()
                     return
                 end
 
                 if J.IsRetreating(bot) and not J.IsRealInvisible(bot) and M.IsGoodToMorphBack(MorphedHeroName)
-                and Waveform:GetCooldownTimeRemaining() > 3
+                and Waveform ~= nil and not Waveform:IsNull() and Waveform:GetCooldownTimeRemaining() > 3
                 then
                     if J.IsValidHero(nInRangeEnemy[1])
                     and J.IsChasingTarget(nInRangeEnemy[1], bot)
                     then
+                        heroAbilityUsage = {}
                         bot:Action_UseAbility(MorphReplicate)
                         nMorphTime[1] = DotaTime()
                         return
@@ -207,22 +229,25 @@ function X.SkillsComplement()
 
         -- give 3 seconds to cast any spells
         if DotaTime() < nMorphTime[1] + 3 + (0.25 + 0.1) then
-            if bot.IsMorphling == false and not MorphReplicate:IsHidden() and J.CanCastAbility(MorphReplicate) and MorphedHeroName ~= '' then
+            if bot.IsMorphling == false and J.CanCastAbility(MorphReplicate) and MorphedHeroName ~= '' then
+                local handledHeroes = {}
                 for i = 0, 6 do
                     local hAbility = bot:GetAbilityInSlot(i)
                     if hAbility ~= nil and hAbility ~= MorphReplicate then
-                        HandleSpell(hAbility)
+                        HandleSpell(hAbility, handledHeroes)
                     end
                 end
             end
         else
-            if bot.IsMorphling == false and not MorphReplicate:IsHidden() and J.CanCastAbility(MorphReplicate) then
+            if bot.IsMorphling == false and J.CanCastAbility(MorphReplicate) then
+                heroAbilityUsage = {}
                 bot:Action_UseAbility(MorphReplicate)
                 nMorphTime[2] = DotaTime()
                 return
             end
         end
     else
+        heroAbilityUsage = {}
         nMorphTime = {0, math.huge}
         MorphedHeroName = ''
     end
@@ -261,6 +286,7 @@ function X.SkillsComplement()
         MorphDesire, MorphTarget = X.ConsiderMorph()
         if MorphDesire > 0
         then
+            heroAbilityUsage = {}
             bot:Action_UseAbilityOnEntity(Morph, MorphTarget)
             nMorphTime[1] = DotaTime()
             MorphedHeroName = MorphTarget:GetUnitName()
@@ -818,7 +844,7 @@ function X.ConsiderMorph()
     and not J.IsRealInvisible(bot)
     and bot:GetActiveModeDesire() > BOT_MODE_DESIRE_HIGH
     and bot:WasRecentlyDamagedByAnyHero(3.0)
-    and Waveform:GetCooldownTimeRemaining() > 3
+    and Waveform ~= nil and not Waveform:IsNull() and Waveform:GetCooldownTimeRemaining() > 3
 	then
         local target = nil
         local targetScore = 0
@@ -884,12 +910,12 @@ function X.SetRatios()
     local talent__AGI = bot:GetAbilityByName('special_bonus_agility_15')
 	local talent__STR = bot:GetAbilityByName('special_bonus_strength_35')
 
-    if talent__AGI ~= nil and talent__AGI:IsTrained() then
-        nAddedAGI = nAddedAGI + talent__AGI:GetSpecialValueInt('value')
+    if talent__AGI ~= nil and not talent__AGI:IsNull() and talent__AGI:IsTrained() then
+        nAddedAGI = nAddedAGI + (talent__AGI ~= nil and not talent__AGI:IsNull() and talent__AGI:GetSpecialValueInt('value') or 0)
     end
 
-    if talent__STR ~= nil and talent__STR:IsTrained() then
-        nAddedSTR = nAddedSTR + talent__STR:GetSpecialValueInt('value')
+    if talent__STR ~= nil and not talent__STR:IsNull() and talent__STR:IsTrained() then
+        nAddedSTR = nAddedSTR + (talent__STR ~= nil and not talent__STR:IsNull() and talent__STR:GetSpecialValueInt('value') or 0)
     end
 
     local nBaseAGI = AGI_BASE + AGI_GROWTH_RATE * (bot:GetLevel() - 1)

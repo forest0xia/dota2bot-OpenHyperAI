@@ -226,6 +226,14 @@ local talent8Damage = 0
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityD = bot:GetAbilityByName( sAbilityList[4] )
+	FireShield = bot:GetAbilityByName( sAbilityList[5] )
+	talent2 = bot:GetAbilityByName( sTalentList[2] )
+	talent8 = bot:GetAbilityByName( sTalentList[8] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 
@@ -243,7 +251,7 @@ function X.SkillsComplement()
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
 --	if talent2:IsTrained() then aetherRange = aetherRange + talent2:GetSpecialValueInt( "value" ) end
-	if talent8:IsTrained() then talent8Damage = talent8Damage + talent8:GetSpecialValueInt( "value" ) end
+	if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) then talent8Damage = talent8Damage + talent8:GetSpecialValueInt( "value" ) end
 
 
 	castQDesire, castQTarget, sMotive = X.ConsiderQ()
@@ -309,7 +317,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -563,7 +571,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
@@ -738,7 +746,7 @@ end
 --"modifier_ogre_magi_bloodlust"
 function X.ConsiderE()
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange
@@ -914,7 +922,7 @@ end
 function X.ConsiderD()
 
 
-	if abilityQ:IsFullyCastable() or not abilityD:IsFullyCastable() or not bot:HasScepter() then return 0 end
+	if J.CanCastAbility(abilityQ) or not J.CanCastAbility(abilityD) or not bot:HasScepter() then return 0 end
 
 	local nSkillLV = abilityD:GetLevel()
 	local nCastRange = abilityD:GetCastRange() + aetherRange
@@ -1119,8 +1127,8 @@ end
 
 function X.ConsiderFireShield()
 
-	if not FireShield:IsTrained()
-	or not FireShield:IsFullyCastable()
+	if (FireShield == nil or FireShield:IsNull() or not FireShield:IsTrained())
+	or not J.CanCastAbility(FireShield)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end

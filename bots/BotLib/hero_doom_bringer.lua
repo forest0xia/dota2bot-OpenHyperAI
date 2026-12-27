@@ -141,6 +141,13 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Devour = bot:GetAbilityByName('doom_bringer_devour')
+	ScorchedEarth = bot:GetAbilityByName('doom_bringer_scorched_earth')
+	InfernalBlade = bot:GetAbilityByName('doom_bringer_infernal_blade')
+	Doom = bot:GetAbilityByName('doom_bringer_doom')
+	DevourAbility1 = bot:GetAbilityByName('doom_bringer_empty1')
+	DevourAbility2 = bot:GetAbilityByName('doom_bringer_empty2')
+
     botTarget = J.GetProperTarget(bot)
 
     DoomDesire, DoomTarget = X.ConsiderDoom()
@@ -205,7 +212,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderDevour()
-    if not Devour:IsFullyCastable()
+    if not J.CanCastAbility(Devour)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -330,7 +337,7 @@ function X.ConsiderDevour()
 end
 
 function X.ConsiderScorchedEarth()
-    if not ScorchedEarth:IsFullyCastable()
+    if not J.CanCastAbility(ScorchedEarth)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -391,7 +398,7 @@ function X.ConsiderScorchedEarth()
         and (#nCreeps >= 3 or (#nCreeps >= 2 and nCreeps[1]:IsAncientCreep()))
         and J.CanBeAttacked(nCreeps[1])
         and J.IsAttacking(bot)
-        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > Doom:GetManaCost() * 1.75
+        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 1.75
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -403,7 +410,7 @@ function X.ConsiderScorchedEarth()
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and J.IsAttacking(bot)
-        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > Doom:GetManaCost() * 2
+        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -414,7 +421,7 @@ function X.ConsiderScorchedEarth()
         if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and J.IsAttacking(bot)
-        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > Doom:GetManaCost() * 2
+        and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -424,7 +431,7 @@ function X.ConsiderScorchedEarth()
 end
 
 function X.ConsiderInfernalBlade()
-    if not InfernalBlade:IsFullyCastable()
+    if not J.CanCastAbility(InfernalBlade)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -534,7 +541,7 @@ function X.ConsiderInfernalBlade()
         then
             local targetCreep = J.GetMostHpUnit(nNeutralCreeps)
             if J.IsValid(targetCreep)
-            and J.GetManaAfter(ScorchedEarth:GetManaCost()) * bot:GetMana() > Doom:GetManaCost()
+            and J.GetManaAfter((ScorchedEarth ~= nil and not ScorchedEarth:IsNull() and ScorchedEarth:GetManaCost() or 0)) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0)
             and not J.IsOtherAllysTarget(targetCreep)
             then
                 return BOT_ACTION_DESIRE_HIGH, targetCreep
@@ -588,7 +595,7 @@ function X.ConsiderInfernalBlade()
 end
 
 function X.ConsiderDoom()
-	if not Doom:IsFullyCastable()
+	if not J.CanCastAbility(Doom)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -859,7 +866,7 @@ function X.ConsiderDevourAbility(DevouredAbility)
         end
 
         if J.IsFarming(bot)
-        and J.GetManaAfter(DevouredAbility:GetManaCost()) * bot:GetMana() > Doom:GetManaCost() * 2
+        and J.GetManaAfter(DevouredAbility:GetManaCost()) * bot:GetMana() > (Doom ~= nil and not Doom:IsNull() and Doom:GetManaCost() or 0) * 2
         then
             local nCreeps = bot:GetNearbyCreeps(1600, true)
             if nCreeps ~= nil

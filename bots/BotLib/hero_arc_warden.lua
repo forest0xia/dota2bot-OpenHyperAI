@@ -183,6 +183,11 @@ local npcDouble = nil
 local botTarget
 
 function X.SkillsComplement()
+	Flux = bot:GetAbilityByName('arc_warden_flux')
+	MagneticField = bot:GetAbilityByName('arc_warden_magnetic_field')
+	SparkWraith = bot:GetAbilityByName('arc_warden_spark_wraith')
+	TempestDouble = bot:GetAbilityByName('arc_warden_tempest_double')
+
 	if J.CanNotUseAbility( bot ) or J.IsRealInvisible(bot) then return end
 
 	botTarget = J.GetProperTarget(bot)
@@ -198,7 +203,7 @@ function X.SkillsComplement()
 	if MagneticFieldDesire > 0
 	then
 		J.SetQueuePtToINT(bot, false)
-		if J.CheckBitfieldFlag(MagneticField:GetBehavior(), ABILITY_BEHAVIOR_POINT) then
+		if J.CheckBitfieldFlag((MagneticField ~= nil and not MagneticField:IsNull() and MagneticField:GetBehavior() or 0), ABILITY_BEHAVIOR_POINT) then
 			bot:Action_UseAbilityOnLocation(MagneticField, MagneticFieldTarget)
 		else
 			bot:ActionQueue_UseAbility(MagneticField)
@@ -224,7 +229,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderFlux()
-	if not Flux:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE, nil end
+	if not J.CanCastAbility(Flux) then return BOT_ACTION_DESIRE_NONE, nil end
 
 	local nCastRange = J.GetProperCastRange(false, bot, Flux:GetCastRange() + 75)
 	local nDot = Flux:GetSpecialValueInt('damage_per_second')
@@ -348,7 +353,7 @@ function X.ConsiderFlux()
 end
 
 function X.ConsiderMagneticField()
-	if not MagneticField:IsFullyCastable()
+	if not J.CanCastAbility(MagneticField)
 	or X.IsDoubleCasting()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -472,7 +477,7 @@ function X.ConsiderMagneticField()
 end
 
 function X.ConsiderSparkWraith()
-	if not SparkWraith:IsFullyCastable() then return BOT_ACTION_DESIRE_NONE, 0 end
+	if not J.CanCastAbility(SparkWraith) then return BOT_ACTION_DESIRE_NONE, 0 end
 
 	local nCastRange = J.GetProperCastRange(false, bot, SparkWraith:GetCastRange())
 	local nRadius = SparkWraith:GetSpecialValueInt('radius')
@@ -527,7 +532,7 @@ function X.ConsiderSparkWraith()
 		local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
 
 		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-		and J.GetManaAfter(SparkWraith:GetManaCost()) * bot:GetMana() > Flux:GetManaCost() + MagneticField:GetManaCost() + SparkWraith:GetManaCost()
+		and J.GetManaAfter(SparkWraith:GetManaCost()) * bot:GetMana() > (Flux ~= nil and not Flux:IsNull() and Flux:GetManaCost() or 0) + (MagneticField ~= nil and not MagneticField:IsNull() and MagneticField:GetManaCost() or 0) + SparkWraith:GetManaCost()
 		and not bot:HasModifier('modifier_silencer_curse_of_the_silent')
 		then
 			local nCreep = J.GetVulnerableUnitNearLoc( bot, false, true, 1600, nRadius, nLocationAoE.targetloc )
@@ -630,7 +635,7 @@ function X.ConsiderSparkWraith()
 	end
 
 	if SparkWraith:GetLevel() >= 3
-	and J.GetManaAfter(SparkWraith:GetManaCost()) * bot:GetMana() > Flux:GetManaCost() + MagneticField:GetManaCost() + SparkWraith:GetManaCost()
+	and J.GetManaAfter(SparkWraith:GetManaCost()) * bot:GetMana() > (Flux ~= nil and not Flux:IsNull() and Flux:GetManaCost() or 0) + (MagneticField ~= nil and not MagneticField:IsNull() and MagneticField:GetManaCost() or 0) + SparkWraith:GetManaCost()
 	and not J.IsLaning(bot)
 	then
 		local nLocationAoE = bot:FindAoELocation( true, true, bot:GetLocation(), 1400, nRadius, 2, 0)
@@ -642,7 +647,7 @@ function X.ConsiderSparkWraith()
 	end
 
 	if bot:GetLevel() >= 10
-	and ((J.GetManaAfter(SparkWraith:GetManaCost()) * bot:GetMana() > Flux:GetManaCost() + MagneticField:GetManaCost() + SparkWraith:GetManaCost())
+	and ((J.GetManaAfter(SparkWraith:GetManaCost()) * bot:GetMana() > (Flux ~= nil and not Flux:IsNull() and Flux:GetManaCost() or 0) + (MagneticField ~= nil and not MagneticField:IsNull() and MagneticField:GetManaCost() or 0) + SparkWraith:GetManaCost())
 		or bot:HasModifier('modifier_arc_warden_tempest_double'))
 	and DotaTime() > 8 * 60
 	then
@@ -741,7 +746,7 @@ end
 function X.ConsiderTempestDouble()
 	X.UpdateDoubleStatus()
 
-	if not TempestDouble:IsFullyCastable()
+	if not J.CanCastAbility(TempestDouble)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end

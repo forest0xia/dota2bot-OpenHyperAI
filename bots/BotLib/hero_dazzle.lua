@@ -195,6 +195,10 @@ local talent4Damage = 0
 
 function X.SkillsComplement()
 
+	talent3 = sTalentList[3] and bot:GetAbilityByName( sTalentList[3] ) or nil
+	talent4 = sTalentList[4] and bot:GetAbilityByName( sTalentList[4] ) or nil
+	talent6 = sTalentList[6] and bot:GetAbilityByName( sTalentList[6] ) or nil
+
 	local isPhysicalBody = bot:HasModifier('modifier_dazzle_nothl_projection_physical_body_debuff')
 	if isPhysicalBody then J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()].body = bot end
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() or isPhysicalBody then return end
@@ -380,10 +384,10 @@ function X.ConsiderThroughTheRealm()
 end
 
 function X.ConsiderR()
-	if abilityR == nil or not abilityR:IsFullyCastable() then return 0 end
-	if (abilityQ == nil or not abilityQ:IsFullyCastable())
-		and (abilityW == nil or not abilityW:IsFullyCastable())
-		and (abilityE == nil or not abilityE:IsFullyCastable())
+	if abilityR == nil or not J.CanCastAbility(abilityR) then return 0 end
+	if (abilityQ == nil or not J.CanCastAbility(abilityQ))
+		and (abilityW == nil or not J.CanCastAbility(abilityW))
+		and (abilityE == nil or not J.CanCastAbility(abilityE))
 	then
 		local enemyList = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE )
 		if #enemyList >= 1
@@ -396,7 +400,7 @@ end
 
 function X.ConsiderQ()
 
-	if abilityQ == nil or not abilityQ:IsFullyCastable() then return 0 end
+	if abilityQ == nil or not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange()
@@ -405,7 +409,7 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	local nPerDamage = abilityQ:GetSpecialValueInt( "damage" )
 
-	if talent6 ~= nil and talent6:IsTrained() then nPerDamage = nPerDamage + talent6:GetSpecialValueInt( "value" ) end
+	if talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained() then nPerDamage = nPerDamage + talent6:GetSpecialValueInt( "value" ) end
 
 	local nDuration = abilityQ:GetSpecialValueInt( "duration" )
 
@@ -614,7 +618,7 @@ end
 function X.ConsiderW()
 
 
-	if abilityW == nil or not abilityW:IsFullyCastable() then return 0 end
+	if abilityW == nil or not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
@@ -710,7 +714,7 @@ end
 function X.ConsiderE()
 
 
-	if abilityE == nil or not abilityE:IsFullyCastable() then return 0 end
+	if abilityE == nil or not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange
@@ -903,11 +907,11 @@ end
 function X.GetAbilityEMaxDamage( npcEnemy )
 
 	if abilityE == nil then return 0 end
-	local nRadius = abilityE:GetSpecialValueInt( 'damage_radius' )
+	local nRadius = (abilityE ~= nil and not abilityE:IsNull() and abilityE:GetSpecialValueInt( 'damage_radius' ) or 0)
 
 	local allyUnitCount = J.GetUnitAllyCountAroundEnemyTarget( npcEnemy, nRadius )
 
-	local abilityEDamge = abilityE:GetSpecialValueInt( 'damage' ) + talent4Damage
+	local abilityEDamge = (abilityE ~= nil and not abilityE:IsNull() and abilityE:GetSpecialValueInt( 'damage' ) or 0) + talent4Damage
 
 	return allyUnitCount * abilityEDamge
 

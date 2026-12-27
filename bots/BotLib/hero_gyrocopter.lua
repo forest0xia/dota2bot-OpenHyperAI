@@ -115,6 +115,11 @@ local CallDownDesire, CallDownLocation
 function X.SkillsComplement()
     if J.CanNotUseAbility( bot ) then return end
 
+    RocketBarrage = bot:GetAbilityByName('gyrocopter_rocket_barrage')
+    HomingMissile = bot:GetAbilityByName('gyrocopter_homing_missile')
+    FlakCannon = bot:GetAbilityByName('gyrocopter_flak_cannon')
+    CallDown = bot:GetAbilityByName('gyrocopter_call_down')
+
     HomingMissileDesire, HomingMissileTarget = X.ConsiderHomingMissile()
     if HomingMissileDesire > 0
     then
@@ -148,7 +153,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderRocketBarrage()
-    if not RocketBarrage:IsFullyCastable()
+    if not J.CanCastAbility(RocketBarrage)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -270,7 +275,7 @@ function X.ConsiderRocketBarrage()
 end
 
 function X.ConsiderHomingMissile()
-    if not HomingMissile:IsFullyCastable()
+    if not J.CanCastAbility(HomingMissile)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -404,7 +409,7 @@ function X.ConsiderHomingMissile()
 end
 
 function X.ConsiderFlakCannon()
-    if not FlakCannon:IsFullyCastable()
+    if not J.CanCastAbility(FlakCannon)
     or bot:IsDisarmed()
     then
         return BOT_ACTION_DESIRE_NONE
@@ -481,7 +486,7 @@ function X.ConsiderFlakCannon()
 end
 
 function X.ConsiderCallDown()
-    if not CallDown:IsFullyCastable()
+    if not J.CanCastAbility(CallDown)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end

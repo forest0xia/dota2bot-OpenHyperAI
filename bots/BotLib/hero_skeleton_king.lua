@@ -164,8 +164,15 @@ local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName('skeleton_king_hellfire_blast')
+	abilityW = bot:GetAbilityByName('skeleton_king_spectral_blade')
+	abilityE = bot:GetAbilityByName('skeleton_king_mortal_strike')
+	abilityR = bot:GetAbilityByName('skeleton_king_reincarnation')
+	talent5 = bot:GetAbilityByName( sTalentList[5] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
-    if not abilityW or abilityW:IsHidden() then abilityW = bot:GetAbilityByName('skeleton_king_bone_guard') end
+    if not abilityW or (abilityW == nil or abilityW:IsNull() or abilityW:IsHidden()) then abilityW = bot:GetAbilityByName('skeleton_king_bone_guard') end
 
 	nKeepMana = 160
 	nLV = bot:GetLevel()
@@ -199,7 +206,7 @@ end
 
 function X.ConsiderQ()
 
-	if not abilityQ:IsFullyCastable()
+	if not J.CanCastAbility(abilityQ)
 		or X.ShouldSaveMana( abilityQ )
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -415,7 +422,7 @@ function X.ConsiderQ()
 end
 
 function X.ConsiderW()
-	if not abilityW:IsFullyCastable()
+	if not J.CanCastAbility(abilityW)
 		or not bot:HasModifier( "modifier_skeleton_king_bone_guard" )
 		or X.ShouldSaveMana( abilityW )
 		or abilityW:GetName() ~= "skeleton_king_bone_guard"
@@ -435,13 +442,13 @@ function X.ConsiderW()
 	if J.IsValidHero( npcTarget )
 		and #nEnemysHerosInView == 1
 		and J.IsInRange( npcTarget, bot, 650 )
-		and ( nStack / maxStack >= 0.6 or talent6:IsTrained() )
+		and ( nStack / maxStack >= 0.6 or (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) )
 	then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
 	--buff叠满了靠近兵线的时候
-	if ( nStack == maxStack or talent6:IsTrained() )
+	if ( nStack == maxStack or (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) )
 		and nLV >= 4
 		and ( X.IsNearLaneFront( bot ) or J.IsFarming( bot ) )
 	then
@@ -470,8 +477,8 @@ function X.ShouldSaveMana( nAbility )
 --	if talent5:IsTrained() then return false end
 
 	if nLV >= 6
-	and nAbility ~= nil
-	and abilityR ~= nil
+	and nAbility ~= nil and not nAbility:IsNull()
+	and abilityR ~= nil and not abilityR:IsNull()
 	and abilityR:GetCooldownTimeRemaining() <= 3.0
 	and ( bot:GetMana() - nAbility:GetManaCost() < abilityR:GetManaCost() )
 	then

@@ -151,6 +151,12 @@ local BlinkOvergrowthDesire, BlinkLocation
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	NaturesGrasp = bot:GetAbilityByName('treant_natures_grasp')
+	LeechSeed = bot:GetAbilityByName('treant_leech_seed')
+	LivingArmor = bot:GetAbilityByName('treant_living_armor')
+	EyesInTheForest = bot:GetAbilityByName('treant_eyes_in_the_forest')
+	Overgrowth = bot:GetAbilityByName('treant_overgrowth')
+
     BlinkOvergrowthDesire, BlinkLocation = X.ConsiderBlinkOvergrowth()
     if BlinkOvergrowthDesire > 0
     then
@@ -204,7 +210,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderNaturesGrasp()
-    if not NaturesGrasp:IsFullyCastable()
+    if not J.CanCastAbility(NaturesGrasp)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -342,7 +348,7 @@ function X.ConsiderNaturesGrasp()
 end
 
 function X.ConsiderLeechSeed()
-    if not LeechSeed:IsFullyCastable()
+    if not J.CanCastAbility(LeechSeed)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -450,7 +456,7 @@ function X.ConsiderLeechSeed()
 end
 
 function X.ConsiderLivingArmor()
-    if not LivingArmor:IsFullyCastable()
+    if not J.CanCastAbility(LivingArmor)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -549,7 +555,7 @@ function X.ConsiderLivingArmor()
 end
 
 function X.ConsiderOvergrowth()
-    if not Overgrowth:IsFullyCastable()
+    if not J.CanCastAbility(Overgrowth)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -572,8 +578,8 @@ function X.ConsiderOvergrowth()
 end
 
 function X.ConsiderEyesInTheForest()
-    if not EyesInTheForest:IsTrained()
-    or not EyesInTheForest:IsFullyCastable()
+    if (EyesInTheForest == nil or EyesInTheForest:IsNull() or not EyesInTheForest:IsTrained())
+    or not J.CanCastAbility(EyesInTheForest)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -609,7 +615,7 @@ end
 function X.ConsiderBlinkOvergrowth()
     if CanDoBlinkOvergrowth()
     then
-        local nRadius = Overgrowth:GetSpecialValueInt('radius')
+        local nRadius = (Overgrowth ~= nil and not Overgrowth:IsNull() and Overgrowth:GetSpecialValueInt('radius') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -630,7 +636,7 @@ function X.ConsiderBlinkOvergrowth()
 end
 
 function CanDoBlinkOvergrowth()
-    if Overgrowth:IsFullyCastable()
+    if J.CanCastAbility(Overgrowth)
     and HasBlink()
     then
         local nManaCost = Overgrowth:GetManaCost()

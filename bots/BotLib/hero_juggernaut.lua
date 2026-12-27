@@ -144,6 +144,13 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent2 = bot:GetAbilityByName( sTalentList[2] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
@@ -200,7 +207,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() 
+	if not J.CanCastAbility(abilityQ) 
 		or bot:HasModifier('modifier_juggernaut_blade_fury')
 		or bot:HasModifier('modifier_juggernaut_omnislash')
 	then return 0 end
@@ -335,7 +342,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange()
@@ -410,7 +417,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() 
+	if not J.CanCastAbility(abilityR) 
 		or bot:HasModifier('modifier_juggernaut_blade_fury')
 		or bot:HasModifier('modifier_juggernaut_omnislash')
 	then return 0 end

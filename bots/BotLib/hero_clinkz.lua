@@ -141,6 +141,14 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Strafe = bot:GetAbilityByName('clinkz_strafe')
+	TarBomb = bot:GetAbilityByName('clinkz_tar_bomb')
+	DeathPact = bot:GetAbilityByName('clinkz_death_pact')
+	BurningBarrage = bot:GetAbilityByName('clinkz_burning_barrage')
+	BurningArmy = bot:GetAbilityByName('clinkz_burning_army')
+	SkeletonWalk = bot:GetAbilityByName('clinkz_wind_walk')
+	SearingArrows = bot:GetAbilityByName('clinkz_searing_arrows')
+
     botTarget = J.GetProperTarget(bot)
 
     SkeletonWalkDesire = X.ConsiderSkeletonWalk()
@@ -194,7 +202,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderStrafe()
-    if not Strafe:IsFullyCastable()
+    if not J.CanCastAbility(Strafe)
     then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -231,9 +239,9 @@ function X.ConsiderStrafe()
             and (#nNeutralCreeps >= 3
                 or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
             then
-                if SkeletonWalk:IsTrained()
+                if (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:IsTrained())
                 then
-                    if J.GetManaAfter(Strafe:GetManaCost()) * bot:GetMana() > SkeletonWalk:GetManaCost()
+                    if J.GetManaAfter(Strafe:GetManaCost()) * bot:GetMana() > (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:GetManaCost() or 0)
                     then
                         return BOT_ACTION_DESIRE_HIGH
                     end
@@ -248,9 +256,9 @@ function X.ConsiderStrafe()
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true)
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
             then
-                if SkeletonWalk:IsTrained()
+                if (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:IsTrained())
                 then
-                    if J.GetManaAfter(Strafe:GetManaCost()) * bot:GetMana() > SkeletonWalk:GetManaCost()
+                    if J.GetManaAfter(Strafe:GetManaCost()) * bot:GetMana() > (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:GetManaCost() or 0)
                     then
                         return BOT_ACTION_DESIRE_HIGH
                     end
@@ -269,9 +277,9 @@ function X.ConsiderStrafe()
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true)
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
         then
-            if SkeletonWalk:IsTrained()
+            if (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:IsTrained())
             then
-                if J.GetManaAfter(Strafe:GetManaCost()) * bot:GetMana() > SkeletonWalk:GetManaCost()
+                if J.GetManaAfter(Strafe:GetManaCost()) * bot:GetMana() > (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:GetManaCost() or 0)
                 then
                     return BOT_ACTION_DESIRE_HIGH
                 end
@@ -397,9 +405,9 @@ function X.ConsiderTarBomb()
             if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
             and nNeutralCreeps[1]:GetHealth() >= 600
             then
-                if SkeletonWalk:IsTrained()
+                if (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:IsTrained())
                 then
-                    if J.GetManaAfter((TarBomb ~= nil and TarBomb:GetManaCost() or 0)) * bot:GetMana() > SkeletonWalk:GetManaCost()
+                    if J.GetManaAfter((TarBomb ~= nil and TarBomb:GetManaCost() or 0)) * bot:GetMana() > (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:GetManaCost() or 0)
                     then
                         return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[1]
                     end
@@ -415,9 +423,9 @@ function X.ConsiderTarBomb()
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 1
             and nEnemyLaneCreeps[1]:GetHealth() >= 550
             then
-                if SkeletonWalk:IsTrained()
+                if (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:IsTrained())
                 then
-                    if J.GetManaAfter((TarBomb ~= nil and TarBomb:GetManaCost() or 0)) * bot:GetMana() > SkeletonWalk:GetManaCost()
+                    if J.GetManaAfter((TarBomb ~= nil and TarBomb:GetManaCost() or 0)) * bot:GetMana() > (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:GetManaCost() or 0)
                     then
                         return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]
                     end
@@ -462,9 +470,9 @@ function X.ConsiderTarBomb()
         and J.IsInRange(bot, botTarget, bot:GetAttackRange())
         and J.IsAttacking(bot)
 		then
-            if SkeletonWalk:IsTrained()
+            if (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:IsTrained())
             then
-                if J.GetManaAfter((TarBomb ~= nil and TarBomb:GetManaCost() or 0)) * bot:GetMana() > SkeletonWalk:GetManaCost()
+                if J.GetManaAfter((TarBomb ~= nil and TarBomb:GetManaCost() or 0)) * bot:GetMana() > (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:GetManaCost() or 0)
                 then
                     return BOT_ACTION_DESIRE_HIGH, botTarget
                 end
@@ -502,7 +510,7 @@ function X.ConsiderTarBomb()
 end
 
 function X.ConsiderDeathPact()
-    if not DeathPact:IsFullyCastable()
+    if not J.CanCastAbility(DeathPact)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -550,7 +558,7 @@ function X.ConsiderDeathPact()
 end
 
 function X.ConsiderSkeletonWalk()
-    if not SkeletonWalk:IsFullyCastable()
+    if not J.CanCastAbility(SkeletonWalk)
     or bot:HasModifier('modifier_clinkz_wind_walk')
     or J.IsRealInvisible(bot)
     then
@@ -768,8 +776,8 @@ end
 
 --Aghanim's Shard
 function X.ConsiderBurningBarrage()
-    if not BurningBarrage:IsTrained()
-    or not BurningBarrage:IsFullyCastable()
+    if (BurningBarrage == nil or BurningBarrage:IsNull() or not BurningBarrage:IsTrained())
+    or not J.CanCastAbility(BurningBarrage)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -808,7 +816,7 @@ function X.ConsiderBurningBarrage()
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1000)
         if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
         and J.IsAttacking(bot)
-        and J.GetManaAfter(BurningBarrage:GetManaCost()) * bot:GetMana() > SkeletonWalk:GetManaCost()
+        and J.GetManaAfter(BurningBarrage:GetManaCost()) * bot:GetMana() > (SkeletonWalk ~= nil and not SkeletonWalk:IsNull() and SkeletonWalk:GetManaCost() or 0)
         then
             if J.IsBigCamp(nNeutralCreeps)
             or nNeutralCreeps[1]:IsAncientCreep()

@@ -128,6 +128,10 @@ local LastWebTime = 0
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	InsatiableHunger = bot:GetAbilityByName('broodmother_insatiable_hunger')
+	SpinWeb = bot:GetAbilityByName('broodmother_spin_web')
+	SpawnSpiderlings = bot:GetAbilityByName('broodmother_spawn_spiderlings')
+
     SpawnSpiderlingsDesire, SpirderlingsTarget = X.ConsiderSpawnSpiderlings()
     if SpawnSpiderlingsDesire > 0
     then
@@ -161,7 +165,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderInsatiableHunger()
-    if not InsatiableHunger:IsFullyCastable()
+    if not J.CanCastAbility(InsatiableHunger)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -242,7 +246,7 @@ function X.ConsiderInsatiableHunger()
 end
 
 function X.ConsiderSpinWeb()
-    if not SpinWeb:IsFullyCastable()
+    if not J.CanCastAbility(SpinWeb)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -518,7 +522,7 @@ end
 -- end
 
 function X.ConsiderSpawnSpiderlings()
-	if not SpawnSpiderlings:IsFullyCastable()
+	if not J.CanCastAbility(SpawnSpiderlings)
     then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end

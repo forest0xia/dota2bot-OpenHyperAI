@@ -99,6 +99,12 @@ local HauntDuration = 0
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    SpectralDagger = bot:GetAbilityByName('spectre_spectral_dagger')
+    Dispersion = bot:GetAbilityByName('spectre_dispersion')
+    ShadowStep = bot:GetAbilityByName('spectre_shadow_step')
+    Haunt = bot:GetAbilityByName('spectre_haunt')
+    Reality = bot:GetAbilityByName('spectre_reality')
+
     RealityDesire, RealityLocation = X.ConsiderReality()
     if RealityDesire > 0
     then
@@ -144,7 +150,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderSpectralDagger()
-    if not SpectralDagger:IsFullyCastable()
+    if not J.CanCastAbility(SpectralDagger)
     then
         return BOT_ACTION_DESIRE_NONE, nil, nil
     end
@@ -385,9 +391,9 @@ function X.ConsiderSpectralDagger()
 end
 
 function X.ConsiderDispersion()
-    if Dispersion:IsPassive()
+    if (Dispersion ~= nil and not Dispersion:IsNull() and Dispersion:IsPassive())
     or Dispersion:IsHidden()
-    or not Dispersion:IsFullyCastable()
+    or not J.CanCastAbility(Dispersion)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -440,15 +446,15 @@ function X.ConsiderDispersion()
 end
 
 function X.ConsiderReality()
-    if Reality:IsHidden()
+    if (Reality == nil or Reality:IsNull() or Reality:IsHidden())
     or not Reality:IsTrained()
-    or not Reality:IsFullyCastable()
+    or not J.CanCastAbility(Reality)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    HauntDuration = Haunt:GetSpecialValueFloat('duration')
-    ShadowStepDuration = ShadowStep:GetSpecialValueFloat('duration')
+    HauntDuration = (Haunt ~= nil and not Haunt:IsNull() and Haunt:GetSpecialValueFloat('duration') or 0)
+    ShadowStepDuration = (ShadowStep ~= nil and not ShadowStep:IsNull() and ShadowStep:GetSpecialValueFloat('duration') or 0)
 
     if DotaTime() < ShadowStepCastTime + ShadowStepDuration
     then
@@ -556,7 +562,7 @@ function X.ConsiderReality()
 end
 
 function X.ConsiderShadowStep()
-    if not ShadowStep:IsFullyCastable()
+    if not J.CanCastAbility(ShadowStep)
     or J.IsInLaningPhase()
     then
         return BOT_ACTION_DESIRE_NONE, nil
@@ -630,10 +636,10 @@ function X.ConsiderShadowStep()
 end
 
 function X.ConsiderHaunt()
-    if not Haunt:IsTrained()
-    or not Haunt:IsFullyCastable()
+    if (Haunt == nil or Haunt:IsNull() or not Haunt:IsTrained())
+    or not J.CanCastAbility(Haunt)
     or Haunt:IsHidden()
-    or ShadowStep:IsFullyCastable()
+    or J.CanCastAbility(ShadowStep)
     or J.IsInLaningPhase()
     then
         return BOT_ACTION_DESIRE_NONE

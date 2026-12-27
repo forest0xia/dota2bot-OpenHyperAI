@@ -220,6 +220,9 @@ local AphoticShieldDesire, AphoticShieldTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	MistCoil = bot:GetAbilityByName( 'abaddon_death_coil' )
+	AphoticShield = bot:GetAbilityByName( 'abaddon_aphotic_shield' )
+
     AphoticShieldDesire, AphoticShieldTarget = X.ConsiderAphoticShield()
     if AphoticShieldDesire > 0
     then
@@ -464,7 +467,7 @@ function X.ConsiderMistCoil()
 end
 
 function X.ConsiderAphoticShield()
-    if not AphoticShield:IsFullyCastable()
+    if not J.CanCastAbility(AphoticShield)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end

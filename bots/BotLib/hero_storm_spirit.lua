@@ -152,7 +152,7 @@ local BallLightning 	= bot:GetAbilityByName( "storm_spirit_ball_lightning" )
 
 local function IsStaticRemnantPointTargeted()
 	if StaticRemnant == nil then return false end
-	local beh = StaticRemnant:GetBehavior()
+	local beh = (StaticRemnant ~= nil and not StaticRemnant:IsNull() and StaticRemnant:GetBehavior() or 0)
 	return type(beh) == "number" and bit.band(beh, ABILITY_BEHAVIOR_POINT) ~= 0
 end
 
@@ -166,6 +166,12 @@ local botTarget
 
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
+
+	StaticRemnant = bot:GetAbilityByName( "storm_spirit_static_remnant" )
+	ElectricVortex = bot:GetAbilityByName( "storm_spirit_electric_vortex" )
+	Overload = bot:GetAbilityByName( "storm_spirit_overload" )
+	BallLightning = bot:GetAbilityByName( "storm_spirit_ball_lightning" )
+
 	botTarget = J.GetProperTarget(bot)
 
 	BallVortexDesire, BallVortexLocation, eta = X.ConsiderBallVortex()
@@ -194,11 +200,11 @@ function X.SkillsComplement()
 			return
 		else
 			if J.CanCastAbility(StaticRemnant)
-			and bot:GetMana() >= StaticRemnant:GetManaCost() + ElectricVortex:GetManaCost() + 150
+			and bot:GetMana() >= StaticRemnant:GetManaCost() + (ElectricVortex ~= nil and not ElectricVortex:IsNull() and ElectricVortex:GetManaCost() or 0) + 150
 			then
 				J.SetQueuePtToINT(bot, true)
 				bot:ActionQueue_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)
-				bot:ActionQueue_Delay(ElectricVortex:GetCastPoint())
+				bot:ActionQueue_Delay((ElectricVortex ~= nil and not ElectricVortex:IsNull() and ElectricVortex:GetCastPoint() or 0))
 				if IsStaticRemnantPointTargeted() then
 					bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, bot:GetLocation())
 				else
@@ -465,9 +471,9 @@ function X.ConsiderBallLightning()
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nCastPoint = BallLightning:GetCastPoint()
+	local nCastPoint = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetCastPoint() or 0)
 	local nMana = bot:GetMana() / bot:GetMaxMana()
-	local nSpeed = BallLightning:GetSpecialValueInt('ball_lightning_move_speed')
+	local nSpeed = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetSpecialValueInt('ball_lightning_move_speed') or 0)
 	local botAttackRange = bot:GetAttackRange()
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
@@ -536,8 +542,8 @@ function X.ConsiderBallVortex()
 	if X.CanDoBallVortex()
 	then
 		local nRadius = 475
-		local nCastPoint = BallLightning:GetCastPoint()
-		local nSpeed = BallLightning:GetSpecialValueInt('ball_lightning_move_speed')
+		local nCastPoint = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetCastPoint() or 0)
+		local nSpeed = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetSpecialValueInt('ball_lightning_move_speed') or 0)
 
 		local nTeamFightLocation = J.GetTeamFightLocation(bot)
 

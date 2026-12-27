@@ -139,6 +139,12 @@ if bot.chargeRetreat == nil then bot.chargeRetreat = false end
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	ChargeOfDarkness = bot:GetAbilityByName('spirit_breaker_charge_of_darkness')
+	Bulldoze = bot:GetAbilityByName('spirit_breaker_bulldoze')
+	GreaterBash = bot:GetAbilityByName('spirit_breaker_greater_bash')
+	PlanarPocket = bot:GetAbilityByName('spirit_breaker_planar_pocket')
+	NetherStrike = bot:GetAbilityByName('spirit_breaker_nether_strike')
+
     nInRangeEnemy = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 
     if bot:HasModifier('modifier_spirit_breaker_charge_of_darkness') or ChargeOfDarkness:IsInAbilityPhase() then
@@ -191,7 +197,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderChargeOfDarkness()
-    if not ChargeOfDarkness:IsFullyCastable()
+    if not J.CanCastAbility(ChargeOfDarkness)
     or bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
     then
         return BOT_ACTION_DESIRE_NONE, nil
@@ -376,7 +382,7 @@ function X.ConsiderChargeOfDarkness()
         and J.GetMP(bot) > 0.25
         and J.CanBeAttacked(creepList[1])
         and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-        and GreaterBash:IsTrained() and GreaterBash:GetLevel() >= 2
+        and (GreaterBash ~= nil and not GreaterBash:IsNull() and GreaterBash:IsTrained()) and GreaterBash:GetLevel() >= 2
         then
             return BOT_ACTION_DESIRE_HIGH, creepList[2]
         end
@@ -431,7 +437,7 @@ function X.ConsiderChargeOfDarkness()
 end
 
 function X.ConsiderBulldoze()
-    if not Bulldoze:IsFullyCastable()
+    if not J.CanCastAbility(Bulldoze)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -490,7 +496,7 @@ function X.ConsiderBulldoze()
 end
 
 function X.ConsiderNetherStrike()
-    if not NetherStrike:IsFullyCastable()
+    if not J.CanCastAbility(NetherStrike)
     or bot:IsRooted()
     or bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
     then

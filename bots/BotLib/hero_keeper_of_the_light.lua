@@ -383,8 +383,8 @@ function X.ConsiderIlluminateEnd()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nChannelTime = Illuminate:GetSpecialValueInt('max_channel_time')
-    local nMaxDamage = Illuminate:GetSpecialValueInt('total_damage')
+    local nChannelTime = (Illuminate ~= nil and not Illuminate:IsNull() and Illuminate:GetSpecialValueInt('max_channel_time') or 0)
+    local nMaxDamage = (Illuminate ~= nil and not Illuminate:IsNull() and Illuminate:GetSpecialValueInt('total_damage') or 0)
     local nDamage = RemapValClamped(DotaTime(), IlluminateCastedTime, IlluminateCastedTime + nChannelTime, 0, nMaxDamage)
 
     if bot.illuminate_status ~= nil then

@@ -164,6 +164,11 @@ local aetherRange = 0
 function X.SkillsComplement()
 	
 	if J.CanNotUseAbility(bot) then return end
+
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	
 	nKeepMana = 400
 	aetherRange = 0
@@ -229,7 +234,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetSpecialValueInt( "starfall_radius" )
@@ -404,7 +409,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetSpecialValueInt( 'arrow_range' )
@@ -519,7 +524,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() 
+	if not J.CanCastAbility(abilityE) 
 		or bot:IsRooted()
 	then return 0 end
 
@@ -624,7 +629,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange()

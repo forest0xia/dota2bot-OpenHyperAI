@@ -229,6 +229,15 @@ local talent4Damage = 0
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	FlameCloak = bot:GetAbilityByName( 'lina_flame_cloak' )
+	talent2 = bot:GetAbilityByName( sTalentList[2] )
+	talent4 = bot:GetAbilityByName( sTalentList[4] )
+	talent7 = bot:GetAbilityByName( sTalentList[7] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 
@@ -247,7 +256,7 @@ function X.SkillsComplement()
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
 --	if talent2:IsTrained() then aetherRange = aetherRange + talent2:GetSpecialValueInt( "value" ) end
-	if talent4:IsTrained() then talent4Damage = talent4Damage + talent4:GetSpecialValueInt( "value" ) end
+	if (talent4 ~= nil and not talent4:IsNull() and talent4:IsTrained()) then talent4Damage = talent4Damage + talent4:GetSpecialValueInt( "value" ) end
 
 	FlameCloakDesire = X.ConsiderFlameCloak()
 	if (FlameCloakDesire > 0)
@@ -298,7 +307,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -508,7 +517,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
@@ -719,7 +728,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + aetherRange
@@ -815,8 +824,8 @@ function X.CanCastAbilityROnTarget( nTarget )
 end
 
 function X.ConsiderFlameCloak()
-	if not FlameCloak:IsTrained()
-	or not FlameCloak:IsFullyCastable()
+	if (FlameCloak == nil or FlameCloak:IsNull() or not FlameCloak:IsTrained())
+	or not J.CanCastAbility(FlameCloak)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end

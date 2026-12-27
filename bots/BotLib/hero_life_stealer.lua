@@ -270,12 +270,12 @@ function X.MinionThink(hMinionUnit)
 	--     and illusions (e.g. Manta Style). Hero hosts are exited via bot:Action_UseAbility(Consume) in SkillsComplement.
 	local hConsume = hMinionUnit:GetAbilityByName('life_stealer_consume')
 	if hConsume ~= nil and not hConsume:IsNull()
-		and (hMinionUnit:HasModifier('modifier_life_stealer_infest_creep') or hConsume:IsFullyCastable())
+		and (hMinionUnit:HasModifier('modifier_life_stealer_infest_creep') or J.CanCastAbility(hConsume))
 	then
 		local botHp = J.GetHP(bot)
 		if bot._infestTime == nil then bot._infestTime = DotaTime() end
 		local nInfestDuration = DotaTime() - bot._infestTime
-		local bCanConsume = hConsume:IsFullyCastable()
+		local bCanConsume = J.CanCastAbility(hConsume)
 
 		local nNearbyEnemy = hMinionUnit:GetNearbyHeroes(1200, true, BOT_MODE_NONE) or {}
 		local nCloseEnemy = hMinionUnit:GetNearbyHeroes(540, true, BOT_MODE_NONE) or {}
@@ -728,14 +728,14 @@ function X.ConsiderConsume()
 	if not bot:HasModifier('modifier_life_stealer_infest')
 	or Consume == nil or Consume:IsNull()
 	or Consume:IsHidden()
-	or not Consume:IsFullyCastable()
+	or not J.CanCastAbility(Consume)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
 	local nInfestDuration = (bot._infestTime ~= nil) and (DotaTime() - bot._infestTime) or 0
-	local nDamage = (Infest ~= nil and Infest:GetSpecialValueInt('damage')) or 275
-	local nRadius = (Infest ~= nil and Infest:GetSpecialValueInt('radius')) or 600
+	local nDamage = (Infest ~= nil and not Infest:IsNull() and Infest:GetSpecialValueInt('damage')) or 275
+	local nRadius = (Infest ~= nil and not Infest:IsNull() and Infest:GetSpecialValueInt('radius')) or 600
 	if nRadius <= 0 then nRadius = 600 end
 
 	local hostUnit = bot._infestHostUnit

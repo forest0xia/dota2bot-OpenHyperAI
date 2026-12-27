@@ -164,6 +164,12 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Penitence = bot:GetAbilityByName('chen_penitence')
+	HolyPersuasion = bot:GetAbilityByName('chen_holy_persuasion')
+	DivineFavor = bot:GetAbilityByName('chen_divine_favor')
+	Zealot = bot:GetAbilityByName('chen_zealot')
+	HandOfGod = bot:GetAbilityByName('chen_hand_of_god')
+
     botTarget = J.GetProperTarget(bot)
 
     HandOfGodDesire = X.ConsiderHandOfGod()
@@ -203,7 +209,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderPenitence()
-    if not Penitence:IsFullyCastable()
+    if not J.CanCastAbility(Penitence)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -309,7 +315,7 @@ function X.ConsiderPenitence()
 end
 
 function X.ConsiderHolyPersuasion()
-	if not HolyPersuasion:IsFullyCastable()
+	if not J.CanCastAbility(HolyPersuasion)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -374,7 +380,7 @@ function X.ConsiderHolyPersuasion()
 end
 
 function X.ConsiderDivineFavor()
-    if not DivineFavor:IsFullyCastable()
+    if not J.CanCastAbility(DivineFavor)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -534,7 +540,7 @@ function X.ConsiderZealot()
 end
 
 function X.ConsiderHandOfGod()
-	if not HandOfGod:IsFullyCastable()
+	if not J.CanCastAbility(HandOfGod)
     then
 		return BOT_ACTION_DESIRE_NONE
 	end

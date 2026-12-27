@@ -209,6 +209,11 @@ local BlinkLassoDesire, BlinkLassoTarget
 if bot.shouldBlink == nil then bot.shouldBlink = false end
 
 function X.SkillsComplement()
+	StickyNapalm = bot:GetAbilityByName('batrider_sticky_napalm')
+	Flamebreak = bot:GetAbilityByName('batrider_flamebreak')
+	Firefly = bot:GetAbilityByName('batrider_firefly')
+	FlamingLasso = bot:GetAbilityByName('batrider_flaming_lasso')
+
 	if J.CanNotUseAbility(bot)
     then
         return
@@ -220,14 +225,14 @@ function X.SkillsComplement()
         bot:Action_ClearActions(false)
 
         local nManaAfter = bot:GetMana()
-        local nLassoMana = FlamingLasso:GetManaCost()
+        local nLassoMana = (FlamingLasso ~= nil and not FlamingLasso:IsNull() and FlamingLasso:GetManaCost() or 0)
 
         FireflyDesire = X.ConsiderFirefly()
         if FireflyDesire > 0
-        and nManaAfter - Firefly:GetManaCost() >= nLassoMana
+        and nManaAfter - (Firefly ~= nil and not Firefly:IsNull() and Firefly:GetManaCost() or 0) >= nLassoMana
         then
             bot:ActionQueue_UseAbility(Firefly)
-            nManaAfter = nManaAfter - Firefly:GetManaCost()
+            nManaAfter = nManaAfter - (Firefly ~= nil and not Firefly:IsNull() and Firefly:GetManaCost() or 0)
         end
 
         if CanBKB()
@@ -274,7 +279,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderStickyNapalm()
-    if not StickyNapalm:IsFullyCastable()
+    if not J.CanCastAbility(StickyNapalm)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -410,7 +415,7 @@ function X.ConsiderStickyNapalm()
 end
 
 function X.ConsiderFlamebreak()
-    if not Flamebreak:IsFullyCastable()
+    if not J.CanCastAbility(Flamebreak)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -573,7 +578,7 @@ function X.ConsiderFlamebreak()
 end
 
 function X.ConsiderFirefly()
-    if not Firefly:IsFullyCastable()
+    if not J.CanCastAbility(Firefly)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -636,7 +641,7 @@ function X.ConsiderFirefly()
 end
 
 function X.ConsiderFlamingLasso()
-    if not FlamingLasso:IsFullyCastable()
+    if not J.CanCastAbility(FlamingLasso)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -680,7 +685,7 @@ end
 function X.ConsiderBlinkLasso()
     if CanDoBlinkLasso()
     then
-        local nDuration = FlamingLasso:GetSpecialValueFloat('duration')
+        local nDuration = (FlamingLasso ~= nil and not FlamingLasso:IsNull() and FlamingLasso:GetSpecialValueFloat('duration') or 0)
 
         if J.IsGoingOnSomeone(bot)
         then
@@ -723,7 +728,7 @@ function X.ConsiderBlinkLasso()
 end
 
 function CanDoBlinkLasso()
-    if FlamingLasso:IsFullyCastable()
+    if J.CanCastAbility(FlamingLasso)
     and HasBlink()
     then
         local nManaCost = FlamingLasso:GetManaCost()

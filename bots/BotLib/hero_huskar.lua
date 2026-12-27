@@ -142,6 +142,12 @@ local talent6Range = 0
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 
@@ -223,7 +229,7 @@ function X.ConsiderHW()
 
 	if abilityH == nil
 		or not abilityH:IsFullyCastable()
-		or not abilityW:IsFullyCastable()
+		or not J.CanCastAbility(abilityW)
 		or bot:IsDisarmed()
 	then
 		return BOT_ACTION_DESIRE_NONE
@@ -251,7 +257,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange()
@@ -415,7 +421,7 @@ local lastAutoTime = 0
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() or bot:IsDisarmed() then return 0 end
+	if not J.CanCastAbility(abilityW) or bot:IsDisarmed() then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = bot:GetAttackRange() + 50
@@ -631,7 +637,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + talent6Range + aetherRange

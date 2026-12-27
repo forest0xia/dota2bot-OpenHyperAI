@@ -93,6 +93,11 @@ local botTarget
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
+    BerserkersRage = bot:GetAbilityByName('troll_warlord_berserkers_rage')
+    WhirlingAxesRanged = bot:GetAbilityByName('troll_warlord_whirling_axes_ranged')
+    WhirlingAxesMelee = bot:GetAbilityByName('troll_warlord_whirling_axes_melee')
+    BattleTrance = bot:GetAbilityByName('troll_warlord_battle_trance')
+
     botTarget = J.GetProperTarget(bot)
     SwitchStance = bot:GetAbilityByName('troll_warlord_switch_stance') or bot:GetAbilityInSlot(0)
 
@@ -272,7 +277,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
 end
 
 function X.ConsiderWhirlingAxesRanged()
-    if not WhirlingAxesRanged:IsFullyCastable()
+    if not J.CanCastAbility(WhirlingAxesRanged)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -488,13 +493,13 @@ function X.ConsiderWhirlingAxesRanged()
 end
 
 function X.ConsiderWhirlingAxesMelee()
-    if not WhirlingAxesMelee:IsFullyCastable()
+    if not J.CanCastAbility(WhirlingAxesMelee)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nRadius = WhirlingAxesRanged:GetSpecialValueInt('max_range')
-    local nDamage = WhirlingAxesRanged:GetSpecialValueInt('damage')
+    local nRadius = (WhirlingAxesRanged ~= nil and not WhirlingAxesRanged:IsNull() and WhirlingAxesRanged:GetSpecialValueInt('max_range') or 0)
+    local nDamage = (WhirlingAxesRanged ~= nil and not WhirlingAxesRanged:IsNull() and WhirlingAxesRanged:GetSpecialValueInt('damage') or 0)
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -672,7 +677,7 @@ function X.ConsiderWhirlingAxesMelee()
 end
 
 function X.ConsiderBattleTrance()
-    if not BattleTrance:IsFullyCastable()
+    if not J.CanCastAbility(BattleTrance)
     then
         return BOT_ACTION_DESIRE_NONE
     end

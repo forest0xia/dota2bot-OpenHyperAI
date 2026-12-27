@@ -162,6 +162,13 @@ local botTarget
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
 
+	Malefice = bot:GetAbilityByName('enigma_malefice')
+	DemonicSummoning = bot:GetAbilityByName('enigma_demonic_conversion')
+	MidnightPulse = bot:GetAbilityByName('enigma_midnight_pulse')
+	BlackHole = bot:GetAbilityByName('enigma_black_hole')
+	MaleficeAdditionalInstanceTalent = bot:GetAbilityByName('special_bonus_unique_enigma_2')
+	MidnightPulseRadiusTalent = bot:GetAbilityByName('special_bonus_unique_enigma_6')
+
     botTarget = J.GetProperTarget(bot)
 
     -- if near by enemy hero is pulled by black hole, don't do anything
@@ -253,7 +260,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderMalefice()
-    if not Malefice:IsFullyCastable()
+    if not J.CanCastAbility(Malefice)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -261,7 +268,7 @@ function X.ConsiderMalefice()
 	local nCastRange = J.GetProperCastRange(false, bot, Malefice:GetCastRange())
     local nStunInstances = Malefice:GetSpecialValueInt('value')
 
-    if MaleficeAdditionalInstanceTalent:IsTrained()
+    if (MaleficeAdditionalInstanceTalent ~= nil and not MaleficeAdditionalInstanceTalent:IsNull() and MaleficeAdditionalInstanceTalent:IsTrained())
     then
         nStunInstances = nStunInstances + Malefice:GetSpecialValueInt('value')
     end
@@ -399,7 +406,7 @@ function X.ConsiderMalefice()
 end
 
 function X.ConsiderDemonicSummoning()
-    if not DemonicSummoning:IsFullyCastable() or J.GetHP(bot) < 0.25
+    if not J.CanCastAbility(DemonicSummoning) or J.GetHP(bot) < 0.25
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -546,7 +553,7 @@ function X.ConsiderDemonicSummoning()
 end
 
 function X.ConsiderMidnightPulse()
-    if not MidnightPulse:IsFullyCastable()
+    if not J.CanCastAbility(MidnightPulse)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -554,7 +561,7 @@ function X.ConsiderMidnightPulse()
     local nCastRange = J.GetProperCastRange(false, bot, MidnightPulse:GetCastRange())
     local nRadius = MidnightPulse:GetSpecialValueInt('radius')
 
-    if MidnightPulseRadiusTalent:IsTrained()
+    if (MidnightPulseRadiusTalent ~= nil and not MidnightPulseRadiusTalent:IsNull() and MidnightPulseRadiusTalent:IsTrained())
     then
         nRadius = nRadius + MidnightPulse:GetSpecialValueInt('value')
     end
@@ -634,7 +641,7 @@ function X.ConsiderMidnightPulse()
 end
 
 function X.ConsiderBlackHole()
-    if not BlackHole:IsFullyCastable()
+    if not J.CanCastAbility(BlackHole)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -730,7 +737,7 @@ end
 function X.ConsiderBlinkHole()
     if X.CanDoBlinkHole()
     then
-        local nRadius = BlackHole:GetSpecialValueInt('radius')
+        local nRadius = (BlackHole ~= nil and not BlackHole:IsNull() and BlackHole:GetSpecialValueInt('radius') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -748,7 +755,7 @@ function X.ConsiderBlinkHole()
 end
 
 function X.CanDoBlinkHole()
-    if BlackHole:IsFullyCastable()
+    if J.CanCastAbility(BlackHole)
     and Blink ~= nil and Blink:IsFullyCastable()
     then
         local nManaCost = BlackHole:GetManaCost()
@@ -765,7 +772,7 @@ end
 function X.ConsiderBlinkPulseHole()
     if X.CanDoBlinkPulseHole()
     then
-        local nRadius = BlackHole:GetSpecialValueInt('radius')
+        local nRadius = (BlackHole ~= nil and not BlackHole:IsNull() and BlackHole:GetSpecialValueInt('radius') or 0)
 
         if J.IsInTeamFight(bot, 1200)
         then
@@ -783,8 +790,8 @@ function X.ConsiderBlinkPulseHole()
 end
 
 function X.CanDoBlinkPulseHole()
-    if BlackHole:IsFullyCastable()
-    and MidnightPulse:IsFullyCastable()
+    if J.CanCastAbility(BlackHole)
+    and J.CanCastAbility(MidnightPulse)
     and Blink ~= nil and Blink:IsFullyCastable()
     then
         local nManaCost = BlackHole:GetManaCost() + MidnightPulse:GetManaCost()

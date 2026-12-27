@@ -218,6 +218,16 @@ local aetherRange = 0
 function X.SkillsComplement()
 
 
+	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
+	abilityW = bot:GetAbilityByName( sAbilityList[2] )
+	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityAS = bot:GetAbilityByName( 'lich_ice_spire' )
+	abilitySacrifice = bot:GetAbilityByName( 'lich_death_charge' )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
+	talent1 = bot:GetAbilityByName( sTalentList[1] )
+	talent2 = bot:GetAbilityByName( sTalentList[2] )
+	talent7 = bot:GetAbilityByName( sTalentList[7] )
+
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 
@@ -314,7 +324,7 @@ end
 function X.ConsiderQ()
 
 
-	if not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
@@ -326,7 +336,7 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	local nMainDamage = abilityQ:GetSpecialValueInt( 'damage' )
 	local nAoeDamage = abilityQ:GetSpecialValueInt( "aoe_damage" )
-	if talent2 ~= nil and talent2:IsTrained() then nAoeDamage = nAoeDamage + talent2:GetSpecialValueInt( 'value' ) end
+	if talent2 ~= nil and not talent2:IsNull() and talent2:IsTrained() then nAoeDamage = nAoeDamage + talent2:GetSpecialValueInt( 'value' ) end
 	local nDamage = nMainDamage + nAoeDamage
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nRadius = abilityQ:GetSpecialValueInt( "radius" )
@@ -632,7 +642,7 @@ end
 function X.ConsiderW()
 
 
-	if not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
@@ -690,7 +700,7 @@ function X.ConsiderW()
 
 
 	--修塔兵营基地
-	if talent7:IsTrained()
+	if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
 	then
 		local nTowerList = bot:GetNearbyTowers( nCastRange + 50, false )
 		for _, target in pairs( nTowerList )
@@ -830,7 +840,7 @@ function X.ConsiderW()
 			end
 		end
 
-		if talent7:IsTrained()
+		if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
 			and J.IsAllowedToSpam( bot, nManaCost )
 			and #hEnemyList == 0
 		then
@@ -863,7 +873,7 @@ end
 function X.ConsiderE()
 
 
-	if not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange
@@ -968,7 +978,7 @@ end
 function X.ConsiderR()
 
 
-	if not abilityR:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + aetherRange
@@ -1085,7 +1095,7 @@ function X.ConsiderAS()
 	local nManaCost = abilityAS:GetManaCost()
 
 	-- Chain Frost combo: drop Ice Spire for an isolated enemy hero in Chain Frost range
-	if abilityR ~= nil and abilityR:IsFullyCastable()
+	if abilityR ~= nil and J.CanCastAbility(abilityR)
 		and not J.IsRetreating( bot )
 		and ( J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot, 1400 ) )
 		and bot:GetMana() >= nManaCost + abilityR:GetManaCost()
@@ -1135,7 +1145,7 @@ function X.ConsiderAS()
 	
 
 	-- Reserve mana for Chain Frost if R is ready and Lich cannot afford both AS + R
-	if abilityR ~= nil and abilityR:IsFullyCastable()
+	if abilityR ~= nil and J.CanCastAbility(abilityR)
 		and bot:GetMana() < nManaCost + abilityR:GetManaCost()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
@@ -1185,7 +1195,7 @@ end
 function X.ConsiderSacrifice()
 
 	if abilitySacrifice == nil
-		or not abilitySacrifice:IsFullyCastable()
+		or not J.CanCastAbility(abilitySacrifice)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
