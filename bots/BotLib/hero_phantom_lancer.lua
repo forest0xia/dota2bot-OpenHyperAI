@@ -72,12 +72,6 @@ X['sSellList'] = {
 	"item_manta",
 	"item_quelling_blade",
 
-	"item_ultimate_scepter",
-	"item_magic_wand",
-
-	"item_skadi",
-	"item_wraith_band",
-
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_PL' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -133,10 +127,12 @@ modifier_phantom_lancer_juxtapose_illusion
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
+local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
 
 local castQDesire, castQTarget
 local castWDesire, castWLocation
+local castRDesire
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
@@ -151,6 +147,7 @@ function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
 	if J.CanNotUseAbility( bot )
 		or bot:IsInvisible()
@@ -193,6 +190,17 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, false )
 
 		bot:ActionQueue_UseAbilityOnLocation( abilityW, castWLocation )
+		return
+	end
+
+	castRDesire, sMotive = X.ConsiderR()
+	if ( castRDesire > 0 )
+	then
+		J.SetReportMotive( bDebugMode, sMotive )
+
+		J.SetQueuePtToINT( bot, false )
+
+		bot:ActionQueue_UseAbility( abilityR )
 		return
 	end
 
@@ -461,6 +469,27 @@ function X.ConsiderW()
 
 	return BOT_ACTION_DESIRE_NONE
 
+
+end
+
+
+function X.ConsiderR()
+
+	if not J.HasAghanimsShard( bot )
+		or not J.CanCastAbility( abilityR )
+	then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	--撤退
+	if J.IsRetreating( bot )
+		and ( nHP < 0.45 or bot:WasRecentlyDamagedByAnyHero( 2.0 ) )
+		and #hEnemyList >= 1
+	then
+		return BOT_ACTION_DESIRE_HIGH, 'R撤退'
+	end
+
+	return BOT_ACTION_DESIRE_NONE
 
 end
 
