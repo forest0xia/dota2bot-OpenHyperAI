@@ -15,8 +15,8 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,2,1,1,6,1,2,2,4,6,4,4,4,6},--pos3 (Axes + Boar for lane pressure)
-						{2,4,2,4,2,6,2,4,4,1,6,1,1,1,6},--pos1/2 (Boar + Inner Beast for fighting)
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos3 (Axes + Razorback + Raptors)
+						{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos1/2 (Razorback + Axes + Raptors)
 }
 
 local nAbilityBuildList
@@ -31,112 +31,127 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_bristleback_outfit",
-    "item_ultimate_scepter",
-    "item_echo_sabre",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_ultimate_scepter",
 	"item_harpoon",--
-	"item_assault",--
 	"item_black_king_bar",--
-    "item_blink",
-	"item_abyssal_blade",--
+	"item_blink",
+	"item_assault",--
 	"item_aghanims_shard",
 	"item_travel_boots",
 	"item_overwhelming_blink",--
+	"item_ultimate_scepter_2",
+	"item_abyssal_blade",--
 	"item_moon_shard",
-    "item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = {
-    "item_double_branches",
-    "item_tango",
-    "item_faerie_fire",
-
-    "item_bottle",
-    "item_magic_wand",
-    "item_power_treads",
-    "item_ultimate_scepter",
-    "item_echo_sabre",
-	"item_harpoon",--
+	"item_double_branches",
+	"item_tango",
+	"item_faerie_fire",
+	"item_bottle",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_ultimate_scepter",
 	"item_black_king_bar",--
-    "item_blink",
-	"item_travel_boots",
+	"item_blink",
 	"item_assault",--
-	"item_abyssal_blade",--
 	"item_aghanims_shard",
+	"item_travel_boots",
 	"item_overwhelming_blink",--
+	"item_refresher",--
+	"item_ultimate_scepter_2",
+	"item_abyssal_blade",--
 	"item_moon_shard",
-    "item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_tank_outfit",
-    "item_helm_of_the_dominator",
-    "item_ristuls_devotion",--
-    "item_ultimate_scepter",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_ultimate_scepter",
+	"item_black_king_bar",--
 	"item_blink",
-	"item_heavens_halberd",
+	"item_ristuls_devotion",--
 	"item_aghanims_shard",
-	"item_travel_boots",
 	"item_assault",--
-	"item_heart",--
+	"item_travel_boots",
 	"item_overwhelming_blink",--
+	"item_ultimate_scepter_2",
+	"item_refresher",--
 	"item_moon_shard",
-    "item_refresher",--
-    "item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_ultimate_scepter",
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+	"item_magic_wand",
+	"item_arcane_boots",
 	"item_mekansm",
-    "item_blink",
-	"item_guardian_greaves",
+	"item_ultimate_scepter",
+	"item_blink",
+	"item_guardian_greaves",--
 	"item_aghanims_shard",
-	"item_lotus_orb",
-	"item_gungir",--
-	"item_sheepstick",
-	"item_mystic_staff",
+	"item_vladmir",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
 	"item_ultimate_scepter_2",
-	"item_shivas_guard",
-    "item_moon_shard",
 	"item_overwhelming_blink",--
+	"item_shivas_guard",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
-	"item_hand_of_midas",
-	"item_glimmer_cape",
-
-    "item_pavise",
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+	"item_magic_wand",
+	"item_tranquil_boots",--
+	"item_glimmer_cape",--
+	"item_pavise",
 	"item_ultimate_scepter",
+	"item_solar_crest",--
 	"item_pipe",--
-    "item_blink",
-    "item_solar_crest",--
-	"item_lotus_orb",--
+	"item_blink",
 	"item_aghanims_shard",
-	"item_shivas_guard",--
-	"item_mystic_staff",
 	"item_ultimate_scepter_2",
-    "item_moon_shard",
-	"item_sheepstick",--
+	"item_lotus_orb",--
 	"item_overwhelming_blink",--
+	"item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_black_king_bar",
+	"item_bottle",
 
-	"item_assault",
+	"item_black_king_bar",
 	"item_quelling_blade",
 
-	"item_abyssal_blade",
+	"item_black_king_bar",
 	"item_magic_wand",
 
-    "item_black_king_bar",
+	"item_assault",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
+	"item_travel_boots",
+	"item_power_treads",
+
+	"item_pipe",
 	"item_magic_wand",
 }
 
@@ -379,16 +394,10 @@ function X.ConsiderWildAxes()
 
 		local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
 
-        if nLocationAoE.count >= 4
+        if nLocationAoE.count >= 3
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
-
-        nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
-		if nLocationAoE.count >= 2
-        then
-			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
-		end
 	end
 
     if J.IsFarming(bot)
@@ -635,7 +644,6 @@ end
 
 function X.ConsiderSummonThunderhide()
     if not J.CanCastAbility(SummonThunderhide)
-    or bot:WasRecentlyDamagedByAnyHero(3.0)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -857,7 +865,7 @@ function X.ConsiderBlinkRoar()
             end
 
             if J.IsValidTarget(strongestTarget)
-            and J.CanCastOnNonMagicImmune(strongestTarget)
+            and J.CanCastOnMagicImmune(strongestTarget)
             and J.CanCastOnTargetAdvanced(strongestTarget)
             and J.IsInRange(bot, strongestTarget, 1199)
             and J.GetHP(strongestTarget) > 0.5
@@ -870,6 +878,7 @@ function X.ConsiderBlinkRoar()
             and not strongestTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not strongestTarget:HasModifier('modifier_legion_commander_duel')
             and not strongestTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+            and not strongestTarget:HasModifier("modifier_stunned")
             then
                 local nTargetInRangeAlly = J.GetNearbyHeroes(strongestTarget, 1200, false, BOT_MODE_NONE)
 
