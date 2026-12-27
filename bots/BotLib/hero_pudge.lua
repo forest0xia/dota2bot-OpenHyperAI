@@ -46,7 +46,7 @@ if sRole == 'pos_3' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeLi
 if sRole == 'pos_4' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[3]) end
 if sRole == 'pos_5' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[3]) end
 
-local sUtility = {"item_pipe", "item_lotus_orb", "item_crimson_guard"}
+local sUtility = {"item_lotus_orb", "item_crimson_guard", "item_heart"}
 local nUtility = sUtility[RandomInt(1, #sUtility)]
 
 local sRoleItemsBuyList = {}
@@ -65,8 +65,8 @@ sRoleItemsBuyList['pos_2'] = {
     "item_travel_boots",
     "item_bloodstone",--
     "item_black_king_bar",--
-    "item_shivas_guard",--
     "item_ultimate_scepter_2",
+    "item_shivas_guard",--
     "item_moon_shard",
     "item_travel_boots_2",--
     "item_aghanims_shard",
@@ -76,22 +76,19 @@ sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
     "item_magic_stick",
-    "item_ring_of_protection",
 
     "item_magic_wand",
-    "item_helm_of_iron_will",
     "item_boots",
     "item_phase_boots",
-    "item_veil_of_discord",
     "item_pipe",--
     "item_ultimate_scepter",
     "item_blink",
     "item_shivas_guard",--
     nUtility,--
+    "item_ultimate_scepter_2",
     "item_black_king_bar",--
     "item_travel_boots",
     "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
     "item_moon_shard",
     "item_travel_boots_2",--
     "item_aghanims_shard",
@@ -104,14 +101,17 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_double_branches",
 	"item_tranquil_boots",
 	"item_magic_wand",
-	"item_rod_of_atos",--
-	"item_blink",--
+	"item_rod_of_atos",
+	"item_blink",
 	"item_aghanims_shard",
 	"item_boots_of_bearing",--
 	"item_ultimate_scepter",
 	"item_shivas_guard",--
 	"item_lotus_orb",--
 	"item_ultimate_scepter_2",
+	"item_gungir",--
+	"item_overwhelming_blink",--
+	"item_black_king_bar",--
     "item_moon_shard",
 }
 
@@ -126,10 +126,9 @@ sRoleItemsBuyList['pos_5'] = {
     "item_arcane_boots",
     "item_pipe",--
     "item_blink",
-    "item_aether_lens",--
-    "item_force_staff",
+    "item_force_staff",--
+    "item_guardian_greaves",--
     "item_lotus_orb",--
-	"item_gungir",--
     "item_overwhelming_blink",--
     "item_wind_waker",--
     "item_aghanims_shard",
@@ -151,8 +150,8 @@ sRoleItemsBuyList['pos_1'] = {
     "item_travel_boots",
     "item_bloodstone",--
     "item_black_king_bar",--
-    "item_shivas_guard",--
     "item_ultimate_scepter_2",
+    "item_shivas_guard",--
     "item_moon_shard",
     "item_travel_boots_2",--
     "item_aghanims_shard",
@@ -162,8 +161,26 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_ultimate_scepter",
+	"item_bracer",
+
+	"item_pipe",
+	"item_bottle",
+
+	"item_bloodstone",
+	"item_bracer",
+
+	"item_shivas_guard",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
+	"item_travel_boots",
+	"item_boots",
 
 }
 
@@ -211,15 +228,8 @@ function X.SkillsComplement()
     local botHP = J.GetHP(bot)
     local nRotRadius = (Rot ~= nil and not Rot:IsNull() and Rot:GetSpecialValueInt('rot_radius') or 0)
     local nEnemyHeroesNearRot = J.GetNearbyHeroes(bot, nRotRadius + 50, true, BOT_MODE_NONE)
-    local nAllyHeroes = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
-    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
 
-    if (Rot ~= nil and not Rot:IsNull() and Rot:GetToggleState()) and #nEnemyHeroesNearRot <= 0 then
-        bot:Action_UseAbility(Rot)
-        return
-    end
-
-    MeatHookDesire, MeatHookLocation = X.ConsiderMeatHook(MeatHook, Rot, Dismember, botTarget, botHP, nEnemyHeroesNearRot)
+    MeatHookDesire, MeatHookLocation = X.ConsiderMeatHook(MeatHook, MeatShield, Dismember, botTarget, botHP, nEnemyHeroesNearRot)
     if MeatHookDesire > 0
     then
         bot:Action_UseAbilityOnLocation(MeatHook, MeatHookLocation)
@@ -256,7 +266,7 @@ function X.SkillsComplement()
     end
 end
 
-function X.ConsiderMeatHook(MeatHook, Rot, Dismember, botTarget, botHP, nEnemyHeroesNearRot)
+function X.ConsiderMeatHook(MeatHook, MeatShield, Dismember, botTarget, botHP, nEnemyHeroesNearRot)
     if not J.CanCastAbility(MeatHook)
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -375,7 +385,7 @@ function X.ConsiderMeatHook(MeatHook, Rot, Dismember, botTarget, botHP, nEnemyHe
     -- [Improvement #4] Mana reservation: don't hook when mana needed for kill combo (non-combat)
     if J.IsLaning(bot)
 	then
-        local fManaThreshold = J.GetManaThreshold(bot, nManaCost, {Rot, Dismember})
+        local fManaThreshold = J.GetManaThreshold(bot, nManaCost, {MeatShield, Dismember})
 
         if J.GetMP(bot) < fManaThreshold
         then
@@ -463,8 +473,8 @@ function X.ConsiderMeatHook(MeatHook, Rot, Dismember, botTarget, botHP, nEnemyHe
             and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange * 0.5)
             and J.IsRunning(allyHero)
             and nAllyInRangeEnemy[1]:IsFacingLocation(allyHero:GetLocation(), 30)
-            and GetUnitToLocationDistance(bot, J.GetEscapeLoc()) > GetUnitToLocationDistance(allyHero, J.GetEscapeLoc())
-            and GetUnitToLocationDistance(bot, J.GetEscapeLoc()) - GetUnitToLocationDistance(allyHero, J.GetEscapeLoc()) > nCastRange * 0.5
+            and GetUnitToLocationDistance(allyHero, J.GetEscapeLoc()) > GetUnitToLocationDistance(bot, J.GetEscapeLoc())
+            and GetUnitToLocationDistance(allyHero, J.GetEscapeLoc()) - GetUnitToLocationDistance(bot, J.GetEscapeLoc()) > nCastRange * 0.4
             and not J.IsSuspiciousIllusion(nAllyInRangeEnemy[1])
             and not J.IsDisabled(nAllyInRangeEnemy[1])
             and not J.IsTaunted(nAllyInRangeEnemy[1])
@@ -507,10 +517,6 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
     if not J.CanCastAbility(Rot)
     then
         return BOT_ACTION_DESIRE_NONE
-    end
-
-    if Rot:GetToggleState() and #nEnemyHeroesNearRot <= 0 then
-        return BOT_ACTION_DESIRE_HIGH
     end
 
     if J.IsGoingOnSomeone(bot)
@@ -567,7 +573,7 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
-                if (#nEnemyLaneCreeps == 0 or botHP < 0.2)
+                if (#nEnemyLaneCreeps == 0 or botHP <= 0.2)
                 and Rot:GetToggleState() == true
                 then
                     return BOT_ACTION_DESIRE_HIGH
@@ -581,16 +587,15 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
     if J.IsFarming(bot)
     then
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRotRadius)
-        if nNeutralCreeps ~= nil
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
         then
-            if #nNeutralCreeps >= 1
-            and Rot:GetToggleState() == false
+            if Rot:GetToggleState() == false
             and J.IsAttacking(bot)
             and botHP > 0.35
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
-                if (#nNeutralCreeps == 0 or botHP < 0.35)
+                if botHP <= 0.35
                 and Rot:GetToggleState() == true
                 then
                     return BOT_ACTION_DESIRE_HIGH
@@ -601,16 +606,15 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
         end
 
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRotRadius, true)
-        if nEnemyLaneCreeps ~= nil
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 1
         then
-            if #nEnemyLaneCreeps >= 1
-            and Rot:GetToggleState() == false
+            if Rot:GetToggleState() == false
             and J.IsAttacking(bot)
             and botHP > 0.2
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
-                if (#nEnemyLaneCreeps == 0 or botHP < 0.2)
+                if botHP <= 0.2
                 and Rot:GetToggleState() == true
                 then
                     return BOT_ACTION_DESIRE_HIGH
@@ -637,7 +641,7 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
-                if (#nEnemyLaneCreeps == 0 or botHP < 0.5)
+                if (#nEnemyLaneCreeps == 0 or botHP <= 0.5)
                 and Rot:GetToggleState() == true
                 then
                     return BOT_ACTION_DESIRE_HIGH
@@ -654,14 +658,13 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nRotRadius)
         and J.IsAttacking(bot)
-        and botHP > 0.4
         then
             if Rot:GetToggleState() == false
             and botHP > 0.4
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
-                if botHP < 0.4
+                if botHP <= 0.4
                 and Rot:GetToggleState() == true
                 then
                     return BOT_ACTION_DESIRE_HIGH
@@ -679,10 +682,11 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
         and J.IsAttacking(bot)
         then
             if Rot:GetToggleState() == false
+            and botHP > 0.65
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
-                if botHP < 0.65
+                if botHP <= 0.65
                 and Rot:GetToggleState() == true
                 then
                     return BOT_ACTION_DESIRE_HIGH
@@ -691,6 +695,11 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
                 return BOT_ACTION_DESIRE_NONE
             end
         end
+    end
+
+    if Rot:GetToggleState() == true
+    then
+        return BOT_ACTION_DESIRE_HIGH
     end
 
     return BOT_ACTION_DESIRE_NONE
@@ -742,8 +751,15 @@ function X.ConsiderDismember(Dismember, botTarget, botHP, nEnemyHeroesNearRot)
     local nCastRange = J.GetProperCastRange(false, bot, Dismember:GetCastRange())
     local nAttributeStrength = bot:GetAttributeValue(ATTRIBUTE_STRENGTH)
     local nSTRMul = Dismember:GetSpecialValueFloat('strength_damage')
-    local nDuration = Dismember:GetSpecialValueFloat('AbilityChannelTime')
-    local nDamage = Dismember:GetSpecialValueInt('dismember_damage') + (nAttributeStrength * nSTRMul)
+    local nDuration = Dismember:GetChannelTime()
+    if nDuration == nil or nDuration <= 0 then
+        nDuration = Dismember:GetSpecialValueFloat('abilitychanneltime')
+    end
+    if nDuration == nil or nDuration <= 0 then
+        nDuration = 2.75
+    end
+    local nDamagePerSec = Dismember:GetSpecialValueInt('dismember_damage') + (nAttributeStrength * nSTRMul)
+    local nTotalDamage = nDamagePerSec * nDuration
 
     if J.IsGoingOnSomeone(bot)
 	then
@@ -809,7 +825,7 @@ function X.ConsiderDismember(Dismember, botTarget, botHP, nEnemyHeroesNearRot)
         and nInRangeTower ~= nil and #nInRangeTower == 0
         then
             if J.IsValidHero(nInRangeEnemy[1])
-            and J.WillKillTarget(nInRangeEnemy[1], nDamage, DAMAGE_TYPE_MAGICAL, nDuration)
+            and J.WillKillTarget(nInRangeEnemy[1], nTotalDamage, DAMAGE_TYPE_MAGICAL, nDuration)
             and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
             and not nInRangeEnemy[1]:HasModifier('modifier_abaddon_borrowed_time')
             and not nInRangeEnemy[1]:HasModifier('modifier_dazzle_shallow_grave')
@@ -824,7 +840,7 @@ function X.ConsiderDismember(Dismember, botTarget, botHP, nEnemyHeroesNearRot)
     if J.IsDoingRoshan(bot)
     then
         if J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
+        and not botTarget:HasModifier('modifier_roshan_spell_block')
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
         then
