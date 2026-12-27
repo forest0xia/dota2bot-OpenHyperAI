@@ -169,8 +169,7 @@ function X.SkillsComplement()
         bot:Action_ClearActions(false)
         bot:ActionQueue_UseAbility(Mischief)
 
-        if (RevertForm ~= nil and not RevertForm:IsNull() and not RevertForm:IsHidden())
-        or J.CanCastAbility(RevertForm)
+        if RevertForm ~= nil and not RevertForm:IsNull() and (not RevertForm:IsHidden() or RevertForm:IsFullyCastable())
         then
             bot:ActionQueue_Delay(0.2)
             bot:ActionQueue_UseAbility(RevertForm)

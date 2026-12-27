@@ -125,7 +125,7 @@ local function considerTether()
     if not bot:HasModifier("modifier_wisp_tether") then
         bot.stateTetheredHero = nil
     end
-    if not jmz.CanCastAbility(abilityTether) or (abilityBreakTether ~= nil and not abilityBreakTether:IsNull() and not abilityBreakTether:IsHidden()) then
+    if not jmz.CanCastAbility(abilityTether) or abilityBreakTether ~= nil and not abilityBreakTether:IsNull() and not abilityBreakTether:IsHidden() then
         return BotActionDesire.None, nil
     end
     local castRange = abilityTether:GetCastRange()
@@ -204,7 +204,6 @@ local function SkillsComplement()
     abilityOvercharge = bot:GetAbilityByName(allAbilitiesList[3])
     abilityRelocate = bot:GetAbilityByName(allAbilitiesList[6])
     abilityBreakTether = bot:GetAbilityByName("wisp_tether_break")
-
     if jmz.CanNotUseAbility(bot) or bot:IsInvisible() then
         return
     end

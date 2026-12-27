@@ -226,7 +226,7 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, true )
 		
 		
-		if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) 
+		if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
 		then
 			bot:ActionQueue_UseAbilityOnLocation( abilityW, castWTarget:GetLocation() )
 		else
@@ -704,7 +704,7 @@ end
 
 function X.ConsiderE()
 
-	if not J.CanCastAbility(abilityE) 
+	if not J.CanCastAbility(abilityE)
 		or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE

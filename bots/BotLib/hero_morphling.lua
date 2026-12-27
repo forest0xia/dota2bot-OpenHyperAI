@@ -159,7 +159,16 @@ local function HandleSpell(spell, handledHeroes)
 
     if not heroAbilityUsage[heroName]
     then
-        heroAbilityUsage[heroName] = dofile(GetScriptDirectory()..'/BotLib/'..string.gsub(heroName, 'npc_dota_', ''))
+        local ok, loaded = pcall(dofile, GetScriptDirectory()..'/BotLib/'..string.gsub(heroName, 'npc_dota_', ''))
+        if not ok then
+            local now = DotaTime()
+            if lastHeroErrorTime[heroName] == nil or now - lastHeroErrorTime[heroName] >= 30 then
+                lastHeroErrorTime[heroName] = now
+                print('[Morphling] Error loading replicated ' .. heroName .. ': ' .. tostring(loaded))
+            end
+            return
+        end
+        heroAbilityUsage[heroName] = loaded
     end
 
     local heroSpells = heroAbilityUsage[heroName]

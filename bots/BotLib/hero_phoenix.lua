@@ -252,7 +252,7 @@ function X.SkillsComplement()
     then
 		if State == 'on'
         then
-			if (ToggleMovement == nil or ToggleMovement:IsNull() or not ToggleMovement:GetToggleState())
+			if ToggleMovement ~= nil and not ToggleMovement:IsNull() and not ToggleMovement:GetToggleState()
             then
 				bot:Action_UseAbility(ToggleMovement)
 			end

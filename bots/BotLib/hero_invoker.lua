@@ -1868,6 +1868,8 @@ end
 
 -- check if the ability could be casted if assuming it's available on slots right now, so we can consider invoke it or cast it.
 function X.CanAbilityPossiblyBeCasted(_ability)
+    if _ability == nil or (type(_ability) ~= "string" and _ability:IsNull()) then return false end
+
     local sAbility, tAbility
     if type(_ability) == "string" and _ability == 'Cataclysm' then
         sAbility = _ability
@@ -1878,7 +1880,7 @@ function X.CanAbilityPossiblyBeCasted(_ability)
     end
 
     if not X.HaveElementsTrainedToInvokeAbility(_ability) then return false end
-    return J.CanCastAbility(tAbility)
+    return tAbility ~= nil and not tAbility:IsNull() and tAbility:IsFullyCastable()
 
 end
 
@@ -1916,7 +1918,7 @@ end
 
 -- check if the available on the skill slots already
 function X.IsAbilityAvailableOnSlots(ability)
-    return not ability:IsHidden()
+    return ability ~= nil and not ability:IsNull() and not ability:IsHidden()
 end
 
 -- don't need to worry about the use of refresher here, this only need to keep tracking on the usage of the ability.
@@ -1924,24 +1926,28 @@ function CheckAbilityUsage()
     -- Check if the spell is just used.
     local abilities = { bot:GetAbilityInSlot(3), bot:GetAbilityInSlot(4) }
     for i, ability in pairs(abilities) do
-        local pCD = ability:GetCooldownTimeRemaining()/ability:GetCooldown()
-        local detectP = 0.9
-        if X.IsAbilityAvailableOnSlots(ability) and not ability:IsCooldownReady() and pCD >= detectP then
-            local sAbility = AbilityNameMap[ability:GetName()]
-            local timePassedSinceLastCast = DotaTime() - AbilityCastedTimes[sAbility]
-            -- if timePassedSinceLastCast < ability:GetCooldown() * (1 - detectP) or not AbilityCastedTimes[sAbility] == -100 then return end -- 防止重复记录. 防止重复记录。不精确，有时会漏
-            -- 通过时间和mana使用情况来做双重验证是否用了技能
-            if DotaTime() - AbilityCastedTimes[sAbility] <= 1 -- 一秒内仅记录一次
-            or timePassedSinceLastCast >= ability:GetCooldown() * 0.5 -- 或者已经过了蛮久的时间了，这时候肯定不是重复记录而是某种原因能再次使用技能
-            or AbilityCastedTimes[sAbility] == -100 then
-                local deltaMana = previouslyRecordedMana - ability:GetManaCost()
-                local manaRange = 20 -- 后期回蓝太快可能导致使用情况的计算错漏。设置太大值的话前中期碰到同时被消蓝的情况也可能有计算错漏
-                if bot:GetMana() <= deltaMana + manaRange and bot:GetMana() >= deltaMana - manaRange then
-                    if ability == Sunstrike and ability:GetCooldownTimeRemaining() > 50 then
-                        sAbility = 'Cataclysm'
+        if ability ~= nil and not ability:IsNull() and ability:GetCooldown() > 0 then
+            local pCD = ability:GetCooldownTimeRemaining()/ability:GetCooldown()
+            local detectP = 0.9
+            if X.IsAbilityAvailableOnSlots(ability) and not ability:IsCooldownReady() and pCD >= detectP then
+                local sAbility = AbilityNameMap[ability:GetName()]
+                if sAbility ~= nil and AbilityCastedTimes[sAbility] ~= nil then
+                    local timePassedSinceLastCast = DotaTime() - AbilityCastedTimes[sAbility]
+                    -- if timePassedSinceLastCast < ability:GetCooldown() * (1 - detectP) or not AbilityCastedTimes[sAbility] == -100 then return end -- 防止重复记录. 防止重复记录。不精确，有时会漏
+                    -- 通过时间和mana使用情况来做双重验证是否用了技能
+                    if DotaTime() - AbilityCastedTimes[sAbility] <= 1 -- 一秒内仅记录一次
+                    or timePassedSinceLastCast >= ability:GetCooldown() * 0.5 -- 或者已经过了蛮久的时间了，这时候肯定不是重复记录而是某种原因能再次使用技能
+                    or AbilityCastedTimes[sAbility] == -100 then
+                        local deltaMana = previouslyRecordedMana - ability:GetManaCost()
+                        local manaRange = 20 -- 后期回蓝太快可能导致使用情况的计算错漏。设置太大值的话前中期碰到同时被消蓝的情况也可能有计算错漏
+                        if bot:GetMana() <= deltaMana + manaRange and bot:GetMana() >= deltaMana - manaRange then
+                            if ability == Sunstrike and ability:GetCooldownTimeRemaining() > 50 then
+                                sAbility = 'Cataclysm'
+                            end
+                            print(DotaTime()..' - Invoker just used ability ' .. sAbility .. ', reset the cooldown tracking time.')
+                            AbilityCastedTimes[sAbility] = DotaTime()
+                        end
                     end
-                    print(DotaTime()..' - Invoker just used ability ' .. sAbility .. ', reset the cooldown tracking time.')
-                    AbilityCastedTimes[sAbility] = DotaTime()
                 end
             end
         end

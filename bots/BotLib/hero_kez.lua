@@ -877,7 +877,7 @@ function X.ConsiderSwitchDiscipline()
     if J.IsGoingOnSomeone(bot) then
         if J.IsValidHero(botTarget)
         and J.IsInRange(bot, botTarget, 600)
-        and (J.GetHP(botTarget) < 0.6 or (bot:GetNetWorth() > 18000 and J.CanCastAbility(FalconRush)))
+        and (J.GetHP(botTarget) < 0.6 or (bot:GetNetWorth() > 18000 and (FalconRush ~= nil and not FalconRush:IsNull() and FalconRush:IsFullyCastable())))
 		and bot.kez_mode == 'katana'
         then
             return BOT_ACTION_DESIRE_HIGH

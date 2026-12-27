@@ -562,7 +562,7 @@ function X.ConsiderSR()
 
 	if (abilitySR == nil or abilitySR:IsNull() or abilitySR:IsHidden())
 		or not abilitySR:IsTrained()
-		or not J.CanCastAbility(abilitySR) 
+		or not J.CanCastAbility(abilitySR)
 	then return 0 end	
 
 	

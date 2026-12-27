@@ -413,7 +413,7 @@ end
 function X.ConsiderW()
 
 
-	if not J.CanCastAbility(abilityW) 
+	if not J.CanCastAbility(abilityW)
 		or bot:IsRooted()
 		or bot:HasModifier( "modifier_bloodseeker_rupture" )
 	then return 0 end

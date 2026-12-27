@@ -775,7 +775,7 @@ end
 function X.ConsiderAS()
 
 	if (kunkka_tidal_wave == nil or kunkka_tidal_wave:IsNull() or not kunkka_tidal_wave:IsTrained())
-		or not J.CanCastAbility(kunkka_tidal_wave) 
+		or not J.CanCastAbility(kunkka_tidal_wave)
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end

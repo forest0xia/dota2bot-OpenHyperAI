@@ -207,7 +207,7 @@ end
 function X.ConsiderQ()
 
 
-	if not J.CanCastAbility(abilityQ) 
+	if not J.CanCastAbility(abilityQ)
 		or bot:HasModifier('modifier_juggernaut_blade_fury')
 		or bot:HasModifier('modifier_juggernaut_omnislash')
 	then return 0 end
@@ -417,7 +417,7 @@ end
 function X.ConsiderR()
 
 
-	if not J.CanCastAbility(abilityR) 
+	if not J.CanCastAbility(abilityR)
 		or bot:HasModifier('modifier_juggernaut_blade_fury')
 		or bot:HasModifier('modifier_juggernaut_omnislash')
 	then return 0 end

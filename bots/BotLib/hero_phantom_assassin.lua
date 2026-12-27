@@ -766,7 +766,7 @@ function X.ConsiderAS()
 
 
 	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained())
-		or not J.CanCastAbility(abilityAS) 
+		or not J.CanCastAbility(abilityAS)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end

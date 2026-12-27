@@ -474,8 +474,8 @@ end
 function X.ConsiderAS()
 
 
-	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained()) 
-		or not J.CanCastAbility(abilityAS) 
+	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained())
+		or not J.CanCastAbility(abilityAS)
 		or bot:HasModifier( "modifier_slark_shadow_dance" )
 		or nHP > 0.85
 	then return 0 end

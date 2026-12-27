@@ -391,10 +391,7 @@ function X.ConsiderSpectralDagger()
 end
 
 function X.ConsiderDispersion()
-    if (Dispersion ~= nil and not Dispersion:IsNull() and Dispersion:IsPassive())
-    or Dispersion:IsHidden()
-    or not J.CanCastAbility(Dispersion)
-    then
+    if not J.CanCastAbility(Dispersion) then
         return BOT_ACTION_DESIRE_NONE
     end
 

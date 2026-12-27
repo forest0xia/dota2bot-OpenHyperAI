@@ -486,7 +486,7 @@ function X.ConsiderW()
 end
 
 function X.ConsiderE()
-	if (abilityE == nil or abilityE:IsNull() or not abilityE:IsTrained()) or not J.CanCastAbility(abilityE) then 
+	if (abilityE == nil or abilityE:IsNull() or not abilityE:IsTrained()) or not J.CanCastAbility(abilityE) then
         return BOT_ACTION_DESIRE_NONE 
     end
 

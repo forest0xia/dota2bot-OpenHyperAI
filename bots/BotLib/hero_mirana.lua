@@ -524,7 +524,7 @@ end
 function X.ConsiderE()
 
 
-	if not J.CanCastAbility(abilityE) 
+	if not J.CanCastAbility(abilityE)
 		or bot:IsRooted()
 	then return 0 end
 
