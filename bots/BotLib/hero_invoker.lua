@@ -10,13 +10,13 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
 {--冰雷
-    ['t25'] = {10, 0},
-    ['t20'] = {10, 0},
+    ['t25'] = {0, 10},
+    ['t20'] = {0, 10},
     ['t15'] = {10, 0},
     ['t10'] = {10, 0}},
 {--冰火
-    ['t25'] = {0, 10},
-    ['t20'] = {0, 10},
+    ['t25'] = {10, 0},
+    ['t20'] = {10, 0},
     ['t15'] = {10, 0},
     ['t10'] = {10, 0}}}
 
@@ -37,21 +37,25 @@ local sRoleItemsBuyList = { }
 -- instead of spending gold on items the bot can never activate.
 -- 冰雷核
 sRoleItemsBuyList['pos_2'] = {
-	"item_ranged_carry_outfit",
+    "item_tango",
+    "item_double_branches",
+    "item_circlet",
+    "item_mantle",
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_boots",
+    "item_power_treads",
     "item_urn_of_shadows",
     "item_spirit_vessel",
-    -- "item_witch_blade",
     "item_orchid",
     "item_sphere",--
     "item_black_king_bar",--6
-	"item_dragon_lance",
-	"item_hurricane_pike",--3
     "item_travel_boots",
     "item_bloodthorn",--5
-    -- "item_devastator",--4
+    "item_octarine_core",--4
     "item_sheepstick",--2
-    "item_moon_shard",
     "item_travel_boots_2",--1
+    "item_moon_shard",
 }
 
 -- 冰火核
@@ -59,7 +63,7 @@ sRoleItemsBuyList['pos_2_qe'] = {
     "item_tango",
     "item_double_branches",
 
-    "item_bracer",
+    "item_null_talisman",
     "item_magic_wand",
     "item_boots",
     "item_hand_of_midas",
@@ -95,24 +99,20 @@ if Utils['GameStates']['invoker'] == nil then
     else
         Utils['GameStates']['invoker'] = { roleType = 'pos_2' }
     end
-else
-    if Utils['GameStates']['invoker'].roleType == 'pos_2_qe' then
-        X['sBuyList'] = sRoleItemsBuyList['pos_2_qe']
-        nAbilityBuildList = tAllAbilityBuildList[2]
-        nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
-    end
+end
+
+if Utils['GameStates']['invoker'].roleType == 'pos_2_qe' then
+    X['sBuyList'] = sRoleItemsBuyList['pos_2_qe']
+    nAbilityBuildList = tAllAbilityBuildList[2]
+    nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
 end
 
 X['sSellList'] = {
+    "item_sheepstick",
+    "item_spirit_vessel",
 
-	"item_black_king_bar",
-	"item_quelling_blade",
-
-	"item_ultimate_scepter",
-	"item_magic_wand",
-
-	"item_sheepstick",
-	"item_hand_of_midas",
+    "item_sheepstick",
+    "item_hand_of_midas",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -128,25 +128,19 @@ function X.MinionThink(hMinionUnit)
     if Utils.IsUnitWithName(hMinionUnit, 'forged_spirit') then
         local botTarget = J.GetProperTarget(bot)
         local unitTarget = hMinionUnit:GetAttackTarget()
-        if unitTarget == nil then hMinionUnit:GetTarget() end
+        if unitTarget == nil then unitTarget = hMinionUnit:GetTarget() end
         
         -- 如果没塔 或者 目标血量低，则攻击目标
         local nEnemyTowers = bot:GetNearbyTowers(700, true)
         if botTarget ~= nil and (#nEnemyTowers < 1 or J.GetHP(botTarget) < 0.2) then
-            if botTarget ~= nil then
-                hMinionUnit:Action_AttackUnit(botTarget, false)
-                return
-            end
+            hMinionUnit:Action_AttackUnit(botTarget, false)
+            return
         end
 
         -- 可带线push
         if unitTarget ~= nil and (#nEnemyTowers < 1 or J.GetHP(unitTarget) < 0.2) then
-            if unitTarget ~= nil then
-                hMinionUnit:Action_AttackUnit(unitTarget, false)
-                return
-            end
-            -- 没固定目标，fallback
-            Minion.MinionThink(hMinionUnit)
+            hMinionUnit:Action_AttackUnit(unitTarget, false)
+            return
         end
         
         -- 如果不是冒死也要杀死目前的情况，不要送
@@ -160,8 +154,12 @@ function X.MinionThink(hMinionUnit)
         if J.IsLaning(bot) or J.IsFarming(bot) then
             if GetUnitToUnitDistance(hMinionUnit, bot) > 500 then
                 hMinionUnit:Action_AttackMove(bot:GetLocation() + RandomVector(220))
+                return
             end
         end
+
+        -- 没固定目标，fallback
+        Minion.MinionThink(hMinionUnit)
     else
         Minion.MinionThink(hMinionUnit)
     end
@@ -602,11 +600,9 @@ function X.ConsiderPreInvoke()
         and J.CanCastAbility(Invoke) then
             if nEnemyHeroes == nil or #nEnemyHeroes <= 0 then
                 if X.CanAbilityPossiblyBeCasted(Tornado) and not X.IsAbilityAvailableOnSlots(Tornado) then
-                    print('Invoke Tornado as idel spell')
                     X.InvokeActualSpell(Tornado)
                 end
                 if X.CanAbilityPossiblyBeCasted(ColdSnap) and not X.IsAbilityAvailableOnSlots(ColdSnap) then
-                    print('Invoke ColdSnap as idel spell')
                     X.InvokeActualSpell(ColdSnap)
                 end
 
@@ -654,20 +650,8 @@ end
 -- 卡尔特殊判断，因为卡尔不太需要关注大招cd而主要关注某一些特殊技能（在或不在当前可见技能栏中）的cd
 function X.CanUseRefresherShard()
     local ChaosMeteorMana = (ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetManaCost() or 0)
-    local SunstrikeMana = (Sunstrike ~= nil and not Sunstrike:IsNull() and Sunstrike:GetManaCost() or 0)
 
-    if Sunstrike ~= nil and not Sunstrike:IsNull()
-    and Sunstrike:GetCooldownTimeRemaining() >= 10 -- 技能快好了的话没必要刷新
-    and (Sunstrike:GetCooldownTimeRemaining()/Sunstrike:GetCooldown() <= 0.7 -- 不想马上就刷新因为可能可以再连一些技能，或者技能已经快好了
-        or X.CanAbilityPossiblyBeCasted(Cataclysm)
-    )
-    and X.IsAbilityAvailableOnSlots(Sunstrike)
-    and bot:GetMana() >= (SunstrikeMana * 2 + SunstrikeMana) then
-        local cataclysmDesire, _ = X.GoodTimeToUseCataclysmGlobally()
-        if cataclysmDesire > 0 then
-            return true
-            end
-    end
+    -- 7.41+: Cataclysm is disabled while ConsiderCataclysm() remains stubbed for inert Scepter behavior.
     
     if ChaosMeteor ~= nil and not ChaosMeteor:IsNull()
     and ChaosMeteor:GetCooldownTimeRemaining() >= 10 -- 技能快好了的话没必要刷新
@@ -691,16 +675,13 @@ function X.ConsiderClearActions()
 
     if nActions > 0 then
         if nActions >= 6 then
-            print("Clear Invokers queued actions")
             bot:Action_ClearActions(false)
             return
         end
 
         for i=1, nActions do
             local aType = bot:GetQueuedActionType(i)
-            print("Enqueued actions i="..i..", type="..tostring(aType))
             if aType == -1 then
-                print("Invokers has queued invalid action (-1). Clear action queue.")
                 bot:Action_ClearActions(false)
                 return
             end
@@ -723,15 +704,12 @@ function X.CastInvokerSpell(ability, target)
     else
         sAbility = ability:GetName()
     end
-    
-    print(DotaTime()..' - Invoker checking to cast '..sAbility) -- can be annoying since this line gets printed a lot if e.g. no enough mana or before invoker trains all elements
 
     if X.IsAbilityReadyForInvoke(ability) then
         X.InvokeActualSpell(ability)
     end
     if X.IsAbilityReadyForCast(ability)
     then
-        print(DotaTime()..' - Invoker has it on slot, going to cast '..sAbility)
         bot:Action_ClearActions(false)
 
         -- bot:ActionQueue_Delay(ability:GetCastPoint())
@@ -754,7 +732,6 @@ function X.CastInvokerSpell(ability, target)
             print(DotaTime()..' - [ERROR] Tried to cast unsupported spell: '..sAbility)
             if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
         end
-        print(DotaTime()..' - Invoker tried to cast '..sAbility)
     else
         -- print(DotaTime()..' - Invoker trying to cast a spell that is not ready: '..abilityName..', '.. tostring(X.IsAbilityAvailableOnSlots(ability)) ..', '..tostring(ability:IsFullyCastable()))
     end
@@ -904,6 +881,9 @@ function X.ConsiderTornado()
     local nCastPoint = (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetCastPoint() or 0)
 	local nRadius = (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetSpecialValueInt('area_of_effect') or 0)
 	local nSpeed = (Tornado ~= nil and not Tornado:IsNull() and Tornado:GetSpecialValueInt('travel_speed') or 0)
+    if nSpeed == nil or nSpeed <= 0 then
+        nSpeed = 1000
+    end
 
     if J.IsInTeamFight(bot, 1200) then
 		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
@@ -961,7 +941,10 @@ function X.ConsiderTornado()
         local enemyHero
         if nEnemyHeroes ~= nil and #nEnemyHeroes <= 2 and nEnemyHeroes[1] ~= nil then enemyHero = nEnemyHeroes[1] else return BOT_ACTION_DESIRE_NONE, nil end
 		
-        if enemyHero ~= nil and J.GetMP(bot) > 0.7
+        if J.IsValidHero(enemyHero)
+        and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.IsInRange(bot, enemyHero, nCastRange)
+        and J.GetMP(bot) > 0.7
 		then
             local nDelay = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
 			return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, nDelay), '对线消耗'
@@ -1193,7 +1176,7 @@ function X.ConsiderCmToTarget(target, nDelay, nTravelDistance, nRadius)
     and not J.IsSuspiciousIllusion(target)
     and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetManaCost() or 0)) > 0.5) or J.GetHP(target) < 0.5)
     and not target:HasModifier('modifier_abaddon_borrowed_time')
-    and (J.GetHP(target) <= 0.9 and J.GetHP(target) > 0.15) or target:GetMovementDirectionStability() >= 0.75
+    and ((J.GetHP(target) <= 0.9 and J.GetHP(target) > 0.15) or target:GetMovementDirectionStability() >= 0.75)
     then
         -- if hero is under temp damage immute control
         if target:HasModifier(modifier_invoker_tornado) then
@@ -1201,8 +1184,14 @@ function X.ConsiderCmToTarget(target, nDelay, nTravelDistance, nRadius)
             then
                 return BOT_ACTION_DESIRE_HIGH, X.AdjustCMLocation(target:GetLocation(), target)
             end
-        elseif X.CheckTempModifiers(TempNonMovableModifierNames, target, nDelay) > 0 then
-            return BOT_ACTION_DESIRE_HIGH, X.AdjustCMLocation(target:GetLocation(), target)
+            return BOT_ACTION_DESIRE_NONE, nil
+        else
+            local tempDesire, tempCount = X.CheckTempModifiers(TempNonMovableModifierNames, target, nDelay)
+            if tempDesire > 0 then
+                return BOT_ACTION_DESIRE_HIGH, X.AdjustCMLocation(target:GetLocation(), target)
+            elseif tempCount > 0 then
+                return BOT_ACTION_DESIRE_NONE, nil
+            end
         end
 
         if target:IsStunned()
@@ -1372,19 +1361,14 @@ function X.CheckTempModifiers(modifierNames, botTarget, nDelay)
         if botTarget:HasModifier(mName) then
             countMo = countMo + 1
             local remaining = J.GetModifierTime(botTarget, mName)
-            print(DotaTime().." - Target has modifier "..mName..", the remaining time: " .. tostring(remaining) .. " seconds, delay: "..tostring(nDelay))
             if remaining > 0 and remaining <= nDelay
             then
-                return BOT_ACTION_DESIRE_HIGH
+                return BOT_ACTION_DESIRE_HIGH, countMo
             end
         end
     end
-    -- if no such modifiers, should be ok to directly cast ability.
-    if countMo == 0 then
-        return BOT_ACTION_DESIRE_HIGH
-    end
 
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, countMo
 end
 
 -- 7.39 facet changed
@@ -1712,7 +1696,7 @@ function X.ConsiderDeafeningBlast()
 	local nRadius = (DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetSpecialValueInt('radius_end') or 0)
     local nSpeed = (DeafeningBlast ~= nil and not DeafeningBlast:IsNull() and DeafeningBlast:GetSpecialValueInt('travel_speed') or 0)
 
-    if (nSpeed == nil) then
+    if nSpeed == nil or nSpeed <= 0 then
         nSpeed = 1000
     end
     
@@ -1753,8 +1737,14 @@ function X.ConsiderDeafeningBlast()
                 then
                     return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
                 end
-            elseif X.CheckTempModifiers(TempNonMovableModifierNames, botTarget, nDelay) > 0 then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+                return BOT_ACTION_DESIRE_NONE, 0
+            else
+                local tempDesire, tempCount = X.CheckTempModifiers(TempNonMovableModifierNames, botTarget, nDelay)
+                if tempDesire > 0 then
+                    return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+                elseif tempCount > 0 then
+                    return BOT_ACTION_DESIRE_NONE, 0
+                end
             end
 
             if J.IsRunning(botTarget) then
@@ -1777,6 +1767,7 @@ function X.ConsiderDeafeningBlast()
 	do
 		if J.IsValidHero( npcEnemy )
 			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
 			and J.Utils.IsWithoutSpellShield( npcEnemy )
 			and J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_MAGICAL )
 		then
@@ -1819,8 +1810,6 @@ function X.InvokeActualSpell(ability)
         abilityName = ability:GetName()
     end
 
-    print(DotaTime()..' - Invoker going to invoke '..abilityName)
-
     if abilityName == Cataclysm or ability == Sunstrike then
         X.InvokeSpell(Exort, Exort, Exort)
     elseif ability == DeafeningBlast then
@@ -1845,7 +1834,6 @@ function X.InvokeActualSpell(ability)
         print('[ERROR] Tried to invoke unsupported ability: '..abilityName)
 		if debug and debug.traceback then print("Stack Trace:", debug.traceback()) end
     end
-    print(DotaTime()..' - Invoker tried to invoke '..abilityName)
 end
 
 function X.InvokeSpell(Orb1, Orb2, Orb3)
@@ -1944,7 +1932,6 @@ function CheckAbilityUsage()
                             if ability == Sunstrike and ability:GetCooldownTimeRemaining() > 50 then
                                 sAbility = 'Cataclysm'
                             end
-                            print(DotaTime()..' - Invoker just used ability ' .. sAbility .. ', reset the cooldown tracking time.')
                             AbilityCastedTimes[sAbility] = DotaTime()
                         end
                     end
