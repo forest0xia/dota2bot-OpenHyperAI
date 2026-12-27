@@ -24,58 +24,57 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
-local sUtility = {"item_crimson_guard", "item_pipe", "item_lotus_orb"}
+local sUtility = {"item_crimson_guard", "item_lotus_orb", "item_heart"}
 local nUtility = sUtility[RandomInt(1, #sUtility)]
 
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_2'] = {
 	"item_tango",
-    "item_double_branches",
-	"item_circlet",
-	"item_mantle",
-
-	"item_bottle",
-	"item_null_talisman",
-    "item_magic_wand",
-    "item_arcane_boots",
-	"item_blink",
-    "item_kaya_and_sange",--
-    "item_pipe",--
-	"item_shivas_guard",--
-    "item_aghanims_shard",
-	"item_cyclone",
-	"item_travel_boots",
-	"item_wind_waker",--
-    "item_arcane_blink",--
-	"item_travel_boots_2",--
-    "item_ultimate_scepter_2",
-    "item_moon_shard"
-}
-
-sRoleItemsBuyList['pos_3'] = {
-    "item_tango",
-    "item_double_branches",
+	"item_double_branches",
 	"item_circlet",
 	"item_gauntlets",
 
-    "item_magic_wand",
+	"item_bottle",
 	"item_bracer",
-	"item_helm_of_iron_will",
-	"item_ring_of_basilius",
-    "item_arcane_boots",
-	"item_veil_of_discord",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_soul_ring",
+	"item_kaya_and_sange",--
 	"item_blink",
-    "item_pipe",--
-    "item_kaya_and_sange",--
+	"item_black_king_bar",--
 	"item_shivas_guard",--
-    nUtility,--
+	"item_aghanims_shard",
+	"item_cyclone",
 	"item_travel_boots",
-    "item_arcane_blink",--
+	"item_wind_waker",--
+	"item_arcane_blink",--
 	"item_travel_boots_2",--
-    "item_aghanims_shard",
-    "item_ultimate_scepter_2",
-    "item_moon_shard"
+	"item_ultimate_scepter_2",
+	"item_moon_shard"
+}
+
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_gauntlets",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_phase_boots",
+	"item_soul_ring",
+	"item_kaya_and_sange",--
+	"item_blink",
+	"item_pipe",--
+	"item_shivas_guard",--
+	nUtility,--
+	"item_aghanims_shard",
+	"item_travel_boots",
+	"item_overwhelming_blink",--
+	"item_travel_boots_2",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard"
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -87,9 +86,14 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_black_king_bar", "item_bottle",
+	"item_shivas_guard", "item_bracer",
+	"item_shivas_guard", "item_soul_ring",
+	"item_pipe", "item_bracer",
+	"item_pipe", "item_soul_ring",
+	"item_cyclone", "item_magic_wand",
+	"item_travel_boots", "item_phase_boots",
+	"item_travel_boots", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -288,7 +292,7 @@ function X.ConsiderWhirlingDeath()
 
 		if nInRangeAlly ~= nil and nInRangeEnemy
 		and ((#nInRangeEnemy > #nInRangeAlly)
-			or (J.GetHP(bot) and bot:WasRecentlyDamagedByAnyHero(3)))
+			or (J.GetHP(bot) < 0.65 and bot:WasRecentlyDamagedByAnyHero(3)))
 		and J.IsValidHero(nInRangeEnemy[1])
 		and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
 		and J.IsInRange(bot, nInRangeEnemy[1], nRadius)
@@ -319,8 +323,8 @@ function X.ConsiderWhirlingDeath()
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
 
-		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
-			or (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4)
+		if ((nNeutralCreeps ~= nil and #nNeutralCreeps >= 2)
+			or (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4))
 		and nMana > 0.33
 		then
 			return BOT_ACTION_DESIRE_HIGH
@@ -384,6 +388,7 @@ function X.ConsiderTimberChain()
 	local nCastPoint = TimberChain:GetCastPoint()
 	local nRadius = TimberChain:GetSpecialValueInt('chain_radius')
 	local nSpeed = TimberChain:GetSpecialValueInt('speed')
+	if nSpeed == nil or nSpeed <= 0 then nSpeed = 2200 end
 	local nCastRange = J.GetProperCastRange(false, bot, TimberChain:GetCastRange())
 	local nDamage = TimberChain:GetSpecialValueInt('damage')
 	local nWhirlingDamage = (WhirlingDeath ~= nil and not WhirlingDeath:IsNull() and WhirlingDeath:GetSpecialValueInt('whirling_damage') or 0)
@@ -434,7 +439,7 @@ function X.ConsiderTimberChain()
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and ((#nInRangeEnemy > #nInRangeAlly)
-			or (J.GetHP(bot) and bot:WasRecentlyDamagedByAnyHero(3)))
+			or (J.GetHP(bot) < 0.65 and bot:WasRecentlyDamagedByAnyHero(3)))
 		and J.IsValidHero(nInRangeEnemy[1])
 		and J.IsInRange(bot, nInRangeEnemy[1], 500)
 		and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
@@ -462,16 +467,20 @@ function X.ConsiderReactiveArmor()
 
 	local botTarget = J.GetProperTarget(bot)
 
+	if J.GetHP(bot) < 0.65
+	and bot:WasRecentlyDamagedByAnyHero(2.0)
+	then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
 	if J.IsGoingOnSomeone(bot)
 	then
 		local nInRangeAlly = bot:GetNearbyHeroes(800, false, BOT_MODE_NONE)
 		local nInRangeEnemy = bot:GetNearbyHeroes(600, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
-		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, 500)
 		and not J.IsSuspiciousIllusion(botTarget)
-		and not J.IsDisabled(botTarget)
 		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and (#nInRangeAlly >= #nInRangeEnemy
@@ -507,6 +516,7 @@ function X.ConsiderChakram()
 	local nCastPoint = Chakram:GetCastPoint()
 	local nRadius = Chakram:GetSpecialValueFloat('radius')
 	local nSpeed = Chakram:GetSpecialValueFloat('speed')
+	if nSpeed == nil or nSpeed <= 0 then nSpeed = 900 end
 	local nManaCost = Chakram:GetManaCost()
 	local nDamage = Chakram:GetSpecialValueInt('pass_damage') * (1 + bot:GetSpellAmp())
 	local nMana = bot:GetMana() / bot:GetMaxMana()
@@ -546,7 +556,7 @@ function X.ConsiderChakram()
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and ((#nInRangeEnemy > #nInRangeAlly)
-			or (J.GetHP(bot) and bot:WasRecentlyDamagedByAnyHero(3)))
+			or (J.GetHP(bot) < 0.65 and bot:WasRecentlyDamagedByAnyHero(3)))
 		and J.IsValidHero(nInRangeEnemy[1])
 		and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
 		and J.IsInRange(bot, nInRangeEnemy[1], 500)
@@ -619,6 +629,7 @@ function X.ConsiderTwistedChakram()
 	local nDamage = TwistedChakram:GetSpecialValueInt('damage')
 	local nRadius = TwistedChakram:GetSpecialValueInt('radius')
 	local nSpeed = TwistedChakram:GetSpecialValueFloat('speed')
+	if nSpeed == nil or nSpeed <= 0 then nSpeed = 900 end
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 	local nManaAfter = J.GetManaAfter(TwistedChakram:GetManaCost())
 	local botTarget = J.GetProperTarget(bot)
@@ -742,45 +753,50 @@ function X.ConsiderChakramReturn()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nCastRange = J.GetProperCastRange(false, bot, (Chakram ~= nil and not Chakram:IsNull() and Chakram:GetCastRange() or 0))
-	local nRadius = (Chakram ~= nil and not Chakram:IsNull() and Chakram:GetSpecialValueFloat('radius') or 0)
+	local nCastRange = J.GetProperCastRange(false, bot, (Chakram ~= nil and not Chakram:IsNull() and Chakram:GetCastRange() or 1200))
+	local nRadius = (Chakram ~= nil and not Chakram:IsNull() and Chakram:GetSpecialValueFloat('radius')) or 200
+	if nRadius <= 0 then nRadius = 200 end
+	local nBreakDist = (Chakram ~= nil and not Chakram:IsNull() and Chakram:GetSpecialValueInt('break_distance')) or 2000
+	if nBreakDist <= 0 then nBreakDist = 2000 end
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 
-	local unitCount = 0
-	local nNearbyCreeps = bot:GetNearbyCreeps(nCastRange, true)
-	for _, c in pairs(nNearbyCreeps)
-	do
-		if GetUnitToLocationDistance(c, Chakram1Location) <= nRadius
-		then
-			unitCount = unitCount + 1
-		end
-	end
-
 	if nMana < 0.15
-	or GetUnitToLocationDistance(bot, Chakram1Location) > 1600
-	or unitCount == 0
+	or GetUnitToLocationDistance(bot, Chakram1Location) > nBreakDist - 100
 	then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	if J.IsRetreating(bot)
-	or J.IsGoingOnSomeone(bot)
-	then
-		local nUnits = 0
-		local nInRangeEnemy = bot:GetNearbyHeroes(nCastRange, true, BOT_MODE_NONE)
-
-		for _, enemyHero in pairs(nInRangeEnemy)
-		do
-			if GetUnitToLocationDistance(enemyHero, Chakram1Location) <= nRadius
-			then
-				nUnits = nUnits + 1
-			end
-		end
-
-		if nUnits == 0
+	local heroCount = 0
+	local nInRangeEnemy = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
+	for _, enemyHero in pairs(nInRangeEnemy or {})
+	do
+		if J.IsValidHero(enemyHero)
+		and GetUnitToLocationDistance(enemyHero, Chakram1Location) <= nRadius
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			heroCount = heroCount + 1
 		end
+	end
+
+	local creepCount = 0
+	local nNearbyCreeps = bot:GetNearbyCreeps(nCastRange, true)
+	for _, c in pairs(nNearbyCreeps or {})
+	do
+		if J.IsValid(c)
+		and GetUnitToLocationDistance(c, Chakram1Location) <= nRadius
+		then
+			creepCount = creepCount + 1
+		end
+	end
+
+	if (J.IsRetreating(bot) or J.IsGoingOnSomeone(bot))
+	and heroCount == 0
+	then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	if heroCount == 0 and creepCount == 0
+	then
+		return BOT_ACTION_DESIRE_HIGH
 	end
 
 	return BOT_ACTION_DESIRE_NONE
@@ -1023,9 +1039,9 @@ end
 
 function StillTraveling(cType)
 	local proj = GetLinearProjectiles()
-	for _, p in pairs(proj)
+	for _, p in pairs(proj or {})
 	do
-		if p ~= nil
+		if p ~= nil and p.ability ~= nil and not p.ability:IsNull()
 		and ((cType == 1 and p.ability:GetName() == 'shredder_chakram')
 			or (cType == 2 and p.ability:GetName() == 'shredder_chakram_2'))
 		then
