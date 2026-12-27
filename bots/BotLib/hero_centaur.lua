@@ -64,7 +64,7 @@ X['sSellList'] = {
     "item_black_king_bar",
     "item_bracer",
 
-    "item_shivas_guard",
+    "item_heart",
     "item_magic_wand",
 
     "item_travel_boots_2",
