@@ -25,7 +25,7 @@ local tTalentTreeList = {
 						},
 						{--pos4,5
 							['t25'] = {10, 0},
-							['t20'] = {0, 10},
+							['t20'] = {10, 0},
 							['t15'] = {0, 10},
 							['t10'] = {0, 10},
 						}
@@ -57,18 +57,20 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_bottle",
 	"item_magic_wand",
 	"item_power_treads",
-	"item_double_null_talisman",
+	"item_null_talisman",
 	"item_witch_blade",
 	"item_force_staff",
 	"item_black_king_bar",--
 	"item_aghanims_shard",
 	"item_hurricane_pike",--
 	"item_devastator",--
-	"item_sheepstick",--
+	"item_travel_boots",
+	"item_orchid",
 	"item_bloodthorn",--
 	"item_moon_shard",
-	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -80,18 +82,18 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_power_treads",
 	"item_magic_wand",
 	"item_witch_blade",
-    "item_force_staff",
+	"item_force_staff",
 	"item_hurricane_pike",--
 	"item_aghanims_shard",
 	"item_black_king_bar",--
-	"item_sheepstick",--
 	"item_devastator",--
 	"item_travel_boots",
 	"item_orchid",
 	"item_bloodthorn",--
 	"item_moon_shard",
-	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -101,13 +103,13 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_hurricane_pike",--
 	"item_black_king_bar",--
 	"item_aghanims_shard",
+	"item_devastator",--
+	"item_travel_boots",
 	"item_orchid",
 	"item_bloodthorn",--
-	"item_devastator",--
-	"item_sheepstick",--
 	"item_moon_shard",
-	"item_travel_boots",
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 	"item_travel_boots_2",--
 }
 
@@ -115,7 +117,6 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
 	"item_tango",
 	"item_double_branches",
-	"item_enchanted_mango",
 	"item_enchanted_mango",
 	"item_blood_grenade",
 
@@ -127,11 +128,9 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aghanims_shard",
 	"item_hurricane_pike",--
 	"item_refresher",--
-	"item_orchid",
-	"item_bloodthorn",--
 	"item_sheepstick",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_octarine_core",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -139,34 +138,48 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_enchanted_mango",
-	"item_enchanted_mango",
 	"item_blood_grenade",
 
 	"item_tranquil_boots",
 	"item_magic_wand",
 	"item_force_staff",
 	"item_glimmer_cape",--
-	"item_pipe",
+	"item_pavise",
+	"item_solar_crest",--
 	"item_boots_of_bearing",--
-    "item_pavise",
-    "item_solar_crest",--
 	"item_aghanims_shard",
 	"item_hurricane_pike",--
-	"item_sheepstick",--
-	"item_orchid",
-	"item_bloodthorn",--
-	"item_moon_shard",
+	"item_refresher",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_shivas_guard",
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_hurricane_pike",
+	"item_null_talisman",
+
+	"item_devastator",
+	"item_null_talisman",
+
+	"item_devastator",
 	"item_magic_wand",
 
 	"item_sheepstick",
 	"item_magic_wand",
+
+	"item_refresher",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_power_treads",
+
+	"item_travel_boots",
+	"item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -197,7 +210,7 @@ local talent20Left = nil
 
 local castQDesire, castQLocation = 0
 local castWDesire, castWTarget = 0
-local castEDesire, castETarget = 0
+local castEDesire, castETarget, castEAoE = 0, 0, false
 local castRDesire = 0
 
 local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
@@ -246,11 +259,11 @@ function X.SkillsComplement()
 		return
 	end
 
-	castEDesire, castETarget, AoE = X.ConsiderE()
+	castEDesire, castETarget, castEAoE = X.ConsiderE()
 	if ( castEDesire > 0 )
 	then
 		J.SetQueuePtToINT( bot, false )
-		if AoE then
+		if castEAoE then
 			bot:ActionQueue_UseAbilityOnLocation(abilityE, castETarget)
 		else
 			bot:ActionQueue_UseAbilityOnEntity(abilityE, castETarget)
@@ -281,7 +294,7 @@ function X.ConsiderQ()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetSpecialValueInt( "duration" ) * abilityQ:GetSpecialValueInt( "damage" )
+	local nDamage = abilityQ:GetSpecialValueInt( 'application_damage' ) + abilityQ:GetSpecialValueInt( 'duration' ) * abilityQ:GetSpecialValueInt( 'damage' )
 	local nSkillLV = abilityQ:GetLevel()							 
 
 	local nEnemysHeroesInRange = bot:GetNearbyHeroes( nCastRange + nRadius, true, BOT_MODE_NONE )
@@ -303,10 +316,10 @@ function X.ConsiderQ()
 	local nCanHurtCreepsLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
 
 
-	if nCanHurtCreepsLocationAoE == nil
-		or J.GetInLocLaneCreepCount( bot, 1600, nRadius, nCanHurtCreepsLocationAoE.targetloc ) <= 2
-	then
-		 nCanHurtCreepsLocationAoE.count = 0
+	if nCanHurtCreepsLocationAoE == nil then
+		nCanHurtCreepsLocationAoE = { count = 0 }
+	elseif J.GetInLocLaneCreepCount( bot, 1600, nRadius, nCanHurtCreepsLocationAoE.targetloc ) <= 2 then
+		nCanHurtCreepsLocationAoE.count = 0
 	end
 
 
@@ -570,7 +583,7 @@ function X.ConsiderW()
 		then
 			if nEnemysWeakestHerosInAttackRange:GetHealth() <= X.sil_RealDamage( nAttackDamage, nAbilityDamage, nEnemysWeakestHerosInAttackRange )
 			then
-				return BOT_ACTION_DESIRE_HIGH, WeakestEnemy
+				return BOT_ACTION_DESIRE_HIGH, nEnemysWeakestHerosInAttackRange
 			end
 		end
 	end
@@ -596,8 +609,7 @@ function X.ConsiderW()
 		if not npcTarget:IsAttackImmune()
 			and GetUnitToUnitDistance( bot, npcTarget ) < nAttackRange + 99
 		then
-			nTargetUint = npcTarget
-			return BOT_ACTION_DESIRE_HIGH, nTargetUint
+			return BOT_ACTION_DESIRE_HIGH, npcTarget
 		end
 	end
 
@@ -705,8 +717,7 @@ function X.ConsiderW()
 			and not J.IsRoshan( nNeutralCreeps[1] )
 			and ( not nNeutralCreeps[1]:IsAncientCreep() or nAttackDamage > 180 )
 		then
-			nTargetUint = nNeutralCreeps[1]
-			return BOT_ACTION_DESIRE_HIGH, nTargetUint
+			return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[1]
 		end
 
 	end
@@ -746,11 +757,16 @@ function X.ConsiderE()
 
 	local nCastRange = J.GetProperCastRange(false, bot, abilityE:GetCastRange())
 	local nBaseDamage = abilityE:GetSpecialValueInt('damage')
+	local nIntMult = abilityE:GetSpecialValueFloat('int_multiplier')
+	if nIntMult == nil or nIntMult <= 0 then nIntMult = 1.0 end
 	local botTarget = J.GetProperTarget(bot)
 
 	local nRadius = 0
 	local bAoETalent = talent20Left ~= nil and talent20Left:IsTrained()
-	if bAoETalent then nRadius = talent20Left:GetSpecialValueInt('value') end
+	if bAoETalent then
+		nRadius = abilityE:GetSpecialValueInt('radius')
+		if nRadius == nil or nRadius <= 0 then nRadius = 250 end
+	end
 
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 	for _, enemyHero in pairs (nEnemyHeroes) do
@@ -765,14 +781,15 @@ function X.ConsiderE()
 		and not enemyHero:HasModifier('modifier_troll_warlord_battle_trance')
 		and not enemyHero:HasModifier('modifier_ursa_enrage')
         then
-			local nDamage = nBaseDamage + math.abs(bot:GetAttributeValue(ATTRIBUTE_INTELLECT) - enemyHero:GetAttributeValue(ATTRIBUTE_INTELLECT))
+			local nIntDiff = math.max(0, bot:GetAttributeValue(ATTRIBUTE_INTELLECT) - enemyHero:GetAttributeValue(ATTRIBUTE_INTELLECT))
+			local nDamage = nBaseDamage + nIntDiff * nIntMult
 			if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL) then
 				if bAoETalent then
 					local nLocationAoE = bot:FindAoELocation(true, true, enemyHero:GetLocation(), 0, nRadius, 0, 0)
-					if nLocationAoE.count >= 2 then
+					if nLocationAoE ~= nil and nLocationAoE.count >= 2 then
 						return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, true
 					else
-						return BOT_ACTION_DESIRE_HIGH, enemyHero, false
+						return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation(), true
 					end
 				else
 					return BOT_ACTION_DESIRE_HIGH, enemyHero, false
@@ -810,10 +827,10 @@ function X.ConsiderE()
 		if npcMostDangerousEnemy ~= nil then
 			if bAoETalent then
 				local nLocationAoE = bot:FindAoELocation(true, true, npcMostDangerousEnemy:GetLocation(), 0, nRadius, 0, 0)
-				if nLocationAoE.count >= 2 then
+				if nLocationAoE ~= nil and nLocationAoE.count >= 2 then
 					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, true
 				else
-					return BOT_ACTION_DESIRE_HIGH, npcMostDangerousEnemy, false
+					return BOT_ACTION_DESIRE_HIGH, npcMostDangerousEnemy:GetLocation(), true
 				end
 			else
 				return BOT_ACTION_DESIRE_HIGH, npcMostDangerousEnemy, false
@@ -838,10 +855,10 @@ function X.ConsiderE()
         then
 			if bAoETalent then
 				local nLocationAoE = bot:FindAoELocation(true, true, botTarget:GetLocation(), 0, nRadius, 0, 0)
-				if nLocationAoE.count >= 2 then
+				if nLocationAoE ~= nil and nLocationAoE.count >= 2 then
 					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, true
 				else
-					return BOT_ACTION_DESIRE_HIGH, botTarget, false
+					return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), true
 				end
 			else
 				return BOT_ACTION_DESIRE_HIGH, botTarget, false
@@ -860,10 +877,10 @@ function X.ConsiderE()
 			then
 				if bAoETalent then
 					local nLocationAoE = bot:FindAoELocation(true, true, enemyHero:GetLocation(), 0, nRadius, 0, 0)
-					if nLocationAoE.count >= 2 then
+					if nLocationAoE ~= nil and nLocationAoE.count >= 2 then
 						return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, true
 					else
-						return BOT_ACTION_DESIRE_HIGH, enemyHero, false
+						return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation(), true
 					end
 				else
 					return BOT_ACTION_DESIRE_HIGH, enemyHero, false
@@ -878,7 +895,11 @@ function X.ConsiderE()
 		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.IsAttacking(bot)
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, false
+			if bAoETalent then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), true
+			else
+				return BOT_ACTION_DESIRE_HIGH, botTarget, false
+			end
 		end
 	end
 
@@ -887,7 +908,11 @@ function X.ConsiderE()
 		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.IsAttacking(bot)
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, false
+			if bAoETalent then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), true
+			else
+				return BOT_ACTION_DESIRE_HIGH, botTarget, false
+			end
 		end
 	end
 
@@ -898,7 +923,7 @@ function X.ConsiderR()
 
 
 	if ( not J.CanCastAbility(abilityR) ) then
-		return BOT_ACTION_DESIRE_NONE, 0
+		return BOT_ACTION_DESIRE_NONE
 	end
 
 	local tableNearbyEnemyHeroes = bot:GetNearbyHeroes( 1400, true, BOT_MODE_NONE )
@@ -909,7 +934,6 @@ function X.ConsiderR()
 	do
 		if J.IsValid( npcEnemy )
 			and npcEnemy:IsChanneling()
-			and J.CanCastOnNonMagicImmune( npcEnemy )
 			and not npcEnemy:HasModifier( "modifier_teleporting" )
 			and npcEnemy:GetHealth() > 500
 		then
@@ -947,11 +971,10 @@ function X.ConsiderR()
 	then
 		local npcTarget = bot:GetTarget()
 		if J.IsValidHero( npcTarget )
-			and J.CanCastOnNonMagicImmune( npcTarget )
 			and J.IsInRange( npcTarget, bot, 1200 )
 			and not J.IsDisabled( npcTarget )
 		then
-			local tableNearbyEnemyHeroes = bot:GetNearbyHeroes( 1600, false, BOT_MODE_NONE )
+			local tableNearbyEnemyHeroes = bot:GetNearbyHeroes( 1600, true, BOT_MODE_NONE )
 			if #tableNearbyEnemyHeroes >= 2
 			then
 				return BOT_ACTION_DESIRE_HIGH
@@ -987,7 +1010,7 @@ end
 
 function X.sil_RealDamage( nAttackDamage, nAbilityDamage, unit )
 
-	local RealDamage = unit:GetActualIncomingDamage( nAttackDamage, DAMAGE_TYPE_PHYSICAL ) + unit:GetActualIncomingDamage( nAbilityDamage, DAMAGE_TYPE_PURE )
+	local RealDamage = unit:GetActualIncomingDamage( nAttackDamage, DAMAGE_TYPE_PHYSICAL ) + unit:GetActualIncomingDamage( nAbilityDamage, DAMAGE_TYPE_MAGICAL )
 
 	return RealDamage
 end
