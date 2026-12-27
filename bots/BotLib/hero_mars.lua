@@ -509,8 +509,6 @@ function X.ConsiderBulwark()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nRange = math.max(Bulwark:GetSpecialValueInt('redirect_close_range'), 275)
-
 	if J.IsRetreating(bot)
 	and not J.IsRealInvisible(bot)
 	then
@@ -543,20 +541,6 @@ function X.ConsiderBulwark()
 
 				return BOT_ACTION_DESIRE_NONE
 			end
-		end
-	end
-
-	if J.IsGoingOnSomeone(bot)
-	and J.IsValidTarget(botTarget)
-	and J.IsInRange(bot, botTarget, nRange)
-	then
-		if bot:HasScepter()
-		then
-			if Bulwark:GetToggleState() == false then
-				return BOT_ACTION_DESIRE_HIGH
-			end
-
-			return BOT_ACTION_DESIRE_NONE
 		end
 	end
 
@@ -659,7 +643,7 @@ end
 function X.ConsiderSpearToAlly()
     if X.CanSpearToAlly()
     then
-		local nCastRange = (SpearOfMars ~= nil and not SpearOfMars:IsNull() and SpearOfMars:GetCastRange() or 0)
+		local nCastRange = (SpearOfMars ~= nil and not SpearOfMars:IsNull() and SpearOfMars:GetSpecialValueInt('spear_range') or 0)
 		local nCastPoint = (SpearOfMars ~= nil and not SpearOfMars:IsNull() and SpearOfMars:GetCastPoint() or 0)
 		local nSpeed = (SpearOfMars ~= nil and not SpearOfMars:IsNull() and SpearOfMars:GetSpecialValueInt('spear_speed') or 0)
 
