@@ -33,37 +33,39 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_wraith_band",
 	"item_magic_wand",
 	"item_power_treads",
-	"item_bfury",--
-	"item_lesser_crit",
-	"item_manta",--
+	"item_falcon_blade",
+	"item_desolator",--
+	"item_ultimate_scepter",
 	"item_black_king_bar",--
 	"item_greater_crit",--
-    "item_satanic",--
-	"item_aghanims_shard",
-	-- "item_butterfly",--
-	"item_moon_shard",
+	"item_satanic",--
 	"item_ultimate_scepter_2",
+	"item_skadi",--
+	"item_aghanims_shard",
+	"item_moon_shard",
 	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = {
-    "item_tango",
-    "item_double_branches",
-    "item_quelling_blade",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
 
-    "item_magic_wand",
-    "item_wraith_band",
-    "item_power_treads",
-    "item_sange_and_yasha",--
-	"item_orchid",
-    "item_black_king_bar",--
-    "item_bloodthorn",--
-    "item_satanic",--
-    "item_aghanims_shard",
-    "item_monkey_king_bar",--
-    "item_moon_shard",
-    "item_travel_boots_2",--
-    "item_ultimate_scepter_2",
+	"item_magic_wand",
+	"item_wraith_band",
+	"item_power_treads",
+	"item_falcon_blade",
+	"item_desolator",--
+	"item_ultimate_scepter",
+	"item_black_king_bar",--
+	"item_greater_crit",--
+	"item_satanic",--
+	"item_ultimate_scepter_2",
+	"item_blink",
+	"item_swift_blink",--
+	"item_aghanims_shard",
+	"item_moon_shard",
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
@@ -72,51 +74,48 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_blood_grenade",
-	"item_orb_of_frost",
 	"item_magic_wand",
 
-	"item_boots",
-	"item_tranquil_boots",
-	"item_ancient_janggo",
-	"item_guardian_greaves",--
+	"item_arcane_boots",
 	"item_solar_crest",--
+	"item_guardian_greaves",--
 	"item_heavens_halberd",--
-	"item_sheepstick",--
 	"item_lotus_orb",--
+	"item_sheepstick",--
 	"item_assault",--
-	"item_moon_shard",
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_blood_grenade",
-	"item_orb_of_frost",
 	"item_magic_wand",
 
-	"item_boots",
-	"item_arcane_boots",
+	"item_tranquil_boots",
 	"item_ancient_janggo",
-	"item_pipe",--
 	"item_solar_crest",--
 	"item_boots_of_bearing",--
-	-- "item_force_staff",--
+	"item_pipe",--
 	"item_heavens_halberd",--
-	"item_sheepstick",--
 	"item_lotus_orb",--
-	"item_moon_shard",
+	"item_sheepstick",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_desolator", "item_quelling_blade",
+	"item_black_king_bar", "item_wraith_band",
+	"item_greater_crit", "item_magic_wand",
+	"item_satanic", "item_falcon_blade",
+	"item_lotus_orb", "item_magic_wand",
 }
 
 
@@ -180,9 +179,8 @@ local ShodoSaiCancelDesire
 local RavensVeilDesire
 local hNearbyTowers
 
+local KazuraiKatanaDesire, KazuraiKatanaTarget
 local SwitchDisciplineDesire
-
-local nKezMode = 1
 
 function X.SkillsComplement()
 	SwitchWeapons = bot:GetAbilityByName( 'kez_switch_weapons' )
@@ -204,10 +202,10 @@ function X.SkillsComplement()
 	hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 1600 )
 	hNearbyTowers = bot:GetNearbyTowers(800, true);
 
-	if nKezMode % 2 == 0 then
-        bot.kez_mode = 'sai' -- 双叉
-    else
+	if EchoSlash ~= nil and not EchoSlash:IsNull() and not EchoSlash:IsHidden() then
         bot.kez_mode = 'katana' -- 长刀
+    else
+        bot.kez_mode = 'sai' -- 双叉
     end
 
     if J.IsInLaningPhase()
@@ -222,7 +220,9 @@ function X.SkillsComplement()
     or bot:HasModifier('modifier_kez_raptor_dance_immune')
     then return end
 
-	X.DoCombo()
+	if X.DoCombo() then
+		return
+	end
 
 	castEchoSlashDesire, sMotive = X.ConsiderEchoSlash()
 	if castEchoSlashDesire > 0
@@ -255,7 +255,6 @@ function X.SkillsComplement()
     SwitchDisciplineDesire = X.ConsiderSwitchDiscipline()
     if SwitchDisciplineDesire > 0 then
         bot:Action_UseAbility(SwitchWeapons)
-        nKezMode = nKezMode + 1
         return
     end
 
@@ -317,7 +316,7 @@ function X.ConsiderEchoSlash()
     local nFrontTravelDistance = EchoSlash:GetSpecialValueInt('travel_distance')
     local nRadius = EchoSlash:GetSpecialValueInt('katana_radius')
     local nAttackDamagePercentage = EchoSlash:GetSpecialValueInt('katana_echo_damage') / 100
-    local nBonusHeroDamage = EchoSlash:GetSpecialValueInt('echo_hero_damage')
+    local nBonusHeroDamage = EchoSlash:GetSpecialValueInt('echo_base_damage')
     local nDamage = bot:GetAttackDamage() * nAttackDamagePercentage
     local nStrikeCount = EchoSlash:GetSpecialValueInt('katana_strikes')
     local nManaAfter = J.GetManaAfter(EchoSlash:GetManaCost())
@@ -466,7 +465,7 @@ function X.ConsiderGrapplingClaw()
 	then
 		if hAllyList ~= nil and hEnemyList ~= nil
 		and ((#hEnemyList > #hAllyList)
-			or (J.GetHP(bot) and bot:WasRecentlyDamagedByAnyHero(3)))
+			or (J.GetHP(bot) < 0.5 and bot:WasRecentlyDamagedByAnyHero(3)))
 		and J.IsValidHero(hEnemyList[1])
 		and J.IsInRange(bot, hEnemyList[1], 500)
 		and not J.IsSuspiciousIllusion(hEnemyList[1])
@@ -502,16 +501,16 @@ function X.ConsiderRaptorDance()
 	local nRadius = RaptorDance:GetSpecialValueInt( "radius" ) - 150
 	local nBaseDamage = RaptorDance:GetSpecialValueInt( "base_damage" )
 	local nStrikes = RaptorDance:GetSpecialValueInt( "strikes" )
-	local nMaxHealthDamagePct = RaptorDance:GetSpecialValueInt( "max_health_damage_pct" )
+	local nMaxHealthDamagePct = RaptorDance:GetSpecialValueFloat( "max_health_damage_pct" ) / 100
 
 	--kill
 	for _, npcEnemy in pairs( hEnemyList )
 	do
 		if J.IsValidHero( npcEnemy )
-		and J.IsInRange(bot, botTarget, nRadius)
+		and J.IsInRange(bot, npcEnemy, nRadius)
 		then
-			local nDamage = (nBaseDamage + bot:GetAttackDamage() + nMaxHealthDamagePct * botTarget:GetMaxHealth()) * nStrikes
-			if J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_PURE )
+			local nDamage = (nBaseDamage + bot:GetAttackDamage() + nMaxHealthDamagePct * npcEnemy:GetMaxHealth()) * nStrikes
+			if J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_PHYSICAL )
 			then
 				return BOT_ACTION_DESIRE_HIGH, 'r击杀'..J.Chat.GetNormName( npcEnemy )
 			end
@@ -573,8 +572,14 @@ function X.ConsiderKazuraiKatana()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nCastRange = KazuraiKatana:GetSpecialValueInt('katana_attack_range')
-    local fBonusDamagePercentage = KazuraiKatana:GetSpecialValueInt('katana_bonus_damage') / 100
+    local nRawCastRange = KazuraiKatana:GetCastRange()
+    if nRawCastRange <= 0 then
+        nRawCastRange = 200
+    end
+    local nCastRange = J.GetProperCastRange(false, bot, nRawCastRange)
+    if nCastRange <= 0 then
+        nCastRange = 200
+    end
 
     for _, enemy in pairs(hEnemyList) do
         if J.IsValidHero(enemy)
@@ -585,7 +590,7 @@ function X.ConsiderKazuraiKatana()
                 return BOT_ACTION_DESIRE_HIGH, enemy
             end
 
-            local nDamage = J.GetModifierCount(bot, 'modifier_kez_katana_bleed')
+            local nDamage = J.GetModifierCount(enemy, 'modifier_kez_katana_bleed')
             if J.CanKillTarget(enemy, nDamage, DAMAGE_TYPE_PHYSICAL)
             and not enemy:HasModifier('modifier_abaddon_borrowed_time')
             and not enemy:HasModifier('modifier_dazzle_shallow_grave')
@@ -610,8 +615,9 @@ function X.ConsiderKazuraiKatana()
         and not botTarget:HasModifier('modifier_troll_warlord_battle_trance')
         and not botTarget:HasModifier('modifier_ursa_enrage')
         then
-            local nDamage = J.GetModifierCount(bot, 'modifier_kez_katana_bleed')
-            if (nDamage / bot:GetHealth()) > RemapValClamped(KazuraiKatana:GetLevel(), 2, 4, 0.1, 0.25)
+            local nDamage = J.GetModifierCount(botTarget, 'modifier_kez_katana_bleed')
+            local nTargetHealth = botTarget:GetHealth()
+            if nTargetHealth > 0 and (nDamage / nTargetHealth) > RemapValClamped(KazuraiKatana:GetLevel(), 2, 4, 0.1, 0.25)
             then
                 return BOT_ACTION_DESIRE_HIGH, botTarget
             end
@@ -670,7 +676,7 @@ function X.ConsiderFalconRush()
         if J.IsValidBuilding(botTarget)
         and J.CanBeAttacked(botTarget)
         and J.IsInRange(bot, botTarget, nRushRange)
-        and J.IsAttacking(botTarget)
+        and J.IsAttacking(bot)
         and nManaAfter > 0.3
         then
             return BOT_ACTION_DESIRE_HIGH
@@ -718,7 +724,7 @@ function X.ConsiderTalonToss()
         and J.CanCastOnNonMagicImmune(enemy)
         and J.CanCastOnTargetAdvanced(enemy)
         and J.IsInRange(bot, enemy, nCastRange)
-        and J.CanKillTarget(enemy, nDamage, DAMAGE_TYPE_MAGICAL)
+        and J.CanKillTarget(enemy, nDamage, DAMAGE_TYPE_PHYSICAL)
         and not enemy:HasModifier('modifier_abaddon_borrowed_time')
         and not enemy:HasModifier('modifier_dazzle_shallow_grave')
         and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -740,9 +746,11 @@ function X.ConsiderTalonToss()
             and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
             and not enemy:HasModifier('modifier_troll_warlord_battle_trance')
             then
-                hEnemyList = J.GetEnemiesNearLoc(enemy:GetLocation(), nRadius)
-                if #hEnemyList >= 2 then
-                    return BOT_ACTION_DESIRE_HIGH, enemy
+                if nRadius > 0 then
+                    local nNearbyEnemies = J.GetEnemiesNearLoc(enemy:GetLocation(), nRadius)
+                    if #nNearbyEnemies >= 2 then
+                        return BOT_ACTION_DESIRE_HIGH, enemy
+                    end
                 end
             end
         end
@@ -771,7 +779,7 @@ function X.ConsiderTalonToss()
 			and J.CanBeAttacked(creep)
 			and not J.IsInRange(bot, creep, bot:GetAttackRange() * 2.5)
 			and J.IsKeyWordUnit('ranged', creep)
-			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL)
 			then
 				if J.IsValidHero(hEnemyList[1])
 				and not J.IsSuspiciousIllusion(hEnemyList[1])
@@ -913,7 +921,11 @@ end
 function X.DoCombo()
     if bot.kez_mode == 'sai' then
         if bot:HasScepter() and not J.CanCastAbility(FalconRush) then
-            if J.CanCastAbility(RavensVeil) and not bot:IsRooted() then
+            if J.CanCastAbility(RavensVeil)
+            and J.CanCastAbility(SwitchWeapons)
+            and GrapplingClaw ~= nil and not GrapplingClaw:IsNull() and GrapplingClaw:IsTrained() and GrapplingClaw:GetCooldownTimeRemaining() <= 0
+            and EchoSlash ~= nil and not EchoSlash:IsNull() and EchoSlash:IsTrained() and EchoSlash:GetCooldownTimeRemaining() <= 0
+            and not bot:IsRooted() then
                 local nManaCost_falconRush = 0 -- FalconRush:GetManaCost()
                 local nManaCost_ravensVeil = RavensVeil:GetManaCost()
                 local nManaCost_grapplingClaw = 50
@@ -965,12 +977,13 @@ function X.DoCombo()
                         bot:ActionQueue_UseAbilityOnEntity(GrapplingClaw, target)
                         bot:ActionQueue_Delay(eta)
                         bot:ActionQueue_UseAbility(EchoSlash)
-                        return
+                        return true
                     end
                 end
             end
         end
     end
+    return false
 end
 
 function X.GetBestRetreatGrapplingTarget(nCastRange)
@@ -995,7 +1008,7 @@ function X.GetBestRetreatGrapplingTarget(nCastRange)
             local vToTree = (vTreeLoc - botLoc):Normalized()
             local fDot = J.DotProduct(vToTree, vToFountain)
 
-            if fDot >= math.cos(45)
+            if fDot >= math.cos(math.rad(45))
             and currDist1 > bestRetreatTreeDist
             and currDist2 < bestRetreatTreeFountainDist then
                 bestRetreatTreeDist = currDist1
@@ -1015,7 +1028,7 @@ function X.GetBestRetreatGrapplingTarget(nCastRange)
 	local bestRetreatCreepFountainDist = 100000
     local nEnemyCreeps = bot:GetNearbyCreeps(nCastRange, true)
     for i = #nEnemyCreeps, 1, -1 do
-		if J.IsValid(nEnemyCreeps[i]) and not J.IsInRange(bot, nEnemyCreeps[1], nCastRange * 0.4) then
+		if J.IsValid(nEnemyCreeps[i]) and not J.IsInRange(bot, nEnemyCreeps[i], nCastRange * 0.4) then
 			local vCreepLoc = nEnemyCreeps[i]:GetLocation()
 
             local currDist1 = GetUnitToLocationDistance(bot, vCreepLoc)
@@ -1023,7 +1036,7 @@ function X.GetBestRetreatGrapplingTarget(nCastRange)
             local vToTree = (vCreepLoc - botLoc):Normalized()
             local fDot = J.DotProduct(vToTree, vToFountain)
 
-            if fDot >= math.cos(45)
+            if fDot >= math.cos(math.rad(45))
             and currDist1 > bestRetreatCreepDist
             and currDist2 < bestRetreatCreepFountainDist then
                 bestRetreatCreepDist = currDist1
