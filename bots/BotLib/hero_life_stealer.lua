@@ -30,7 +30,7 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 -- Default balanced Lifestealer build (dynamically tailored after Phase Boots & mid-game by GetDynamicBuyList):
--- Opener: Orb of Frost + Phase Boots -> Basher (stops TPs!) -> Yasha -> S&Y/Manta -> Armlet -> Sabatons of Mordiggian
+-- Opener: Orb of Frost + Phase Boots -> Radiance -> Yasha -> S&Y/Manta -> Armlet -> Sabatons of Mordiggian -> Basher -> AC -> Abyssal -> BKB
 -- (NEVER rush 2000g Sabatons recipe 2nd item, NEVER double-boots with Travel Boots, NO mid-game Aghs!)
 local sRoleItemsBuyList = {}
 
@@ -41,14 +41,16 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_orb_of_frost",       -- Early slow/chase opener
 	"item_magic_wand",
 	"item_phase_boots",        -- Core chasing boot (upgrades into Sabatons of Mordiggian later!)
-	"item_basher",             -- Stops enemy TPs (critical since LS burst is lower than Ursa/Sven)
-	"item_yasha",              -- Cost-efficient chase MS (2050g vs 2000g Sabatons recipe!)
+	"item_radiance",           -- 7.42 #1 mid-game farm & fight accelerator
+	"item_yasha",              -- Cost-efficient chase MS
 	"item_sange_and_yasha",    -- Dynamically swaps to item_manta vs enemy silences
 	"item_armlet",             -- Pre-component for Sabatons (moved earlier when behind vs man-fighters)
 	"item_berserkers_sabatons",-- Unlimited-duration super Phase Boots (+20% MS + 40% slow resist) — NO Travel Boots!
+	"item_basher",             -- Stops enemy TPs, upgrades into Abyssal Blade
 	"item_assault",            -- Attack speed + armor + -armor (amplifies Feast physical damage!)
 	"item_aghanims_shard",     -- High-value Infest Open Wounds / burst upgrade
 	"item_abyssal_blade",      -- BKB-piercing lockdown
+	"item_black_king_bar",     -- Combined debuff immunity with Rage
 	"item_moon_shard",         -- Attack speed multiplier for Feast
 	"item_ultimate_scepter_2", -- Ultra-late slotless luxury only (NEVER mid-game!)
 }
@@ -61,18 +63,7 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_mekansm",
 	"item_glimmer_cape",
 	"item_guardian_greaves",
-	"item_basher",
-	"item_assault",
-	"item_aghanims_shard",
-	"item_abyssal_blade",
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
-}
-
-sRoleItemsBuyList['pos_5'] = {
-	'item_priest_outfit',
-	"item_mekansm",
-	"item_glimmer_cape",
+	"item_spirit_vessel",
 	"item_pipe",
 	"item_basher",
 	"item_assault",
@@ -81,6 +72,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
+
+sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -93,9 +86,6 @@ X['sSellList'] = {
 
 	"item_assault",
 	"item_magic_wand",
-
-	"item_abyssal_blade",
-	"item_branches",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -155,6 +145,10 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 	}
 
 	local added = { item_phase_boots = true }
+	-- Reserve 3 mandatory final core slots: item_berserkers_sabatons, yashaUpgrade, and item_abyssal_blade.
+	-- Starter items, consumed pre-components (phase_boots, armlet, yasha, basher), and slotless upgrades
+	-- (aghanims_shard, moon_shard, ultimate_scepter_2) do not consume final coreSlots.
+	local coreSlots = 3
 	local function AddUnique(itemName)
 		if itemName ~= nil and not added[itemName] then
 			added[itemName] = true
@@ -162,11 +156,18 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 		end
 	end
 
+	local function AddSituationalCore(itemName)
+		if coreSlots < 6 and itemName ~= nil and not added[itemName] then
+			AddUnique(itemName)
+			coreSlots = coreSlots + 1
+		end
+	end
+
 	local yashaUpgrade = (p.silenceCount >= 1) and "item_manta" or "item_sange_and_yasha"
 
 	if isSnowballing then
 		-- Big lead: Radiance accelerates farm AND works as a fighting item with Infest!
-		AddUnique("item_radiance")
+		AddSituationalCore("item_radiance")
 		AddUnique("item_yasha")
 		AddUnique(yashaUpgrade)
 		AddUnique("item_basher")
@@ -190,28 +191,30 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 
 	-- Enemy stacking Glimmer Capes / defensive saves -> Nullifier right after core chase/basher!
 	if (p.liveGlimmerCount or 0) >= 2 or (p.glimmerSaveCount or 0) >= 3 then
-		AddUnique("item_nullifier")
+		AddSituationalCore("item_nullifier")
 	end
-
-	-- Core Feast physical damage amp & attack speed: Desolator (non-Radiance snowball) + Assault Cuirass!
-	if not added["item_radiance"] and not isBehind and (p.physCarryCount or 0) <= 2 and (p.evasionCount or 0) == 0 then
-		AddUnique("item_desolator")
-	end
-	AddUnique("item_assault")
 
 	-- Extreme enemy chain-CC (4.0+ hard disable score): BKB gives 13-16s combined spell immunity with Rage!
 	if (p.hardDisableScore or 0) >= 4.0 then
-		AddUnique("item_black_king_bar")
+		AddSituationalCore("item_black_king_bar")
 	end
 
 	-- Evasion counter -> MKB
 	if (p.evasionCount or 0) >= 1 then
-		AddUnique("item_monkey_king_bar")
+		AddSituationalCore("item_monkey_king_bar")
 	end
+
+	-- Core Feast physical damage amp & attack speed: Assault Cuirass!
+	AddSituationalCore("item_assault")
 
 	-- Ultra-high regen counter (Alchemist / DK / Huskar / Necro / Morph / Bristle ONLY — never build Skadi otherwise!)
 	if (p.megaRegenCount or 0) >= 1 then
-		AddUnique("item_skadi")
+		AddSituationalCore("item_skadi")
+	end
+
+	-- Non-Radiance snowball armor shred
+	if not added["item_radiance"] and not isBehind and (p.physCarryCount or 0) <= 2 and (p.evasionCount or 0) == 0 then
+		AddSituationalCore("item_desolator")
 	end
 
 	-- Mid-late high-value Shard + Abyssal lockdown
@@ -220,7 +223,7 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 
 	-- Attack speed finisher: Mjollnir ONLY if we did NOT build Radiance, else Moon Shard!
 	if not added["item_radiance"] and (p.physCarryCount or 0) >= 3 and not added["item_desolator"] then
-		AddUnique("item_mjollnir")
+		AddSituationalCore("item_mjollnir")
 	end
 	AddUnique("item_moon_shard")
 
@@ -456,7 +459,7 @@ function X.ConsiderRage()
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	-- 3) Immediate Dispel of Root / Silence / Heavy Slow while fighting or escaping
+	-- 3) Immediate Dispel of Root while fighting or escaping
 	if bot:IsRooted() then
 		if J.IsRetreating(bot) then
 			return BOT_ACTION_DESIRE_HIGH
@@ -464,13 +467,6 @@ function X.ConsiderRage()
 		and not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 40) then
 			return BOT_ACTION_DESIRE_HIGH
 		end
-	end
-
-	if bot:IsSilenced()
-	and not bot:HasModifier('modifier_item_mask_of_madness_berserk')
-	and (J.IsGoingOnSomeone(bot) or J.IsRetreating(bot))
-	and #J.GetEnemiesNearLoc(bot:GetLocation(), 850) >= 1 then
-		return BOT_ACTION_DESIRE_HIGH
 	end
 
 	-- 4) Chasing MS gap-close ONLY when fleeing enemy is actually pulling away outside melee range!
@@ -584,6 +580,8 @@ function X.ConsiderOpenWounds()
 	if (J.IsPushing(bot) or J.IsDefending(bot) or J.IsFarming(bot)) and botHP < 0.45 and (fManaAfter > fManaThreshold1 or botHP < 0.25) and bAttacking then
 		if J.IsValid(botTarget)
 		and J.CanBeAttacked(botTarget)
+		and J.IsInRange(bot, botTarget, nCastRange)
+		and J.CanCastOnNonMagicImmune(botTarget)
 		and botTarget:IsCreep()
 		and J.GetHP(botTarget) >= 0.70
 		and not J.CanKillTarget(botTarget, bot:GetAttackDamage() * 4, DAMAGE_TYPE_PHYSICAL)
@@ -665,11 +663,10 @@ function X.ConsiderInfest()
 				end
 			end
 
-			-- Next: nearest non-ancient enemy/neutral creep
+			-- Next: nearest enemy/neutral creep (7.42 Infest can target ancients)
 			local nEnemyCreeps = bot:GetNearbyCreeps(700, true) or {}
 			for _, creep in ipairs(nEnemyCreeps) do
 				if J.IsValid(creep) and creep:IsAlive()
-				and not creep:IsAncientCreep()
 				and not J.IsRoshan(creep)
 				and not J.IsTormentor(creep)
 				and not creep:IsDominated()
@@ -683,13 +680,17 @@ function X.ConsiderInfest()
 			end
 
 			-- Ultra-late Scepter fallback: jump into an enemy hero to pause combat & heal
-			if bot:HasScepter() and J.IsValidHero(closeEnemies[1])
-			and J.IsInRange(bot, closeEnemies[1], nCastRange + 300)
-			and J.CanCastOnTargetAdvanced(closeEnemies[1])
-			and not J.IsSuspiciousIllusion(closeEnemies[1]) then
-				bot.infest_target = 'hero'
-				bot._pendingInfestHostType = 'enemy_hero'
-				return BOT_ACTION_DESIRE_HIGH, closeEnemies[1]
+			if bot:HasScepter() then
+				for _, enemy in ipairs(closeEnemies) do
+					if J.IsValidHero(enemy)
+					and J.IsInRange(bot, enemy, nCastRange + 300)
+					and J.CanCastOnTargetAdvanced(enemy)
+					and not J.IsSuspiciousIllusion(enemy) then
+						bot.infest_target = 'hero'
+						bot._pendingInfestHostType = 'enemy_hero'
+						return BOT_ACTION_DESIRE_HIGH, enemy
+					end
+				end
 			end
 		end
 	end
