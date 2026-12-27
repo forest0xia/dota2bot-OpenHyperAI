@@ -36,7 +36,6 @@ sRoleItemsBuyList['pos_3'] = {
 
     "item_magic_wand",
     "item_arcane_boots",
-    "item_veil_of_discord",
     "item_crimson_guard",
     "item_blink",
     "item_ultimate_scepter",
@@ -62,7 +61,6 @@ sRoleItemsBuyList['pos_4'] = {
 
     "item_magic_wand",
     "item_arcane_boots",
-    "item_veil_of_discord",
     "item_guardian_greaves",
     "item_blink",
     nUtility,
@@ -84,7 +82,6 @@ sRoleItemsBuyList['pos_5'] = {
 
     "item_magic_wand",
     "item_arcane_boots",
-    "item_veil_of_discord",
     "item_pipe",
     "item_guardian_greaves",
     "item_blink",
@@ -104,7 +101,7 @@ X['sSellList'] = {
     "item_ultimate_scepter",
     "item_magic_wand",
 
-    "item_black_king_bar",
+    "item_blink",
     "item_quelling_blade",
 
     "item_travel_boots",
@@ -158,7 +155,7 @@ function X.SkillsComplement()
         local nVacuumCastRange = J.GetProperCastRange(false, bot, (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetCastRange() or 0))
         local distToLoc = GetUnitToLocationDistance(bot, VacuumwallLocation)
         bot:Action_ClearActions(false)
-        if Blink ~= nil and not Blink:IsNull() and Blink:IsFullyCastable() and distToLoc > nVacuumCastRange
+        if J.CanCastAbility(Blink) and distToLoc > nVacuumCastRange
         then
             local blinkDist = math.min(1199, math.max(0, distToLoc - 350))
             local blinkLoc = J.Site.GetXUnitsTowardsLocation(bot, VacuumwallLocation, blinkDist)
