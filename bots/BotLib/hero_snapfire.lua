@@ -34,19 +34,18 @@ sRoleItemsBuyList['pos_2'] = {
     "item_bracer",
     "item_boots",
     "item_magic_wand",
-    "item_maelstrom",
-    "item_dragon_lance",
-    "item_mjollnir",--
-    "item_travel_boots",
-    "item_greater_crit",--
+    "item_travel_boots",--
     "item_aghanims_shard",
+    "item_blink",
+    "item_kaya",
+    "item_yasha_and_kaya",--
     "item_black_king_bar",--
-    "item_force_staff",
-    "item_hurricane_pike",--
-    "item_moon_shard",
+    "item_shivas_guard",--
     "item_sheepstick",--
-    "item_travel_boots_2",--
+    "item_arcane_blink",--
+    "item_moon_shard",
     "item_ultimate_scepter_2",
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -75,17 +74,50 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+    "item_blood_grenade",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_aghanims_shard",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_blink",--
+    "item_guardian_greaves",--
+    "item_shivas_guard",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+    "item_blood_grenade",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_aghanims_shard",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_solar_crest",--
+    "item_guardian_greaves",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_black_king_bar", "item_bracer",
+	"item_guardian_greaves", "item_magic_wand",
+	"item_sheepstick", "item_bottle",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -114,6 +146,7 @@ local LilShredderDesire
 local GobbleUpDesire, GobbleUpTarget
 local SpitOutDesire, SpitOutLocation
 local MortimerKissesDesire, MortimerKissesLocation
+local sGobbledUnitType = nil
 
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
@@ -247,7 +280,7 @@ function X.ConsiderScatterBlast()
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             then
-                return BOT_ACTION_DESIRE_HIGH, bot:GetExtrapolatedLocation(nCastPoint)
+                return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nCastPoint)
             end
         end
 	end
@@ -334,7 +367,7 @@ function X.ConsiderScatterBlast()
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
         end
 
-        if nInRangeEnemy ~= nil and #nInRangeEnemy ~= nil
+        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.IsValidHero(nInRangeEnemy[1])
         and J.IsAttacking(nInRangeEnemy[1])
         and J.GetMP(bot) > 0.55
@@ -371,6 +404,7 @@ end
 
 function X.ConsiderFiresnapCookie()
     if not J.CanCastAbility(FiresnapCookie)
+    or bot:HasModifier('modifier_snapfire_mortimer_kisses')
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -379,7 +413,7 @@ function X.ConsiderFiresnapCookie()
 	local nCastPoint = FiresnapCookie:GetCastPoint()
 	local nRadius = FiresnapCookie:GetSpecialValueInt('impact_radius')
 	local nJumpDistance = FiresnapCookie:GetSpecialValueInt('jump_horizontal_distance')
-    local nJumpDuration = FiresnapCookie:GetSpecialValueInt('jump_duration')
+    local nJumpDuration = FiresnapCookie:GetSpecialValueFloat('jump_duration')
 	local botTarget = J.GetProperTarget(bot)
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
@@ -676,11 +710,7 @@ function X.ConsiderMortimerKisses()
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
                 and #nInRangeAlly >= #nTargetInRangeAlly
                 then
-                    if (#nTargetInRangeAlly >= 1 and #nTargetInRangeAlly >= 1)
-                    or #nTargetInRangeAlly == 0
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
-                    end
+                    return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
                 end
             end
         end
@@ -718,7 +748,7 @@ function X.ConsiderGobbleUp()
 
 			if nCreeps ~= nil and #nCreeps >= 1
             then
-				GobledUnit = 'creep'
+				sGobbledUnitType = 'creep'
 				return BOT_ACTION_DESIRE_HIGH, nCreeps[1]
 			end
 		end
@@ -745,7 +775,7 @@ function X.ConsiderGobbleUp()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                GobbleUp = 'hero'
+                sGobbledUnitType = 'hero'
                 return BOT_ACTION_DESIRE_HIGH, allyHero
             end
         end
@@ -765,7 +795,7 @@ function X.ConsiderSpitOut()
     local botTarget = J.GetProperTarget(bot)
 
 	if J.IsGoingOnSomeone(bot)
-    and GobbleUp == 'creep'
+    and sGobbledUnitType == 'creep'
 	then
 		if J.IsValidTarget(botTarget)
 		then
@@ -773,8 +803,18 @@ function X.ConsiderSpitOut()
 		end
 	end
 
-	if GobbleUp == 'hero'
+	if sGobbledUnitType == 'hero'
     then
+		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nSpitRange)
+	end
+
+	if sGobbledUnitType == nil
+    then
+		if J.IsValidHero(botTarget)
+        and J.IsInRange(bot, botTarget, nSpitRange)
+		then
+			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+		end
 		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nSpitRange)
 	end
 
