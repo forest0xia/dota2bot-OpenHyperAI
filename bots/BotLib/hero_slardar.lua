@@ -35,17 +35,18 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tank_outfit",
+	"item_blink",
+	"item_aghanims_shard",
+	"item_black_king_bar",--
 	"item_echo_sabre",
-	"item_crimson_guard",--
+	"item_harpoon",--
 	"item_ultimate_scepter",
-	"item_heavens_halberd",--
 	"item_assault",--
 	"item_travel_boots",
-	"item_aghanims_shard",
-	"item_satanic",--
 	"item_ultimate_scepter_2",
+	"item_nullifier",--
+	"item_overwhelming_blink",--
 	"item_moon_shard",
-	"item_heart",--
 	"item_travel_boots_2",--
 }
 
@@ -53,16 +54,16 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_bristleback_outfit",
 	"item_bracer",
 	"item_echo_sabre",
-	"item_ultimate_scepter",
 	"item_blink",
+	"item_aghanims_shard",
 	"item_black_king_bar",--
 	"item_harpoon",--
+	"item_ultimate_scepter",
 	"item_travel_boots",
-	"item_aghanims_shard",
+	"item_ultimate_scepter_2",
 	"item_orchid",
 	"item_bloodthorn",--
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 	"item_heart",--
 	"item_overwhelming_blink",--
 	"item_travel_boots_2",--
@@ -77,8 +78,9 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_power_treads",
-	"item_quelling_blade",
+	"item_black_king_bar", "item_quelling_blade",
+	"item_echo_sabre", "item_bracer",
+	"item_assault", "item_magic_wand",
 }
 
 
@@ -263,8 +265,8 @@ function X.ConsiderW()
 	local nRadius = abilityW:GetSpecialValueInt( 'crush_radius' )
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
-	local nDamage = abilityW:GetAbilityDamage()
-	local nDamageType = DAMAGE_TYPE_MAGICAL
+	local nDamage = abilityW:GetSpecialValueInt( 'crush_damage' )
+	local nDamageType = DAMAGE_TYPE_PHYSICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange - 30 )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange - 100 )
 	local hCastTarget = nil
@@ -292,7 +294,7 @@ function X.ConsiderW()
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( botTarget, bot, nRadius - 99 )
-			and J.CanCastOnMagicImmune( botTarget )	
+			and J.CanCastOnNonMagicImmune( botTarget )
 			and not J.IsDisabled( botTarget )
 		then			
 			hCastTarget = botTarget
@@ -352,7 +354,7 @@ function X.ConsiderW()
 		if ( #laneCreepList >= 4 or ( #laneCreepList >= 3 and nMP > 0.82 ) )
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
-			hCastTarget = creep
+			hCastTarget = laneCreepList[1]
 			sCastMotive = 'W-带线AOE'..(#laneCreepList)
 			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 		end
@@ -429,7 +431,7 @@ function X.ConsiderR()
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange )
-			and J.CanCastOnNonMagicImmune( botTarget )			
+			and J.CanCastOnMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and not botTarget:HasModifier( 'modifier_slardar_amplify_damage' )
 		then			
@@ -450,7 +452,7 @@ function X.ConsiderR()
 		do
 			if J.IsValid( npcEnemy )
 				and not npcEnemy:HasModifier( 'modifier_slardar_amplify_damage' )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				local npcEnemyHealth = npcEnemy:GetArmor()
@@ -507,6 +509,7 @@ function X.ConsiderR()
 		if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
+        and not botTarget:HasModifier('modifier_slardar_amplify_damage')
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget, ''
 		end
@@ -522,7 +525,7 @@ function X.ConsiderR()
 		do
 			if J.IsValid( npcEnemy )
 				and not npcEnemy:HasModifier( 'modifier_slardar_amplify_damage' )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				hCastTarget = npcEnemy
