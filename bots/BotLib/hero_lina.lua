@@ -51,46 +51,49 @@ end
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_crystal_maiden_outfit",
-	"item_cyclone",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+
+	"item_magic_wand",
+	"item_null_talisman",
+	"item_boots",
+	"item_travel_boots",
 	"item_force_staff",
-	"item_hurricane_pike",
+	"item_hurricane_pike",--
+	"item_yasha",
+	"item_yasha_and_kaya",--
+	"item_black_king_bar",--
 	"item_orchid",
-	"item_black_king_bar",
-	"item_bloodthorn",
+	"item_bloodthorn",--
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
-	"item_wind_waker",
+	"item_monkey_king_bar",--
+	"item_travel_boots_2",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
-	"item_monkey_king_bar",
 }
 
 sRoleItemsBuyList['pos_2'] = {
-    "item_tango",
-    "item_double_branches",
-    "item_faerie_fire",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
 
-	'item_null_talisman',
-    "item_bottle",
-	'item_null_talisman',
-    "item_magic_wand",
-    "item_boots",
-
-	"item_arcane_boots",
-	"item_orchid",
-	"item_maelstrom",
-	"item_mjollnir",--
-	"item_black_king_bar",--
-	"item_bloodthorn",--
-	"item_invis_sword",
-	"item_silver_edge",--
-	"item_sheepstick",--
-	"item_moon_shard",
+	"item_bottle",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_boots",
 	"item_travel_boots",
-	"item_travel_boots_2",--
+	"item_kaya",
+	"item_yasha_and_kaya",--
 	"item_ultimate_scepter",
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_blink",--
+	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_shivas_guard",--
+	"item_travel_boots_2",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -102,13 +105,15 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_null_talisman",
 	"item_boots",
 	"item_travel_boots",
-	"item_aether_lens",--
+	"item_kaya",
+	"item_yasha_and_kaya",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_black_king_bar",--
+	"item_shivas_guard",--
 	"item_octarine_core",--
-	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 	"item_travel_boots_2",--
 	"item_moon_shard",
 }
@@ -116,32 +121,34 @@ sRoleItemsBuyList['pos_3'] = {
 sRoleItemsBuyList['pos_4'] = {
 	"item_priest_outfit",
 	"item_mekansm",
-	"item_glimmer_cape",
+	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
---	"item_wraith_pact",
+	"item_guardian_greaves",--
+	"item_spirit_vessel",--
+	"item_force_staff",--
 	"item_ultimate_scepter",
-	"item_shivas_guard",
-	"item_silver_edge",--
-	"item_moon_shard",
+	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
-	"item_sheepstick",
+	"item_sheepstick",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_blood_grenade",
-	"item_mage_outfit",
+	"item_blood_grenade",
+	"item_tango",
+	"item_double_branches",
+
+	"item_magic_wand",
+	"item_tranquil_boots",
 	"item_ancient_janggo",
-	"item_glimmer_cape",
-	"item_boots_of_bearing",
-	"item_pipe",
-    "item_ultimate_scepter",
+	"item_glimmer_cape",--
+	"item_boots_of_bearing",--
+	"item_force_staff",--
+	"item_pipe",--
 	"item_cyclone",
---	"item_wraith_pact",
-	"item_shivas_guard",
-	"item_sheepstick",
-	"item_silver_edge",--
+	"item_wind_waker",--
+	"item_aghanims_shard",
+	"item_sheepstick",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
@@ -150,11 +157,23 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
+	"item_yasha_and_kaya",
+	"item_bottle",
+
 	"item_black_king_bar",
 	"item_null_talisman",
 
-	"item_silver_edge",
-	"item_glimmer_cape",
+	"item_bloodthorn",
+	"item_magic_wand",
+
+	"item_blink",
+	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_magic_wand",
+
+	"item_force_staff",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -207,12 +226,9 @@ modifier_lina_laguna_blade
 
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
-local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 local FlameCloak = bot:GetAbilityByName( 'lina_flame_cloak' )
-local talent2 = bot:GetAbilityByName( sTalentList[2] )
 local talent4 = bot:GetAbilityByName( sTalentList[4] )
-local talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 local castQDesire, castQLocation
 local castWDesire, castWLocation
@@ -231,12 +247,9 @@ function X.SkillsComplement()
 
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
-	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	FlameCloak = bot:GetAbilityByName( 'lina_flame_cloak' )
-	talent2 = bot:GetAbilityByName( sTalentList[2] )
 	talent4 = bot:GetAbilityByName( sTalentList[4] )
-	talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -313,7 +326,7 @@ function X.ConsiderQ()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetSpecialValueInt( "AbilityDamage" )
+	local nDamage = abilityQ:GetSpecialValueInt( "dragon_slave_damage" )
 	local nRadius = abilityQ:GetSpecialValueInt( "dragon_slave_width_end" )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
@@ -486,25 +499,6 @@ function X.ConsiderQ()
 	end
 
 
-
-
-	--通用消耗敌人或受到伤害时保护自己
-	if ( #hEnemyList > 0 or bot:WasRecentlyDamagedByAnyHero( 3.0 ) )
-		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or #hAllyList >= 2 )
-		and #nInRangeEnemyList >= 1
-		and nLV >= 15 and false --there be bug
-	then
-		for _, npcEnemy in pairs( nInRangeEnemyList )
-		do
-			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy ) 
-				and J.IsInRange( bot, npcEnemy, nCastRange - 200 )
-			then
-				nTargetLocation = npcEnemy:GetLocation()
-				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q通用'
-			end
-		end
-	end
 
 
 	return BOT_ACTION_DESIRE_NONE
@@ -735,7 +729,7 @@ function X.ConsiderR()
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetSpecialValueInt( "damage" )
-	local nDamageType = bot:HasScepter() and DAMAGE_TYPE_PURE or DAMAGE_TYPE_MAGICAL
+	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 80, true, BOT_MODE_NONE )
@@ -811,12 +805,7 @@ function X.CanCastAbilityROnTarget( nTarget )
 	if J.CanCastOnTargetAdvanced( nTarget )
 		and not nTarget:HasModifier( "modifier_arc_warden_tempest_double" )
 	then
-		if bot:HasScepter()
-		then
-			return J.CanCastOnMagicImmune( nTarget )
-		else
-			return J.CanCastOnNonMagicImmune( nTarget )
-		end
+		return J.CanCastOnNonMagicImmune( nTarget )
 	end
 
 	return false
@@ -842,12 +831,12 @@ function X.ConsiderFlameCloak()
 	end
 
 	if J.IsGoingOnSomeone(bot)
-	and (nEnemyHeroes ~= nil and #nEnemyHeroes >= 2)
 	then
-		local botTarget = bot:GetTarget()
-
-		if J.IsValidTarget(botTarget)
+		if botTarget ~= nil
+		and J.IsValidTarget(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
+		and J.IsInRange(bot, botTarget, nAttackRange + 200)
+		and J.GetHP(botTarget) > 0.25
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
