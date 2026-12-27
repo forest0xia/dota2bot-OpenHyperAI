@@ -31,21 +31,21 @@ sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
     "item_quelling_blade",
-    "item_double_gauntlets",
+    "item_gauntlets",
 
     "item_magic_wand",
-    "item_double_bracer",
+    "item_bracer",
     "item_phase_boots",
     "item_echo_sabre",
     "item_blink",
     "item_aghanims_shard",
     "item_black_king_bar",--
-    nUtility,--
+    "item_harpoon",--
     "item_basher",
-    "item_assault",--
+    nUtility,--
     "item_abyssal_blade",--
-    "item_travel_boots",
     "item_overwhelming_blink",--
+    "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
     "item_ultimate_scepter_2",
@@ -57,49 +57,53 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
 	'item_priest_outfit',
-	"item_hand_of_midas",
 	"item_mekansm",
-	"item_glimmer_cape",
+	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
-	"item_lotus_orb",
-	"item_mjollnir",--
-	--"item_holy_locket",
-	"item_ultimate_scepter",
-	"item_sheepstick",
-	"item_mystic_staff",
+	"item_guardian_greaves",--
+	"item_blink",--
+	"item_spirit_vessel",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
 	"item_ultimate_scepter_2",
-	"item_shivas_guard",
-    "item_moon_shard",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	'item_mage_outfit',
-	"item_hand_of_midas",
-	"item_glimmer_cape",
-
-    "item_pavise",
-	"item_pipe",--
-    "item_solar_crest",--
-	"item_lotus_orb",--
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_boots_of_bearing",--
 	"item_aghanims_shard",
-	"item_spirit_vessel",--
-	"item_ultimate_scepter",
-	"item_shivas_guard",--
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
-    "item_moon_shard",
+	"item_pipe",--
+	"item_lotus_orb",--
 	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
 	"item_black_king_bar",
 	"item_quelling_blade",
 
+	"item_harpoon",
+	"item_bracer",
+
+	"item_abyssal_blade",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_pipe",
+	"item_null_talisman",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -117,20 +121,30 @@ end
 
 local Void              = bot:GetAbilityByName('night_stalker_void')
 local CripplingFear     = bot:GetAbilityByName('night_stalker_crippling_fear')
-local HunterInTheNight  = bot:GetAbilityByName('night_stalker_hunter_in_the_night')
+local MidnightFeast     = bot:GetAbilityByName('night_stalker_midnight_feast')
 local DarkAscension     = bot:GetAbilityByName('night_stalker_darkness')
 
 local VoidDesire, VoidTarget
 local CripplingFearDesire
-local HunterInTheNightDesire, HunterInTheNightTarget
+local MidnightFeastDesire, MidnightFeastTarget
 local DarkAscensionDesire
+
+local function IsVoidPointTargeted()
+    if Void == nil or Void:IsNull() or bit == nil or ABILITY_BEHAVIOR_POINT == nil
+    then
+        return false
+    end
+
+    local nBehavior = Void:GetBehavior()
+    return type(nBehavior) == 'number' and bit.band(nBehavior, ABILITY_BEHAVIOR_POINT) ~= 0
+end
 
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
     Void = bot:GetAbilityByName('night_stalker_void')
     CripplingFear = bot:GetAbilityByName('night_stalker_crippling_fear')
-    HunterInTheNight = bot:GetAbilityByName('night_stalker_hunter_in_the_night')
+    MidnightFeast = bot:GetAbilityByName('night_stalker_midnight_feast')
     DarkAscension = bot:GetAbilityByName('night_stalker_darkness')
 
     DarkAscensionDesire = X.ConsiderDarkAscension()
@@ -148,9 +162,9 @@ function X.SkillsComplement()
     end
 
     VoidDesire, VoidTarget = X.ConsiderVoid()
-    if VoidDesire > 0
+    if VoidDesire > 0 and VoidTarget ~= nil
     then
-        if bot:HasScepter()
+        if IsVoidPointTargeted()
         then
             bot:Action_UseAbilityOnLocation(Void, VoidTarget)
         else
@@ -160,10 +174,10 @@ function X.SkillsComplement()
         return
     end
 
-    HunterInTheNightDesire, HunterInTheNightTarget = X.ConsiderHunterInTheNight()
-    if HunterInTheNightDesire > 0
+    MidnightFeastDesire, MidnightFeastTarget = X.ConsiderMidnightFeast()
+    if MidnightFeastDesire > 0 and MidnightFeastTarget ~= nil
     then
-        bot:Action_UseAbilityOnEntity(HunterInTheNight, HunterInTheNightTarget)
+        bot:Action_UseAbilityOnEntity(MidnightFeast, MidnightFeastTarget)
         return
     end
 end
@@ -181,6 +195,7 @@ function X.ConsiderVoid()
     local nDuration = Void:GetSpecialValueFloat('duration_day')
     local timeOfDay = J.CheckTimeOfDay()
     local botTarget = J.GetProperTarget(bot)
+    local bIsPointVoid = IsVoidPointTargeted()
 
     if timeOfDay == 'night'
     then
@@ -194,10 +209,10 @@ function X.ConsiderVoid()
         and J.CanCastOnNonMagicImmune(enemyHero)
         and not J.IsSuspiciousIllusion(enemyHero)
         then
-            if enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero)
+            if (enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero))
             and timeOfDay == 'night'
             then
-                if bot:HasScepter()
+                if bIsPointVoid
                 then
                     return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
                 else
@@ -211,7 +226,7 @@ function X.ConsiderVoid()
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             then
-                if bot:HasScepter()
+                if bIsPointVoid
                 then
                     return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nCastPoint)
                 else
@@ -225,7 +240,7 @@ function X.ConsiderVoid()
 	then
         local strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, false, nDuration)
 
-        if bot:HasScepter()
+        if bIsPointVoid
         then
             local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
             local realEnemyCount = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
@@ -272,13 +287,17 @@ function X.ConsiderVoid()
             if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
             then
-                if bot:HasScepter()
-                and not botTarget:HasModifier('modifier_enigma_black_hole_pull')
-                and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
-                and not botTarget:HasModifier('modifier_legion_commander_duel')
-                and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+                if bIsPointVoid
                 then
-                    return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+                    if botTarget:HasModifier('modifier_enigma_black_hole_pull')
+                    or botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                    or botTarget:HasModifier('modifier_legion_commander_duel')
+                    or botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+                    else
+                        return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+                    end
                 else
                     return BOT_ACTION_DESIRE_HIGH, botTarget
                 end
@@ -291,9 +310,10 @@ function X.ConsiderVoid()
         local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
         local nInRangeEnemy = J.GetNearbyHeroes(bot,800, true, BOT_MODE_NONE)
 
-        if nInRangeAlly ~= nil and nInRangeEnemy
+        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.IsValidHero(nInRangeEnemy[1])
         and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
+        and J.IsInRange(bot, nInRangeEnemy[1], nCastRange)
         and J.IsRunning(nInRangeEnemy[1])
         and nInRangeEnemy[1]:IsFacingLocation(bot:GetLocation(), 30)
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
@@ -304,7 +324,7 @@ function X.ConsiderVoid()
             and ((#nTargetInRangeAlly > #nInRangeAlly)
                 or (J.GetHP(bot) < 0.52 and bot:WasRecentlyDamagedByAnyHero(2)))
             then
-                if bot:HasScepter()
+                if bIsPointVoid
                 then
                     return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
                 else
@@ -342,7 +362,7 @@ function X.ConsiderVoid()
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
         then
-            if bot:HasScepter()
+            if bIsPointVoid
             then
                 return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
             else
@@ -357,7 +377,7 @@ function X.ConsiderVoid()
         and J.IsInRange(bot, botTarget, 400)
         and J.IsAttacking(bot)
         then
-            if bot:HasScepter()
+            if bIsPointVoid
             then
                 return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
             else
@@ -389,11 +409,11 @@ function X.ConsiderVoid()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
             then
-                if bot:HasScepter()
+                if bIsPointVoid
                 then
                     return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetLocation()
                 else
-                    return BOT_ACTION_DESIRE_HIGH, botTarget
+                    return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]
                 end
             end
         end
@@ -413,7 +433,7 @@ function X.ConsiderCripplingFear()
 
     if J.IsInTeamFight(bot, 1200)
 	then
-        local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius * 2)
+        local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 50)
 
         if realEnemyCount ~= nil and #realEnemyCount >= 2
         then
@@ -498,13 +518,25 @@ function X.ConsiderCripplingFear()
     return BOT_ACTION_DESIRE_NONE
 end
 
-function X.ConsiderHunterInTheNight()
-    if not J.CanCastAbility(HunterInTheNight)
+function X.ConsiderMidnightFeast()
+    if not J.CanCastAbility(MidnightFeast)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nCastRange = HunterInTheNight:GetSpecialValueInt('shard_cast_range')
+    local nBehavior = MidnightFeast:GetBehavior()
+    if bit ~= nil and ABILITY_BEHAVIOR_PASSIVE ~= nil
+    and type(nBehavior) == 'number'
+    and bit.band(nBehavior, ABILITY_BEHAVIOR_PASSIVE) ~= 0
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
+    local nCastRange = MidnightFeast:GetCastRange()
+    if nCastRange == nil or nCastRange <= 0
+    then
+        nCastRange = 450
+    end
     local timeOfDay = J.CheckTimeOfDay()
 
     if J.IsFarming(bot)
