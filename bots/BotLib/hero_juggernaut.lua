@@ -19,12 +19,12 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 local tTalentTreeList = {
 						['t25'] = {0, 10},
 						['t20'] = {0, 10},
-						['t15'] = {10, 0},
+						['t15'] = {0, 10},
 						['t10'] = {0, 10},
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos1
+						{1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--pos1
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -43,17 +43,16 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_wraith_band",
 	"item_magic_wand",
 	"item_power_treads",
-	"item_maelstrom",
+	"item_bfury",
 	"item_manta",--
-	"item_mjollnir",--
-	"item_skadi",--
 	"item_aghanims_shard",
-	"item_basher",
 	"item_butterfly",--
-	"item_moon_shard",
+	"item_skadi",--
+	"item_basher",
 	"item_abyssal_blade",--
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -67,9 +66,8 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_butterfly",
+	"item_magic_wand",
 }
 
 
@@ -129,13 +127,13 @@ modifier_juggernaut_omnislash_invulnerability
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
+local abilityD = bot:GetAbilityByName( 'juggernaut_swift_slash' )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
 local castEDesire, castETarget
+local castDDesire, castDTarget
 local castRDesire, castRTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
@@ -147,9 +145,8 @@ function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
+	abilityD = bot:GetAbilityByName( 'juggernaut_swift_slash' )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent2 = bot:GetAbilityByName( sTalentList[2] )
-	talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -175,6 +172,17 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, true )
 
 		bot:ActionQueue_UseAbilityOnEntity( abilityR, castRTarget )
+		return
+	end
+
+	castDDesire, castDTarget, sMotive = X.ConsiderD()
+	if castDDesire > 0
+	then
+		J.SetReportMotive( bDebugMode, sMotive )
+
+		J.SetQueuePtToINT( bot, true )
+
+		bot:ActionQueue_UseAbilityOnEntity( abilityD, castDTarget )
 		return
 	end
 	
@@ -238,8 +246,13 @@ function X.ConsiderQ()
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( botTarget, bot, nRadius )
-			and J.CanCastOnNonMagicImmune( botTarget )			
-		then			
+			and J.CanCastOnNonMagicImmune( botTarget )
+			and ( nLV < 14
+				or bot:GetAttackDamage() < 160
+				or J.WillMagicKillTarget( bot, botTarget, abilityQ:GetSpecialValueInt( 'blade_fury_damage' ) * 3, 0 )
+				or bot:IsRooted()
+				or bot:IsSilenced() )
+		then
 			hCastTarget = botTarget
 			sCastMotive = 'Q-攻击:'..J.Chat.GetNormName( hCastTarget )
 			return BOT_ACTION_DESIRE_HIGH, sCastMotive
@@ -349,8 +362,6 @@ function X.ConsiderW()
 	local nRadius = 600
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
-	local nDamage = abilityW:GetSpecialValueInt( 'dam' )
-	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
@@ -386,11 +397,10 @@ function X.ConsiderW()
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( bot, botTarget, 900 )
-			and J.CanCastOnMagicImmune( botTarget )
 		then
 			hCastTarget = J.GetFaceTowardDistanceLocation( bot, 16 )
 			sCastMotive = 'W-辅助进攻:'..J.Chat.GetNormName( botTarget )
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive	
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 		end
 	end
 	
@@ -405,11 +415,98 @@ function X.ConsiderW()
 		sCastMotive = 'W-撤退回血'
 		return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive	
 	end
+
+	--推塔时团队回血
+	if J.IsPushing( bot )
+	then
+		for _, npcAlly in pairs( hAllyList )
+		do
+			if J.IsValidHero( npcAlly )
+				and J.IsInRange( bot, npcAlly, 1000 )
+				and npcAlly:GetHealth() / npcAlly:GetMaxHealth() < 0.8
+			then
+				hCastTarget = J.GetFaceTowardDistanceLocation( bot, 16 )
+				sCastMotive = 'W-推进回血'
+				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			end
+		end
+	end
+
+	--肉山/魔方回血
+	if ( J.IsDoingRoshan( bot ) or J.IsDoingTormentor( bot ) )
+		and nHP < 0.75
+	then
+		hCastTarget = J.GetFaceTowardDistanceLocation( bot, 16 )
+		sCastMotive = 'W-肉山魔方回血'
+		return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+	end
 	
 	
 
 	return BOT_ACTION_DESIRE_NONE
 
+
+end
+
+
+function X.ConsiderD()
+
+	if abilityD == nil
+		or abilityD:IsHidden()
+		or not J.CanCastAbility( abilityD )
+		or bot:HasModifier( 'modifier_juggernaut_blade_fury' )
+		or bot:HasModifier( 'modifier_juggernaut_omnislash' )
+	then return BOT_ACTION_DESIRE_NONE end
+
+	local nCastRange = abilityD:GetCastRange()
+	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange + 50 )
+	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
+	local hCastTarget = nil
+	local sCastMotive = nil
+
+	--防御眩晕弹道
+	if J.IsStunProjectileIncoming( bot, 1000 )
+	then
+		for _, npcEnemy in pairs( nInBonusEnemyList )
+		do
+			if J.IsValid( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
+				and J.CanCastOnTargetAdvanced( npcEnemy )
+			then
+				hCastTarget = npcEnemy
+				sCastMotive = 'D-防御:'..J.Chat.GetNormName( hCastTarget )
+				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			end
+		end
+	end
+
+	--攻击敌人时
+	if J.IsGoingOnSomeone( bot )
+	then
+		if J.IsValidHero( botTarget )
+			and J.IsInRange( botTarget, bot, nCastRange + 200 )
+			and J.CanCastOnMagicImmune( botTarget )
+			and J.CanCastOnTargetAdvanced( botTarget )
+		then
+			hCastTarget = botTarget
+			sCastMotive = 'D-攻击:'..J.Chat.GetNormName( hCastTarget )
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+		end
+
+		for _, npcEnemy in pairs( nInRangeEnemyList )
+		do
+			if J.IsValidHero( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
+				and J.CanCastOnTargetAdvanced( npcEnemy )
+			then
+				hCastTarget = npcEnemy
+				sCastMotive = 'D-攻击:'..J.Chat.GetNormName( hCastTarget )
+				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			end
+		end
+	end
+
+	return BOT_ACTION_DESIRE_NONE
 
 end
 
@@ -427,8 +524,8 @@ function X.ConsiderR()
 	local nRadius = 600
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
-	local nDamage = abilityR:GetSpecialValueInt( 'damage' )
-	local nDamageType = DAMAGE_TYPE_MAGICAL
+	local nDamage = abilityR:GetSpecialValueInt( 'bonus_damage' )
+	local nDamageType = DAMAGE_TYPE_PHYSICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange + 50 )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
@@ -441,7 +538,7 @@ function X.ConsiderR()
 		for _, npcEnemy in pairs( nInBonusEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				hCastTarget = npcEnemy
@@ -464,7 +561,7 @@ function X.ConsiderR()
 			for _, npcEnemy in pairs( nInRangeEnemyList )
 			do
 				if J.IsValid( npcEnemy )
-					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnMagicImmune( npcEnemy )
 					and J.CanCastOnTargetAdvanced( npcEnemy )
 				then
 					hCastTarget = npcEnemy
@@ -483,7 +580,7 @@ function X.ConsiderR()
 		do
 			if J.IsValid( npcEnemy )
 				and bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				hCastTarget = npcEnemy
