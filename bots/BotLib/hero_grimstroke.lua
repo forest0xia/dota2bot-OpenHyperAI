@@ -30,13 +30,15 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_shivas_guard",
 	"item_cyclone",
 	"item_glimmer_cape",
-    "item_ultimate_scepter",
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_sheepstick",
-    "item_aghanims_shard",
 	"item_bloodthorn",
 	"item_wind_waker",
+	"item_travel_boots",
+	"item_travel_boots_2",
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -46,65 +48,57 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_double_branches",
 	"item_faerie_fire",
 	"item_circlet",
-
 	"item_magic_wand",
 	"item_boots",
 	"item_ring_of_basilius",
 	"item_arcane_boots",
-	"item_shivas_guard",--
+	"item_shivas_guard",
 	"item_rod_of_atos",
-	"item_gungir",--
-	"item_cyclone",
-	"item_bloodstone",--
-	"item_black_king_bar",--
+	"item_gungir",
 	"item_aghanims_shard",
-	'item_heavens_halberd',--
-    "item_wind_waker",
-	"item_refresher",--
-    "item_travel_boots",
-    "item_travel_boots_2",--
-	"item_moon_shard",
+	"item_blink",
+	"item_black_king_bar",
+	"item_cyclone",
+	"item_wind_waker",
+	"item_travel_boots",
+	"item_travel_boots_2",
 	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_4'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 	"item_priest_outfit",
-	"item_mekansm",
+	"item_essence_distiller",
 	"item_glimmer_cape",
-	"item_guardian_greaves",
-    "item_ultimate_scepter",
-	"item_spirit_vessel",
---	"item_wraith_pact",
-	"item_shivas_guard",
-	"item_sheepstick",
-	"item_moon_shard",
+	"item_blink",
+	"item_aghanims_shard",
+	"item_force_staff",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
+	"item_sheepstick",
+	"item_guardian_greaves",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 	"item_mage_outfit",
-	"item_ancient_janggo",
 	"item_glimmer_cape",
+	"item_ancient_janggo",
 	"item_boots_of_bearing",
-	"item_pipe",
-    "item_ultimate_scepter",
-	"item_spirit_vessel",
---	"item_wraith_pact",
-	"item_shivas_guard",
-	"item_sheepstick",
-	"item_moon_shard",
+	"item_blink",
+	"item_aghanims_shard",
+	"item_force_staff",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
+	"item_aeon_disk",
+	"item_sheepstick",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_travel_boots",
+	"item_tranquil_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -123,18 +117,14 @@ end
 local StrokeOfFate      = bot:GetAbilityByName('grimstroke_dark_artistry')
 local PhantomsEmbrace   = bot:GetAbilityByName('grimstroke_ink_creature')
 local InkSwell          = bot:GetAbilityByName('grimstroke_spirit_walk')
-local InkExplosion      = bot:GetAbilityByName('grimstroke_return')
 local DarkPortrait      = bot:GetAbilityByName('grimstroke_dark_portrait')
 local SoulBind          = bot:GetAbilityByName('grimstroke_soul_chain')
 
 local StrokeOfFateDesire, StrokeOfFateLocation
 local PhantomsEmbraceDesire, PhantomsEmbraceTarget
 local InkSwellDesire, InkSwellTarget
-local InkExplosionDesire
 local DarkPortraitDesire, DarkPortraitTarget
 local SoulBindDesire, SoulBindTarget
-
-local InkSwellCastTime = -1
 
 local botTarget
 
@@ -144,7 +134,6 @@ function X.SkillsComplement()
 	StrokeOfFate = bot:GetAbilityByName('grimstroke_dark_artistry')
 	PhantomsEmbrace = bot:GetAbilityByName('grimstroke_ink_creature')
 	InkSwell = bot:GetAbilityByName('grimstroke_spirit_walk')
-	InkExplosion = bot:GetAbilityByName('grimstroke_return')
 	DarkPortrait = bot:GetAbilityByName('grimstroke_dark_portrait')
 	SoulBind = bot:GetAbilityByName('grimstroke_soul_chain')
 
@@ -154,14 +143,6 @@ function X.SkillsComplement()
     if InkSwellDesire > 0
     then
         bot:Action_UseAbilityOnEntity(InkSwell, InkSwellTarget)
-        InkSwellCastTime = DotaTime()
-        return
-    end
-
-    InkExplosionDesire = X.ConsiderInkExplosion()
-    if InkExplosionDesire > 0
-    then
-        bot:Action_UseAbility(InkExplosion)
         return
     end
 
@@ -367,7 +348,7 @@ function X.ConsiderPhantomsEmbrace()
         if J.IsValidHero(enemyHero)
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
-        and J.CanKillTarget(enemyHero, nDamagePerSec * nDuration + nRendDamage, DAMAGE_TYPE_PHYSICAL)
+        and J.CanKillTarget(enemyHero, nDamagePerSec * nDuration + nRendDamage, DAMAGE_TYPE_MAGICAL)
         and not J.IsSuspiciousIllusion(enemyHero)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
         and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -512,6 +493,7 @@ function X.ConsiderInkSwell()
         and not J.IsSuspiciousIllusion(allyHero)
         and GetUnitToUnitDistance(allyHero, botTarget) < dist
         then
+            dist = GetUnitToUnitDistance(allyHero, botTarget)
             targetAlly = allyHero
         end
     end
@@ -589,75 +571,27 @@ function X.ConsiderInkSwell()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
-function X.ConsiderInkExplosion()
-    InkExplosion = bot:GetAbilityByName('grimstroke_return')
-    if not J.CanCastAbility(InkExplosion)
-    or InkExplosion:IsHidden()
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    local nRadius = (InkSwell ~= nil and not InkSwell:IsNull() and InkSwell:GetSpecialValueInt('radius') or 0)
-    local nDuration = (InkSwell ~= nil and not InkSwell:IsNull() and InkSwell:GetSpecialValueInt('buff_duration') or 0)
-
-    if DotaTime() < InkSwellCastTime + nDuration
-    then
-        local nEnemyHeroes = bot:GetNearbyHeroes(nRadius, true, BOT_MODE_NONE)
-        for _, enemyHero in pairs(nEnemyHeroes)
-        do
-            if J.IsValidHero(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
-            and enemyHero:IsChanneling()
-            and not J.IsSuspiciousIllusion(enemyHero)
-            and not J.IsDisabled(enemyHero)
-            and bot:HasModifier('modifier_grimstroke_spirit_walk_buff')
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
-        end
-
-        for _, allyHero in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES))
-        do
-            local nInRangeAllyEnemy = allyHero:GetNearbyHeroes(nRadius, true, BOT_MODE_NONE)
-            if J.IsValidHero(allyHero)
-            then
-                for _, allyEnemyHero in pairs(nInRangeAllyEnemy)
-                do
-                    if J.IsValidHero(allyEnemyHero)
-                    and J.CanCastOnNonMagicImmune(allyEnemyHero)
-                    and allyEnemyHero:IsChanneling()
-                    and not J.IsSuspiciousIllusion(allyEnemyHero)
-                    and not J.IsDisabled(allyEnemyHero)
-                    and allyHero:HasModifier('modifier_grimstroke_spirit_walk_buff')
-                    then
-                        return BOT_ACTION_DESIRE_HIGH
-                    end
-                end
-            end
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE
-end
-
 function X.ConsiderSoulBind()
     if not J.CanCastAbility(SoulBind)
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-	local nRadius = SoulBind:GetSpecialValueInt('chain_latch_radius')
+    local nCastRange = J.GetProperCastRange(false, bot, SoulBind:GetCastRange())
+    local nRadius = SoulBind:GetSpecialValueInt('chain_latch_radius')
     local nDuration = SoulBind:GetSpecialValueInt('chain_duration')
 
     if J.IsGoingOnSomeone(bot)
     then
-        local strongestTarget = J.GetStrongestUnit(1200, bot, true, true, nDuration)
+        local strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, true, nDuration)
         if strongestTarget == nil
         then
-            strongestTarget = J.GetStrongestUnit(1200, bot, true, false, nDuration)
+            strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, false, nDuration)
         end
 
         if J.IsValidHero(strongestTarget)
+        and J.CanCastOnMagicImmune(strongestTarget)
+        and J.CanCastOnTargetAdvanced(strongestTarget)
         and not J.IsSuspiciousIllusion(strongestTarget)
         and not strongestTarget:HasModifier('modifier_enigma_black_hole_pull')
         and not strongestTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
@@ -686,23 +620,27 @@ function X.ConsiderDarkPortrait()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
+    local nCastRange = J.GetProperCastRange(false, bot, DarkPortrait:GetCastRange())
+
     if J.IsGoingOnSomeone(bot)
     then
-        local strongestTarget = J.GetStrongestUnit(1600, bot, true, true, 5)
+        local strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, true, 5)
         if strongestTarget == nil
         then
-            strongestTarget = J.GetStrongestUnit(1600, bot, true, false, 5)
+            strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, false, 5)
         end
 
         if J.IsValidHero(strongestTarget)
+        and J.CanCastOnMagicImmune(strongestTarget)
+        and J.CanCastOnTargetAdvanced(strongestTarget)
         and not J.IsSuspiciousIllusion(strongestTarget)
         and not J.IsDisabled(strongestTarget)
         and not strongestTarget:HasModifier('modifier_enigma_black_hole_pull')
         and not strongestTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
         and not strongestTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         then
-            local nInRangeAlly = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
-            local nInRangeEnemy = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
+            local nInRangeAlly = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
+            local nInRangeEnemy = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and (#nInRangeAlly >= #nInRangeEnemy or J.WeAreStronger(bot, 1600))
