@@ -408,17 +408,24 @@ function X.ConsiderW()
 	if J.IsRetreating( bot )
 	then
 		local enemies = J.GetNearbyHeroes(bot, 800, true, BOT_MODE_NONE )
-		local creeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+		local creeps = bot:GetNearbyLaneCreeps( math.min( nCastRange, 1600 ), true )
 
-		if enemies[1] ~= nil and creeps[1] ~= nil
+		if J.IsValidHero( enemies[1] )
+			and creeps ~= nil and creeps[1] ~= nil
+			and enemies[1]:IsFacingLocation( bot:GetLocation(), 30 )
 		then
 			for _, creep in pairs( creeps )
 			do
-				if enemies[1]:IsFacingLocation( bot:GetLocation(), 30 )
-					and bot:IsFacingLocation( creep:GetLocation(), 30 )
-					and GetUnitToUnitDistance( bot, creep ) >= 650
+				if J.IsValid( creep )
+					and ( ( bIgnoreMagicImmune and J.CanCastOnMagicImmune( creep ) ) or J.CanCastOnNonMagicImmune( creep ) )
 				then
-					return BOT_ACTION_DESIRE_LOW, creep
+					local vCreepLoc = creep:GetLocation()
+					if vCreepLoc ~= nil
+						and bot:IsFacingLocation( vCreepLoc, 30 )
+						and GetUnitToUnitDistance( bot, creep ) >= 650
+					then
+						return BOT_ACTION_DESIRE_LOW, creep
+					end
 				end
 			end
 		end
