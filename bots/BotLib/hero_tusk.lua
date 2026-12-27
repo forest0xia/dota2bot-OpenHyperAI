@@ -38,9 +38,8 @@ sRoleItemsBuyList['pos_4'] = {
     "item_aghanims_shard",
     "item_black_king_bar",--
     "item_lotus_orb",--
-	"item_gungir",--
+    "item_solar_crest",--
     "item_wind_waker",--
-    -- "item_ultimate_scepter_2",
     "item_overwhelming_blink",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -62,8 +61,6 @@ sRoleItemsBuyList['pos_5'] = {
     "item_solar_crest",--
 	"item_heavens_halberd",--
     "item_lotus_orb",--
-	"item_gungir",--
-    -- "item_ultimate_scepter_2",
     "item_overwhelming_blink",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -72,16 +69,17 @@ sRoleItemsBuyList['pos_5'] = {
 sRoleItemsBuyList['pos_1'] = {
 	"item_tank_outfit",
 	"item_echo_sabre",
+	"item_blink",
 	"item_crimson_guard",--
+	"item_black_king_bar",--
 	"item_ultimate_scepter",
-	"item_heavens_halberd",--
 	"item_assault",--
 	"item_travel_boots",
 	"item_aghanims_shard",
 	"item_satanic",--
+	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_heart",--
 	"item_travel_boots_2",--
 }
 
@@ -93,8 +91,11 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
+	"item_crimson_guard",
 	"item_quelling_blade",
+
+	"item_satanic",
+	"item_echo_sabre",
 
 }
 
@@ -141,6 +142,10 @@ function X.SkillsComplement()
 	WalrusKick = bot:GetAbilityByName('tusk_walrus_kick')
 	WalrusPunch = bot:GetAbilityByName('tusk_walrus_punch')
 	DrinkingBuddies = bot:GetAbilityByName('tusk_drinking_buddies')
+
+    if LaunchSnowball == nil or LaunchSnowball:IsNull() or LaunchSnowball:IsHidden() then
+        bot.snowballHeroRetreat = false
+    end
 
     botTarget = J.GetProperTarget(bot)
 
@@ -220,8 +225,12 @@ function X.ConsiderIceShards()
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            local eta =  (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint + 2
-            return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(eta)
+            local eta = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+            local vLoc = enemyHero:GetExtrapolatedLocation(eta)
+            if GetUnitToLocationDistance(bot, vLoc) > nCastRange then
+                vLoc = J.VectorTowards(bot:GetLocation(), vLoc, nCastRange)
+            end
+            return BOT_ACTION_DESIRE_HIGH, vLoc
         end
     end
 
@@ -241,6 +250,7 @@ function X.ConsiderIceShards()
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
+        and J.IsValid(botTarget)
         and J.CanCastOnMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsChasingTarget(bot, botTarget)
@@ -250,14 +260,18 @@ function X.ConsiderIceShards()
         and not botTarget:HasModifier('modifier_legion_commander_duel')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+            local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+            local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
-                local eta =  (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint + 2
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(eta)
+                local eta = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint + 0.35
+                local vLoc = botTarget:GetExtrapolatedLocation(eta)
+                if GetUnitToLocationDistance(bot, vLoc) > nCastRange then
+                    vLoc = J.VectorTowards(bot:GetLocation(), vLoc, nCastRange)
+                end
+                return BOT_ACTION_DESIRE_HIGH, vLoc
             end
 		end
 	end
@@ -289,7 +303,7 @@ function X.ConsiderIceShards()
     --     end
     -- end
 
-    if J.IsLaning(bot) or J.IsPushing(bot)
+    if (J.IsLaning(bot) or J.IsPushing(bot))
     and not J.IsThereNonSelfCoreNearby(1200)
 	then
         if not J.IsInLaningPhase()
@@ -379,7 +393,7 @@ function X.ConsiderDrinkingBuddies()
 		end
 	end
 
-    local nEnemyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 
     if J.IsRetreating(bot)
 	and not J.IsRealInvisible(bot)
@@ -447,14 +461,15 @@ function X.ConsiderSnowball()
 			end
 		end
 
-		if strongestTarget ~= nil
+		if strongestTarget ~= nil and J.IsValid(strongestTarget)
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(strongestTarget, 1200, true, BOT_MODE_NONE)
-            nInRangeEnemy = J.GetNearbyHeroes(strongestTarget, 1200, false, BOT_MODE_NONE)
+            local nInRangeAlly = J.GetAlliesNearLoc(strongestTarget:GetLocation(), 1200)
+            nInRangeEnemy = J.GetEnemiesNearLoc(strongestTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
+                bot.snowballHeroRetreat = false
                 return BOT_ACTION_DESIRE_HIGH, strongestTarget
             end
 		end
@@ -470,6 +485,7 @@ function X.ConsiderSnowball()
         if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeEnemy > #nInRangeAlly
         then
+            local hAncient = GetAncient(GetTeam())
             for _, enemyHero in pairs(nInRangeEnemy)
             do
                 if J.IsValidHero(enemyHero)
@@ -479,14 +495,16 @@ function X.ConsiderSnowball()
                 and bot:WasRecentlyDamagedByHero(enemyHero, 1.5)
                 and not J.IsSuspiciousIllusion(enemyHero)
                 and not J.IsDisabled(enemyHero)
+                and hAncient ~= nil
                 then
+                    local vAncientLoc = hAncient:GetLocation()
                     local nCreeps = bot:GetNearbyCreeps(nCastRange, true)
                     for _, creep in pairs(nCreeps)
                     do
                         if J.IsValid(creep)
-                        and GetUnitToLocationDistance(creep, GetAncient(GetTeam()):GetLocation()) < GetUnitToLocationDistance(bot, GetAncient(GetTeam()):GetLocation())
+                        and GetUnitToLocationDistance(creep, vAncientLoc) < GetUnitToLocationDistance(bot, vAncientLoc)
                         and GetUnitToUnitDistance(bot, creep) > nCastRange / 2
-                        and dist > GetUnitToUnitDistance(bot, creep)
+                        and dist < GetUnitToUnitDistance(bot, creep)
                         then
                             dist = GetUnitToUnitDistance(bot, creep)
                             targetCreep = creep
@@ -497,6 +515,7 @@ function X.ConsiderSnowball()
 
             if targetCreep ~= nil
             then
+                bot.snowballHeroRetreat = false
                 return BOT_ACTION_DESIRE_HIGH, targetCreep
             end
 
@@ -529,6 +548,7 @@ function X.ConsiderSnowball()
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
         then
+            bot.snowballHeroRetreat = false
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
@@ -539,6 +559,7 @@ function X.ConsiderSnowball()
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
         then
+            bot.snowballHeroRetreat = false
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
@@ -577,6 +598,7 @@ function X.ConsiderTagTeam()
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
+        and J.IsValid(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and not J.IsSuspiciousIllusion(botTarget)
         and not J.IsDisabled(botTarget)
@@ -586,8 +608,8 @@ function X.ConsiderTagTeam()
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+            local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+            local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
@@ -673,7 +695,7 @@ function X.ConsiderWalrusPunch()
         local nInRangeAlly = J.GetNearbyHeroes(bot,600, false, BOT_MODE_NONE)
 
         if J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.CanCastOnMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
         and nInRangeAlly ~= nil and #nInRangeAlly >= 2
@@ -704,6 +726,10 @@ function X.ConsiderWalrusKick()
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, WalrusKick:GetCastRange())
+    local nDamage = WalrusKick:GetSpecialValueInt('damage')
+    if nDamage == 0 then nDamage = 550 end
+    local nPushLength = WalrusKick:GetSpecialValueInt('push_length')
+    if nPushLength == 0 then nPushLength = 1200 end
 
     if J.IsRetreating(bot)
     and bot:GetActiveModeDesire() > 0.5
@@ -736,10 +762,25 @@ function X.ConsiderWalrusKick()
         and not botTarget:HasModifier('modifier_legion_commander_duel')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         then
-            local nAllyHeroes = J.GetNearbyHeroes(bot, 1000, false, BOT_MODE_NONE)
-            if nAllyHeroes ~= nil and #nAllyHeroes >= 2
+            if J.CanKillTarget(botTarget, nDamage, DAMAGE_TYPE_MAGICAL)
             then
                 return BOT_ACTION_DESIRE_HIGH, botTarget
+            end
+
+            local vKickEndLoc = GetUnitToUnitDistance(bot, botTarget) > 0
+                and J.VectorTowards(bot:GetLocation(), botTarget:GetLocation(), nPushLength)
+                or J.GetFaceTowardDistanceLocation(bot, nPushLength)
+            local nAlliesNearEnd = J.GetAlliesNearLoc(vKickEndLoc, 600)
+            for _, allyHero in pairs(nAlliesNearEnd)
+            do
+                if allyHero ~= bot
+                and J.IsValidHero(allyHero)
+                and not allyHero:IsIllusion()
+                and bot:IsFacingLocation(allyHero:GetLocation(), 45)
+                and GetUnitToLocationDistance(allyHero, vKickEndLoc) < GetUnitToUnitDistance(botTarget, allyHero)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, botTarget
+                end
             end
         end
     end
