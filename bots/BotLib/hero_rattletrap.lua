@@ -56,11 +56,10 @@ sRoleItemsBuyList['pos_4'] = {
     "item_spirit_vessel",--
     sGlimmerSolarCrest,--
     "item_aghanims_shard",
-    "item_guardian_greaves",-- 
+    "item_guardian_greaves",--
     "item_shivas_guard",--
-    "item_heavens_halberd",--
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_heavens_halberd",--
     "item_moon_shard",
 }
 
@@ -74,16 +73,15 @@ sRoleItemsBuyList['pos_5'] = {
     "item_magic_wand",
     "item_tranquil_boots",
     "item_urn_of_shadows", -- Alternative: item_essence_distiller (if not going spirit_vessel)
-	"item_pipe",
+    "item_pipe",
     "item_force_staff",--
     "item_spirit_vessel",--
     sGlimmerSolarCrest,--
     "item_aghanims_shard",
-    "item_boots_of_bearing",-- 
+    "item_boots_of_bearing",--
+    "item_ultimate_scepter_2",
     "item_shivas_guard",--
     -- "item_heavens_halberd",--
-    "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -96,9 +94,11 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_4']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+    "item_guardian_greaves", "item_wind_lace",
+    "item_spirit_vessel", "item_magic_wand",
+    "item_glimmer_cape", "item_magic_wand",
+    "item_solar_crest", "item_magic_wand",
+    "item_pipe", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -196,6 +196,14 @@ function X.ConsiderBatteryAssault()
     end
 
 	local nRadius    = BatteryAssault:GetSpecialValueInt('radius')
+	if bot:HasModifier('modifier_rattletrap_overclocking')
+	then
+		local nOverclockRadius = BatteryAssault:GetSpecialValueInt('overclocking_radius')
+		if nOverclockRadius ~= nil and nOverclockRadius > 0
+		then
+			nRadius = nOverclockRadius
+		end
+	end
 
     local nAllyHeroes = J.GetNearbyHeroes(bot,nRadius, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
@@ -288,7 +296,7 @@ function X.ConsiderBatteryAssault()
 
     if J.IsDoingTormentor(bot)
 	then
-		if J.IsRoshan(botTarget)
+		if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and J.IsAttacking(bot)
 		then
@@ -306,6 +314,14 @@ function X.ConsiderPowerCogs()
 	end
 
 	local nRadius = PowerCogs:GetSpecialValueInt('cogs_radius')
+	if bot:HasModifier('modifier_rattletrap_overclocking')
+	then
+		local nOverclockRadius = PowerCogs:GetSpecialValueInt('cogs_radius_overclock')
+		if nOverclockRadius ~= nil and nOverclockRadius > 0
+		then
+			nRadius = nOverclockRadius
+		end
+	end
 	local nDuration = PowerCogs:GetSpecialValueFloat('duration')
 
 	if DotaTime() < cogsTime + nDuration
@@ -368,6 +384,7 @@ function X.ConsiderRocketFlare()
 
 	local nCastPoint = RocketFlare:GetCastPoint()
 	local nRadius = RocketFlare:GetSpecialValueInt('radius')
+	local nSpeed = RocketFlare:GetSpecialValueInt('speed')
     local nDamage = RocketFlare:GetSpecialValueInt('damage')
 	local nCastRange = 1600
     local RoshanLocation = J.GetCurrentRoshanLocation()
@@ -386,7 +403,8 @@ function X.ConsiderRocketFlare()
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nCastPoint)
+            local eta = nCastPoint + GetUnitToUnitDistance(bot, enemyHero) / math.max(nSpeed, 1)
+            return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(eta)
         end
     end
 
@@ -421,7 +439,8 @@ function X.ConsiderRocketFlare()
                 then
                     return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
                 else
-                    return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+                    local eta = nCastPoint + GetUnitToUnitDistance(bot, botTarget) / math.max(nSpeed, 1)
+                    return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(eta)
                 end
             end
 		end
@@ -463,7 +482,7 @@ function X.ConsiderRocketFlare()
 		end
 
 		nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
-		if nLocationAoE.count >= 4 and #nEnemyLanecreeps >= 4
+		if nLocationAoE.count >= 4 and nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 4
 		then
 			return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nEnemyLanecreeps)
 		end
@@ -481,7 +500,7 @@ function X.ConsiderRocketFlare()
 
         if GetUnitToLocationDistance(bot, RoshanLocation) > 1600
         and DotaTime() > ScoutRoshanTime + 15
-        and J.GetManaAfter(RocketFlare:GetManaCost()) * bot:GetMana() > (Hookshot ~= nil and not Hookshot:IsNull() and Hookshot:GetManaCost() or 0)
+        and (bot:GetMana() - RocketFlare:GetManaCost()) > (Hookshot ~= nil and not Hookshot:IsNull() and Hookshot:GetManaCost() or 0)
         then
             ScoutRoshanTime = DotaTime()
             return BOT_ACTION_DESIRE_HIGH, RoshanLocation
@@ -490,7 +509,7 @@ function X.ConsiderRocketFlare()
 
     if J.IsDoingTormentor(bot)
 	then
-		if J.IsRoshan(botTarget)
+		if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and J.IsAttacking(bot)
 		then
@@ -503,13 +522,15 @@ end
 
 function X.ConsiderHookshot()
     if not J.CanCastAbility(Hookshot)
+    or bot:IsRooted()
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
     local nCastPoint = Hookshot:GetCastPoint()
 	local nCastRange = J.GetProperCastRange(false, bot, Hookshot:GetCastRange())
-	local nRadius = Hookshot:GetSpecialValueInt('stun_radius')
+	local nRadius = Hookshot:GetSpecialValueInt('latch_radius')
+	if nRadius == nil or nRadius <= 0 then nRadius = 125 end
 	local nSpeed = Hookshot:GetSpecialValueInt('speed')
 
 	if J.IsGoingOnSomeone(bot)
@@ -518,7 +539,7 @@ function X.ConsiderHookshot()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidTarget(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnMagicImmune(enemyHero)
             and J.IsInRange(bot, enemyHero, nCastRange)
             and GetUnitToLocationDistance(enemyHero, J.GetEnemyFountain()) > 1000
             and not J.IsSuspiciousIllusion(enemyHero)
@@ -527,7 +548,7 @@ function X.ConsiderHookshot()
             then
                 local nInRangeAlly = enemyHero:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
                 local nTargetInRangeAlly = enemyHero:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
-                local eta = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+                local eta = (GetUnitToUnitDistance(bot, enemyHero) / math.max(nSpeed, 1)) + nCastPoint
                 local targetLoc = J.GetCorrectLoc(enemyHero, eta)
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
@@ -584,9 +605,9 @@ function X.ConsiderHookshot()
                         and allyHero:DistanceFromFountain() > 1600
                         and bot:DistanceFromFountain() > allyHero:DistanceFromFountain()
                         and GetUnitToUnitDistance(bot, allyHero) > 1200
-                        and not J.IsNotSelf(bot, allyHero)
+                        and J.IsNotSelf(bot, allyHero)
                         then
-                            local eta = (GetUnitToUnitDistance(bot, allyHero) / nSpeed) + nCastPoint
+                            local eta = (GetUnitToUnitDistance(bot, allyHero) / math.max(nSpeed, 1)) + nCastPoint
                             local targetLoc = J.GetCorrectLoc(allyHero, eta)
 
                             if not J.IsUnitBetweenMeAndLocation(bot, allyHero, targetLoc, nRadius)
@@ -611,6 +632,7 @@ function X.ConsiderHookshot()
 
 			if campDist < targetLoc
 			and GetUnitToLocationDistance(bot, camp.location) > 700
+			and GetUnitToLocationDistance(bot, camp.location) <= nCastRange
 			then
 				if not J.IsUnitBetweenMeAndLocation(bot, bot, camp.location, nRadius)
                 and not J.IsLocationInChrono(camp.location)
@@ -669,7 +691,20 @@ function X.ConsiderOverclocking()
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
 
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
-        and J.IsAttacking(bot)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
+    if J.IsGoingOnSomeone(bot)
+    then
+        local nHookshotRange = (Hookshot ~= nil and not Hookshot:IsNull() and Hookshot:IsTrained())
+            and J.GetProperCastRange(false, bot, Hookshot:GetCastRange())
+            or 2000
+
+        if J.IsValidTarget(botTarget)
+        and J.IsInRange(bot, botTarget, nHookshotRange)
+        and not J.IsSuspiciousIllusion(botTarget)
         then
             return BOT_ACTION_DESIRE_HIGH
         end
