@@ -149,16 +149,12 @@ modifier_slark_shadow_dance_visual
 
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
-local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 local abilityAS = bot:GetAbilityByName( sAbilityList[4] )
-local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local talent6 = bot:GetAbilityByName( sTalentList[6] )
 local SaltwaterShiv = bot:GetAbilityByName('slark_saltwater_shiv')
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
-local castEDesire, castETarget
 local castRDesire, castRTarget
 local castASDesire, castASTarget
 local SaltwaterShivDesire, SaltwaterShivTarget
@@ -171,14 +167,11 @@ function X.SkillsComplement()
 
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
-	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	abilityAS = bot:GetAbilityByName( sAbilityList[4] )
-	talent2 = bot:GetAbilityByName( sTalentList[2] )
-	talent6 = bot:GetAbilityByName( sTalentList[6] )
 	SaltwaterShiv = bot:GetAbilityByName('slark_saltwater_shiv')
 
-	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
+	if J.CanNotUseAbility( bot ) then return end
 
 	nKeepMana = 400
 	aetherRange = 0
