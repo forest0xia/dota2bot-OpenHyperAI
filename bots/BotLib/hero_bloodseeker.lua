@@ -60,12 +60,12 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_mjollnir",--
 	"item_aghanims_shard",
 	"item_basher",
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
 	"item_butterfly",--
 	"item_abyssal_blade",--
-	"item_travel_boots",
 	"item_travel_boots_2",--
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -86,12 +86,12 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_mjollnir",--
 	"item_aghanims_shard",
 	"item_basher",
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
 	"item_sheepstick",--
 	"item_abyssal_blade",--
-	"item_travel_boots",
 	"item_travel_boots_2",--
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -108,12 +108,12 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_heavens_halberd",--
 	nUtility,--
 	"item_aghanims_shard",
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
 	"item_basher",
 	"item_abyssal_blade",--
-	"item_travel_boots",
 	"item_travel_boots_2",--
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
@@ -124,11 +124,23 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
+	"item_maelstrom",
+	"item_quelling_blade",
+
+	"item_maelstrom",
+	"item_bottle",
+
+	"item_yasha",
+	"item_wraith_band",
+
 	"item_black_king_bar",
 	"item_quelling_blade",
 
 	"item_black_king_bar",
 	"item_bottle",
+
+	"item_black_king_bar",
+	"item_magic_wand",
 
 	"item_sange_and_yasha",
 	"item_wraith_band",
@@ -136,8 +148,14 @@ X['sSellList'] = {
 	"item_mjollnir",
 	"item_wraith_band",
 
+	"item_mjollnir",
+	"item_magic_wand",
+
 	"item_heavens_halberd",
 	"item_wraith_band",
+
+	"item_heavens_halberd",
+	"item_magic_wand",
 
 	"item_abyssal_blade",
 	"item_magic_wand",
