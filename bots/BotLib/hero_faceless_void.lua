@@ -9,10 +9,10 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},  -- +125 Chronosphere AoE (or {10, 0} +20% Backtrack)
-						['t20'] = {10, 0},  -- +80 Attack Speed during Chronosphere
-						['t15'] = {10, 0},  -- +35 Time Lock Damage
-						['t10'] = {0, 10},  -- +0.5s Time Walk Backtrack Duration
+						['t25'] = {10, 0}, -- [8] +125 Chronosphere AoE (use {0, 10} for [7] +20% Backtrack Chance)
+						['t20'] = {0, 10}, -- [5] +80 Attack Speed during Chronosphere
+						['t15'] = {0, 10}, -- [3] +35 Time Lock Damage
+						['t10'] = {10, 0}, -- [2] +0.5s Time Walk Backtrack Duration
 }
 
 local tAllAbilityBuildList = {
@@ -554,10 +554,15 @@ local CHRONO_OFFSET_DIRS = {
 	{ -0.7071, -0.7071 },
 }
 
-local function FindSafeChronoLocation(vCenter, nRadius, nCastRange, nEnemyCount)
+local function FindSafeChronoLocation(vCenter, nRadius, nCastRange, nEnemyCount, hRequiredTarget)
 	if vCenter == nil then return nil end
 
 	local function isValidDomeLoc(vLoc)
+		if hRequiredTarget ~= nil
+		and GetUnitToLocationDistance(hRequiredTarget, vLoc) > nRadius - 40
+		then
+			return false
+		end
 		return not J.IsLocationInChrono(vLoc)
 			and not J.IsLocationInBlackHole(vLoc)
 			and not J.IsLocationInArena(vLoc, nRadius)
@@ -780,7 +785,7 @@ function X.ConsiderChronosphere()
 				and nOtherAllies <= 2
 				then
 					local loc = J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
-					local safeLoc = FindSafeChronoLocation(loc, nRadius, nCastRange, 1)
+					local safeLoc = FindSafeChronoLocation(loc, nRadius, nCastRange, 1, botTarget)
 
 					if safeLoc ~= nil
 					and J.CanKillTarget(botTarget, EstimateChronoDamage(botTarget, safeLoc, nRadius, nDuration), DAMAGE_TYPE_PURE)
