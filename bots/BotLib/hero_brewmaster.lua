@@ -24,9 +24,6 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 local sRoleItemsBuyList = {}
 
-local sUtility = {"item_crimson_guard", "item_pipe"} --, "item_lotus_orb"}
-local sCrimsonPipeLotus = sUtility[RandomInt(1, #sUtility)]
-
 sRoleItemsBuyList['pos_1'] = {
 	"item_bristleback_outfit",
     "item_hand_of_midas",
@@ -68,18 +65,18 @@ sRoleItemsBuyList['pos_3'] = {
     "item_quelling_blade",
 
     "item_magic_wand",
-    "item_double_bracer",
-    "item_boots",
-    "item_radiance",--
-    "item_pipe",--
+    "item_bracer",
+    "item_phase_boots",
+    "item_vladmir",--
+    "item_ultimate_scepter",
     "item_black_king_bar",--
-    sCrimsonPipeLotus,--
+    "item_assault",--
     "item_aghanims_shard",
-    "item_travel_boots",
     "item_shivas_guard",--
+    "item_ultimate_scepter_2",
+    "item_refresher",--
     "item_moon_shard",
     "item_travel_boots_2",--
-    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_4'] = {
@@ -102,10 +99,10 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_hand_of_midas",
 	"item_mekansm",
 	"item_glimmer_cape",--
+	"item_guardian_greaves",--
 	"item_pipe",--
     "item_aghanims_shard",
 	"item_assault",--
-	"item_heavens_halberd",--
     "item_shivas_guard",--
     "item_refresher",--
     "item_ultimate_scepter_2",
@@ -115,17 +112,56 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_ultimate_scepter",
+	"item_quelling_blade",
+
+	"item_radiance",
+	"item_quelling_blade",
+
 	"item_heavens_halberd",
 	"item_quelling_blade",
 
 	"item_assault",
 	"item_quelling_blade",
 
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_assault",
+	"item_magic_wand",
+
 	"item_abyssal_blade",
 	"item_magic_wand",
 
 	"item_assault",
-	"item_ancient_janggo",
+	"item_bracer",
+
+	"item_black_king_bar",
+	"item_bracer",
+
+	"item_shivas_guard",
+	"item_bracer",
+
+	"item_shivas_guard",
+	"item_hand_of_midas",
+
+	"item_abyssal_blade",
+	"item_hand_of_midas",
+
+	"item_assault",
+	"item_urn_of_shadows",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
+	"item_travel_boots",
+	"item_power_treads",
+
+	"item_travel_boots_2",
+	"item_phase_boots",
+
+	"item_travel_boots_2",
+	"item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -144,14 +180,12 @@ end
 local ThunderClap       = bot:GetAbilityByName('brewmaster_thunder_clap')
 local CinderBrew        = bot:GetAbilityByName('brewmaster_cinder_brew')
 local DrunkenBrawler    = bot:GetAbilityByName('brewmaster_drunken_brawler')
-local PrimalCompanion   = bot:GetAbilityByName('brewmaster_primal_companion')
 local PrimalSplit       = bot:GetAbilityByName('brewmaster_primal_split')
 local LiquidCourage     = bot:GetAbilityByName('brewmaster_liquid_courage')
 
 local ThunderClapDesire
 local CinderBrewDesire, CinderBrewLocation
-local DrunkenBrawlerDesire, ActionType
-local PrimalCompanionDesire
+local DrunkenBrawlerDesire, DrunkenBrawlerState
 local PrimalSplitDesire
 local LiquidCourageDesire, LiquidCourageTarget
 
@@ -164,7 +198,6 @@ function X.SkillsComplement()
 	ThunderClap = bot:GetAbilityByName('brewmaster_thunder_clap')
 	CinderBrew = bot:GetAbilityByName('brewmaster_cinder_brew')
 	DrunkenBrawler = bot:GetAbilityByName('brewmaster_drunken_brawler')
-	PrimalCompanion = bot:GetAbilityByName('brewmaster_primal_companion')
 	PrimalSplit = bot:GetAbilityByName('brewmaster_primal_split')
 	LiquidCourage = bot:GetAbilityByName('brewmaster_liquid_courage')
 
@@ -191,26 +224,31 @@ function X.SkillsComplement()
         return
     end
 
-    DrunkenBrawlerDesire, State = X.ConsiderDrunkenBrawler()
+    DrunkenBrawlerDesire, DrunkenBrawlerState = X.ConsiderDrunkenBrawler()
     if DrunkenBrawlerDesire > 0
     then
-        if drunkenBrawlerState ~= State then
+        local currentStance = drunkenBrawlerState
+        if bot:HasModifier('modifier_brewmaster_drunken_brawler_earth') then
+            currentStance = 1
+        elseif bot:HasModifier('modifier_brewmaster_drunken_brawler_storm') then
+            currentStance = 2
+        elseif bot:HasModifier('modifier_brewmaster_drunken_brawler_fire') then
+            currentStance = 3
+        end
+
+        if currentStance ~= DrunkenBrawlerState then
             bot:Action_UseAbility(DrunkenBrawler)
-            drunkenBrawlerState = (drunkenBrawlerState % 3) + 1
+            drunkenBrawlerState = (currentStance % 3) + 1
+            return
+        else
+            drunkenBrawlerState = currentStance
         end
     end
-    
+
     LiquidCourageDesire, LiquidCourageTarget = X.ConsiderLiquidCourage()
     if LiquidCourageDesire > 0 then
         J.SetQueuePtToINT(bot, false)
-        bot:ActionQueue_UseAbilityOnLocation(LiquidCourage, LiquidCourageTarget)
-        return
-    end
-
-    PrimalCompanionDesire = X.ConsiderPrimalCompanion()
-    if PrimalCompanionDesire > 0
-    then
-        bot:Action_UseAbility(PrimalSplit)
+        bot:ActionQueue_UseAbilityOnEntity(LiquidCourage, LiquidCourageTarget)
         return
     end
 end
@@ -548,74 +586,54 @@ function X.ConsiderDrunkenBrawler()
 end
 
 function X.ConsiderLiquidCourage()
-    if not J.CanCastAbility(LiquidCourage) then
+    if not J.HasAghanimsShard(bot)
+    or not J.CanCastAbility(LiquidCourage)
+    then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nCastRange = LiquidCourage:GetCastRange()
+    local nRawCastRange = LiquidCourage:GetCastRange()
+    if nRawCastRange == nil or nRawCastRange <= 0 then
+        nRawCastRange = 600
+    end
+    local nCastRange = J.GetProperCastRange(false, bot, nRawCastRange)
+    if nCastRange <= 0 then
+        nCastRange = 600
+    end
+    local nAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
 
-    for _, allyHero in pairs(nAllyHeroes) do
-        if  J.IsValidHero(allyHero)
-        and J.IsInRange(bot, allyHero, nCastRange)
-        and not allyHero:IsIllusion()
-        and not allyHero:IsChanneling()
-        and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-        and not J.IsAttacking(allyHero)
-        and J.IsRunning(allyHero)
-        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+    if not bot:IsChanneling()
+    and not bot:HasModifier('modifier_necrolyte_reapers_scythe')
+    and bot:WasRecentlyDamagedByAnyHero(2.0)
+    then
+        if (J.IsGoingOnSomeone(bot) and J.GetHP(bot) < 0.75)
+        or (J.IsRetreating(bot) and J.GetHP(bot) < 0.75)
         then
-            if (J.IsGoingOnSomeone(allyHero))
-            or (J.IsRetreating(allyHero) and J.GetHP(allyHero) < 0.75)
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
+    end
+
+    if nAllyHeroes ~= nil then
+        for _, allyHero in pairs(nAllyHeroes) do
+            if J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and J.IsInRange(bot, allyHero, nCastRange)
+            and not allyHero:IsIllusion()
+            and not allyHero:IsChanneling()
+            and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            and allyHero:WasRecentlyDamagedByAnyHero(2.0)
             then
-                return BOT_ACTION_DESIRE_HIGH, allyHero
+                if (J.IsGoingOnSomeone(allyHero) and J.GetHP(allyHero) < 0.75)
+                or (J.IsRetreating(allyHero) and J.GetHP(allyHero) < 0.75)
+                or (J.GetHP(allyHero) < 0.5)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, allyHero
+                end
             end
         end
     end
 
     return BOT_ACTION_DESIRE_NONE, nil
-end
-
-function X.ConsiderPrimalCompanion()
-    if not bot:HasScepter()
-    or not J.CanCastAbility(PrimalCompanion)
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    local _, PrimalSplit = J.HasAbility(bot, 'brewmaster_primal_split')
-    local nAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
-    local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
-    local botTarget = J.GetProperTarget(bot)
-
-    if PrimalSplit ~= nil and (J.CanCastAbility(PrimalSplit) or PrimalSplit:GetCooldownTimeRemaining() < 5)
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-	if J.IsInTeamFight(bot, 1200)
-	then
-        if nEnemyHeroes ~= nil and #nEnemyHeroes >= 2
-        then
-			return BOT_ACTION_DESIRE_HIGH
-        end
-	end
-
-    if J.IsGoingOnSomeone(bot)
-	then
-		if J.IsValidTarget(botTarget)
-        and not botTarget:IsAttackImmune()
-        and J.IsInRange(bot, botTarget, 600)
-        and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
-        and not J.IsMeepoClone(botTarget)
-        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-        and not J.IsLocationInChrono(botTarget:GetLocation())
-		then
-            return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-    return BOT_ACTION_DESIRE_NONE
 end
 
 function X.ConsiderPrimalSplit()
@@ -628,14 +646,9 @@ function X.ConsiderPrimalSplit()
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
     local botTarget = J.GetProperTarget(bot)
 
-    if nAllyHeroes ~= nil and #nAllyHeroes == 0
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    if J.GetHP(bot) < 0.33
+    if J.GetHP(bot) < 0.35
+    and bot:WasRecentlyDamagedByAnyHero(2.0)
     and nEnemyHeroes ~= nil and #nEnemyHeroes >= 2
-    and nAllyHeroes ~= nil and #nAllyHeroes == 0
     then
         return BOT_ACTION_DESIRE_HIGH
     end
