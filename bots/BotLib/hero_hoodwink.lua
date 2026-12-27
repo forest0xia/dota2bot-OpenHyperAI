@@ -99,8 +99,14 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_consecrated_wraps", "item_magic_wand",
-	"item_sheepstick", "item_blight_stone",
+	"item_consecrated_wraps",
+	"item_magic_wand",
+
+	"item_mjollnir",
+	"item_blight_stone",
+
+	"item_hurricane_pike",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
