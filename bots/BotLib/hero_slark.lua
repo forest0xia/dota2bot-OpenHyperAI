@@ -34,25 +34,19 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	
 	"item_melee_carry_outfit",
---	"item_wraith_band",
 	"item_diffusal_blade",
-	"item_yasha",
-	"item_broadsword",
-	"item_blitz_knuckles",
-	"item_invis_sword",
-	"item_sange_and_yasha",--
+	"item_ultimate_scepter",
 	"item_aghanims_shard",
 	"item_black_king_bar",--
+	"item_skadi",--
+	"item_disperser",--
+	"item_basher",
 	"item_travel_boots",
-	"item_abyssal_blade",--
-	"item_silver_edge",--
-    "item_disperser",--
-	"item_ultimate_scepter",
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_abyssal_blade",--
 	"item_butterfly",--
+	"item_moon_shard",
 	"item_travel_boots_2",--
 }
 
@@ -67,19 +61,18 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_wraith_band",
 	"item_power_treads",
 	"item_diffusal_blade",
-	"item_echo_sabre",
 	"item_ultimate_scepter",
 	"item_aghanims_shard",
 	"item_black_king_bar",--
 	"item_skadi",--
-	"item_basher",
 	"item_disperser",--
-	"item_abyssal_blade",--
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
 	"item_orchid",
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_bloodthorn",--
 	"item_nullifier",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
@@ -91,10 +84,8 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_ultimate_scepter",
+	"item_wraith_band",
 }
 
 
@@ -260,6 +251,7 @@ function X.ConsiderSaltwaterShiv()
 	if J.IsGoingOnSomeone(bot) then
 		if  J.IsValidHero(botTarget)
 		and J.CanBeAttacked(botTarget)
+		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, bot:GetAttackRange() + 200)
 		and not J.IsSuspiciousIllusion(botTarget)
 		then
@@ -281,7 +273,8 @@ function X.ConsiderQ()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = 0
-	local nDelay = abilityQ:GetSpecialValueInt( 'delay' )
+	local nDelay = abilityQ:GetSpecialValueFloat( 'delay' )
+	if nDelay == nil or nDelay <= 0 then nDelay = 1.5 end
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nRadius )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( 800 )
@@ -298,7 +291,7 @@ function X.ConsiderQ()
 		for _, npcEnemy in pairs( nInBonusEnemyList )
 		do 
 			if J.IsValidHero( npcEnemy )
-				and J.CanCastOnMagicImmune( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
 			then
 				local enemyLocation = npcEnemy:GetExtrapolatedLocation( nDelay )
 				if J.GetLocationToLocationDistance( vCastLocation, enemyLocation ) < nRadius - 30
@@ -365,7 +358,7 @@ function X.ConsiderQ()
 		if ( #laneCreepList >= 4 or ( #laneCreepList >= 3 and nMP > 0.82 ) )
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
-			hCastTarget = creep
+			hCastTarget = laneCreepList[1]
 			sCastMotive = 'Q-带线AOE'..(#laneCreepList)
 			return BOT_ACTION_DESIRE_HIGH, sCastMotive
 		end
@@ -482,7 +475,8 @@ function X.ConsiderAS()
 
 	local nSkillLV = abilityAS:GetLevel()
 	local nCastRange = abilityAS:GetCastRange()
-	local nRadius = 300
+	local nRadius = abilityAS:GetSpecialValueInt( 'radius' )
+	if nRadius == nil or nRadius <= 0 then nRadius = 225 end
 	local nCastPoint = abilityAS:GetCastPoint()
 	local nManaCost = abilityAS:GetManaCost()
 	local nDamage = 0
