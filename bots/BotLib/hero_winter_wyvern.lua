@@ -57,7 +57,6 @@ sRoleItemsBuyList['pos_5'] = {
 
     "item_magic_wand",
     "item_boots",
-    "item_pipe",
     "item_tranquil_boots",
     "item_boots_of_bearing",--
 	"item_glimmer_cape",--
@@ -117,12 +116,9 @@ sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
-	"item_skadi",--
-    "item_witch_blade",
+	"item_aether_lens", "item_magic_wand",
+	"item_lotus_orb", "item_magic_wand",
+	"item_skadi", "item_witch_blade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -258,7 +254,7 @@ function X.ConsiderArcticBurn()
         end
 	else
 		if J.IsStuck(bot)
-        and not ArcticBurn:GetToggleState() == false
+        and ArcticBurn:GetToggleState() == false
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -355,13 +351,12 @@ function X.ConsiderSplinterBlast()
 	local nRadius = SplinterBlast:GetSpecialValueInt('split_radius')
     local nManaCost = SplinterBlast:GetManaCost()
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, math.min(1600, nCastRange + nRadius), true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
-        and not J.IsInRange(bot, enemyHero, nCastRange)
         and not J.IsSuspiciousIllusion(enemyHero)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
         and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -369,13 +364,17 @@ function X.ConsiderSplinterBlast()
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            local nTargetInRangeCreeps = enemyHero:GetNearbyCreeps(nRadius, true)
-            for _, creep in pairs(nTargetInRangeCreeps)
-            do
-                if J.IsValid(creep)
-                and J.CanCastOnNonMagicImmune(creep)
-                then
-                    return BOT_ACTION_DESIRE_HIGH, creep
+            local nTargetInRangeCreeps = enemyHero:GetNearbyCreeps(nRadius, false)
+            if nTargetInRangeCreeps ~= nil
+            then
+                for _, creep in pairs(nTargetInRangeCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.CanCastOnNonMagicImmune(creep)
+                    and J.IsInRange(bot, creep, nCastRange)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
                 end
             end
 
@@ -384,6 +383,7 @@ function X.ConsiderSplinterBlast()
             do
                 if J.IsValidHero(enemyHero2)
                 and J.CanCastOnNonMagicImmune(enemyHero2)
+                and J.IsInRange(bot, enemyHero2, nCastRange)
                 and J.IsNotSelf(enemyHero, enemyHero2)
                 then
                     return BOT_ACTION_DESIRE_HIGH, enemyHero2
@@ -408,13 +408,17 @@ function X.ConsiderSplinterBlast()
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
-                local nTargetInRangeCreeps = botTarget:GetNearbyCreeps(nRadius, true)
-                for _, creep in pairs(nTargetInRangeCreeps)
-                do
-                    if J.IsValid(creep)
-                    and J.CanCastOnNonMagicImmune(creep)
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, creep
+                local nTargetInRangeCreeps = botTarget:GetNearbyCreeps(nRadius, false)
+                if nTargetInRangeCreeps ~= nil
+                then
+                    for _, creep in pairs(nTargetInRangeCreeps)
+                    do
+                        if J.IsValid(creep)
+                        and J.CanCastOnNonMagicImmune(creep)
+                        and J.IsInRange(bot, creep, nCastRange)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep
+                        end
                     end
                 end
 
@@ -423,6 +427,7 @@ function X.ConsiderSplinterBlast()
                 do
                     if J.IsValidHero(enemyHero)
                     and J.CanCastOnNonMagicImmune(enemyHero)
+                    and J.IsInRange(bot, enemyHero, nCastRange)
                     and J.IsNotSelf(botTarget, enemyHero)
                     then
                         return BOT_ACTION_DESIRE_HIGH, enemyHero
@@ -451,13 +456,17 @@ function X.ConsiderSplinterBlast()
                 and ((#nTargetInRangeAlly > #nInRangeAlly)
                     or bot:WasRecentlyDamagedByAnyHero(2))
                 then
-                    local nTargetInRangeCreeps = enemyHero:GetNearbyCreeps(nRadius, true)
-                    for _, creep in pairs(nTargetInRangeCreeps)
-                    do
-                        if J.IsValid(creep)
-                        and J.CanCastOnNonMagicImmune(creep)
-                        then
-                            return BOT_ACTION_DESIRE_HIGH, creep
+                    local nTargetInRangeCreeps = enemyHero:GetNearbyCreeps(nRadius, false)
+                    if nTargetInRangeCreeps ~= nil
+                    then
+                        for _, creep in pairs(nTargetInRangeCreeps)
+                        do
+                            if J.IsValid(creep)
+                            and J.CanCastOnNonMagicImmune(creep)
+                            and J.IsInRange(bot, creep, nCastRange)
+                            then
+                                return BOT_ACTION_DESIRE_HIGH, creep
+                            end
                         end
                     end
 
@@ -466,6 +475,7 @@ function X.ConsiderSplinterBlast()
                     do
                         if J.IsValidHero(enemyHero2)
                         and J.CanCastOnNonMagicImmune(enemyHero2)
+                        and J.IsInRange(bot, enemyHero2, nCastRange)
                         and J.IsNotSelf(enemyHero, enemyHero2)
                         then
                             return BOT_ACTION_DESIRE_HIGH, enemyHero2
@@ -585,13 +595,17 @@ function X.ConsiderSplinterBlast()
                     and (J.IsChasingTarget(enemyHero, allyHero) or enemyHero:GetAttackTarget() == allyHero)
                     and not J.IsSuspiciousIllusion(allyHero)
                     then
-                        local nTargetInRangeCreeps = enemyHero:GetNearbyCreeps(nRadius, true)
-                        for _, creep in pairs(nTargetInRangeCreeps)
-                        do
-                            if J.IsValid(creep)
-                            and J.CanCastOnNonMagicImmune(creep)
-                            then
-                                return BOT_ACTION_DESIRE_HIGH, creep
+                        local nTargetInRangeCreeps = enemyHero:GetNearbyCreeps(nRadius, false)
+                        if nTargetInRangeCreeps ~= nil
+                        then
+                            for _, creep in pairs(nTargetInRangeCreeps)
+                            do
+                                if J.IsValid(creep)
+                                and J.CanCastOnNonMagicImmune(creep)
+                                and J.IsInRange(bot, creep, nCastRange)
+                                then
+                                    return BOT_ACTION_DESIRE_HIGH, creep
+                                end
                             end
                         end
 
@@ -600,6 +614,7 @@ function X.ConsiderSplinterBlast()
                         do
                             if J.IsValidHero(enemyHero2)
                             and J.CanCastOnNonMagicImmune(enemyHero2)
+                            and J.IsInRange(bot, enemyHero2, nCastRange)
                             and J.IsNotSelf(enemyHero, enemyHero2)
                             then
                                 return BOT_ACTION_DESIRE_HIGH, enemyHero2
@@ -621,9 +636,6 @@ function X.ConsiderColdEmbrace()
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, ColdEmbrace:GetCastRange())
-    local nDuration = ColdEmbrace:GetSpecialValueFloat('duration')
-    local nBaseHealPerSec = ColdEmbrace:GetSpecialValueInt('heal_additive')
-    local nMaxHPHealPercentage = ColdEmbrace:GetSpecialValueInt('heal_percentage') / 100
 
     local nAllyHeroes = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
@@ -706,7 +718,7 @@ function X.ConsiderColdEmbrace()
             and J.GetHP(bot) < 0.25
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
-            and not not enemyHero:HasModifier('modifier_fountain_aura_buff')
+            and not bot:HasModifier('modifier_fountain_aura_buff')
             then
                 local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
                 local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
@@ -728,7 +740,7 @@ function X.ConsiderColdEmbrace()
         and not J.IsSuspiciousIllusion(allyHero)
         and not J.IsInEtherealForm(allyHero)
         and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-        and not not allyHero:HasModifier('modifier_fountain_aura_buff')
+        and not allyHero:HasModifier('modifier_fountain_aura_buff')
         then
             return BOT_ACTION_DESIRE_HIGH, allyHero
         end
@@ -762,6 +774,7 @@ function X.ConsiderColdEmbrace()
     end
 
     if J.GetHP(bot) < 0.2
+    and not bot:HasModifier('modifier_fountain_aura_buff')
     then
         return BOT_ACTION_DESIRE_HIGH, bot
     end
@@ -787,11 +800,12 @@ function X.ConsiderWintersCurse()
         then
             local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1000)
             if nInRangeAlly ~= nil and #nInRangeAlly <= #realEnemyCount then
-                local nWeakestEnemyHero = J.GetAttackableWeakestUnit( bot, nCastRange + 200, true, true )
+                local nWeakestEnemyHero = J.GetAttackableWeakestUnit( bot, nCastRange, true, true )
                 if nWeakestEnemyHero ~= nil then
                     local nInRangeAlly = J.GetNearbyHeroes(nWeakestEnemyHero, 400, true, BOT_MODE_NONE)
                     if nInRangeAlly == nil or #nInRangeAlly <= 0 then
                         if J.IsValidHero(nWeakestEnemyHero)
+                        and J.CanCastOnTargetAdvanced(nWeakestEnemyHero)
                         and J.GetHP(nWeakestEnemyHero) >= 0.5
                         and not J.IsSuspiciousIllusion(nWeakestEnemyHero)
                         and not J.IsDisabled(nWeakestEnemyHero)
@@ -816,6 +830,7 @@ function X.ConsiderWintersCurse()
 			for _, enemyHero in pairs(nInRangeEnemy)
 			do
 				if J.IsValidHero(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
                 and J.IsInRange(bot, enemyHero, nCastRange)
                 and not J.IsSuspiciousIllusion(enemyHero)
                 and not J.IsDisabled(enemyHero)
@@ -853,6 +868,7 @@ function X.ConsiderWintersCurse()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
+            and J.CanCastOnTargetAdvanced(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and J.GetHP(bot) < 0.5
             and not J.IsSuspiciousIllusion(enemyHero)
@@ -885,6 +901,7 @@ function X.ConsiderWintersCurse()
 	do
 		if J.IsValidHero(enemyHero)
         and J.CanCastOnMagicImmune(enemyHero)
+        and J.CanCastOnTargetAdvanced(enemyHero)
         and enemyHero:IsChanneling()
         and not J.IsSuspiciousIllusion(enemyHero)
         and J.GetHP(enemyHero) >= 0.4
