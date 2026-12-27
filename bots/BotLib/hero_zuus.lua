@@ -63,10 +63,10 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_shivas_guard",--
 	"item_cyclone",
 	"item_ultimate_scepter",
-	"item_sheepstick",--
 	"item_wind_waker",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 	"item_octarine_core",--
 }
 
@@ -103,31 +103,33 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
+	"item_refresher",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 	"item_mage_outfit",
 	"item_ancient_janggo",
 	"item_glimmer_cape",--
+	"item_aghanims_shard",
 	"item_pipe",--
 	"item_boots_of_bearing",--
-    "item_ultimate_scepter",
+	"item_ultimate_scepter",
 	"item_cyclone",
 --	"item_wraith_pact",
-	"item_shivas_guard",
-	"item_sheepstick",--
-	'item_wind_waker',
+	"item_shivas_guard",--
+	"item_wind_waker",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_octarine_core",
+	"item_tranquil_boots",
 
 }
 
@@ -150,28 +152,23 @@ function X.MinionThink(hMinionUnit)
 
 end
 
-local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
-local abilityW = bot:GetAbilityByName( sAbilityList[2] )
-local abilityE = bot:GetAbilityByName( sAbilityList[3] )
-local abilityD = bot:GetAbilityByName( sAbilityList[4] )
-local abilityAS = bot:GetAbilityByName( sAbilityList[5] )
-local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-
-local talent5 = bot:GetAbilityByName( sTalentList[5] )
-local talent7 = bot:GetAbilityByName( sTalentList[7] )
-local talent8 = bot:GetAbilityByName( sTalentList[8] )
+local abilityQ = bot:GetAbilityByName( 'zuus_arc_lightning' )
+local abilityW = bot:GetAbilityByName( 'zuus_lightning_bolt' )
+local abilityE = bot:GetAbilityByName( 'zuus_heavenly_jump' )
+local abilityD = bot:GetAbilityByName( 'zuus_cloud' )
+local abilityAS = bot:GetAbilityByName( 'zuus_static_field' )
+local abilityR = bot:GetAbilityByName( 'zuus_thundergods_wrath' )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
 local castW2Desire, castWLocation
 local castDDesire, castDLocation
 local castRDesire
-local castEDesire, castETarget
+local castEDesire
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
-local aetherRange = 0
-local talentDamage = 0
+local nManaPercentage, nHealthPercentage
 
 
 local abilityASBonus = 0
@@ -180,33 +177,30 @@ local abilityASBonus = 0
 function X.SkillsComplement()
 
 
-	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
-	abilityW = bot:GetAbilityByName( sAbilityList[2] )
-	abilityE = bot:GetAbilityByName( sAbilityList[3] )
-	abilityD = bot:GetAbilityByName( sAbilityList[4] )
-	abilityAS = bot:GetAbilityByName( sAbilityList[5] )
-	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent5 = bot:GetAbilityByName( sTalentList[5] )
-	talent7 = bot:GetAbilityByName( sTalentList[7] )
-	talent8 = bot:GetAbilityByName( sTalentList[8] )
+	abilityQ = bot:GetAbilityByName( 'zuus_arc_lightning' )
+	abilityW = bot:GetAbilityByName( 'zuus_lightning_bolt' )
+	abilityE = bot:GetAbilityByName( 'zuus_heavenly_jump' )
+	abilityD = bot:GetAbilityByName( 'zuus_cloud' )
+	abilityAS = bot:GetAbilityByName( 'zuus_static_field' )
+	abilityR = bot:GetAbilityByName( 'zuus_thundergods_wrath' )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
-	aetherRange = 0
-	talentDamage = 0
-	abilityASBonus = 0
+	abilityASBonus = 0.0345
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
-	nManaPercentage = bot:GetMana()/bot:GetMaxMana()
-	nHealthPercentage = bot:GetHealth()/bot:GetMaxHealth()
+	nManaPercentage = nMP
+	nHealthPercentage = nHP
 	hEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 
-	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 200 end
-	if (abilityAS ~= nil and not abilityAS:IsNull() and abilityAS:IsTrained()) then abilityASBonus = 0.09 end
-	if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) then talentDamage = talentDamage + talent8:GetSpecialValueInt( "value" ) end
+	if abilityAS ~= nil and not abilityAS:IsNull() then
+		local nStaticFieldPct = abilityAS:GetSpecialValueFloat( 'damage_health_pct' )
+		if nStaticFieldPct ~= nil and nStaticFieldPct > 0 then
+			abilityASBonus = nStaticFieldPct / 100
+		end
+	end
 
 	castRDesire = X.ConsiderR()
 	if ( castRDesire > 0 )
@@ -224,15 +218,8 @@ function X.SkillsComplement()
 	then
 
 		J.SetQueuePtToINT( bot, true )
-		
-		
-		if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
-		then
-			bot:ActionQueue_UseAbilityOnLocation( abilityW, castWTarget:GetLocation() )
-		else
-			bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
-		end
-		
+
+		bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
 		return
 	end
 
@@ -403,7 +390,7 @@ function X.ConsiderW()
 	local nCastRange = abilityW:GetCastRange()
 	local nCastPoint = abilityW:GetCastPoint()
 	local manaCost = abilityW:GetManaCost()
-	local nDamage = abilityW:GetAbilityDamage() * ( 1 + bot:GetSpellAmp() )
+	local nDamage = abilityW:GetSpecialValueInt( 'damage' ) * ( 1 + bot:GetSpellAmp() )
 
 	if J.IsRetreating( bot ) and bot:WasRecentlyDamagedByAnyHero( 2.0 )
 	then
@@ -444,8 +431,9 @@ function X.ConsiderW2()
 	local nCastRange = abilityW:GetCastRange()
 	local nCastPoint = abilityW:GetCastPoint()
 	local manaCost = abilityW:GetManaCost()
-	local nDamage = abilityW:GetAbilityDamage()
-	local nRadius = 325
+	local nDamage = abilityW:GetSpecialValueInt( 'damage' )
+	local nRadius = abilityW:GetSpecialValueInt( 'spread_aoe' )
+	if nRadius <= 0 then nRadius = 325 end
 
 	local nAllies = J.GetNearbyHeroes(bot, 800, false, BOT_MODE_NONE )
 
@@ -538,6 +526,10 @@ end
 function X.ConsiderD()
 
 	if not bot:HasScepter()
+		or abilityD == nil
+		or abilityD:IsNull()
+		or abilityD:IsHidden()
+		or not abilityD:IsFullyCastable()
 		or not J.CanCastAbility(abilityD)
 		or bot:IsInvisible()
 	then
@@ -587,16 +579,18 @@ function X.ConsiderR()
 	local nCastPoint = abilityR:GetCastPoint()
 	local manaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetSpecialValueInt( 'damage' )
-	
-	if (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) then nDamage = nDamage + talent5:GetSpecialValueInt('value') end
-	
+	local talentWrath = bot:GetAbilityByName( 'special_bonus_unique_zeus_5' )
+	if talentWrath ~= nil and not talentWrath:IsNull() and talentWrath:IsTrained() then
+		nDamage = nDamage + talentWrath:GetSpecialValueInt( 'value' )
+	end
+
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 
 	if J.IsRetreating( bot ) and bot:WasRecentlyDamagedByAnyHero( 2.0 )
 	then
-		if bot:GetRespawnTime() > abilityR:GetCooldown()
-			and nHealthPercentage <= 0.28
+		if J.IsInTeamFight( bot, 1200 )
+			and nHealthPercentage <= 0.25
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -673,7 +667,7 @@ function X.GetRanged( bot, nRadius )
 			if J.IsValid( nTowerTarget )
 				and not nTowerTarget:HasModifier( 'modifier_fountain_glyph' )
 				and J.IsKeyWordUnit( "ranged", nTowerTarget )
-				and GetUnitToUnitDistance( nTowerTarget, bot ) <= 1400
+				and GetUnitToUnitDistance( nTowerTarget, bot ) <= nRadius
 				and not J.IsAllysTarget( nTowerTarget )
 			then
 				return nTowerTarget
@@ -682,14 +676,15 @@ function X.GetRanged( bot, nRadius )
 
 		if nManaPercentage > 0.4 and bot:GetMana() > 400
 		then
-			local nLaneCreeps = bot:GetNearbyLaneCreeps( 990, true )
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nRadius, true )
 			for _, creep in pairs( nLaneCreeps )
 			do
 				if J.IsValid( creep )
 					and J.IsKeyWordUnit( "ranged", creep )
 					and not creep:HasModifier( 'modifier_fountain_glyph' )
 					and not J.IsAllysTarget( creep )
-					and creep:GetHealth() < bot:GetAttackDamage()
+					and ( creep:GetHealth() > bot:GetAttackDamage()
+						or not J.IsInRange( bot, creep, bot:GetAttackRange() ) )
 				then
 					return creep
 				end
@@ -710,14 +705,13 @@ function X.ConsiderE()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nJumpDistance = 450
-	local nSkillLV = abilityE:GetLevel()
-	local nCastRange = 600 + nSkillLV * 100
-	local nCastPoint = abilityE:GetCastPoint()
-	local nManaCost = abilityE:GetManaCost()
+	local nCastRange = abilityE:GetSpecialValueInt( 'range' )
+	if nCastRange <= 0 then
+		nCastRange = 600 + abilityE:GetLevel() * 100
+	end
 
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-	
+
 
 	if J.IsRetreating( bot )
 	then
@@ -732,14 +726,15 @@ function X.ConsiderE()
 			end
 		end
 	end
-	
-	
+
 
 	if J.IsGoingOnSomeone( bot )
 	then
 		local targetHero = J.GetProperTarget( bot )
 		if J.IsValidHero( targetHero )
 			and J.IsInRange( bot, targetHero, nCastRange )
+			and not J.IsInRange( bot, targetHero, 350 )
+			and bot:IsFacingLocation( targetHero:GetLocation(), 45 )
 			and J.CanCastOnNonMagicImmune( targetHero )
 		then
 			return BOT_ACTION_DESIRE_HIGH
