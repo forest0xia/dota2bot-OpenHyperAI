@@ -61,8 +61,8 @@ sRoleItemsBuyList['pos_2'] = {
     "item_disperser",--
     "item_octarine_core",--
     "item_abyssal_blade",--
-    "item_shivas_guard",--
     "item_ultimate_scepter_2",
+    "item_shivas_guard",--
     "item_travel_boots",
     "item_moon_shard",
     "item_overwhelming_blink",--
@@ -84,8 +84,8 @@ sRoleItemsBuyList['pos_3'] = {
     "item_ultimate_scepter",
     "item_octarine_core",--
     "item_disperser",--
-    "item_shivas_guard",--
     "item_ultimate_scepter_2",
+    "item_shivas_guard",--
     "item_travel_boots",
     "item_moon_shard",
     "item_overwhelming_blink",--
@@ -104,9 +104,6 @@ X['sSellList'] = {
 
 	"item_diffusal_blade",
 	"item_quelling_blade",
-
-	"item_ultimate_scepter",
-	"item_magic_wand",
 
 }
 
@@ -129,7 +126,6 @@ end
 
 local Swashbuckle       = bot:GetAbilityByName('pangolier_swashbuckle')
 local ShieldCrash       = bot:GetAbilityByName('pangolier_shield_crash')
--- local LuckyShot         = bot:GetAbilityByName('pangolier_luckyshot')
 local RollUp            = bot:GetAbilityByName('pangolier_rollup')
 local EndRollUp         = bot:GetAbilityByName('pangolier_rollup_stop')
 local RollingThunder    = bot:GetAbilityByName('pangolier_gyroshell')
