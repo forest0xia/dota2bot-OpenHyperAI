@@ -37,9 +37,10 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_assault",            -- Core fighting item #1: Armor + AS + -Armor (synergizes with Q/W & towers)
 	"item_black_king_bar",     -- Latest 3rd major item vs hard disables (dynamically tuned below!)
 	"item_sange_and_yasha",    -- Status resist + MS + EHP quality
-	"item_abyssal_blade",      -- BKB-piercing lockdown + damage block
 	"item_aghanims_shard",     -- Berserk Potion dispel + AS/MS
+	"item_travel_boots",       -- Global presence; bought before 6th permanent item so it lands in main slot
 	"item_moon_shard",
+	"item_abyssal_blade",      -- BKB-piercing lockdown + damage block
 	"item_travel_boots_2",
 }
 
@@ -72,6 +73,12 @@ X['sSellList'] = {
 	"item_abyssal_blade",
 	"item_bracer",
 
+	"item_assault",
+	"item_magic_wand",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
 	"item_sange_and_yasha",
 	"item_magic_wand",
 
@@ -89,6 +96,9 @@ X['sSellList'] = {
 
 	"item_abyssal_blade",
 	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
 
 	"item_travel_boots_2",
 	"item_phase_boots",
@@ -110,7 +120,7 @@ X['bDeafaultItem'] = false
 --   2. Radiance is a FARMING item -> MUST follow with a real fighting item before brawling.
 --   3. Normal/heavy disables -> BKB at latest 3rd major item (after Radiance + Assault/Pipe/Shiva).
 --   4. Low enemy hard disables (e.g. <= 1.2 weight, only silence like Drow) -> BKB can be delayed/skipped
---      while snowballing with Assault -> Moon Shard / SnY / Abyssal!
+--      while snowballing with Assault -> Abyssal / Silver Edge / SnY!
 --   5. Behind or specific threats -> Shiva's Guard / Pipe / Mage Slayer / Silver Edge / SnY / Abyssal.
 --   6. Late game after core build -> item_purchase_generic automatically queues Aghanim's Scepter gifting
 --      to allies & self (4200g/5800g refund for allies who already own Aghs!).
@@ -137,9 +147,21 @@ function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
 
 	local slotCount = 2 -- item_phase_boots (from item_sven_outfit) + item_radiance
 	local added = { item_sven_outfit = true, item_phase_boots = true, item_radiance = true }
-	local function AddUnique(itemName, isConsumable)
+	local preSixthInserted = false
+	local AddUnique
+	local function EnsurePreSixthUpgrades()
+		if preSixthInserted then return end
+		preSixthInserted = true
+		AddUnique("item_aghanims_shard", true)
+		AddUnique("item_travel_boots", true)
+		AddUnique("item_moon_shard", true)
+	end
+	AddUnique = function(itemName, isConsumable)
 		if itemName == nil or added[itemName] then return false end
 		if not isConsumable and slotCount >= 6 then return false end
+		if not isConsumable and slotCount == 5 and not preSixthInserted then
+			EnsurePreSixthUpgrades()
+		end
 		added[itemName] = true
 		build[#build + 1] = itemName
 		if not isConsumable then
@@ -166,8 +188,12 @@ function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
 	if needsEarlyBKB then
 		AddUnique("item_black_king_bar")
 	elseif isAhead and p.hardDisableScore <= 1.2 and p.magicBurstCount <= 1 then
-		-- Big lead + almost zero hard disables (Match 10 style): hyper-aggressive attack speed / lockdown!
-		AddUnique("item_moon_shard", true)
+		-- Big lead + almost zero hard disables (Match 10 style): hyper-aggressive lockdown / break!
+		if p.passiveBreakCount >= 1 then
+			AddUnique("item_silver_edge")
+		else
+			AddUnique("item_abyssal_blade")
+		end
 	elseif p.passiveBreakCount >= 1 then
 		AddUnique("item_silver_edge")
 	else
@@ -197,7 +223,7 @@ function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
 	-- Major Item #5: Reliable BKB-piercing lockdown + melee damage block
 	AddUnique("item_abyssal_blade")
 
-	-- Ensure all 6 permanent slots are filled (e.g. when Moon Shard was taken at #3 and BKB was skipped)
+	-- Ensure all 6 permanent slots are filled before late boot upgrade
 	if slotCount < 6 then
 		AddUnique("item_sange_and_yasha")
 	end
@@ -205,9 +231,8 @@ function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
 		AddUnique("item_shivas_guard")
 	end
 
-	-- Late luxury non-slot upgrades & boot replacement (Aghanim's Scepter gifting begins automatically right after!)
-	AddUnique("item_aghanims_shard", true)
-	AddUnique("item_moon_shard", true)
+	-- Late boot upgrade (upgrades item_travel_boots in-place; Aghanim's Scepter gifting begins automatically right after!)
+	EnsurePreSixthUpgrades()
 	AddUnique("item_travel_boots_2", true)
 
 	return build
