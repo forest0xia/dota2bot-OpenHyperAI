@@ -18,7 +18,7 @@ function X.Think(ownerBot, hMinionUnit)
 	hMinionUnit.cast_desire = X.ConsiderStoneForm(hMinionUnit, StoneForm)
 	if hMinionUnit.cast_desire > 0
 	then
-		hMinionUnit:Action_UseAbilityOnLocation(StoneForm, hMinionUnit:GetLocation())
+		hMinionUnit:Action_UseAbility(StoneForm)
 		return
 	end
 
@@ -88,6 +88,8 @@ function X.ConsiderStoneForm(hMinionUnit, ability)
 
 	local attackTarget = hMinionUnit:GetAttackTarget()
 	if  J.IsValidHero(attackTarget)
+	and J.CanCastOnNonMagicImmune(attackTarget)
+	and J.IsInRange(hMinionUnit, attackTarget, nRadius)
 	and not J.IsSuspiciousIllusion(attackTarget)
 	and not J.IsDisabled(attackTarget)
 	then

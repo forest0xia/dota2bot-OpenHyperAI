@@ -101,6 +101,7 @@ sRoleItemsBuyList['pos_5'] = {
 	'item_glimmer_cape',
 	'item_boots_of_bearing',
 	'item_pipe',
+	"item_aghanims_shard",
 	"item_rod_of_atos",
     "item_gungir",--
 	"item_shivas_guard",
@@ -115,8 +116,11 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_sheepstick",
+	"item_urn_of_shadows",
+
+	"item_wind_waker",
+	"item_glimmer_cape",
 
 }
 
@@ -263,7 +267,7 @@ function X.ConsiderGraveChill()
     then
         if J.IsRoshan(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, 500)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         then
             return BOT_ACTION_DESIRE_HIGH, botTarget
@@ -273,7 +277,7 @@ function X.ConsiderGraveChill()
     if J.IsDoingTormentor(bot)
     then
         if J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, 500)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         then
             return BOT_ACTION_DESIRE_HIGH, botTarget
@@ -290,7 +294,7 @@ function X.ConsiderSoulAssumption()
     end
 
     local Stacks = 0
-	for i = 0, bot:NumModifiers()
+	for i = 0, bot:NumModifiers() - 1
 	do
 		if bot:GetModifierName(i) == 'modifier_visage_soul_assumption'
         then
@@ -348,7 +352,7 @@ function X.ConsiderSoulAssumption()
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
                 and #nInRangeAlly >= #nTargetInRangeAlly
-                and hp < currHP
+                and currHP < hp
                 then
                     hp = currHP
                     target = enemyHero
@@ -367,7 +371,7 @@ function X.ConsiderSoulAssumption()
         if J.IsRoshan(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.CanCastOnTargetAdvanced(botTarget)
-        and J.IsInRange(bot, botTarget, 500)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         and Stacks == nStackLimit
         then
@@ -378,7 +382,7 @@ function X.ConsiderSoulAssumption()
     if J.IsDoingTormentor(bot)
     then
         if J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, 500)
+        and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         and Stacks == nStackLimit
         then
@@ -390,8 +394,7 @@ function X.ConsiderSoulAssumption()
 end
 
 function X.ConsiderGravekeepersCloak()
-    if (GravekeepersCloak ~= nil and not GravekeepersCloak:IsNull() and GravekeepersCloak:IsPassive())
-    or not J.CanCastAbility(GravekeepersCloak)
+    if not J.CanCastAbility(GravekeepersCloak)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -418,7 +421,9 @@ function X.ConsiderSummonFamiliars()
 
 	for _, unit in pairs(GetUnitList(UNIT_LIST_ALLIES))
 	do
-        if string.find(unit:GetUnitName(), 'npc_dota_visage_familiar')
+        if J.IsValid(unit)
+        and unit:GetPlayerID() == bot:GetPlayerID()
+        and string.find(unit:GetUnitName(), 'npc_dota_visage_familiar')
         then
 			nCurrFamiliar = nCurrFamiliar + 1
 		end
@@ -469,8 +474,6 @@ function X.ConsiderSilentAsTheGrave()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
-            and J.CanCastOnTargetAdvanced(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
@@ -482,7 +485,7 @@ function X.ConsiderSilentAsTheGrave()
                 and ((#nTargetInRangeAlly > #nInRangeAlly)
                     or bot:WasRecentlyDamagedByAnyHero(2.5))
                 then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                    return BOT_ACTION_DESIRE_HIGH
                 end
             end
         end
