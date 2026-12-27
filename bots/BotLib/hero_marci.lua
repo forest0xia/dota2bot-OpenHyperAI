@@ -224,7 +224,7 @@ end
 
 function X.ConsiderBodyguard()
     if not J.CanCastAbility(Bodyguard)
-    or bot:HasModifier('modifier_marci_bodyguard_self')
+    or bot:HasModifier('modifier_marci_bodyguarded')
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
@@ -251,7 +251,7 @@ function X.ConsiderBodyguard()
             and not ally:IsIllusion()
             and not J.IsMeepoClone(ally)
             and not ally:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not ally:HasModifier('modifier_marci_bodyguard_ally')
+            and not ally:HasModifier('modifier_marci_bodyguarded')
             and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
             then
                 local allyAttackDamage = ally:GetAttackDamage() * ally:GetAttackSpeed()
