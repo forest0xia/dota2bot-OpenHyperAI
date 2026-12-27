@@ -8,14 +8,14 @@ local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
+						['t25'] = {0, 10},
 						['t20'] = {0, 10},
 						['t15'] = {10, 0},
 						['t10'] = {0, 10},
 }
 
 local tAllAbilityBuildList = {
-						{2,1,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos4,5
+						{1,2,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos4,5
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -33,15 +33,17 @@ sRoleItemsBuyList['pos_4'] = {
     "item_magic_wand",
     "item_arcane_boots",
     "item_glimmer_cape",--
-    "item_force_staff",
-	"item_guardian_greaves",--
-    "item_hurricane_pike",--
-    "item_sheepstick",--
-	"item_shivas_guard",
-    "item_wind_waker",--
+    "item_blink",
     "item_aghanims_shard",
-    "item_moon_shard",
+    "item_ultimate_scepter",
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_cyclone",
+    "item_wind_waker",--
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
+    "item_arcane_blink",--
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -54,16 +56,16 @@ sRoleItemsBuyList['pos_5'] = {
     "item_tranquil_boots",
     "item_glimmer_cape",--
     "item_pavise",
-    "item_force_staff",
-	"item_pipe",--
     "item_solar_crest",--
-    "item_boots_of_bearing",--
-    "item_hurricane_pike",--
-    "item_sheepstick",--
-    -- "item_wind_waker",--
+    "item_blink",
     "item_aghanims_shard",
-    "item_moon_shard",
+    "item_force_staff",--
+    "item_boots_of_bearing",--
+    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
+    "item_arcane_blink",--
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -74,16 +76,17 @@ sRoleItemsBuyList['pos_3'] = {
     "item_magic_wand",
     "item_arcane_boots",
     "item_glimmer_cape",--
-    "item_force_staff",
-    "item_maelstrom",
-	"item_gungir",--
-	"item_shivas_guard",
-    "item_hurricane_pike",--
-    "item_sheepstick",--
-    "item_wind_waker",--
+    "item_blink",
+    "item_rod_of_atos",
+    "item_gungir",--
     "item_aghanims_shard",
-    "item_moon_shard",
+    "item_ultimate_scepter",
+    "item_guardian_greaves",--
+    "item_sheepstick",--
     "item_ultimate_scepter_2",
+    "item_wind_waker",--
+    "item_arcane_blink",--
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -94,13 +97,9 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 
 X['sSellList'] = {
-
-	"item_ultimate_scepter",
-	"item_magic_wand",
-
-	"item_cyclone",
-	"item_magic_wand",
-
+    "item_force_staff",      "item_magic_wand",
+    "item_ultimate_scepter", "item_magic_wand",
+    "item_gungir",           "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -344,25 +343,18 @@ function X.ConsiderThunderStrike()
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
-    if J.IsDoingTormentor(bot)
-    then
-        if  J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
-        then
-            return BOT_ACTION_DESIRE_HIGH, botTarget
-        end
-    end
 
-    local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
-    for _, creep in pairs(nNeutralCreeps)
-    do
-        if J.IsValid(creep)
-        and J.CanBeAttacked(creep)
-        and creep:GetHealth() > nDamage * nStikesCount / 2
-        and creep:GetHealth() <= nDamage * nStikesCount
-        then
-            return BOT_ACTION_DESIRE_HIGH, creep
+    if J.IsFarming(bot) and J.GetMP(bot) > 0.45 then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        for _, creep in pairs(nNeutralCreeps)
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and creep:GetHealth() > nDamage * nStikesCount / 2
+            and creep:GetHealth() <= nDamage * nStikesCount
+            then
+                return BOT_ACTION_DESIRE_HIGH, creep
+            end
         end
     end
 
@@ -389,7 +381,6 @@ function X.ConsiderGlimpse()
             and (nAllyHeroes ~= nil and #nAllyHeroes <= 3 and #nEnemyHeroes <= 2)
             and bot:IsFacingLocation(enemyHero:GetLocation(), 30)
             and enemyHero:IsFacingLocation(J.GetEnemyFountain(), 30)))
-        and J.CanCastOnNonMagicImmune(enemyHero)
         and not J.IsSuspiciousIllusion(enemyHero)
 		then
             if enemyHero:HasModifier('modifier_teleporting')
@@ -476,7 +467,6 @@ function X.ConsiderGlimpse()
 		if J.IsValidHero(enemyHero)
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
-        and not J.IsSuspiciousIllusion(enemyHero)
         and Glimpse:GetLevel() >= 3
 		then
             if J.IsSuspiciousIllusion(enemyHero)
@@ -502,15 +492,15 @@ function X.ConsiderKineticFence()
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
-    local nDuration = KineticFence:GetSpecialValueInt('duration')
-    if not J.CanCastAbility(KineticFence) or DotaTime() < KineticFenceUsedTime + nDuration then
-        return BOT_ACTION_DESIRE_NONE
+    local nDuration = KineticFence:GetSpecialValueFloat('duration')
+    if DotaTime() < KineticFenceUsedTime + nDuration then
+        return BOT_ACTION_DESIRE_NONE, nil
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, KineticFence:GetCastRange())
 	local nCastPoint = KineticFence:GetCastPoint()
 	local nRadius = KineticFence:GetSpecialValueInt('radius')
-    local nDelay = KineticFence:GetSpecialValueInt('formation_time')
+    local nDelay = KineticFence:GetSpecialValueFloat('formation_time')
 
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
@@ -569,7 +559,7 @@ function X.ConsiderKineticFence()
         end
 	end
 
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 function X.ConsiderKineticField()
@@ -581,6 +571,7 @@ function X.ConsiderKineticField()
 	local nCastRange = J.GetProperCastRange(false, bot, KineticField:GetCastRange())
 	local nCastPoint = KineticField:GetCastPoint()
 	local nRadius = KineticField:GetSpecialValueInt('radius')
+	local nFormationTime = KineticField:GetSpecialValueFloat('formation_time')
 
 	if J.IsInTeamFight(bot, 1200)
     and not CanCastKineticStorm()
@@ -597,7 +588,7 @@ function X.ConsiderKineticField()
     if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
+        and J.IsInRange(bot, botTarget, nCastRange + nRadius)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:IsMagicImmune()
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -615,7 +606,7 @@ function X.ConsiderKineticField()
                     then
                         if J.IsInRange(bot, botTarget, nCastRange)
                         then
-                            return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+                            return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint + nFormationTime)
                         end
 
                         if J.IsInRange(bot, botTarget, nCastRange + nRadius)
@@ -632,7 +623,7 @@ function X.ConsiderKineticField()
                         then
                             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
                         else
-                            return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+                            return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint + nFormationTime)
                         end
                     end
 
@@ -747,7 +738,7 @@ end
 function X.ConsiderKineticStorm()
     if CanCastKineticStorm()
     then
-	    local nCastRange = J.GetProperCastRange(false, bot, (KineticField ~= nil and not KineticField:IsNull() and KineticField:GetCastRange() or 0))
+	    local nCastRange = J.GetProperCastRange(false, bot, math.min(KineticField:GetCastRange(), StaticStorm:GetCastRange()))
         local nRadius = (KineticField ~= nil and not KineticField:IsNull() and KineticField:GetSpecialValueInt('radius') or 0)
 
         if J.IsInTeamFight(bot, 1200)
