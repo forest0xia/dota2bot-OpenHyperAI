@@ -70,14 +70,14 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_tank_outfit",
 	"item_echo_sabre",
 	"item_blink",
-	"item_crimson_guard",--
+	"item_desolator",--
 	"item_black_king_bar",--
+	"item_harpoon",--
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_assault",--
 	"item_travel_boots",
 	"item_aghanims_shard",
-	"item_satanic",--
 	"item_overwhelming_blink",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
@@ -91,14 +91,11 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_crimson_guard",
+	"item_desolator",
 	"item_quelling_blade",
 
 	"item_black_king_bar",
 	"item_magic_wand",
-
-	"item_satanic",
-	"item_echo_sabre",
 
 }
 
@@ -180,6 +177,13 @@ function X.SkillsComplement()
         return
     end
 
+    WalrusPunchDesire, WalrusPunchTarget = X.ConsiderWalrusPunch()
+    if WalrusPunchDesire > 0 and J.IsValid(WalrusPunchTarget) and not WalrusPunchTarget:IsAttackImmune()
+    then
+        bot:Action_UseAbilityOnEntity(WalrusPunch, WalrusPunchTarget)
+        return
+    end
+
     SnowballDesire, SnowballTarget = X.ConsiderSnowball()
     if SnowballDesire > 0
     then
@@ -191,13 +195,6 @@ function X.SkillsComplement()
     if WalrusKickDesire > 0
     then
         bot:Action_UseAbilityOnEntity(WalrusKick, WalrusKickTarget)
-        return
-    end
-
-    WalrusPunchDesire, WalrusPunchTarget = X.ConsiderWalrusPunch()
-    if WalrusPunchDesire > 0 and J.IsValid(WalrusPunchTarget) and not WalrusPunchTarget:IsAttackImmune()
-    then
-        bot:Action_UseAbilityOnEntity(WalrusPunch, WalrusPunchTarget)
         return
     end
 end
@@ -213,6 +210,7 @@ function X.ConsiderIceShards()
     local nRadius = IceShards:GetSpecialValueInt('shard_width')
 	local nDamage = IceShards:GetSpecialValueInt('shard_damage')
 	local nSpeed = IceShards:GetSpecialValueInt('shard_speed')
+	if nSpeed <= 0 then nSpeed = 1200 end
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -256,7 +254,6 @@ function X.ConsiderIceShards()
         and J.IsValid(botTarget)
         and J.CanCastOnMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsChasingTarget(bot, botTarget)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_enigma_black_hole_pull')
         and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
@@ -267,7 +264,7 @@ function X.ConsiderIceShards()
             local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
+            and #nInRangeAlly + 1 >= #nInRangeEnemy
             then
                 local eta = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint + 0.35
                 local vLoc = botTarget:GetExtrapolatedLocation(eta)
@@ -279,41 +276,78 @@ function X.ConsiderIceShards()
 		end
 	end
 
-    -- if J.IsRetreating(bot)
-    -- then
-    --     local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
-    --     local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
+    if J.IsRetreating(bot)
+    and not J.IsRealInvisible(bot)
+    then
+        local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
 
-    --     if nInRangeAlly ~= nil and nInRangeEnemy
-    --     and J.IsValidHero(nInRangeEnemy[1])
-    --     and J.IsChasingTarget(nInRangeEnemy[1], bot)
-    --     and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-    --     and not J.IsDisabled(nInRangeEnemy[1])
-    --     and not nInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
-    --     and not nInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
-    --     and not nInRangeEnemy[1]:HasModifier('modifier_legion_commander_duel')
-    --     and not nInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
-    --     then
-    --         local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1200, false, BOT_MODE_NONE)
+        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+        then
+            for _, enemyHero in pairs(nInRangeEnemy)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.IsChasingTarget(enemyHero, bot)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+                and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                and not enemyHero:HasModifier('modifier_legion_commander_duel')
+                and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+                and (bot:WasRecentlyDamagedByAnyHero(2.5) or #nInRangeEnemy > #nInRangeAlly)
+                then
+                    local vLoc = enemyHero:GetExtrapolatedLocation(0.3)
+                    if GetUnitToLocationDistance(bot, vLoc) > nCastRange then
+                        vLoc = J.VectorTowards(bot:GetLocation(), vLoc, nCastRange)
+                    end
 
-    --         if nTargetInRangeAlly ~= nil
-    --         and ((#nTargetInRangeAlly > #nInRangeAlly)
-    --             or bot:WasRecentlyDamagedByAnyHero(2))
-    --         then
-    --             local eta = ((GetUnitToUnitDistance(bot, nInRangeEnemy[1])) / nSpeed) + nCastPoint + 2
-	-- 	        return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetExtrapolatedLocation(eta)
-    --         end
-    --     end
-    -- end
+                    local bTrapsRetreatingAlly = false
+                    local nAlliesNearWall = J.GetAlliesNearLoc(vLoc, nRadius)
+                    for _, allyHero in pairs(nAlliesNearWall)
+                    do
+                        if allyHero ~= bot
+                        and J.IsValidHero(allyHero)
+                        and J.IsRetreating(allyHero)
+                        then
+                            bTrapsRetreatingAlly = true
+                            break
+                        end
+                    end
+
+                    if not bTrapsRetreatingAlly
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, vLoc
+                    end
+                end
+            end
+        end
+    end
 
     if (J.IsLaning(bot) or J.IsPushing(bot))
     and not J.IsThereNonSelfCoreNearby(1200)
 	then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+
         if not J.IsInLaningPhase()
         then
-            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+            then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+            end
+        elseif J.GetMP(bot) > 0.55 and nEnemyLaneCreeps ~= nil
+        then
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and J.IsKeyWordUnit('ranged', creep)
+                and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                end
+            end
+
+            if #nEnemyLaneCreeps >= 3
             then
                 return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
             end
@@ -438,6 +472,74 @@ function X.ConsiderSnowball()
 
     local nCastRange = J.GetProperCastRange(false, bot, Snowball:GetCastRange())
     local nDuration = Snowball:GetSpecialValueFloat('snowball_duration')
+
+    local nNearbyEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+    for _, enemyHero in pairs(nNearbyEnemyHeroes)
+    do
+        if J.IsValidHero(enemyHero)
+        and enemyHero:IsChanneling()
+        and J.CanCastOnNonMagicImmune(enemyHero)
+        and not J.IsSuspiciousIllusion(enemyHero)
+        then
+            local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+            local nInRangeEnemy = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
+
+            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+            and #nInRangeAlly + 1 >= #nInRangeEnemy
+            then
+                bot.snowballHeroRetreat = false
+                return BOT_ACTION_DESIRE_HIGH, enemyHero
+            end
+        end
+    end
+
+    if J.IsInTeamFight(bot, 1200)
+    then
+        local strongestTarget = nil
+        local dmg = 0
+        local lowestHPTarget = nil
+        local minHP = math.huge
+
+        for _, enemyHero in pairs(nNearbyEnemyHeroes)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+            and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+            and not enemyHero:HasModifier('modifier_legion_commander_duel')
+            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            then
+                local currDmg = enemyHero:GetEstimatedDamageToTarget(false, bot, nDuration, DAMAGE_TYPE_ALL)
+                if currDmg > dmg
+                then
+                    dmg = currDmg
+                    strongestTarget = enemyHero
+                end
+                local currHP = enemyHero:GetHealth()
+                if currHP < minHP
+                then
+                    minHP = currHP
+                    lowestHPTarget = enemyHero
+                end
+            end
+        end
+
+        local hTarget = strongestTarget or lowestHPTarget
+        if hTarget ~= nil and J.IsValid(hTarget)
+        then
+            local nInRangeAlly = J.GetAlliesNearLoc(hTarget:GetLocation(), 1200)
+            local nInRangeEnemy = J.GetEnemiesNearLoc(hTarget:GetLocation(), 1200)
+
+            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+            and #nInRangeAlly >= 1
+            and #nInRangeAlly + 1 >= #nInRangeEnemy
+            then
+                bot.snowballHeroRetreat = false
+                return BOT_ACTION_DESIRE_HIGH, hTarget
+            end
+        end
+    end
 
 	if J.IsGoingOnSomeone(bot)
 	then
@@ -590,9 +692,11 @@ function X.ConsiderTagTeam()
 
 	if J.IsInTeamFight(bot, 1200)
 	then
-		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 100)
+		local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
 
-		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
+		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        and nInRangeAlly ~= nil and #nInRangeAlly >= 2
         then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -602,9 +706,8 @@ function X.ConsiderTagTeam()
 	then
 		if J.IsValidTarget(botTarget)
         and J.IsValid(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius)
+        and J.IsInRange(bot, botTarget, nRadius + 150)
         and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_legion_commander_duel')
@@ -615,7 +718,7 @@ function X.ConsiderTagTeam()
             local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
+            and #nInRangeAlly + 1 >= #nInRangeEnemy
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -657,17 +760,77 @@ function X.ConsiderWalrusPunch()
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, WalrusPunch:GetCastRange())
+    local nSearchRange = math.max(nCastRange, bot:GetAttackRange()) + 225
+    local nNearbyEnemyHeroes = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
+
+    for _, enemyHero in pairs(nNearbyEnemyHeroes)
+    do
+        if J.IsValidHero(enemyHero)
+        and enemyHero:IsChanneling()
+        and J.CanCastOnMagicImmune(enemyHero)
+        and not enemyHero:IsAttackImmune()
+        and not J.IsSuspiciousIllusion(enemyHero)
+        then
+            return BOT_ACTION_DESIRE_HIGH, enemyHero
+        end
+    end
+
+    if J.IsInTeamFight(bot, 1200)
+    then
+        local strongestTarget = nil
+        local dmg = 0
+        local lowestHPTarget = nil
+        local minHP = math.huge
+
+        for _, enemyHero in pairs(nNearbyEnemyHeroes)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnMagicImmune(enemyHero)
+            and not enemyHero:IsAttackImmune()
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+            and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+            and not enemyHero:HasModifier('modifier_legion_commander_duel')
+            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+            and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+            then
+                local currDmg = enemyHero:GetEstimatedDamageToTarget(false, bot, 4, DAMAGE_TYPE_ALL)
+                if currDmg > dmg
+                then
+                    dmg = currDmg
+                    strongestTarget = enemyHero
+                end
+                local currHP = enemyHero:GetHealth()
+                if currHP < minHP
+                then
+                    minHP = currHP
+                    lowestHPTarget = enemyHero
+                end
+            end
+        end
+
+        local hTarget = strongestTarget or lowestHPTarget
+        if hTarget ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, hTarget
+        end
+    end
 
     if J.IsGoingOnSomeone(bot)
 	then
 		local strongestTarget = nil
 		local dmg = 0
+		local lowestHPTarget = nil
+		local minHP = math.huge
 
-		local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-		for _, enemyHero in pairs(nInRangeEnemy)
+		for _, enemyHero in pairs(nNearbyEnemyHeroes)
 		do
 			if J.IsValidHero(enemyHero)
             and J.CanCastOnMagicImmune(enemyHero)
+            and not enemyHero:IsAttackImmune()
             and not J.IsSuspiciousIllusion(enemyHero)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -684,12 +847,19 @@ function X.ConsiderWalrusPunch()
 					dmg = currDmg
 					strongestTarget = enemyHero
 				end
+				local currHP = enemyHero:GetHealth()
+				if currHP < minHP
+				then
+					minHP = currHP
+					lowestHPTarget = enemyHero
+				end
 			end
 		end
 
-		if strongestTarget ~= nil
+		local hTarget = strongestTarget or lowestHPTarget
+		if hTarget ~= nil
 		then
-            return BOT_ACTION_DESIRE_HIGH, strongestTarget
+            return BOT_ACTION_DESIRE_HIGH, hTarget
 		end
 	end
 
