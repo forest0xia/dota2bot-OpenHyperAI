@@ -29,7 +29,6 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
-    "item_double_branches",
     "item_faerie_fire",
 
     "item_bottle",
@@ -41,19 +40,18 @@ sRoleItemsBuyList['pos_2'] = {
     "item_aghanims_shard",
     "item_devastator",--
     "item_ultimate_scepter",
-    "item_mjollnir",--
+    "item_octarine_core",--
+    "item_ultimate_scepter_2",
     nItemRand,--
     "item_overwhelming_blink",--
-    "item_travel_boots",
-    "item_ultimate_scepter_2",
     "item_wind_waker",--
+    "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
     "item_tango",
-    "item_double_branches",
     "item_double_branches",
 
     "item_power_treads",
@@ -64,29 +62,65 @@ sRoleItemsBuyList['pos_1'] = {
     "item_aghanims_shard",
     "item_devastator",--
     "item_ultimate_scepter",
-    "item_mjollnir",--
+    "item_octarine_core",--
+    "item_ultimate_scepter_2",
     nItemRand,--
     "item_overwhelming_blink",--
-    "item_travel_boots",
-    "item_ultimate_scepter_2",
     "item_wind_waker",--
+    "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_cyclone",
+    "item_blink",
+    "item_aghanims_shard",
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_octarine_core",--
+    "item_lotus_orb",--
+    "item_wind_waker",--
+    "item_overwhelming_blink",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_glimmer_cape",--
+    "item_cyclone",
+    "item_blink",
+    "item_aghanims_shard",
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_octarine_core",--
+    "item_wind_waker",--
+    "item_overwhelming_blink",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_devastator", "item_bottle",
+	"item_ultimate_scepter", "item_bottle",
+	"item_octarine_core", "item_magic_wand",
+	"item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -114,7 +148,7 @@ local PhaseShiftDesire
 local EtherealJauntDesire
 local DreamCoilDesire, DreamCoilLocation
 
-local PhaseOrbDesire, PhaseOrbLocation
+local PhaseOrbDesire, PhaseOrbLocation, PhaseDuration
 
 local IsRetreatOrb = false
 
@@ -134,7 +168,7 @@ function X.SkillsComplement()
         bot:ActionQueue_UseAbilityOnLocation(IllusoryOrb, PhaseOrbLocation)
         bot:ActionQueue_Delay(0.1)
         bot:ActionQueue_UseAbility(PhaseShift)
-        bot:ActionQueue_Delay(PhaseDuration - 0.3)
+        bot:ActionQueue_Delay(math.max(0.1, (PhaseDuration or 0) - 0.3))
         bot:ActionQueue_UseAbility(EtherealJaunt)
         return
     end
@@ -367,10 +401,12 @@ function X.ConsiderWaningRift()
 
     local nCastPoint = WaningRift:GetCastPoint()
 	local nRadius = WaningRift:GetSpecialValueInt('radius')
+    local nMaxDistance = WaningRift:GetSpecialValueInt('max_distance')
+    if nMaxDistance == nil or nMaxDistance <= 0 then nMaxDistance = 350 end
     local nDamage = WaningRift:GetSpecialValueInt('damage')
     local botTarget = J.GetProperTarget(bot)
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius + 200, true, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, math.min(1600, nMaxDistance + nRadius), true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
@@ -389,7 +425,7 @@ function X.ConsiderWaningRift()
 	if J.IsStuck(bot)
 	then
 		local loc = J.GetEscapeLoc()
-		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, loc, nRadius)
+		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, loc, nMaxDistance)
 	end
 
     if J.IsInTeamFight(bot, 1200)
@@ -408,7 +444,7 @@ function X.ConsiderWaningRift()
 
         if J.IsValidTarget(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius)
+        and J.IsInRange(bot, botTarget, nMaxDistance + nRadius)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
@@ -442,7 +478,7 @@ function X.ConsiderWaningRift()
                 or (J.GetHP(bot) < 0.65 and bot:WasRecentlyDamagedByAnyHero(2)))
             then
                 local loc = J.GetEscapeLoc()
-		        return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, loc, nRadius)
+		        return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, loc, nMaxDistance)
             end
         end
     end
@@ -548,7 +584,7 @@ function X.ConsiderPhaseShift()
         return BOT_ACTION_DESIRE_NONE
     end
 
-	local nDuration = PhaseShift:GetSpecialValueInt('duration')
+	local nDuration = PhaseShift:GetSpecialValueFloat('duration')
 
     if J.IsStunProjectileIncoming(bot, 600)
     then
@@ -571,7 +607,10 @@ function X.ConsiderPhaseShift()
 
 	if J.IsRetreating(bot)
 	then
-		local blink = bot:GetItemInSlot(bot:FindItemSlot('item_blink'))
+		local blink = J.GetItem('item_blink')
+			or J.GetItem('item_overwhelming_blink')
+			or J.GetItem('item_arcane_blink')
+			or J.GetItem('item_swift_blink')
 		if blink ~= nil
         and blink:GetCooldownTimeRemaining() < nDuration
         then
@@ -582,6 +621,8 @@ function X.ConsiderPhaseShift()
 		for _, p in pairs(nProjectiles)
 		do
 			if p ~= nil
+            and p.ability ~= nil
+            and not p.ability:IsNull()
             and p.ability:GetName() == 'puck_illusory_orb'
             then
 				if GetUnitToLocationDistance(bot, p.location) < 300
@@ -632,6 +673,8 @@ function X.ConsiderEtherealJaunt()
                 for _, p in pairs(nProjectiles)
                 do
                     if p ~= nil
+                    and p.ability ~= nil
+                    and not p.ability:IsNull()
                     and p.ability:GetName() == 'puck_illusory_orb'
                     and not J.IsLocationInChrono(p.location)
                     then
@@ -653,7 +696,7 @@ function X.ConsiderEtherealJaunt()
                                 if #nInRangeAlly >= #nInRangeEnemy
                                 then
                                     if #nInRangeAlly <= 1 and #nInRangeEnemy == 1
-                                    and nTargetInRangeTower ~= nil and #nTargetInRangeAlly == 0
+                                    and nTargetInRangeTower ~= nil and #nTargetInRangeTower == 0
                                     then
                                         return BOT_ACTION_DESIRE_HIGH
                                     end
@@ -678,7 +721,10 @@ function X.ConsiderEtherealJaunt()
 
 		for _, p in pairs(nProjectiles)
         do
-            if p.ability:GetName() == 'puck_illusory_orb'
+            if p ~= nil
+            and p.ability ~= nil
+            and not p.ability:IsNull()
+            and p.ability:GetName() == 'puck_illusory_orb'
             and not J.IsLocationInChrono(p.location)
             then
                 if GetUnitToLocationDistance(bot, p.location) > 600
@@ -732,19 +778,19 @@ function X.ConsiderDreamCoil()
         and not strongestTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         and not strongestTarget:HasModifier('modifier_oracle_false_promise_timer')
 		then
-			local nTargetInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
+			local nTargetInRangeAlly = J.GetNearbyHeroes(strongestTarget, 1000, false, BOT_MODE_NONE)
 
-            if nInRangeAlly ~= nil and nTargetInRangeAlly
+            if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
             then
-                if #nInRangeAlly == 1 and #nTargetInRangeAlly == 0
+                if #nInRangeAlly == 1 and #nTargetInRangeAlly <= 1
                 and J.GetHP(strongestTarget) > 0.55
                 and J.IsAttacking(bot)
                 then
                     return BOT_ACTION_DESIRE_HIGH, strongestTarget:GetLocation()
                 end
 
-                if #nInRangeAlly == 2 and #nTargetInRangeAlly == 0
+                if #nInRangeAlly == 2 and #nTargetInRangeAlly <= 1
                 and J.GetHP(strongestTarget) > 0.2
                 and J.IsRunning(strongestTarget)
                 and not strongestTarget:IsFacingLocation(bot:GetLocation(), 90)
@@ -797,7 +843,7 @@ function X.ConsiderPhaseOrb()
     if CanDoPhaseOrb()
     then
         local nCastRange = J.GetProperCastRange(false, bot, (IllusoryOrb ~= nil and not IllusoryOrb:IsNull() and IllusoryOrb:GetCastRange() or 0))
-        local nDuration = (PhaseShift ~= nil and not PhaseShift:IsNull() and PhaseShift:GetSpecialValueInt('duration') or 0)
+        local nDuration = (PhaseShift ~= nil and not PhaseShift:IsNull() and PhaseShift:GetSpecialValueFloat('duration') or 0)
 
         local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), 800)
         local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
@@ -829,7 +875,7 @@ function X.ConsiderPhaseOrb()
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE, 0
+    return BOT_ACTION_DESIRE_NONE, 0, 0
 end
 
 return X
