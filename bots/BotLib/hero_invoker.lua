@@ -1171,7 +1171,7 @@ end
 
 function X.ConsiderCmToTarget(target, nDelay, nTravelDistance, nRadius)
     if (J.IsValidHero(target)
-        or (J.IsValidTarget(target) and (J.Unit.IsUnitWithName(target, "roshan") or J.Unit.IsUnitWithName(target, "boss")))) -- can be roshan or others
+        or (J.IsValidTarget(target) and (J.Utils.IsUnitWithName(target, "roshan") or J.Utils.IsUnitWithName(target, "boss")))) -- can be roshan or others
     and J.CanCastOnNonMagicImmune(target)
     and not J.IsSuspiciousIllusion(target)
     and (not isInLaningPhase or (isInLaningPhase and J.GetManaAfter((ChaosMeteor ~= nil and not ChaosMeteor:IsNull() and ChaosMeteor:GetManaCost() or 0)) > 0.5) or J.GetHP(target) < 0.5)

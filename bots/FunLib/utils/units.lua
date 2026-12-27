@@ -1,5 +1,15 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
+local function __TS__StringIncludes(self, searchString, position)
+    if not position then
+        position = 1
+    else
+        position = position + 1
+    end
+    local index = string.find(self, searchString, position, true)
+    return index ~= nil
+end
+
 local function __TS__ArraySome(self, callbackfn, thisArg)
     for i = 1, #self do
         if callbackfn(thisArg, self[i], i - 1, self) then
@@ -148,10 +158,10 @@ end
 -- @returns The ally if found, null otherwise.
 function ____exports.FindAllyWithName(name)
     for ____, ally in ipairs(GetUnitList(UnitType.AlliedHeroes)) do
-        if ____exports.IsValidHero(ally) and ({string.find(
+        if ____exports.IsValidHero(ally) and __TS__StringIncludes(
             ally:GetUnitName(),
             name
-        )}) then
+        ) then
             return ally
         end
     end
@@ -214,11 +224,10 @@ function ____exports.RecentlyTookDamage(bot, delta)
     return bot:WasRecentlyDamagedByAnyHero(delta) or bot:WasRecentlyDamagedByTower(delta) or bot:WasRecentlyDamagedByCreep(delta)
 end
 function ____exports.IsUnitWithName(unit, name)
-    local result = {string.find(
+    return __TS__StringIncludes(
         unit:GetUnitName(),
         name
-    )}
-    return result ~= nil
+    )
 end
 function ____exports.IsBear(unit)
     return ____exports.IsUnitWithName(unit, "lone_druid_bear")
