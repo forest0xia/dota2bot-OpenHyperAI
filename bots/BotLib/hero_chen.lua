@@ -57,6 +57,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_dagon_5",--
     "item_ultimate_scepter_2",
     "item_shivas_guard",
+    "item_sheepstick",
     "item_travel_boots_2",--
     "item_wind_waker",--
     "item_moon_shard",
@@ -84,7 +85,6 @@ sRoleItemsBuyList['pos_4'] = {
     "item_blood_grenade",
 
 	"item_priest_outfit",
-	"item_bloodslinger",
 	"item_mekansm",
     "item_vladmir",--
     "item_ristuls_devotion",--
@@ -117,9 +117,6 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_ristuls_devotion",
-	"item_bloodslinger",
-
 	"item_pipe",
 	"item_magic_wand",
 
