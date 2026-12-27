@@ -31,15 +31,13 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
-local sRandomItem_1 = RandomInt( 1, 9 ) > 6 and "item_sphere" or "item_black_king_bar"
-
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
 
 	"item_tango",
 	"item_double_branches",
-	"item_circlet",
+	"item_faerie_fire",
 	"item_circlet",
 	"item_quelling_blade",
 
@@ -50,11 +48,9 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_blink",
 	"item_aghanims_shard",
 	"item_black_king_bar",--
-	"item_greater_crit",--
-    "item_force_staff",
 	"item_hurricane_pike",--
+	"item_greater_crit",--
 	"item_swift_blink",--
-	"item_sheepstick",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
@@ -69,10 +65,9 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_blink", "item_circlet",
+	"item_black_king_bar", "item_quelling_blade",
+	"item_greater_crit", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_TA' }, {} end
@@ -94,7 +89,6 @@ function X.MinionThink(hMinionUnit)
 			return
 		else
 			local abilitySTP = hMinionUnit:GetAbilityByName( "templar_assassin_self_trap" )
-			local abilityTP = bot:GetAbilityByName( "templar_assassin_trap" )
 			local nRadius = 400
 			local nRange = bot:GetAttackRange()
 			local nEnemies = hMinionUnit:GetNearbyHeroes( nRadius - 12, true, BOT_MODE_NONE )
@@ -216,6 +210,7 @@ local roshanLoc = nil
 local midLoc = nil
 local topLoc = nil
 local botLoc = nil
+local bTowerLocsInit = false
 local ListRune = {
 	RUNE_BOUNTY_1,
 	RUNE_BOUNTY_2,
@@ -247,13 +242,21 @@ function X.SkillsComplement()
 	nMP = bot:GetMana()/bot:GetMaxMana()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
 	hEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
-	if midLoc == nil
+	if not bTowerLocsInit
 	then
-		local opMidTower1 = GetTower( GetOpposingTeam(), TOWER_MID_1 )
+		bTowerLocsInit = true
 		local myMidTower1 = GetTower( GetTeam(), TOWER_MID_1 )
-		midLoc = J.GetUnitTowardDistanceLocation( bot, myMidTower1, 928 )
-		topLoc = GetTower( GetTeam(), TOWER_TOP_1 ):GetLocation()
-		botLoc = GetTower( GetTeam(), TOWER_BOT_1 ):GetLocation()
+		if myMidTower1 ~= nil then
+			midLoc = J.GetUnitTowardDistanceLocation( bot, myMidTower1, 928 )
+		end
+		local topTower1 = GetTower( GetTeam(), TOWER_TOP_1 )
+		if topTower1 ~= nil then
+			topLoc = topTower1:GetLocation()
+		end
+		local botTower1 = GetTower( GetTeam(), TOWER_BOT_1 )
+		if botTower1 ~= nil then
+			botLoc = botTower1:GetLocation()
+		end
 	end
 
 	castRDesire, castRLocation = X.ConsiderR()
@@ -794,11 +797,11 @@ function X.TAConsiderTarget()
 
 	local nInAttackRangeNearestEnemyHero = nEnemyHeroInRange[1]
 
-	if J.IsValidHero( nInAttackRangeWeakestEnemyHero )
-		and J.CanBeAttacked( nInAttackRangeWeakestEnemyHero )
+	if J.IsValidHero( nInAttackRangeNearestEnemyHero )
+		and J.CanBeAttacked( nInAttackRangeNearestEnemyHero )
 		and ( GetUnitToUnitDistance( npcTarget, bot ) > nAttackRange or J.HasForbiddenModifier( npcTarget ) )
 	then
-		bot:SetTarget( nInAttackRangeWeakestEnemyHero )
+		bot:SetTarget( nInAttackRangeNearestEnemyHero )
 		return
 	end
 
