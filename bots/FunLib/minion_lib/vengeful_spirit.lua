@@ -10,40 +10,44 @@ local nAllyHeroes, nEnemyHeroes
 function X.Think(ownerBot, hMinionUnit)
     bot = ownerBot
 
-    if not U.IsValidUnit(hMinionUnit) or J.CanNotUseAbility(hMinionUnit) then return end
+    if not U.IsValidUnit(hMinionUnit) then return end
 
-	if hMinionUnit.abilities == nil then U.InitiateAbility(hMinionUnit) end
-
-    nAllyHeroes = hMinionUnit:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
-    nEnemyHeroes = hMinionUnit:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
-
-    if hMinionUnit.abilities[1]:GetName() == 'vengefulspirit_magic_missile'
+    if not J.CanNotUseAbility(hMinionUnit)
     then
-        hMinionUnit.cast_desire, hMinionUnit.cast_target = X.ConsiderMagicMissile(hMinionUnit, hMinionUnit.abilities[1])
-        if hMinionUnit.cast_desire > 0
+        nAllyHeroes = hMinionUnit:GetNearbyHeroes(1600, false, BOT_MODE_NONE) or {}
+        nEnemyHeroes = hMinionUnit:GetNearbyHeroes(1600, true, BOT_MODE_NONE) or {}
+
+        local MagicMissile = hMinionUnit:GetAbilityByName('vengefulspirit_magic_missile')
+        if MagicMissile ~= nil and not MagicMissile:IsNull()
         then
-            hMinionUnit:Action_UseAbilityOnEntity(hMinionUnit.abilities[1], hMinionUnit.cast_target)
-            return
+            hMinionUnit.cast_desire, hMinionUnit.cast_target = X.ConsiderMagicMissile(hMinionUnit, MagicMissile)
+            if hMinionUnit.cast_desire > 0
+            then
+                hMinionUnit:Action_UseAbilityOnEntity(MagicMissile, hMinionUnit.cast_target)
+                return
+            end
         end
-    end
 
-    if hMinionUnit.abilities[2]:GetName() == 'vengefulspirit_wave_of_terror'
-    then
-        hMinionUnit.cast_desire, hMinionUnit.cast_location = X.ConsiderWaveOfTerror(hMinionUnit, hMinionUnit.abilities[2])
-        if hMinionUnit.cast_desire > 0
+        local WaveOfTerror = hMinionUnit:GetAbilityByName('vengefulspirit_wave_of_terror')
+        if WaveOfTerror ~= nil and not WaveOfTerror:IsNull()
         then
-            hMinionUnit:Action_UseAbilityOnLocation(hMinionUnit.abilities[2], hMinionUnit.cast_location)
-            return
+            hMinionUnit.cast_desire, hMinionUnit.cast_location = X.ConsiderWaveOfTerror(hMinionUnit, WaveOfTerror)
+            if hMinionUnit.cast_desire > 0
+            then
+                hMinionUnit:Action_UseAbilityOnLocation(WaveOfTerror, hMinionUnit.cast_location)
+                return
+            end
         end
-    end
 
-    if hMinionUnit.abilities[6]:GetName() == 'vengefulspirit_nether_swap'
-    then
-        hMinionUnit.cast_desire, hMinionUnit.cast_target = X.ConsiderNetherSwap(hMinionUnit, hMinionUnit.abilities[6])
-        if hMinionUnit.cast_desire > 0
+        local NetherSwap = hMinionUnit:GetAbilityByName('vengefulspirit_nether_swap')
+        if NetherSwap ~= nil and not NetherSwap:IsNull()
         then
-            hMinionUnit:Action_UseAbilityOnEntity(hMinionUnit.abilities[6], hMinionUnit.cast_target)
-            return
+            hMinionUnit.cast_desire, hMinionUnit.cast_target = X.ConsiderNetherSwap(hMinionUnit, NetherSwap)
+            if hMinionUnit.cast_desire > 0
+            then
+                hMinionUnit:Action_UseAbilityOnEntity(NetherSwap, hMinionUnit.cast_target)
+                return
+            end
         end
     end
 
@@ -90,9 +94,9 @@ function X.ConsiderMagicMissile(hMinionUnit, ability)
         and allyHero:WasRecentlyDamagedByAnyHero(3.0)
         and not allyHero:IsIllusion()
         then
-            local nAllyInRangeEnemy = allyHero:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
+            local nAllyInRangeEnemy = J.GetEnemiesNearLoc(allyHero:GetLocation(), 1600)
 
-            if J.IsValidHero(nAllyInRangeEnemy[1])
+            if nAllyInRangeEnemy ~= nil and J.IsValidHero(nAllyInRangeEnemy[1])
             and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
             and J.CanCastOnTargetAdvanced(nAllyInRangeEnemy[1])
             and J.IsInRange(hMinionUnit, nAllyInRangeEnemy[1], nCastRange)
@@ -149,7 +153,8 @@ function X.ConsiderWaveOfTerror(hMinionUnit, ability)
     local nCastPoint = ability:GetCastPoint()
 	local nRadius = ability:GetSpecialValueInt('wave_width')
     local nSpeed = ability:GetSpecialValueInt('wave_speed')
-    local nDamage = ability:GetAbilityDamage()
+    if nSpeed <= 0 then nSpeed = 2000 end
+    local nDamage = ability:GetSpecialValueInt('damage')
 
     for _, enemyHero in pairs(nEnemyHeroes)
     do
@@ -211,7 +216,7 @@ function X.ConsiderWaveOfTerror(hMinionUnit, ability)
 
     local nEnemyLaneCreeps = hMinionUnit:GetNearbyLaneCreeps(nCastRange, true)
 
-    if #nEnemyLaneCreeps >= 3
+    if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
     and J.CanBeAttacked(nEnemyLaneCreeps[1])
     and not J.IsRunning(nEnemyLaneCreeps[1])
     and not J.IsThereCoreNearby(1200)
@@ -233,6 +238,7 @@ function X.ConsiderNetherSwap(hMinionUnit, ability)
     for _, allyHero in pairs(nAllyHeroes)
     do
         if  J.IsValidHero(allyHero)
+        and allyHero ~= hMinionUnit
         and J.IsInRange(hMinionUnit, allyHero, nCastRange + 300)
         and J.IsCore(allyHero)
         and not J.IsSuspiciousIllusion(allyHero)
@@ -261,7 +267,7 @@ function X.ConsiderNetherSwap(hMinionUnit, ability)
 	do
 		if  J.IsValidHero(enemyHero)
         and J.IsInRange(hMinionUnit, enemyHero, nCastRange)
-		and J.CanCastOnNonMagicImmune(enemyHero)
+		and J.CanCastOnMagicImmune(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
 		and not J.IsInRange(hMinionUnit, enemyHero, nCastRange / 2)
 		and not J.IsDisabled(enemyHero)
