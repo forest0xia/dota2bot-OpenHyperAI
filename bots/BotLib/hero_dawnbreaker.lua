@@ -40,7 +40,6 @@ sRoleItemsBuyList['pos_3'] = {
     "item_aghanims_shard",
     "item_assault",--
     "item_abyssal_blade",--
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -64,7 +63,6 @@ sRoleItemsBuyList['pos_4'] = {
     "item_assault",--
     "item_shivas_guard",--
     "item_refresher",--
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -85,7 +83,6 @@ sRoleItemsBuyList['pos_5'] = {
     "item_assault",--
     "item_shivas_guard",--
     "item_refresher",--
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -124,8 +121,6 @@ local Converge          = bot:GetAbilityByName('dawnbreaker_converge')
 -- local Luminosity        = bot:GetAbilityByName('dawnbreaker_luminosity')
 local SolarGuardian     = bot:GetAbilityByName('dawnbreaker_solar_guardian')
 
-local CelestialHammerCastRangeTalent = bot:GetAbilityByName('special_bonus_unique_dawnbreaker_celestial_hammer_cast_range')
-
 local StarbreakerDesire, StarbreakerLocation
 local CelestialHammerDesire, CelestialHammerLocation
 local ConvergeDesire
@@ -143,7 +138,6 @@ function X.SkillsComplement()
 	CelestialHammer = bot:GetAbilityByName('dawnbreaker_celestial_hammer')
 	Converge = bot:GetAbilityByName('dawnbreaker_converge')
 	SolarGuardian = bot:GetAbilityByName('dawnbreaker_solar_guardian')
-	CelestialHammerCastRangeTalent = bot:GetAbilityByName('special_bonus_unique_dawnbreaker_celestial_hammer_cast_range')
 
 	if J.CanNotUseAbility(bot)
     then
@@ -156,11 +150,6 @@ function X.SkillsComplement()
         local nSpeed = (CelestialHammer ~= nil and not CelestialHammer:IsNull() and CelestialHammer:GetSpecialValueInt('projectile_speed') or 0)
         if nSpeed <= 0 then nSpeed = 1600 end
         ConvergeHammerLocation = CelestialHammerLocation
-
-        if CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:IsTrained()
-        then
-            nSpeed = nSpeed * (1 + ((CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:GetSpecialValueInt('value') or 0) / 100))
-        end
 
         bot:Action_UseAbilityOnLocation(CelestialHammer, CelestialHammerLocation)
         CelestialHammerTime = DotaTime() + (CelestialHammer ~= nil and not CelestialHammer:IsNull() and CelestialHammer:GetCastPoint() or 0) + (GetUnitToLocationDistance(bot, CelestialHammerLocation) / nSpeed)
@@ -354,12 +343,6 @@ function X.ConsiderCelestialHammer()
     local nDamage = CelestialHammer:GetSpecialValueInt('hammer_damage')
     local nMana = bot:GetMana() / bot:GetMaxMana()
 
-    if CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:IsTrained()
-    then
-        nCastRange = nCastRange * (1 + ((CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:GetSpecialValueInt('value') or 0) / 100))
-        nSpeed = nSpeed * (1 + ((CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:GetSpecialValueInt('value') or 0) / 100))
-    end
-
     local nSearchRange = math.min(nCastRange, 1600)
     local nEnemyHeroes = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -458,14 +441,7 @@ function X.ConsiderConverge()
     end
 
     local nCastRange = (CelestialHammer ~= nil and not CelestialHammer:IsNull() and CelestialHammer:GetSpecialValueInt('range') or 0)
-    local nSpeed = (CelestialHammer ~= nil and not CelestialHammer:IsNull() and CelestialHammer:GetSpecialValueInt('projectile_speed') or 0)
     local botTarget = J.GetProperTarget(bot)
-
-    if CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:IsTrained()
-    then
-        nCastRange = nCastRange * (1 + ((CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:GetSpecialValueInt('value') or 0) / 100))
-        nSpeed = nSpeed * (1 + ((CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:GetSpecialValueInt('value') or 0) / 100))
-    end
 
     local nSearchRange = math.min(nCastRange, 1600)
 
