@@ -42,12 +42,12 @@ sRoleItemsBuyList['pos_4'] = {
 
 	"item_magic_wand",
 	"item_arcane_boots",
+	"item_blink",--
+	"item_aether_lens",--
 	"item_aghanims_shard",
 	"item_glimmer_cape",--
 	"item_ultimate_scepter",
 	"item_guardian_greaves",--
-	"item_aether_lens",--
-	"item_octarine_core",--
 	"item_black_king_bar",--
 	"item_refresher",--
 	"item_ultimate_scepter_2",
@@ -62,32 +62,32 @@ sRoleItemsBuyList['pos_5'] = {
 
 	"item_magic_wand",
 	"item_tranquil_boots",
-	"item_aghanims_shard",
-	"item_pipe",--
 	"item_glimmer_cape",--
+	"item_blink",--
+	"item_aghanims_shard",
+	"item_force_staff",--
 	"item_ultimate_scepter",
 	"item_boots_of_bearing",--
 	"item_aether_lens",--
-	"item_octarine_core",--
-	-- "item_black_king_bar",--
 	"item_refresher",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
-	
 	"item_crystal_maiden_outfit",
+	"item_blink",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
-	"item_glimmer_cape",
-	"item_force_staff",
+	"item_black_king_bar",--
 	"item_cyclone",
-	"item_sheepstick",
-	"item_wind_waker",
-	"item_moon_shard",
+	"item_travel_boots",
+	"item_sheepstick",--
+	"item_wind_waker",--
+	"item_refresher",--
+	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
-	"item_refresher",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -97,11 +97,20 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_blink",
+	"item_magic_wand",
+
 	"item_cyclone",
 	"item_magic_wand",
 
 	"item_ultimate_scepter",
 	"item_magic_wand",
+
+	"item_black_king_bar",
+	"item_null_talisman",
+
+	"item_travel_boots",
+	"item_arcane_boots",
 }
 
 
@@ -148,17 +157,17 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent3 = bot:GetAbilityByName( sTalentList[3] )
+local Urnaconda = bot:GetAbilityByName( 'shadow_shaman_urnaconda' )
 local talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
 local castEDesire, castETarget
 local castRDesire, castRLocation
+local UrnacondaDesire, UrnacondaLocation
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
-local aetherRange = 0
 local talent7Damage = 0
 
 
@@ -169,13 +178,12 @@ function X.SkillsComplement()
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent3 = bot:GetAbilityByName( sTalentList[3] )
+	Urnaconda = bot:GetAbilityByName( 'shadow_shaman_urnaconda' )
 	talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 	nKeepMana = 400
-	aetherRange = 0
 	talent7Damage = 0
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
@@ -185,9 +193,6 @@ function X.SkillsComplement()
 	hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 1600 )
 
 
-	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 200 end
---	if talent3:IsTrained() then aetherRange = aetherRange + talent3:GetSpecialValueInt( "value" ) end
 	if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
 
 
@@ -213,6 +218,18 @@ function X.SkillsComplement()
 		bot:ActionQueue_UseAbilityOnLocation( abilityR, castRLocation )
 		return
 
+	end
+
+
+	UrnacondaDesire, UrnacondaLocation, sMotive = X.ConsiderUrnaconda()
+	if ( UrnacondaDesire > 0 )
+	then
+		J.SetReportMotive( bDebugMode, sMotive )
+
+		J.SetQueuePtToINT( bot, true )
+
+		bot:ActionQueue_UseAbilityOnLocation( Urnaconda, UrnacondaLocation )
+		return
 	end
 
 
@@ -249,7 +266,7 @@ function X.ConsiderQ()
 	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
-	local nCastRange = abilityQ:GetCastRange()
+	local nCastRange = J.GetProperCastRange( false, bot, abilityQ:GetCastRange() )
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( "damage" ) + talent7Damage
@@ -468,7 +485,7 @@ function X.ConsiderW()
 	if not J.CanCastAbility(abilityW) then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
-	local nCastRange = abilityW:GetCastRange() + aetherRange
+	local nCastRange = J.GetProperCastRange( false, bot, abilityW:GetCastRange() )
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
 	local nDamage = abilityW:GetAbilityDamage()
@@ -588,26 +605,6 @@ function X.ConsiderW()
 	end
 
 
-	if J.IsDoingRoshan( bot ) and nMP > 0.6
-	then
-		if J.IsRoshan( botTarget )
-			and J.IsInRange( bot, botTarget, nCastRange )
-			and not J.IsDisabled( botTarget )
-			and not botTarget:IsDisarmed()
-		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, "W-Roshan"
-		end
-	end
-
-	if J.IsDoingTormentor(bot) then
-		if J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
-		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, ''
-		end
-	end
-
 	return BOT_ACTION_DESIRE_NONE
 
 
@@ -619,10 +616,10 @@ function X.ConsiderE()
 	if not J.CanCastAbility(abilityE) then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
-	local nCastRange = abilityE:GetCastRange() + aetherRange
+	local nCastRange = J.GetProperCastRange( false, bot, abilityE:GetCastRange() )
 	local nCastPoint = abilityE:GetCastPoint()
 	local nManaCost = abilityE:GetManaCost()
-	local nDamage = nSkillLV * 100 - 40 + bot:GetAttackDamage() * 2
+	local nDamage = abilityE:GetSpecialValueInt( 'total_damage' )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 	local nInBonusEnemyList = J.GetNearbyHeroes(bot, nCastRange + 240, true, BOT_MODE_NONE )
@@ -658,6 +655,7 @@ function X.ConsiderE()
 		do
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and not J.IsDisabled( npcEnemy )
 				and not J.IsTaunted( npcEnemy )
 				and not npcEnemy:IsDisarmed()
@@ -725,7 +723,7 @@ function X.ConsiderE()
 			and not J.IsDisabled( botTarget )
 			and not botTarget:IsDisarmed()
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget
+			return BOT_ACTION_DESIRE_HIGH, botTarget, "E-Roshan"
 		end
 	end
 
@@ -741,8 +739,9 @@ function X.ConsiderR()
 	if not J.CanCastAbility(abilityR) then return 0 end
 
 	local nSkillLV = abilityR:GetLevel()
-	local nCastRange = abilityR:GetCastRange() + aetherRange + 100
-	local nRadius	 = 150
+	local nCastRange = J.GetProperCastRange( false, bot, abilityR:GetCastRange() )
+	local nRadius = abilityR:GetSpecialValueInt( 'spawn_radius' )
+	if nRadius == nil or nRadius <= 0 then nRadius = 150 end
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
 	local nDamage = abilityR:GetAbilityDamage()
@@ -818,6 +817,92 @@ function X.ConsiderR()
 
 	return BOT_ACTION_DESIRE_NONE
 
+
+end
+
+function X.ConsiderUrnaconda()
+
+	if not J.CanCastAbility( Urnaconda ) then return BOT_ACTION_DESIRE_NONE end
+
+	local nCastRange = J.GetProperCastRange( false, bot, Urnaconda:GetCastRange() )
+	local nRadius = Urnaconda:GetSpecialValueInt( 'impact_radius' )
+	if nRadius == nil or nRadius <= 0 then nRadius = 225 end
+	local nDamage = Urnaconda:GetSpecialValueInt( 'impact_damage' )
+	if nDamage == nil or nDamage <= 0 then nDamage = 275 end
+	local nSpeed = Urnaconda:GetSpecialValueInt( 'speed' )
+	if nSpeed == nil or nSpeed <= 0 then nSpeed = 1000 end
+	local nCastPoint = Urnaconda:GetCastPoint()
+
+	if J.IsInTeamFight( bot, 1200 )
+	then
+		local nLocationAoE = bot:FindAoELocation( true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0 )
+		if nLocationAoE ~= nil and nLocationAoE.count >= 2
+		then
+			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, 'Urnaconda-Teamfight:'..nLocationAoE.count
+		end
+	end
+
+	if J.IsGoingOnSomeone( bot )
+	then
+		if J.IsValidHero( botTarget )
+			and J.IsInRange( bot, botTarget, nCastRange )
+			and J.CanCastOnMagicImmune( botTarget )
+		then
+			local fDelay = nCastPoint + GetUnitToUnitDistance( bot, botTarget ) / nSpeed
+			if botTarget:GetHealth() > bot:GetAttackDamage() * 3
+				or J.WillMagicKillTarget( bot, botTarget, nDamage, fDelay )
+			then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation( fDelay ), 'Urnaconda-Attack:'..J.Chat.GetNormName( botTarget )
+			end
+		end
+	end
+
+	if J.IsPushing( bot )
+	then
+		local nTowerList = bot:GetNearbyTowers( nCastRange + 300, true )
+		local nBarrackList = bot:GetNearbyBarracks( nCastRange + 300, true )
+		local nEnemyAncient = GetAncient( GetOpposingTeam() )
+		local hBuildingList = {
+			nTowerList ~= nil and nTowerList[1] or nil,
+			nBarrackList ~= nil and nBarrackList[1] or nil,
+			nEnemyAncient,
+		}
+
+		for _, nBuilding in pairs( hBuildingList )
+		do
+			if J.IsValidBuilding( nBuilding )
+				and J.IsInRange( bot, nBuilding, nCastRange + 300 )
+				and not nBuilding:HasModifier( 'modifier_fountain_glyph' )
+				and not nBuilding:HasModifier( 'modifier_invulnerable' )
+				and not nBuilding:HasModifier( 'modifier_backdoor_protection' )
+			then
+				local targetLocation = J.GetUnitTowardDistanceLocation( nBuilding, bot, 240 )
+				if GetUnitToLocationDistance( bot, targetLocation ) < 180
+				then
+					targetLocation = J.GetUnitTowardDistanceLocation( bot, nBuilding, 240 )
+				end
+				if targetLocation ~= nil
+					and GetUnitToLocationDistance( bot, targetLocation ) <= nCastRange
+				then
+					return BOT_ACTION_DESIRE_HIGH, targetLocation, 'Urnaconda-Pushing'
+				end
+			end
+		end
+	end
+
+	if J.IsDoingRoshan( bot )
+	then
+		if J.IsRoshan( botTarget )
+			and J.IsInRange( bot, botTarget, nCastRange )
+			and J.CanBeAttacked( botTarget )
+			and J.IsAttacking( bot )
+			and J.GetHP( botTarget ) > 0.25
+		then
+			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), 'Urnaconda-Roshan'
+		end
+	end
+
+	return BOT_ACTION_DESIRE_NONE
 
 end
 
