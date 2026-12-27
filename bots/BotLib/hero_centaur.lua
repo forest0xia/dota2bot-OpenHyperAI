@@ -15,7 +15,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-                        {1,2,2,1,2,6,2,1,1,3,3,6,3,3,6},--pos3
+                        {1,2,3,2,2,6,2,1,1,1,6,3,3,3,6},--pos3
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
@@ -31,24 +31,20 @@ sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
     "item_quelling_blade",
-    "item_ring_of_protection",
+    "item_bracer",
     "item_magic_wand",
 
-    "item_helm_of_iron_will",
     "item_phase_boots",
-    "item_veil_of_discord",
     "item_blink",
-    "item_pipe",--
-    "item_shivas_guard",--
     sCrimsonPipeLotus,
+    "item_black_king_bar",--
     "item_aghanims_shard",
-    "item_kaya_and_sange",--
     "item_heart",--
+    "item_shivas_guard",--
     "item_overwhelming_blink",--
     "item_travel_boots_2",--
-    "item_moon_shard",
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -62,9 +58,17 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_power_treads",
-	"item_quelling_blade",
+    "item_blink",
+    "item_quelling_blade",
 
+    "item_black_king_bar",
+    "item_bracer",
+
+    "item_shivas_guard",
+    "item_magic_wand",
+
+    "item_travel_boots_2",
+    "item_phase_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -109,7 +113,7 @@ function X.SkillsComplement()
         return
     end
 
-    WorkHorseDesire, HitchARideTarget = X.ConsiderWorkHorse()
+    WorkHorseDesire = X.ConsiderWorkHorse()
     if WorkHorseDesire > 0
     then
         bot:Action_UseAbility(WorkHorse)
@@ -389,6 +393,8 @@ function X.ConsiderDoubleEdge()
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nCastRange + 75)
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.IsValidTarget(nInRangeEnemy[1])
+        and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
+        and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         and (bot:GetHealth() - nDamage) / bot:GetMaxHealth() > 0.65
         then
             return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
@@ -403,7 +409,7 @@ function X.ConsiderDoubleEdge()
         and J.IsAttacking(bot)
         and bot:GetHealth() > nDamage * 1.5
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
@@ -415,7 +421,7 @@ function X.ConsiderDoubleEdge()
         and bot:GetHealth() > nDamage * 1.5
         and (bot:GetHealth() - nDamage) / bot:GetMaxHealth() > 0.45
         then
-            return BOT_ACTION_DESIRE_HIGH
+            return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
@@ -478,7 +484,7 @@ function X.ConsiderWorkHorse()
     or not J.CanCastAbility(WorkHorse)
     or bot:HasModifier('modifier_centaur_stampede')
     then
-        return BOT_ACTION_DESIRE_NONE, nil
+        return BOT_ACTION_DESIRE_NONE
     end
 
     if J.IsInTeamFight(bot, 1200)
@@ -521,7 +527,7 @@ function X.ConsiderWorkHorse()
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE, nil
+    return BOT_ACTION_DESIRE_NONE
 end
 
 function X.ConsiderHitchARide()
@@ -540,6 +546,7 @@ function X.ConsiderHitchARide()
         for _, allyHero in pairs(nInRangeAlly)
         do
             if J.IsValidHero(allyHero)
+            and allyHero ~= bot
             and allyHero:WasRecentlyDamagedByAnyHero(1.1)
             and J.GetHP(allyHero) < 0.5
             and not allyHero:IsIllusion()
@@ -556,6 +563,7 @@ function X.ConsiderHitchARide()
         for _, allyHero in pairs(nInRangeAlly)
         do
             if J.IsValidHero(allyHero)
+            and allyHero ~= bot
             and J.IsRetreating(allyHero)
             and allyHero:WasRecentlyDamagedByAnyHero(1.1)
             and not allyHero:IsIllusion()
