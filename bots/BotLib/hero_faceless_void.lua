@@ -29,21 +29,20 @@ sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_double_branches",
     "item_quelling_blade",
-
     "item_wraith_band",
     "item_power_treads",
     "item_magic_wand",
-    "item_mask_of_madness",
-    "item_mjollnir",--
-    "item_black_king_bar",--
-    "item_skadi",--
+    "item_bfury",
+    "item_manta",
+    "item_black_king_bar",
     "item_aghanims_shard",
-	"item_butterfly",--
-    "item_moon_shard",
-    "item_refresher",--
-    "item_travel_boots",
-    "item_travel_boots_2",--
+    "item_skadi",
+    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_butterfly",
+    "item_travel_boots",
+    "item_travel_boots_2",
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -59,9 +58,8 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_skadi",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -82,25 +80,23 @@ local TimeDilation 		= bot:GetAbilityByName('faceless_void_time_dilation')
 local Chronosphere 		= bot:GetAbilityByName('faceless_void_chronosphere')
 local TimeWalkReverse 	= bot:GetAbilityByName('faceless_void_time_walk_reverse')
 
-local TimeWalkDesire, TimeWalkLocation
+local TimeWalkDesire, TimeWalkLocation, bTimeWalkDefensive
 local TimeDilationDesire
 local ChronosphereDesire, ChronosphereLocation
 local TimeWalkReverseDesire
 
 local TimeWalkPrevLocation
 
-local announceCount, lastAnnouncedTime = 0, GameTime()
-
 local botTarget
+local IsAllowedToCast
 
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
     TimeWalk = bot:GetAbilityByName('faceless_void_time_walk')
     TimeDilation = bot:GetAbilityByName('faceless_void_time_dilation')
+    Chronosphere = bot:GetAbilityByName('faceless_void_chronosphere')
     TimeWalkReverse = bot:GetAbilityByName('faceless_void_time_walk_reverse')
-
-    if not Chronosphere or (Chronosphere == nil or Chronosphere:IsNull() or Chronosphere:IsHidden()) then Chronosphere = bot:GetAbilityByName('faceless_void_time_zone') end
 
 	botTarget = J.GetProperTarget(bot)
 
@@ -111,14 +107,14 @@ function X.SkillsComplement()
 		return
 	end
 
-	TimeWalkDesire, TimeWalkLocation = X.ConsiderTimeWalk()
+	TimeWalkDesire, TimeWalkLocation, bTimeWalkDefensive = X.ConsiderTimeWalk()
     if TimeWalkDesire > 0
-	and IsAllowedToCast((TimeWalk ~= nil and not TimeWalk:IsNull() and TimeWalk:GetManaCost() or 0))
+	and (bTimeWalkDefensive or IsAllowedToCast((TimeWalk ~= nil and not TimeWalk:IsNull() and TimeWalk:GetManaCost() or 0)))
 	then
         J.SetQueuePtToINT(bot, false)
 
+		TimeWalkPrevLocation = bot:GetLocation()
 		bot:Action_UseAbilityOnLocation(TimeWalk, TimeWalkLocation)
-		TimeWalkPrevLocation = TimeWalkLocation
 		return
 	end
 
@@ -132,29 +128,11 @@ function X.SkillsComplement()
 		return
 	end
 
-	-- Chronosphere = bot:GetAbilityByName('faceless_void_chronosphere')
-	if Chronosphere and not Chronosphere:IsNull() and (Chronosphere ~= nil and not Chronosphere:IsNull() and not Chronosphere:IsHidden()) then
-		if bot.needRefreshAbilitiesFor737 then
-			Chronosphere = bot:GetAbilityByName('faceless_void_chronosphere')
-			sAbilityList = J.Skill.GetAbilityList( bot )
-			X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
-			bot:ActionImmediate_Chat( "I now have my Chronosphere back. Thanks!", true )
-			bot.needRefreshAbilitiesFor737 = false
-		end
-
-		ChronosphereDesire, ChronosphereLocation = X.ConsiderChronosphere()
-		if ChronosphereDesire > 0
-		then
-			bot:Action_UseAbilityOnLocation(Chronosphere, ChronosphereLocation)
-			return
-		end
-	else
-		bot.needRefreshAbilitiesFor737 = true
-		if announceCount <= 2 and GameTime() - lastAnnouncedTime > 15 + bot:GetPlayerID() then
-			lastAnnouncedTime = GameTime()
-			announceCount = announceCount + 1
-			bot:ActionImmediate_Chat( "Due to Valve bug in 7.37. I lost Chronosphere. Please enable Fretbots mode in this script to fix this problem. Check Workshop page if you need help.", true )
-		end
+	ChronosphereDesire, ChronosphereLocation = X.ConsiderChronosphere()
+	if ChronosphereDesire > 0
+	then
+		bot:Action_UseAbilityOnLocation(Chronosphere, ChronosphereLocation)
+		return
 	end
 end
 
@@ -178,9 +156,10 @@ end
 
 function X.ConsiderTimeWalk()
 	if not J.CanCastAbility(TimeWalk)
+	or bot:IsRooted()
 	or bot:HasModifier("modifier_faceless_void_chronosphere_speed")
 	then
-		return BOT_ACTION_DESIRE_NONE, 0
+		return BOT_ACTION_DESIRE_NONE, 0, false
 	end
 
 	local nCastRange = TimeWalk:GetSpecialValueInt('range')
@@ -191,13 +170,13 @@ function X.ConsiderTimeWalk()
 
 	if J.IsStuck(bot)
 	then
-		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange)
+		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
 	end
 
 	if J.IsStunProjectileIncoming(bot, 600)
 	or J.IsUnitTargetProjectileIncoming(bot, 400)
     then
-        return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange)
+        return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
     end
 
 	if not bot:HasModifier('modifier_sniper_assassinate')
@@ -205,14 +184,13 @@ function X.ConsiderTimeWalk()
 	then
 		if J.IsWillBeCastUnitTargetSpell(bot, 400)
 		then
-			return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange)
+			return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
 		end
 	end
 
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
-		and J.CanCastOnNonMagicImmune(botTarget)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not J.IsDisabled(botTarget)
 		and not botTarget:IsAttackImmune()
@@ -235,10 +213,10 @@ function X.ConsiderTimeWalk()
 						local nEnemyTowers = botTarget:GetNearbyTowers(700, false)
 						if nEnemyTowers ~= nil and #nEnemyTowers == 0
 						then
-							return BOT_ACTION_DESIRE_HIGH, loc
+							return BOT_ACTION_DESIRE_HIGH, loc, false
 						end
 					else
-						return BOT_ACTION_DESIRE_HIGH, loc
+						return BOT_ACTION_DESIRE_HIGH, loc, false
 					end
 				end
 			end
@@ -263,7 +241,7 @@ function X.ConsiderTimeWalk()
 				and ((#nTargetInRangeAlly > #nInRangeAlly)
 					or bot:WasRecentlyDamagedByHero(enemyHero, nDamageWindow))
 				then
-					return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange)
+					return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
 				end
 			end
         end
@@ -416,7 +394,7 @@ function X.ConsiderTimeDilation()
 				local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
 
 				if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-				and (#nInRangeAlly >= #nTargetInRangeAlly
+				and (#nTargetInRangeAlly > #nInRangeAlly
 					or bot:WasRecentlyDamagedByHero(enemyHero, 2.5))
 				then
 					return BOT_ACTION_DESIRE_HIGH
@@ -437,7 +415,7 @@ function X.ConsiderChronosphere()
 	local nCastRange = Chronosphere:GetCastRange()
 	local nCastPoint = Chronosphere:GetCastPoint()
 	local nRadius = Chronosphere:GetSpecialValueInt('radius')
-	local nDuration = Chronosphere:GetSpecialValueInt('duration')
+	local nDuration = Chronosphere:GetSpecialValueFloat('duration')
 	local nAttackDamage = bot:GetAttackDamage()
 	local nAttackSpeed = bot:GetAttackSpeed()
 	local nBotKills = GetHeroKills(bot:GetPlayerID())
@@ -537,10 +515,10 @@ function X.ConsiderChronosphere()
 			and J.IsChasingTarget(enemyHero, bot)
 			and not J.IsSuspiciousIllusion(enemyHero)
 			and not J.IsDisabled(enemyHero)
-			and not nInRangeEnemy[1]:HasModifier('modifier_legion_commander_duel')
-			and not nInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
+			and not enemyHero:HasModifier('modifier_legion_commander_duel')
+			and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
 			then
-				local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1200, false, BOT_MODE_NONE)
+				local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
 
 				if nTargetInRangeAlly ~= nil
 				and #nTargetInRangeAlly > #nInRangeAlly + 2
@@ -568,6 +546,7 @@ function X.ConsiderTimeWalkReverse()
 	if (TimeWalkReverse == nil or TimeWalkReverse:IsNull() or not TimeWalkReverse:IsTrained())
 	or not J.CanCastAbility(TimeWalkReverse)
 	or not TimeWalkReverse:IsActivated()
+	or bot:IsRooted()
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
@@ -585,6 +564,11 @@ function X.ConsiderTimeWalkReverse()
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
+	end
+
+	if TimeWalkPrevLocation == nil
+	then
+		return BOT_ACTION_DESIRE_NONE
 	end
 
 	if not bot:HasModifier('modifier_faceless_void_chronosphere_speed')
@@ -623,7 +607,7 @@ function IsAllowedToCast(manaCost)
 	and J.CanCastAbility(Chronosphere)
 	then
 		local ultCost = Chronosphere:GetManaCost()
-		if bot:GetMana() - manaCost * 2 > ultCost
+		if bot:GetMana() - manaCost >= ultCost
 		then
 			return true
 		else
