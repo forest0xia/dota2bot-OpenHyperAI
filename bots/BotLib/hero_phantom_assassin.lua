@@ -43,12 +43,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_magic_wand",
 	"item_power_treads",
 	"item_bfury",--
-	"item_black_king_bar",--
 	"item_desolator",--
+	"item_black_king_bar",--
 	"item_aghanims_shard",
 	"item_basher",
 	"item_satanic",--
-	"item_monkey_king_bar",--
 	"item_abyssal_blade",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
@@ -65,7 +64,8 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
+	"item_black_king_bar", "item_orb_of_corrosion",
+	"item_basher", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_PA' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -118,7 +118,7 @@ modifier_phantom_assassin_coupdegrace
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
-local abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+local abilityAS = bot:GetAbilityByName( 'phantom_assassin_fan_of_knives' )
 local Immaterial = bot:GetAbilityByName('phantom_assassin_immaterial')
 
 
@@ -140,7 +140,7 @@ function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
-	abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+	abilityAS = bot:GetAbilityByName( 'phantom_assassin_fan_of_knives' )
 	Immaterial = bot:GetAbilityByName('phantom_assassin_immaterial')
 
 	nKeepMana = 300
@@ -175,7 +175,7 @@ function X.SkillsComplement()
 	end
 
 	castQDesire, castQTarget = X.ConsiderQ()
-	if castQDesire > 0
+	if castQDesire > 0 and castQTarget ~= nil
 	then
 		J.SetQueuePtToINT( bot, false )
 
@@ -184,7 +184,7 @@ function X.SkillsComplement()
 	end
 
 	castWDesire, castWTarget = X.ConsiderW()
-	if castWDesire > 0
+	if castWDesire > 0 and castWTarget ~= nil
 	then
 
 		J.SetQueuePtToINT( bot, false )
@@ -210,8 +210,10 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	local nSkillLV = abilityQ:GetLevel()
 	local nBonusPer = 0.1 + 0.15 * nSkillLV
-	local nDamage = 65 + nAttackDamage * nBonusPer
+	local nDamage = abilityQ:GetSpecialValueInt('base_damage') + nAttackDamage * nBonusPer
 	local nBonusDamage= 8 * nBonusPer
+	local nSpeed = abilityQ:GetSpecialValueInt('dagger_speed')
+	if nSpeed <= 0 then nSpeed = 1200 end
 
 	local nDamageType = DAMAGE_TYPE_PHYSICAL
 
@@ -318,7 +320,7 @@ function X.ConsiderQ()
 				and J.IsKeyWordUnit( keyWord, creep )
 				and ( GetUnitToUnitDistance( creep, bot ) > 300 or nDamage + nBonusDamage - 10 > nAttackDamage + 24 )
 			then
-				local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep )/1250
+				local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep ) / nSpeed
 				if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.94 )
 				then
 					lastSkillCreep = creep
@@ -338,7 +340,7 @@ function X.ConsiderQ()
 					and J.IsKeyWordUnit( keyWord, creep )
 					and GetUnitToUnitDistance( creep, bot ) > 240 + nLV * 20
 				then
-					local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep )/1250
+					local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep ) / nSpeed
 					if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.9 )
 					then
 						lastSkillCreep = creep
@@ -417,7 +419,7 @@ function X.ConsiderQ()
 			then
 				if J.IsKeyWordUnit( keyWord, creep )
 				then
-					local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep )/1250
+					local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep ) / nSpeed
 					if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.9 )
 					then
 						return BOT_ACTION_DESIRE_HIGH, creep
@@ -445,7 +447,7 @@ function X.ConsiderQ()
 				and GetUnitToUnitDistance( creep, bot ) > 350
 				and not bot:IsFacingLocation( creep:GetLocation(), 50 )
 			then
-				local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep )/1250
+				local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep ) / nSpeed
 				if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.9 )
 				then
 					return BOT_ACTION_DESIRE_HIGH, creep
@@ -473,7 +475,7 @@ function X.ConsiderQ()
         and J.IsInRange( botTarget, bot, nCastRange )
         and J.IsAttacking(bot)
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
@@ -531,7 +533,7 @@ function X.ConsiderW()
 	--击杀敌人
 	if J.IsValid( npcTarget )
 		and not npcTarget:IsAttackImmune()
-		and J.CanCastOnNonMagicImmune( npcTarget )
+		and J.CanCastOnMagicImmune( npcTarget )
 		and GetUnitToUnitDistance( bot, npcTarget ) <= nCastRange + 80
 		and ( J.CanKillTarget( npcTarget, nDamage * 1.28, nDamageType )
 			or ( npcTarget:IsChanneling() and J.CanKillTarget( npcTarget, nDamage * 2.28, nDamageType ) ) )
@@ -550,7 +552,7 @@ function X.ConsiderW()
 
 		if J.IsValidHero( npcTarget )
 			and not npcTarget:IsAttackImmune()
-			and J.CanCastOnNonMagicImmune( npcTarget )
+			and J.CanCastOnMagicImmune( npcTarget )
 			and J.IsInRange( npcTarget, bot, nCastRange + 50 )
 		then
 			local tableNearbyEnemyHeroes = J.GetNearbyHeroes(npcTarget, 800, false, BOT_MODE_NONE )
@@ -700,7 +702,7 @@ function X.ConsiderW()
         and J.IsInRange( botTarget, bot, nCastRange )
         and J.IsAttacking(bot)
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
@@ -737,9 +739,9 @@ function X.ConsiderE()
 	if J.IsInEnemyArea( bot ) and nLV >= 7
 	then
 		local nEnemies = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
-		local nAllies = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
+		local nAllies = J.GetNearbyHeroes(bot, 1600, false, BOT_MODE_NONE )
 		local nEnemyTowers = bot:GetNearbyTowers( 1600, true )
-		if #nEnemies == 0 and #nAllies <= 2 and nEnemyTowers == 0
+		if #nEnemies == 0 and #nAllies <= 2 and #nEnemyTowers == 0
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -771,7 +773,9 @@ function X.ConsiderAS()
 		return BOT_ACTION_DESIRE_NONE
 	end
 	
-	local nRadius = 550 - 30
+	local nRadius = abilityAS:GetSpecialValueInt('radius')
+	if nRadius <= 0 then nRadius = 550 end
+	nRadius = nRadius - 30
 
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE )
 
