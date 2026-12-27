@@ -8,14 +8,14 @@ local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {0, 10},
+    ['t25'] = {10, 0}, -- special_bonus_unique_dark_seer_3
+    ['t20'] = {0, 10}, -- special_bonus_unique_dark_seer_13
+    ['t15'] = {0, 10}, -- special_bonus_unique_dark_seer_2 (-4s Vacuum CD in 7.42)
+    ['t10'] = {10, 0}, -- special_bonus_armor_4 (+4 Armor in 7.42)
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,1,2,6,2,3,3,3,1,6,1,1,6},--pos3
+    {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6}, -- pos3 (Ult at idx 6,11,15 = Lv6,12,18)
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -37,43 +37,41 @@ sRoleItemsBuyList['pos_3'] = {
     "item_magic_wand",
     "item_arcane_boots",
     "item_veil_of_discord",
-    "item_crimson_guard", --
+    "item_crimson_guard",
     "item_blink",
     "item_ultimate_scepter",
-    "item_black_king_bar",--
-    "item_shivas_guard",--
-    "item_sheepstick",--
-    "item_arcane_blink",--
-    "item_travel_boots",
-    "item_moon_shard",
-    "item_travel_boots_2",
+    "item_black_king_bar",
+    "item_shivas_guard",
     "item_ultimate_scepter_2",
+    "item_sheepstick",
+    "item_arcane_blink",
+    "item_travel_boots",
+    "item_travel_boots_2",
     "item_aghanims_shard",
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
     "item_tango",
     "item_double_branches",
     "item_magic_stick",
-    "item_quelling_blade",
     "item_enchanted_mango",
 
     "item_magic_wand",
     "item_arcane_boots",
     "item_veil_of_discord",
-    "item_guardian_greaves",--
+    "item_guardian_greaves",
     "item_blink",
-    nUtility,--
+    nUtility,
     "item_ultimate_scepter",
-    "item_black_king_bar",--
-    "item_shivas_guard",--
-    "item_sheepstick",--
-    "item_arcane_blink",--
+    "item_black_king_bar",
+    "item_shivas_guard",
     "item_ultimate_scepter_2",
+    "item_sheepstick",
+    "item_arcane_blink",
     "item_aghanims_shard",
     "item_moon_shard",
 }
@@ -82,21 +80,20 @@ sRoleItemsBuyList['pos_5'] = {
     "item_tango",
     "item_double_branches",
     "item_magic_stick",
-    "item_quelling_blade",
     "item_enchanted_mango",
 
     "item_magic_wand",
     "item_arcane_boots",
     "item_veil_of_discord",
-    "item_pipe",--
+    "item_pipe",
+    "item_guardian_greaves",
     "item_blink",
-    nUtility,--
     "item_ultimate_scepter",
-    "item_black_king_bar",--
-    "item_shivas_guard",--
-    "item_sheepstick",--
-    "item_arcane_blink",--
+    "item_black_king_bar",
+    "item_shivas_guard",
     "item_ultimate_scepter_2",
+    "item_sheepstick",
+    "item_arcane_blink",
     "item_aghanims_shard",
     "item_moon_shard",
 }
@@ -104,8 +101,14 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_ultimate_scepter",
-	"item_magic_wand",
+    "item_ultimate_scepter",
+    "item_magic_wand",
+
+    "item_black_king_bar",
+    "item_quelling_blade",
+
+    "item_travel_boots",
+    "item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -152,13 +155,19 @@ function X.SkillsComplement()
     VacuumWallDesire, VacuumwallLocation = X.ConsiderVacuumWall()
     if VacuumWallDesire > 0
     then
+        local nVacuumCastRange = J.GetProperCastRange(false, bot, (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetCastRange() or 0))
+        local distToLoc = GetUnitToLocationDistance(bot, VacuumwallLocation)
         bot:Action_ClearActions(false)
-        bot:ActionQueue_UseAbilityOnLocation(Blink, VacuumwallLocation)
-        bot:ActionQueue_Delay(0.1)
+        if Blink ~= nil and not Blink:IsNull() and Blink:IsFullyCastable() and distToLoc > nVacuumCastRange
+        then
+            local blinkDist = math.min(1199, math.max(0, distToLoc - 350))
+            local blinkLoc = J.Site.GetXUnitsTowardsLocation(bot, VacuumwallLocation, blinkDist)
+            bot:ActionQueue_UseAbilityOnLocation(Blink, blinkLoc)
+            bot:ActionQueue_Delay(0.1)
+        end
         bot:ActionQueue_UseAbilityOnLocation(Vacuum, VacuumwallLocation)
-        bot:ActionQueue_Delay(0.8)
+        bot:ActionQueue_Delay(0.45)
         bot:ActionQueue_UseAbilityOnLocation(WallOfReplica, VacuumwallLocation)
-        bot:ActionQueue_Delay(0.93)
         return
     end
 
@@ -272,10 +281,10 @@ function X.ConsiderIonShell()
     local nRadius = IonShell:GetSpecialValueInt('radius')
     local nAbilityLevel = IonShell:GetLevel()
 
-    if J.IsGoingOnSomeone(bot)
+	if J.IsGoingOnSomeone(bot)
 	then
 		local target = nil
-		local maxTargetCount = 1
+		local maxTargetCount = 0
 
         local nAllyHeroes = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
         if nAllyHeroes ~= nil and #nAllyHeroes >= 1
@@ -321,9 +330,12 @@ function X.ConsiderIonShell()
                     end
                 end
             end
-        else
+        end
+
+        if target == nil
+        then
             if J.IsValidTarget(botTarget)
-            and J.IsInRange(bot, botTarget, nRadius)
+            and J.IsInRange(bot, botTarget, nRadius + 100)
             and not J.IsSuspiciousIllusion(botTarget)
             and not bot:HasModifier('modifier_dark_seer_ion_shell')
             then
@@ -421,7 +433,7 @@ function X.ConsiderIonShell()
 
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
         and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-        and nEnemyTowers ~= nil and #nInRangeEnemy == 0
+        and nEnemyTowers ~= nil and #nEnemyTowers == 0
         and nAbilityLevel >= 2
         then
             if J.IsAttacking(bot)
@@ -429,6 +441,24 @@ function X.ConsiderIonShell()
             and not bot:HasModifier('modifier_dark_seer_ion_shell')
             then
                 return BOT_ACTION_DESIRE_HIGH, bot
+            end
+        end
+
+        if J.GetMP(bot) > 0.45
+        then
+            local nAllyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, false)
+            if nAllyLaneCreeps ~= nil and #nAllyLaneCreeps >= 1
+            then
+                for _, creep in pairs(nAllyLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.GetHP(creep) > 0.7
+                    and creep:GetAttackRange() <= 326
+                    and not creep:HasModifier('modifier_dark_seer_ion_shell')
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
+                end
             end
         end
     end
@@ -499,10 +529,9 @@ function X.ConsiderSurge()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and J.IsInRange(bot, enemyHero, 600)
-            and not bot:HasModifier('modifier_dark_seer_ion_shell')
+            and not bot:HasModifier('modifier_dark_seer_surge')
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
             and not J.IsRealInvisible(bot)
@@ -523,8 +552,8 @@ function X.ConsiderSurge()
     if J.IsDoingRoshan(bot)
 	then
         if GetUnitToLocationDistance(bot, RoshanLocation) > 1600
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetManaCost() or 0)
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetManaCost() or 0)
+        and (bot:GetMana() - Surge:GetManaCost()) > (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetManaCost() or 0)
+        and (bot:GetMana() - Surge:GetManaCost()) > (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetManaCost() or 0)
         and nAbilityLevel >= 3
         then
             return BOT_ACTION_DESIRE_HIGH, bot
@@ -534,8 +563,8 @@ function X.ConsiderSurge()
     if J.IsDoingTormentor(bot)
 	then
         if GetUnitToLocationDistance(bot, TormentorLocation) > 1600
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetManaCost() or 0)
-        and J.GetManaAfter(Surge:GetManaCost()) * bot:GetMana() > (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetManaCost() or 0)
+        and (bot:GetMana() - Surge:GetManaCost()) > (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetManaCost() or 0)
+        and (bot:GetMana() - Surge:GetManaCost()) > (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetManaCost() or 0)
         and nAbilityLevel >= 2
         then
             return BOT_ACTION_DESIRE_HIGH, bot
@@ -581,6 +610,7 @@ function X.ConsiderWallOfReplica()
 	local nCastRange = J.GetProperCastRange(false, bot, WallOfReplica:GetCastRange())
 	local nCastPoint = WallOfReplica:GetCastPoint() + 0.73
 	local nRadius = (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetSpecialValueInt('radius') or 0)
+	if nRadius <= 0 then nRadius = 325 end
 
 	if J.IsInTeamFight(bot, 1200)
 	then
@@ -600,12 +630,12 @@ function X.ConsiderVacuumWall()
     if CanDoVacuumWall()
     then
         local nWallOfReplicaCastPoint = (WallOfReplica ~= nil and not WallOfReplica:IsNull() and WallOfReplica:GetCastPoint() or 0) + 0.73
-        local nVacuumCastRange = J.GetProperCastRange(false, bot, (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetCastRange() or 0))
         local nVacuumRadius = (Vacuum ~= nil and not Vacuum:IsNull() and Vacuum:GetSpecialValueInt('radius') or 0)
+        if nVacuumRadius <= 0 then nVacuumRadius = 325 end
 
         if J.IsInTeamFight(bot, 1600)
         then
-            local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nVacuumCastRange, nVacuumRadius, nWallOfReplicaCastPoint, 0)
+            local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), 1199, nVacuumRadius, nWallOfReplicaCastPoint, 0)
             local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nVacuumRadius)
 
             if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
@@ -615,7 +645,7 @@ function X.ConsiderVacuumWall()
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, 0
 end
 
 function CanDoVacuumWall()
@@ -632,7 +662,7 @@ function CanDoVacuumWall()
         end
     end
 
-    bot.shouldBlink = true
+    bot.shouldBlink = false
     return false
 end
 
