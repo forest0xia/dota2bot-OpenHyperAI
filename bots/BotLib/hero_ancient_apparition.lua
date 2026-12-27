@@ -34,8 +34,8 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_orchid",
 	"item_black_king_bar",--
 	"item_hurricane_pike",--
-	"item_travel_boots",
 	"item_ultimate_scepter_2",
+	"item_travel_boots",
 	"item_bloodthorn",--
 	"item_travel_boots_2",--
 	"item_sheepstick",--
@@ -56,8 +56,8 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_spirit_vessel",--
 	"item_force_staff",--
 	"item_ultimate_scepter",
-	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 	"item_gungir",--
 
 }
@@ -72,8 +72,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_rod_of_atos",--
 	"item_solar_crest",--
 	"item_ultimate_scepter",
-	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
