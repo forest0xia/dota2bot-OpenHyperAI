@@ -119,6 +119,12 @@ declare function GetNearbyHeroes(unit: Unit, radius: number, includeEnemies: boo
 declare function WeAreStronger(bot: Unit, radius: number): boolean;
 declare function IsAnyAllyDefending(bot: Unit, lane: Lane): boolean;
 declare function RandomForwardVector(distance: number): Vector;
+declare function SetUserHeroInit(
+    abilityBuildList: number[],
+    talentBuildList: number[],
+    buyList: string[],
+    sellList: string[]
+): LuaMultiReturn<[number[], number[], string[], string[]]>;
 
 declare const Skill: ISkill;
 declare const Item: IItem;

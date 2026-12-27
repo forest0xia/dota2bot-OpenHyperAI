@@ -39,9 +39,6 @@ const roleTalentBuildList: TalentBuilds = {
 };
 const talentBuildList = jmz.Skill.GetTalentBuild(roleTalentBuildList[role]);
 
-// Aggregate all talents and abilities to a single consective skill build list.
-const fullSkillBuildList = jmz.Skill.GetSkillList(allAbilitiesList, skillBuildList, allTalentsList, talentBuildList);
-
 // Construct for items build.
 const defaultBuild = [
     "item_tango",
@@ -53,7 +50,6 @@ const defaultBuild = [
     "item_boots",
     "item_armlet",
     "item_black_king_bar",
-    "item_sange",
     "item_ultimate_scepter",
     "item_heavens_halberd",
     "item_travel_boots",
@@ -74,6 +70,8 @@ const roleItemBuyList: ItemBuilds = {
         "item_glimmer_cape",
         "item_guardian_greaves",
         "item_spirit_vessel",
+        "item_holy_locket",
+        "item_aghanims_shard",
         "item_shivas_guard",
         "item_sheepstick",
         "item_moon_shard",
@@ -86,6 +84,7 @@ const roleItemBuyList: ItemBuilds = {
         "item_glimmer_cape",
         "item_pipe",
         "item_boots_of_bearing",
+        "item_aghanims_shard",
         "item_shivas_guard",
         "item_cyclone",
         "item_sheepstick",
@@ -94,9 +93,18 @@ const roleItemBuyList: ItemBuilds = {
         "item_ultimate_scepter_2",
     ],
 };
-const itemBuildList: string[] = roleItemBuyList[role];
 
-const sellList: string[] = ["item_black_king_bar", "item_quelling_blade"];
+const defaultSellList: string[] = ["item_armlet", "item_gauntlets"];
+
+const [finalSkillBuildList, finalTalentBuildList, itemBuildList, sellList] = jmz.SetUserHeroInit(
+    skillBuildList,
+    talentBuildList,
+    roleItemBuyList[role],
+    defaultSellList
+);
+
+// Aggregate all talents and abilities to a single consecutive skill build list.
+const fullSkillBuildList = jmz.Skill.GetSkillList(allAbilitiesList, finalSkillBuildList, allTalentsList, finalTalentBuildList);
 
 let abilityTether = bot.GetAbilityByName(allAbilitiesList[0]);
 let abilitySpirits = bot.GetAbilityByName(allAbilitiesList[1]);
@@ -115,7 +123,12 @@ bot.stateTetheredHero = bot.stateTetheredHero;
 function ShouldUseOvercharge(ally: Unit) {
     const isAttacking = GameTime() - ally.GetLastAttackTime() < 0.33;
     const attackTarget = ally.GetAttackTarget();
-    return jmz.IsGoingOnSomeone(ally) || (attackTarget && attackTarget.GetTeam() === GetOpposingTeam() && isAttacking) || ally.GetNearbyCreeps(200, true).length > 2;
+    const nearbyCreeps = ally.GetNearbyCreeps(200, true);
+    return (
+        jmz.IsGoingOnSomeone(ally) ||
+        (attackTarget && attackTarget.GetTeam() === GetOpposingTeam() && isAttacking) ||
+        (nearbyCreeps && nearbyCreeps.length > 2)
+    );
 }
 
 function considerTether(): LuaMultiReturn<[number, Unit | null]> {
@@ -125,11 +138,11 @@ function considerTether(): LuaMultiReturn<[number, Unit | null]> {
     if (!jmz.CanCastAbility(abilityTether) || (abilityBreakTether !== null && !abilityBreakTether.IsNull() && !abilityBreakTether.IsHidden())) {
         return $multi(BotActionDesire.None, null);
     }
-    const castRange = abilityTether.GetCastRange();
+    const castRange = math.min(abilityTether.GetCastRange(), 1600);
     const allies = bot.GetNearbyHeroes(castRange, false, BotMode.None);
 
     for (const ally of allies) {
-        const canTargetAlly = ally != bot && ally.IsAlive() && !ally.IsMagicImmune();
+        const canTargetAlly = ally !== bot && ally.IsAlive() && !ally.IsIllusion();
         if (!canTargetAlly) {
             continue;
         }
@@ -151,7 +164,16 @@ function considerOvercharge(): number {
     if (!jmz.CanCastAbility(abilityOvercharge)) {
         return BotActionDesire.None;
     }
-    if (bot.HasModifier("modifier_wisp_tether") && bot.stateTetheredHero !== null && ShouldUseOvercharge(bot.stateTetheredHero)) {
+    if (bot.HasModifier("modifier_wisp_tether")) {
+        if (bot.stateTetheredHero !== null && IsValidHero(bot.stateTetheredHero) && bot.stateTetheredHero.IsAlive()) {
+            if (ShouldUseOvercharge(bot.stateTetheredHero)) {
+                return BotActionDesire.High;
+            }
+        } else {
+            bot.stateTetheredHero = null;
+        }
+    }
+    if (ShouldUseOvercharge(bot) || jmz.GetHP(bot) < 0.6) {
         return BotActionDesire.High;
     }
     return BotActionDesire.None;
@@ -161,7 +183,8 @@ function considerSpirits(): number {
     if (!jmz.CanCastAbility(abilitySpirits)) {
         return BotActionDesire.None;
     }
-    if (nearbyEnemies.length >= 1) {
+    const spiritsEnemies = bot.GetNearbyHeroes(650, true, BotMode.None);
+    if (spiritsEnemies && spiritsEnemies.length >= 1) {
         return BotActionDesire.High;
     }
     return BotActionDesire.None;
@@ -171,24 +194,44 @@ function considerRelocate(): LuaMultiReturn<[number, Location | null]> {
     if (!jmz.CanCastAbility(abilityRelocate)) {
         return $multi(BotActionDesire.None, null);
     }
-    if (bot.HasModifier("modifier_wisp_tether") && bot.stateTetheredHero !== null && (jmz.GetHP(bot.stateTetheredHero) <= 0.2 || jmz.GetHP(bot) <= 0.2)) {
-        const allyNearbyEnemies = bot.stateTetheredHero.GetNearbyHeroes(1200, true, BotMode.None);
+    if (bot.HasModifier("modifier_wisp_tether")) {
+        if (bot.stateTetheredHero !== null && IsValidHero(bot.stateTetheredHero) && bot.stateTetheredHero.IsAlive()) {
+            if (jmz.GetHP(bot.stateTetheredHero) <= 0.2 || jmz.GetHP(bot) <= 0.2) {
+                const allyNearbyEnemies = bot.stateTetheredHero.GetNearbyHeroes(1200, true, BotMode.None);
+                if (
+                    (allyNearbyEnemies && allyNearbyEnemies.length >= 1 && jmz.GetHP(bot.stateTetheredHero) < jmz.GetHP(allyNearbyEnemies[0])) ||
+                    (nearbyEnemies.length >= 1 && jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[0]))
+                ) {
+                    return $multi(BotActionDesire.High, GetTeamFountainTpPoint());
+                }
+            }
+        } else {
+            bot.stateTetheredHero = null;
+        }
+    }
+    if (!bot.HasModifier("modifier_wisp_tether")) {
         if (
-            (allyNearbyEnemies.length >= 1 && jmz.GetHP(bot.stateTetheredHero) < jmz.GetHP(allyNearbyEnemies[0])) ||
-            (nearbyEnemies.length >= 1 && jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[0]))
+            nearbyEnemies.length >= 1 &&
+            jmz.GetHP(bot) <= 0.25 &&
+            jmz.IsRetreating(bot) &&
+            bot.WasRecentlyDamagedByAnyHero(2.0) &&
+            jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[0])
         ) {
             return $multi(BotActionDesire.High, GetTeamFountainTpPoint());
         }
     }
-    if (!bot.HasModifier("modifier_wisp_tether")) {
-        if (nearbyEnemies.length >= 1 && jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[0])) {
-            return $multi(BotActionDesire.High, GetTeamFountainTpPoint());
-        }
-    }
 
-    for (const ally of GetUnitList(UnitType.AlliedHeroes)) {
-        if (IsValidHero(ally) && jmz.IsInTeamFight(ally, 1200) && GetUnitToUnitDistance(bot, ally) > 3000 && ally.WasRecentlyDamagedByAnyHero(2)) {
-            return $multi(BotActionDesire.High, ally.GetLocation());
+    if (jmz.GetHP(bot) > 0.5) {
+        for (const ally of GetUnitList(UnitType.AlliedHeroes)) {
+            if (
+                IsValidHero(ally) &&
+                !ally.IsIllusion() &&
+                jmz.IsInTeamFight(ally, 1200) &&
+                GetUnitToUnitDistance(bot, ally) > 3000 &&
+                ally.WasRecentlyDamagedByAnyHero(2)
+            ) {
+                return $multi(BotActionDesire.High, ally.GetLocation());
+            }
         }
     }
 
@@ -226,7 +269,7 @@ function SkillsComplement() {
         return;
     }
     const [relocateDesire, relocateTarget] = considerRelocate();
-    if (relocateDesire && relocateTarget !== null) {
+    if (relocateDesire > BotActionDesire.None && relocateTarget !== null) {
         bot.Action_UseAbilityOnLocation(abilityRelocate, relocateTarget);
     }
 }

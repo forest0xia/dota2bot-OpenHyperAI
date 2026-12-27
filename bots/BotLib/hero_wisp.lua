@@ -49,7 +49,6 @@ local roleTalentBuildList = {
     pos_5 = defaultTalentTree
 }
 local talentBuildList = jmz.Skill.GetTalentBuild(roleTalentBuildList[role])
-local fullSkillBuildList = jmz.Skill.GetSkillList(allAbilitiesList, skillBuildList, allTalentsList, talentBuildList)
 local defaultBuild = {
     "item_tango",
     "item_faerie_fire",
@@ -59,7 +58,6 @@ local defaultBuild = {
     "item_boots",
     "item_armlet",
     "item_black_king_bar",
-    "item_sange",
     "item_ultimate_scepter",
     "item_heavens_halberd",
     "item_travel_boots",
@@ -80,6 +78,8 @@ local roleItemBuyList = {
         "item_glimmer_cape",
         "item_guardian_greaves",
         "item_spirit_vessel",
+        "item_holy_locket",
+        "item_aghanims_shard",
         "item_shivas_guard",
         "item_sheepstick",
         "item_moon_shard",
@@ -92,6 +92,7 @@ local roleItemBuyList = {
         "item_glimmer_cape",
         "item_pipe",
         "item_boots_of_bearing",
+        "item_aghanims_shard",
         "item_shivas_guard",
         "item_cyclone",
         "item_sheepstick",
@@ -100,8 +101,9 @@ local roleItemBuyList = {
         "item_ultimate_scepter_2"
     }
 }
-local itemBuildList = roleItemBuyList[role]
-local sellList = {"item_black_king_bar", "item_quelling_blade"}
+local defaultSellList = {"item_armlet", "item_gauntlets"}
+local finalSkillBuildList, finalTalentBuildList, itemBuildList, sellList = jmz.SetUserHeroInit(skillBuildList, talentBuildList, roleItemBuyList[role], defaultSellList)
+local fullSkillBuildList = jmz.Skill.GetSkillList(allAbilitiesList, finalSkillBuildList, allTalentsList, finalTalentBuildList)
 local abilityTether = bot:GetAbilityByName(allAbilitiesList[1])
 local abilitySpirits = bot:GetAbilityByName(allAbilitiesList[2])
 local abilityOvercharge = bot:GetAbilityByName(allAbilitiesList[3])
@@ -119,7 +121,8 @@ bot.stateTetheredHero = bot.stateTetheredHero
 local function ShouldUseOvercharge(ally)
     local isAttacking = GameTime() - ally:GetLastAttackTime() < 0.33
     local attackTarget = ally:GetAttackTarget()
-    return jmz.IsGoingOnSomeone(ally) or attackTarget and attackTarget:GetTeam() == GetOpposingTeam() and isAttacking or #ally:GetNearbyCreeps(200, true) > 2
+    local nearbyCreeps = ally:GetNearbyCreeps(200, true)
+    return jmz.IsGoingOnSomeone(ally) or attackTarget and attackTarget:GetTeam() == GetOpposingTeam() and isAttacking or nearbyCreeps and #nearbyCreeps > 2
 end
 local function considerTether()
     if not bot:HasModifier("modifier_wisp_tether") then
@@ -128,13 +131,16 @@ local function considerTether()
     if not jmz.CanCastAbility(abilityTether) or abilityBreakTether ~= nil and not abilityBreakTether:IsNull() and not abilityBreakTether:IsHidden() then
         return BotActionDesire.None, nil
     end
-    local castRange = abilityTether:GetCastRange()
+    local castRange = math.min(
+        abilityTether:GetCastRange(),
+        1600
+    )
     local allies = bot:GetNearbyHeroes(castRange, false, BotMode.None)
     for ____, ally in ipairs(allies) do
         do
             local __continue7
             repeat
-                local canTargetAlly = ally ~= bot and ally:IsAlive() and not ally:IsMagicImmune()
+                local canTargetAlly = ally ~= bot and ally:IsAlive() and not ally:IsIllusion()
                 if not canTargetAlly then
                     __continue7 = true
                     break
@@ -162,7 +168,16 @@ local function considerOvercharge()
     if not jmz.CanCastAbility(abilityOvercharge) then
         return BotActionDesire.None
     end
-    if bot:HasModifier("modifier_wisp_tether") and bot.stateTetheredHero ~= nil and ShouldUseOvercharge(bot.stateTetheredHero) then
+    if bot:HasModifier("modifier_wisp_tether") then
+        if bot.stateTetheredHero ~= nil and IsValidHero(bot.stateTetheredHero) and bot.stateTetheredHero:IsAlive() then
+            if ShouldUseOvercharge(bot.stateTetheredHero) then
+                return BotActionDesire.High
+            end
+        else
+            bot.stateTetheredHero = nil
+        end
+    end
+    if ShouldUseOvercharge(bot) or jmz.GetHP(bot) < 0.6 then
         return BotActionDesire.High
     end
     return BotActionDesire.None
@@ -171,7 +186,8 @@ local function considerSpirits()
     if not jmz.CanCastAbility(abilitySpirits) then
         return BotActionDesire.None
     end
-    if #nearbyEnemies >= 1 then
+    local spiritsEnemies = bot:GetNearbyHeroes(650, true, BotMode.None)
+    if spiritsEnemies and #spiritsEnemies >= 1 then
         return BotActionDesire.High
     end
     return BotActionDesire.None
@@ -180,20 +196,28 @@ local function considerRelocate()
     if not jmz.CanCastAbility(abilityRelocate) then
         return BotActionDesire.None, nil
     end
-    if bot:HasModifier("modifier_wisp_tether") and bot.stateTetheredHero ~= nil and (jmz.GetHP(bot.stateTetheredHero) <= 0.2 or jmz.GetHP(bot) <= 0.2) then
-        local allyNearbyEnemies = bot.stateTetheredHero:GetNearbyHeroes(1200, true, BotMode.None)
-        if #allyNearbyEnemies >= 1 and jmz.GetHP(bot.stateTetheredHero) < jmz.GetHP(allyNearbyEnemies[1]) or #nearbyEnemies >= 1 and jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[1]) then
-            return BotActionDesire.High, GetTeamFountainTpPoint()
+    if bot:HasModifier("modifier_wisp_tether") then
+        if bot.stateTetheredHero ~= nil and IsValidHero(bot.stateTetheredHero) and bot.stateTetheredHero:IsAlive() then
+            if jmz.GetHP(bot.stateTetheredHero) <= 0.2 or jmz.GetHP(bot) <= 0.2 then
+                local allyNearbyEnemies = bot.stateTetheredHero:GetNearbyHeroes(1200, true, BotMode.None)
+                if allyNearbyEnemies and #allyNearbyEnemies >= 1 and jmz.GetHP(bot.stateTetheredHero) < jmz.GetHP(allyNearbyEnemies[1]) or #nearbyEnemies >= 1 and jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[1]) then
+                    return BotActionDesire.High, GetTeamFountainTpPoint()
+                end
+            end
+        else
+            bot.stateTetheredHero = nil
         end
     end
     if not bot:HasModifier("modifier_wisp_tether") then
-        if #nearbyEnemies >= 1 and jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[1]) then
+        if #nearbyEnemies >= 1 and jmz.GetHP(bot) <= 0.25 and jmz.IsRetreating(bot) and bot:WasRecentlyDamagedByAnyHero(2) and jmz.GetHP(bot) < jmz.GetHP(nearbyEnemies[1]) then
             return BotActionDesire.High, GetTeamFountainTpPoint()
         end
     end
-    for ____, ally in ipairs(GetUnitList(UnitType.AlliedHeroes)) do
-        if IsValidHero(ally) and jmz.IsInTeamFight(ally, 1200) and GetUnitToUnitDistance(bot, ally) > 3000 and ally:WasRecentlyDamagedByAnyHero(2) then
-            return BotActionDesire.High, ally:GetLocation()
+    if jmz.GetHP(bot) > 0.5 then
+        for ____, ally in ipairs(GetUnitList(UnitType.AlliedHeroes)) do
+            if IsValidHero(ally) and not ally:IsIllusion() and jmz.IsInTeamFight(ally, 1200) and GetUnitToUnitDistance(bot, ally) > 3000 and ally:WasRecentlyDamagedByAnyHero(2) then
+                return BotActionDesire.High, ally:GetLocation()
+            end
         end
     end
     return BotActionDesire.None, nil
@@ -225,7 +249,7 @@ local function SkillsComplement()
         return
     end
     local relocateDesire, relocateTarget = considerRelocate()
-    if relocateDesire and relocateTarget ~= nil then
+    if relocateDesire > BotActionDesire.None and relocateTarget ~= nil then
         bot:Action_UseAbilityOnLocation(abilityRelocate, relocateTarget)
     end
 end
