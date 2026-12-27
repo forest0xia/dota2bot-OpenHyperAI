@@ -720,6 +720,7 @@ function J.GetCenterOfUnits( nUnits )
 end
 
 function J.GetMostFarmLaneDesire(bot)
+	bot = bot or GetBot()
 
 	local nTopDesire = GetFarmLaneDesire( LANE_TOP )
 	local nMidDesire = GetFarmLaneDesire( LANE_MID )
@@ -735,7 +736,7 @@ function J.GetMostFarmLaneDesire(bot)
 		return LANE_BOT, nBotDesire
 	end
 
-	if DotaTime() < 8 * 60 then
+	if bot ~= nil and DotaTime() < 8 * 60 then
 		return bot:GetAssignedLane(), 0.667
 	end
 

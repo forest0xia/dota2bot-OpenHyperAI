@@ -974,7 +974,7 @@ function X.ConsiderKeenConveyance()
 
     if J.IsFarming(bot)
     then
-        local farmLane, mostFarmDesire = J.GetMostFarmLaneDesire()
+        local farmLane, mostFarmDesire = J.GetMostFarmLaneDesire(bot)
 
         if mostFarmDesire > 0.75
         then
