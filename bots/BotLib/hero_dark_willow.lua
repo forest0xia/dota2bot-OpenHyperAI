@@ -43,13 +43,14 @@ sRoleItemsBuyList['pos_4'] = {
     "item_glimmer_cape",--
     "item_cyclone",
     "item_aghanims_shard",
+    "item_blink",--
     "item_force_staff",--
-    "item_aether_lens",--
     "item_guardian_greaves",--
-    "item_octarine_core",--
     "item_wind_waker",--
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -65,16 +66,15 @@ sRoleItemsBuyList['pos_5'] = {
     "item_cyclone",
     "item_aghanims_shard",
     "item_force_staff",--
-    "item_aether_lens",--
     "item_boots_of_bearing",--
-    "item_octarine_core",--
+    "item_aeon_disk",--
     "item_wind_waker",--
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_moon_shard",
 }
 
--- Core Dark Willow (Pos 1 / Pos 2 / Pos 3): fast Aghanim's Scepter + Attack Speed (Moon Shard) machine-gun build!
--- Every extra hit during Aghs Shadow Realm adds up to +360 magic damage without breaking untargetability!
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
@@ -85,17 +85,18 @@ sRoleItemsBuyList['pos_2'] = {
     "item_null_talisman",
     "item_magic_wand",
     "item_power_treads",
-    "item_ultimate_scepter",-- Early Aghs core power spike!
-    "item_moon_shard",-- Attack speed for +360 magic dmg per hit during Shadow Realm
-    "item_aghanims_shard",-- Faster Cursed Crown stun + extra brambles
     "item_witch_blade",
+    "item_ultimate_scepter",
+    "item_aghanims_shard",
     "item_black_king_bar",--
-    "item_octarine_core",-- High Shadow Realm uptime
+    "item_devastator",--
+    "item_octarine_core",--
     "item_travel_boots",
-    "item_wind_waker",--
-    "item_moon_shard",-- Consumed Moon Shard for even more AS
     "item_ultimate_scepter_2",
-    "item_travel_boots_2",--
+    "item_wind_waker",--
+    "item_sheepstick",--
+    "item_travel_boots_2",
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
@@ -104,10 +105,14 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_octarine_core",
-	"item_null_talisman",
-	"item_ultimate_scepter",
-	"item_magic_wand",
+    "item_cyclone",
+    "item_magic_wand",
+    "item_ultimate_scepter",
+    "item_magic_wand",
+    "item_octarine_core",
+    "item_null_talisman",
+    "item_travel_boots",
+    "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -245,7 +250,9 @@ function X.ConsiderBrambleMaze()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-	local nCastRange = BrambleMaze:GetCastRange()
+	local nCastRange = J.GetProperCastRange(false, bot, BrambleMaze:GetCastRange())
+	local nRadius = BrambleMaze:GetSpecialValueInt('placement_range')
+	if nRadius == nil or nRadius <= 0 then nRadius = 500 end
 	local nEnemyHeroes = J.GetNearbyHeroes(bot, math.min(nCastRange, 1600), true, BOT_MODE_NONE)
     local botTarget = J.GetProperTarget(bot)
 
@@ -275,7 +282,7 @@ function X.ConsiderBrambleMaze()
             end
 		end
         -- Multi-hero AoE Bramble in teamfights
-        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, 350, 0.3, 0)
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0.3, 0)
         if nLocationAoE.count >= 2 then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
@@ -471,7 +478,10 @@ function X.ConsiderCurseCrown()
 		if nMana > 0.7
 		then
 			if J.IsValidHero(nWeakestEnemyHeroInRange)
+            and J.CanCastOnNonMagicImmune(nWeakestEnemyHeroInRange)
+            and J.CanCastOnTargetAdvanced(nWeakestEnemyHeroInRange)
             and not J.IsDisabled(nWeakestEnemyHeroInRange)
+            and not J.IsSuspiciousIllusion(nWeakestEnemyHeroInRange)
 			then
                 return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInRange
 			end
@@ -482,16 +492,22 @@ function X.ConsiderCurseCrown()
 			local nEnemysCreeps = bot:GetNearbyCreeps(1200, true)
 
 			if J.IsValidHero(nWeakestEnemyHeroInBonus)
+            and J.CanCastOnNonMagicImmune(nWeakestEnemyHeroInBonus)
+            and J.CanCastOnTargetAdvanced(nWeakestEnemyHeroInBonus)
             and J.GetHP(bot) > 0.6
             and #nTowers == 0
             and ((#nEnemysCreeps + #nEnemysHeroesInBonus ) <= 5 or DotaTime() > 12 * 60)
             and not J.IsDisabled(nWeakestEnemyHeroInBonus)
+            and not J.IsSuspiciousIllusion(nWeakestEnemyHeroInBonus)
 			then
                 return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInBonus
 			end
 		end
 
 		if J.IsValidHero(nWeakestEnemyHeroInRange)
+        and J.CanCastOnNonMagicImmune(nWeakestEnemyHeroInRange)
+        and J.CanCastOnTargetAdvanced(nWeakestEnemyHeroInRange)
+        and not J.IsSuspiciousIllusion(nWeakestEnemyHeroInRange)
         and J.GetHP(nWeakestEnemyHeroInRange) < 0.4
 		then
             return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInRange
@@ -555,6 +571,7 @@ function X.ConsiderTerrorize()
 
 	local nCastRange = J.GetProperCastRange(false, bot, Terrorize:GetCastRange())
 	local nRadius   = Terrorize:GetSpecialValueInt('destination_radius')
+	local nCastPoint = Terrorize:GetCastPoint()
 	local nEnemysHeroesInBonus = J.GetNearbyHeroes(bot, nCastRange + 150, true, BOT_MODE_NONE)
 
 	if J.IsInTeamFight(bot, 1200)
@@ -585,7 +602,7 @@ function X.ConsiderTerrorize()
 
         if nInArenaEnemy >= 2
         then
-			local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+			local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
 
 			if nLocationAoE.count >= 2
 			then
@@ -623,6 +640,7 @@ function X.ConsiderTerrorize()
         -----
         if nChronodAlly ~= nil
         and IsCoreAllyInChronosphere
+        and J.IsInRange(bot, nChronodAlly, nCastRange)
         then
             return BOT_ACTION_DESIRE_HIGH, nChronodAlly:GetLocation()
         end
@@ -630,7 +648,7 @@ function X.ConsiderTerrorize()
 
 		if nDisabledAllies >= 2
         then
-			local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+			local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
 
 			if nLocationAoE.count >= 2
 			then
@@ -646,7 +664,7 @@ function X.ConsiderTerrorize()
 		if bot:WasRecentlyDamagedByAnyHero(2.0)
         and #nEnemyHeroes >= 2
 		then
-			local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+			local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
 
 			if nLocationAoE.count >= 2
 			then
@@ -663,8 +681,9 @@ function X.ConsiderTerrorize()
 			and J.CanCastOnNonMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 		then
-            local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, 300, 0, 0)
+            local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
             if nLocationAoE.count >= 2
+            and GetUnitToLocationDistance(npcEnemy, nLocationAoE.targetloc) <= nRadius - 50
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
@@ -672,20 +691,21 @@ function X.ConsiderTerrorize()
 		end
 	end
 
-    local nAllyHeroes = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
+    local nAllyHeroes = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
     do
         if J.IsValidHero(allyHero)
-        and J.IsRetreating(allyHero) or (J.IsRetreating(allyHero) and J.GetHP(allyHero) < 0.4)
+        and J.IsRetreating(allyHero)
+        and J.GetHP(allyHero) < 0.4
         and J.IsCore(allyHero)
         and allyHero:WasRecentlyDamagedByAnyHero(2)
         then
-            local nLocationAoE = bot:FindAoELocation(true, true, allyHero:GetLocation(), nCastRange, nRadius, 0, 0)
-
-			if nLocationAoE.count >= 2
-			then
-				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
-			end
+            local nLocationAoE = bot:FindAoELocation(true, true, allyHero:GetLocation(), 600, nRadius, nCastPoint, 0)
+            if nLocationAoE.count >= 2
+            and GetUnitToLocationDistance(bot, nLocationAoE.targetloc) <= nCastRange
+            then
+                return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+            end
         end
     end
 
