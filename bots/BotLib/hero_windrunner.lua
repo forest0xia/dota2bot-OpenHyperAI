@@ -74,8 +74,8 @@ sRoleItemsBuyList['pos_1'] = {
     "item_force_staff",
     "item_hurricane_pike",--
     "item_travel_boots",
-    "item_monkey_king_bar",--
     "item_ultimate_scepter_2",
+    "item_monkey_king_bar",--
     "item_travel_boots_2",--
     "item_aghanims_shard",
     "item_moon_shard",
@@ -99,8 +99,8 @@ sRoleItemsBuyList['pos_2'] = {
     "item_ultimate_scepter",
     "item_sheepstick",--
     "item_travel_boots",
-    "item_monkey_king_bar",--
     "item_ultimate_scepter_2",
+    "item_monkey_king_bar",--
     "item_travel_boots_2",--
     "item_aghanims_shard",
     "item_moon_shard",
@@ -169,6 +169,7 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_greater_crit", "item_magic_wand",
 	"item_sheepstick", "item_dragon_lance",
 	"item_blink", "item_magic_wand",
 }
