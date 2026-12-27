@@ -29,28 +29,24 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
 	"item_tango",
 	"item_double_branches",
-	"item_slippers",
-	"item_circlet",
+	"item_faerie_fire",
 
 	"item_magic_wand",
-	"item_wraith_band",
-	"item_wraith_band",
+	"item_falcon_blade",
 	"item_power_treads",
-	
-	"item_mask_of_madness",
+	"item_maelstrom",
 	"item_dragon_lance",
-	"item_lesser_crit",
+	"item_black_king_bar",--
+	"item_mjollnir",--
 	"item_hurricane_pike",--
-	"item_aghanims_shard",
+	"item_lesser_crit",
 	"item_greater_crit",--
-	"item_invis_sword",
-	"item_silver_edge",--
-	"item_butterfly",--
+	"item_aghanims_shard",
 	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_satanic",--
 	"item_travel_boots_2",--
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -58,7 +54,6 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_tango",
 	"item_tango",
 	"item_double_branches",
 	"item_blood_grenade",
@@ -71,6 +66,8 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_spirit_vessel",--
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
+	"item_force_staff",--
+	"item_solar_crest",--
 	"item_sheepstick",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
@@ -81,10 +78,10 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_black_king_bar", "item_magic_wand",
+	"item_lesser_crit", "item_falcon_blade",
+	"item_travel_boots", "item_power_treads",
+	"item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -126,35 +123,6 @@ local castASDesire, castASTarget
 
 local nKeepMana = 280
 local botTarget = nil
-
--- was for fully takeover, but not used atm.
-function X.Think()
-	-- X.AbilityItemUsage = dofile( GetScriptDirectory()..'/ability_item_usage_generic')
-
-	-- bot:Action_AttackMove(J.GetEnemyFountain())
-    if X.TeamRoam == nil then
-		X.TeamRoam = require(GetScriptDirectory() .. "/FunLib/mode_team_roam_generic_shared")
-        -- X.FarmGeneric = dofile(GetScriptDirectory() .. "/FunLib/mode_farm_generic_shared")
-    --     -- X.ItemPurchase = require(GetScriptDirectory() .. "/item_purchase_generic")
-    --     -- X.TeamRoam = require(GetScriptDirectory() .. "/mode_team_roam_generic")
-    --     -- X.AbilityItemUsage = require(GetScriptDirectory() .. "/ability_item_usage_generic")
-    end
-
-    -- -- X.ItemPurchase.ItemPurchaseThink()
-
-    if X.TeamRoam.GetDesire() > 0 then
-        X.TeamRoam.Think()
-    end
-    -- if X.FarmGeneric.GetDesire() > 0 then
-    --     X.FarmGeneric.Think()
-    -- end
-
-    -- X.AbilityItemUsage.ItemUsageThink()
-    -- X.AbilityItemUsage.AbilityUsageThink()
-    -- X.AbilityItemUsage.BuybackUsageThink()
-    -- X.AbilityItemUsage.AbilityLevelUpThink()
-
-end
 
 function X.SkillsComplement()
 
@@ -221,7 +189,7 @@ function X.ConsiderTarget()
 		or bot:HasModifier( "modifier_item_hurricane_pike_range" )
 	then return end
 
-	local nAttackRange = math.max(1600, bot:GetAttackRange() + 60)
+	local nAttackRange = math.min(1600, bot:GetAttackRange() + 60)
 	local nInAttackRangeWeakestEnemyHero = J.GetAttackableWeakestUnit( bot, nAttackRange, true, true )
 
 	local npcTarget = J.GetProperTarget( bot )
@@ -272,7 +240,7 @@ function X.ConsiderQ()
 		and J.IsInRange( bot, enemyHero, nCastRange )
 		and J.CanCastOnNonMagicImmune( enemyHero )
 		and J.CanCastOnTargetAdvanced( enemyHero )
-        and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PHYSICAL)
+        and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
         and not J.IsSuspiciousIllusion(enemyHero)
 		then
 			return BOT_ACTION_DESIRE_HIGH, enemyHero, 'Q-Kill'
@@ -283,6 +251,7 @@ function X.ConsiderQ()
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
+			and J.IsInRange( bot, botTarget, nCastRange )
 			and J.CanCastOnNonMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 		then
@@ -300,7 +269,7 @@ function X.ConsiderQ()
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and bot:WasRecentlyDamagedByHero( npcEnemy, 3.0 )
 			then
-				return BOT_ACTION_DESIRE_HIGH, botTarget, 'Q-Retreat'
+				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'Q-Retreat'
 			end
 		end
 	end
@@ -332,7 +301,7 @@ function X.ConsiderW()
 
 	if not J.CanCastAbility(abilityW) then return 0 end
 
-	local nCastRange = abilityW:GetCastRange() + 200
+	local nCastRange = abilityW:GetCastRange()
 	local nSkillLV = abilityW:GetLevel()
 	local nRadius = abilityW:GetAOERadius()
 	local nCastPoint = abilityW:GetCastPoint()
@@ -357,7 +326,7 @@ function X.ConsiderW()
 
 	--对多个敌方英雄使用
 	if #nEnemysHeroesInSkillRange >= 2
-		and ( nCanHurtHeroLocationAoE.cout ~= nil and nCanHurtHeroLocationAoE.cout >= 2 )
+		and ( nCanHurtHeroLocationAoE.count ~= nil and nCanHurtHeroLocationAoE.count >= 2 )
 		and bot:GetActiveMode() ~= BOT_MODE_LANING
 		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or ( bot:GetActiveMode() == BOT_MODE_RETREAT and bot:GetActiveModeDesire() < 0.6 ) )
 	then
@@ -369,7 +338,7 @@ function X.ConsiderW()
 	then
 		if J.IsValidHero( botTarget )
 			and J.CanCastOnNonMagicImmune( botTarget )
-			and J.IsInRange( botTarget, bot, nCastRange + 300 )
+			and J.IsInRange( botTarget, bot, nCastRange )
 			and ( nSkillLV >= 3 or bot:GetMana() >= nKeepMana )
 		then
 
@@ -381,7 +350,7 @@ function X.ConsiderW()
 				for i=0, 800, 200
 				do
 					local nCastLocation = J.GetLocationTowardDistanceLocation( botTarget, J.GetEnemyFountain(), nRadius + 800 - i )
-					if GetUnitToLocationDistance( bot, nCastLocation ) <= nCastRange + 200
+					if GetUnitToLocationDistance( bot, nCastLocation ) <= nCastRange
 					then
 						return BOT_ACTION_DESIRE_HIGH, nCastLocation
 					end
@@ -392,6 +361,7 @@ function X.ConsiderW()
 			local npcTargetLocInFuture = J.GetCorrectLoc( botTarget, nCastPoint + 1.8 )
 			if J.GetLocationToLocationDistance( botTarget:GetLocation(), npcTargetLocInFuture ) > 300
 				and botTarget:GetMovementDirectionStability() > 0.4
+				and GetUnitToLocationDistance( bot, npcTargetLocInFuture ) <= nCastRange
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcTargetLocInFuture
 			end
@@ -412,9 +382,9 @@ function X.ConsiderW()
 			then
 				if castDistance <= nCastRange - 200
 				then
-					castDistance = castDistance + 400
+					castDistance = math.min( castDistance + 200, nCastRange )
 				else
-					castDistance = nCastRange + 300
+					castDistance = nCastRange
 				end
 				return BOT_ACTION_DESIRE_HIGH, J.GetUnitTowardDistanceLocation( bot, botTarget, castDistance )
 			end
@@ -429,7 +399,7 @@ function X.ConsiderW()
 	if J.IsRetreating( bot )
 		and not bot:IsInvisible()
 	then
-		local nCanHurtHeroLocationAoENearby = bot:FindAoELocation( true, true, botLocation, nCastRange - 400, nRadius, 1.5, 0 )
+		local nCanHurtHeroLocationAoENearby = bot:FindAoELocation( true, true, botLocation, math.max( 150, nCastRange - 400 ), nRadius, 1.5, 0 )
 		if nCanHurtHeroLocationAoENearby.count >= 2
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtHeroLocationAoENearby.targetloc
@@ -516,9 +486,9 @@ function X.ConsiderR()
 		return BOT_ACTION_DESIRE_MODERATE
 	end
 
-	if J.IsGoingOnSomeone( bot ) and false
+	if J.IsGoingOnSomeone( bot )
 	then
-		local npcTarget = bot:GetTarget()
+		local npcTarget = botTarget
 		if J.IsValidHero( npcTarget )
 			and J.IsInRange( npcTarget, bot, nAttackRange )
 		then
@@ -549,59 +519,71 @@ end
 
 function X.ConsiderAS()
 
-	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained())
-		or not J.CanCastAbility(abilityAS)
+	if not J.HasAghanimsShard( bot )
+		or not J.CanCastAbility( abilityAS )
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nCastRange = abilityAS:GetCastRange() + 200
-	-- local nRadius = 100
-	-- local nCastPoint = abilityAS:GetCastPoint()
-	-- local nManaCost = abilityAS:GetManaCost()
+	local nCastRange = abilityAS:GetCastRange()
+	local nDamage = abilityAS:GetSpecialValueInt('damage')
+	if nDamage <= 0 then nDamage = 125 end
 
-	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
+	local nEnemyHeroes = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
 
-	--撤退时保护自己
+	-- Kill secure with Spectral Slug magic damage
+	for _, enemyHero in pairs( nEnemyHeroes )
+	do
+		if J.IsValidHero( enemyHero )
+			and J.IsInRange( bot, enemyHero, nCastRange )
+			and J.CanCastOnNonMagicImmune( enemyHero )
+			and J.CanCastOnTargetAdvanced( enemyHero )
+			and J.CanKillTarget( enemyHero, nDamage, DAMAGE_TYPE_MAGICAL )
+			and not J.IsSuspiciousIllusion( enemyHero )
+		then
+			return BOT_ACTION_DESIRE_HIGH, enemyHero, 'AS-Kill'
+		end
+	end
+
+	-- Self-peel when retreating (knockback + 30% slow + ethereal disarm)
 	if J.IsRetreating( bot )
 		and ( bot:WasRecentlyDamagedByAnyHero( 3.0 ) or bot:GetActiveModeDesire() > 0.7 )
 	then
-		for _, npcEnemy in pairs( nInBonusEnemyList )
+		for _, npcEnemy in pairs( nEnemyHeroes )
 		do
-			if J.IsValid( npcEnemy )
+			if J.IsValidHero( npcEnemy )
+				and J.IsInRange( bot, npcEnemy, nCastRange )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and not J.IsDisabled( npcEnemy )
-				and not npcEnemy:IsDisarmed()
 			then
-				local hCastTarget = npcEnemy
-				local sCastMotive = '撤退'
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'AS-Retreat'
 			end
 		end
 	end
 
-	--团战中对最能输出的人使用
+	-- Teamfight: ethereal-disarm highest physical-threat enemy
 	if J.IsInTeamFight( bot, 1200 )
 	then
 		local npcStrongestEnemy = nil
 		local nStrongestPower = 0
 		local nEnemyCount = 0
-		
-		for _, npcEnemy in pairs( nInBonusEnemyList )
+
+		for _, npcEnemy in pairs( nEnemyHeroes )
 		do
-			if J.IsValid( npcEnemy )
+			if J.IsValidHero( npcEnemy )
+				and J.IsInRange( bot, npcEnemy, nCastRange )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 			then
 				nEnemyCount = nEnemyCount + 1
 				if J.CanCastOnTargetAdvanced( npcEnemy )
-					and not J.IsDisabled( npcEnemy )
 					and not npcEnemy:IsDisarmed()
+					and not J.IsSuspiciousIllusion( npcEnemy )
 				then
-					local npcEnemyPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 6.0, DAMAGE_TYPE_ALL )
-					if ( npcEnemyPower > nStrongestPower )
+					local nPhysicalPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 5.0, DAMAGE_TYPE_PHYSICAL )
+					if nPhysicalPower > nStrongestPower
 					then
-						nStrongestPower = npcEnemyPower
+						nStrongestPower = nPhysicalPower
 						npcStrongestEnemy = npcEnemy
 					end
 				end
@@ -609,22 +591,20 @@ function X.ConsiderAS()
 		end
 
 		if npcStrongestEnemy ~= nil and nEnemyCount >= 2
-			and J.IsInRange( bot, npcStrongestEnemy, nCastRange + 150 )
 		then
-			local hCastTarget = npcStrongestEnemy
-			local sCastMotive = '团战控制输出'
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			return BOT_ACTION_DESIRE_HIGH, npcStrongestEnemy, 'AS-TeamFight'
 		end
 	end
 
+	-- Offense: slow and burst target while going on someone
 	if J.IsGoingOnSomeone( bot )
 	then
-		local targetHero = J.GetProperTarget( bot )
-		if J.IsValidHero( targetHero )
-			and J.IsInRange( bot, targetHero, nCastRange )
-			and J.CanCastOnNonMagicImmune( targetHero )
+		if J.IsValidHero( botTarget )
+			and J.IsInRange( bot, botTarget, nCastRange )
+			and J.CanCastOnNonMagicImmune( botTarget )
+			and J.CanCastOnTargetAdvanced( botTarget )
 		then
-			return BOT_ACTION_DESIRE_HIGH, targetHero
+			return BOT_ACTION_DESIRE_HIGH, botTarget, 'AS-Attack'
 		end
 	end
 
