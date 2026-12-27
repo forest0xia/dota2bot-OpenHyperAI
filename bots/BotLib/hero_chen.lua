@@ -10,21 +10,21 @@ local sRole   = J.Item.GetRoleItemsBuyList( bot )
 local tTalentTreeList = {
                         {--pos4
                             ['t25'] = {0, 10},
-                            ['t20'] = {0, 10},
-                            ['t15'] = {10, 0},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {0, 10},
                             ['t10'] = {0, 10},
                         },
                         {--pos5
                             ['t25'] = {0, 10},
-                            ['t20'] = {0, 10},
-                            ['t15'] = {10, 0},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {0, 10},
                             ['t10'] = {0, 10},
                         }
 }
 
 local tAllAbilityBuildList = {
                         {2,1,2,1,2,6,2,3,3,3,6,3,1,1,6},--pos4
-                        {1,2,2,3,2,6,3,1,1,1,6,3,3,3,6},--pos5
+                        {1,2,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos5
 }
 
 local nAbilityBuildList
@@ -76,8 +76,8 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_shivas_guard",
 	"item_sheepstick",
 	"item_wind_waker",
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_4'] = {
@@ -92,43 +92,45 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
 	"item_spirit_vessel",--
---	"item_wraith_pact",
-	"item_shivas_guard",--
+	"item_pipe",--
 	"item_sheepstick",--
     "item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	"item_mage_outfit",
-	"item_shadow_amulet",
-	"item_glimmer_cape",
-	"item_pipe",
---	"item_wraith_pact",
-	"item_shivas_guard",
+	"item_blood_grenade",
+
+	"item_priest_outfit",
+	"item_mekansm",
+	"item_vladmir",--
+	"item_glimmer_cape",--
+	"item_guardian_greaves",--
 	"item_aghanims_shard",
-	"item_mystic_staff",
-	"item_sheepstick",
-	"item_octarine_core",--
+	"item_solar_crest",--
+	"item_pipe",--
+	"item_spirit_vessel",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-Pos4SellList = {
-	
-}
-
-Pos5SellList = {
-	
-}
-
 X['sSellList'] = {
+	"item_ristuls_devotion",
+	"item_bloodslinger",
+
+	"item_pipe",
+	"item_magic_wand",
+
 	"item_shivas_guard",
 	"item_magic_wand",
 
 	"item_sheepstick",
 	"item_magic_wand",
+
+	"item_gungir",
+	"item_null_talisman",
 }
 
 
@@ -216,6 +218,23 @@ function X.ConsiderPenitence()
 
     local nCastRange = J.GetProperCastRange(false, bot, Penitence:GetCastRange())
     local nAttackRange = bot:GetAttackRange()
+    local nDamage = Penitence:GetSpecialValueInt('damage')
+
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+    for _, enemyHero in pairs(nEnemyHeroes)
+    do
+        if J.IsValidHero(enemyHero)
+        and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PURE)
+        and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+        and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+        and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+        and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+        and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+        then
+            return BOT_ACTION_DESIRE_HIGH, enemyHero
+        end
+    end
 
     local nAllyHeroes = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
@@ -229,6 +248,7 @@ function X.ConsiderPenitence()
         then
             if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
             and J.IsValidHero(nAllyInRangeEnemy[1])
+            and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
             and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
             and J.IsChasingTarget(nAllyInRangeEnemy[1], allyHero)
             and allyHero:GetCurrentMovementSpeed() < nAllyInRangeEnemy[1]:GetCurrentMovementSpeed()
@@ -245,6 +265,7 @@ function X.ConsiderPenitence()
     if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
@@ -279,6 +300,7 @@ function X.ConsiderPenitence()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
@@ -302,6 +324,7 @@ function X.ConsiderPenitence()
         local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 800)
 
 		if (J.IsRoshan(botTarget) or J.IsTormentor(botTarget))
+        and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
         and nInRangeAlly ~= nil and #nInRangeAlly >= 1
@@ -328,7 +351,8 @@ function X.ConsiderHolyPersuasion()
     local unitTable = {}
     for _, unit in pairs(GetUnitList(UNIT_LIST_ALLIES))
     do
-        if string.find(unit:GetUnitName(), 'neutral')
+        if J.IsValid(unit)
+        and string.find(unit:GetUnitName(), 'neutral')
         and unit:HasModifier('modifier_chen_holy_persuasion')
         then
             table.insert(unitTable, unit)
@@ -336,6 +360,32 @@ function X.ConsiderHolyPersuasion()
     end
 
     nChenCreeps = unitTable
+
+    if J.IsInTeamFight(bot, 1200)
+    and not bot:WasRecentlyDamagedByAnyHero(1.0)
+    then
+        local totDist = 0
+        local nValidCreeps = 0
+
+        for _, creep in pairs(nChenCreeps)
+        do
+            if J.IsValid(creep)
+            then
+                nValidCreeps = nValidCreeps + 1
+                local dist = GetUnitToUnitDistance(bot, creep)
+                if dist > 1600
+                then
+                    totDist = totDist + dist
+                end
+            end
+        end
+
+        if nValidCreeps > 0
+        and (totDist / nValidCreeps) > 1600
+        then
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
+    end
 
     local nGoodCreep = {
         "npc_dota_neutral_alpha_wolf",
@@ -349,11 +399,16 @@ function X.ConsiderHolyPersuasion()
 
     if nMaxLevel < 5
     then
-        for _, creep in pairs(nNeutralCreeps)
-        do
-            if J.IsValid(creep)
-            then
-                return BOT_ACTION_DESIRE_HIGH, creep
+        if nChenCreeps ~= nil and #nChenCreeps < nMaxUnit
+        then
+            for _, creep in pairs(nNeutralCreeps)
+            do
+                if J.IsValid(creep)
+                and creep:GetLevel() <= nMaxLevel
+                and not creep:IsAncientCreep()
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
             end
         end
     else
@@ -427,7 +482,7 @@ function X.ConsiderDivineFavor()
                 and not J.IsSuspiciousIllusion(nAllyInRangeEnemy[1])
                 and not nAllyInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
                 then
-                    return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]
+                    return BOT_ACTION_DESIRE_HIGH, allyHero
                 end
             end
 		end
@@ -449,28 +504,13 @@ function X.ConsiderDivineFavor()
 	end
 
     if J.IsInTeamFight(bot, 1200)
+    and not bot:HasModifier('modifier_chen_divine_favor_armor_buff')
     then
-        local totDist = 0
-
-        for _, creep in pairs(nChenCreeps)
-        do
-            local dist = GetUnitToUnitDistance(bot, creep)
-            if dist > 1600
-            then
-                totDist = totDist + dist
-            end
-        end
-
-        if nChenCreeps ~= nil and #nChenCreeps > 0
-        then
-            if (totDist / #nChenCreeps) > 1600
-            then
-                return BOT_ACTION_DESIRE_HIGH, bot
-            end
-        end
+        return BOT_ACTION_DESIRE_HIGH, bot
     end
 
     if J.IsRetreating(bot)
+    and not bot:HasModifier('modifier_chen_divine_favor_armor_buff')
 	then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
         for _, enemyHero in pairs(nInRangeEnemy)
@@ -487,7 +527,7 @@ function X.ConsiderDivineFavor()
                 and ((#nTargetInRangeAlly > #nInRangeAlly and #nInRangeAlly <= 1)
                     or bot:WasRecentlyDamagedByAnyHero(2))
                 then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                    return BOT_ACTION_DESIRE_HIGH, bot
                 end
             end
         end
@@ -502,39 +542,10 @@ function X.ConsiderZealot()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    if J.IsGoingOnSomeone(bot)
-	then
-		if J.IsValidTarget(botTarget)
-        and J.IsInRange(bot, botTarget, 900)
-        and not J.IsSuspiciousIllusion(botTarget)
-        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
-		end
-	end
-
-    if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot) or J.IsLaning(bot))
-    and J.IsAttacking(bot)
+    if not J.IsRetreating(bot)
     then
         return BOT_ACTION_DESIRE_HIGH
     end
-
-    if J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot)
-	then
-		if (J.IsRoshan(botTarget) or J.IsTormentor(botTarget))
-        and J.IsInRange(bot, botTarget, bot:GetAttackRange())
-        and J.IsAttacking(bot)
-		then
-            return BOT_ACTION_DESIRE_HIGH
-        end
-	end
 
     return BOT_ACTION_DESIRE_NONE
 end
