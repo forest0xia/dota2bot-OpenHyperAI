@@ -12,18 +12,18 @@ if not J.Utils.GameStates.dazzleNothl then J.Utils.GameStates.dazzleNothl = {[bo
 if not J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()] then J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()] = {body = bot} end
 
 local tTalentTreeList = {
-						{--pos1,2
-							['t25'] = {0, 10},
-							['t20'] = {10, 0},
-							['t15'] = {10, 0},
-							['t10'] = {0, 10},
-						},
-						{--pos3
-							['t25'] = {10, 0},
-							['t20'] = {0, 10},
-							['t15'] = {0, 10},
-							['t10'] = {0, 10},
-						}
+    {--pos1,2 (core: +15% Slow, +50 Poison Touch DPS, -15s Nothl Projection CD, Undispellable Poison Touch)
+        ['t25'] = {0, 10},
+        ['t20'] = {10, 0},
+        ['t15'] = {0, 10},
+        ['t10'] = {0, 10},
+    },
+    {--pos3,4,5 (support: +100 Shadow Wave Cast Range, Shadow Wave Heal/Dmg, -4s Grave CD, +1s Grave Duration)
+        ['t25'] = {10, 0},
+        ['t20'] = {0, 10},
+        ['t15'] = {10, 0},
+        ['t10'] = {10, 0},
+    }
 }
 
 local tAllAbilityBuildList = {
@@ -39,77 +39,90 @@ if sRole == 'pos_2' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeLi
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_crystal_maiden_outfit",
-	"item_force_staff",
-	"item_hand_of_midas",
-	"item_ultimate_scepter",
-	"item_aghanims_shard",
-	"item_orchid",
-	"item_black_king_bar",
-	"item_hurricane_pike",
-	"item_bloodthorn",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
-	"item_sheepstick",
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_force_staff",
+    "item_orchid",
+    "item_ultimate_scepter",
+    "item_aghanims_shard",
+    "item_black_king_bar",--
+    "item_hurricane_pike",--
+    "item_bloodthorn",--
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_sheepstick",--
+    "item_wind_waker",--
+    "item_travel_boots_2",--
     "item_moon_shard",
-    "item_wind_waker",
 }
 
 sRoleItemsBuyList['pos_2'] = {
-	"item_tango",
-	"item_double_branches",
-	"item_double_circlet",
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
 
-	"item_bottle",
-	"item_magic_wand",
-	"item_arcane_boots",
-	"item_orchid",
-	"item_ultimate_scepter",
-	"item_aghanims_shard",
-	"item_black_king_bar",--
-	"item_octarine_core",--
-	"item_force_staff",
-	"item_bloodthorn",--
-	"item_ultimate_scepter_2",
-	"item_travel_boots",
-	"item_hurricane_pike",--
-	"item_wind_waker",--
-	"item_travel_boots_2",--
-	"item_moon_shard",
+    "item_bottle",
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_orchid",
+    "item_ultimate_scepter",
+    "item_aghanims_shard",
+    "item_black_king_bar",--
+    "item_octarine_core",--
+    "item_force_staff",
+    "item_bloodthorn",--
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_hurricane_pike",--
+    "item_wind_waker",--
+    "item_travel_boots_2",--
+    "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_mekansm",
-	"item_essence_distiller",--
-	"item_glimmer_cape",
-	"item_aghanims_shard",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
-	--"item_holy_locket",
-	"item_ultimate_scepter",
-	"item_sheepstick",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
-	"item_shivas_guard",
+    "item_double_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_boots",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_holy_locket",--
+    "item_glimmer_cape",--
+    "item_aghanims_shard",
+    "item_blink",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_sheepstick",--
     "item_moon_shard",
-    "item_wind_waker",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
-	"item_glimmer_cape",
-	"item_aghanims_shard",
-	"item_pipe",
-	"item_spirit_vessel",
-	--"item_holy_locket",
-	"item_ultimate_scepter",
-	"item_sheepstick",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
-	"item_shivas_guard",
+    "item_double_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_boots",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_holy_locket",--
+    "item_glimmer_cape",--
+    "item_aghanims_shard",
+    "item_guardian_greaves",--
+    "item_aeon_disk",--
+    "item_pipe",--
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_sheepstick",--
     "item_moon_shard",
-    "item_wind_waker",
 }
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
@@ -117,8 +130,14 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_ultimate_scepter",
-	"item_magic_wand",
+    "item_ultimate_scepter",
+    "item_magic_wand",
+    "item_black_king_bar",
+    "item_null_talisman",
+    "item_octarine_core",
+    "item_bottle",
+    "item_travel_boots",
+    "item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -197,6 +216,7 @@ function X.SkillsComplement()
 
 	talent3 = sTalentList[3] and bot:GetAbilityByName( sTalentList[3] ) or nil
 	talent4 = sTalentList[4] and bot:GetAbilityByName( sTalentList[4] ) or nil
+	talent4Damage = (talent4 ~= nil and not talent4:IsNull() and talent4:IsTrained()) and talent4:GetSpecialValueInt('value') or 0
 	talent6 = sTalentList[6] and bot:GetAbilityByName( sTalentList[6] ) or nil
 
 	local isPhysicalBody = bot:HasModifier('modifier_dazzle_nothl_projection_physical_body_debuff')
@@ -246,15 +266,15 @@ function X.SkillsComplement()
 		return
 	end
 
-	NothlProjectionEndDesire = X.ConsiderNothlProjectionEnd()
-	if NothlProjectionEndDesire > 0 then
-		bot:ActionQueue_UseAbility( NothlProjectionEnd )
-		return
-	end
-
 	ThroughTheRealmDesire = X.ConsiderThroughTheRealm()
 	if ThroughTheRealmDesire > 0 then
 		bot:ActionQueue_UseAbility( ThroughTheRealm )
+		return
+	end
+
+	NothlProjectionEndDesire = X.ConsiderNothlProjectionEnd()
+	if NothlProjectionEndDesire > 0 then
+		bot:ActionQueue_UseAbility( NothlProjectionEnd )
 		return
 	end
 
@@ -305,9 +325,11 @@ function X.ConsiderNothlProjection()
         return BOT_ACTION_DESIRE_NONE, nil
 	end
 
+	local nCastRange = NothlProjection:GetCastRange()
+
 	if J.IsGoingOnSomeone(bot) then
 		if J.IsValidHero(botTarget)
-		and J.IsInRange(bot, botTarget, 600)
+		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.CanBeAttacked(botTarget)
 		and J.GetHP(botTarget) < 0.7
@@ -323,7 +345,7 @@ function X.ConsiderNothlProjection()
 			then
 				if #nEnemyHeroes <= 1 then
 					local nDamage = bot:GetEstimatedDamageToTarget(true, botTarget, 5.0, DAMAGE_TYPE_ALL)
-					if (botTarget:GetActualIncomingDamage(nDamage, DAMAGE_TYPE_ALL) / bot:GetHealth()) >= 0.4 then
+					if (botTarget:GetActualIncomingDamage(nDamage, DAMAGE_TYPE_ALL) / math.max(1, botTarget:GetHealth())) >= 0.4 then
 						return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
 					end
 				else
@@ -332,8 +354,6 @@ function X.ConsiderNothlProjection()
 			end
 		end
 	end
-
-	local nCastRange = NothlProjection:GetCastRange()
 
 	--进攻
 	if J.IsInTeamFight(bot, 1200)
@@ -361,7 +381,7 @@ function X.ConsiderNothlProjectionEnd()
 		return BOT_ACTION_DESIRE_HIGH
 	end
 	local _bot = J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()].body
-	if J.IsValid(bot) then
+	if J.IsValid(_bot) then
 		if J.IsRetreating( _bot )
 		and J.GetHP(_bot) < 0.6
 		and #hEnemyList >= 1
@@ -377,7 +397,7 @@ function X.ConsiderThroughTheRealm()
 		return BOT_ACTION_DESIRE_NONE
 	end
 	local _bot = J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()] and J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()].body
-	if J.IsValid(_bot) and J.GetHP(_bot) < 0.35 and J.IsRetreating(_bot) and #hEnemyList >= 1 then
+	if J.IsValid(_bot) and not _bot:IsRooted() and J.GetHP(_bot) < 0.35 and J.IsRetreating(_bot) and #hEnemyList >= 1 then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 	return BOT_ACTION_DESIRE_NONE
@@ -409,9 +429,9 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	local nPerDamage = abilityQ:GetSpecialValueInt( "damage" )
 
-	if talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained() then nPerDamage = nPerDamage + talent6:GetSpecialValueInt( "value" ) end
+	if talent3 ~= nil and not talent3:IsNull() and talent3:IsTrained() then nPerDamage = nPerDamage + talent3:GetSpecialValueInt( "value" ) end
 
-	local nDuration = abilityQ:GetSpecialValueInt( "duration" )
+	local nDuration = abilityQ:GetSpecialValueFloat( "duration" )
 
 	local nDamage = nPerDamage * nDuration
 
@@ -813,7 +833,7 @@ function X.ConsiderE()
 			local allyUnitCount = J.GetUnitAllyCountAroundEnemyTarget( npcEnemy, nRadius )
 			if J.CanKillTarget( npcEnemy, allyUnitCount * nDamage, nDamageType )
 			then
-				hCastTarget = X.GetBestHealTarget( npcEnemy, nRadius )
+				hCastTarget = X.GetBestHealTarget( npcEnemy, nRadius, nCastRange )
 				if hCastTarget ~= nil
 				then
 					sCastMotive = "E-击杀敌人:"..J.Chat.GetNormName( npcEnemy )
@@ -849,7 +869,7 @@ function X.ConsiderE()
 			if allyUnitCount >= nMaxHealCount - 2
 				or allyUnitCount >= 4
 			then
-				hCastTarget = X.GetBestHealTarget( botTarget, nRadius )
+				hCastTarget = X.GetBestHealTarget( botTarget, nRadius, nCastRange )
 				if hCastTarget ~= nil
 				then
 					sCastMotive = "E-伤害目标:"..J.Chat.GetNormName( botTarget )
@@ -864,10 +884,11 @@ function X.ConsiderE()
 
 end
 
-function X.GetBestHealTarget( npcEnemy, nRadius )
+function X.GetBestHealTarget( npcEnemy, nRadius, nCastRange )
 
 	local bestTarget = nil
 	local maxLostHealth = -1
+	nCastRange = nCastRange or (abilityE ~= nil and (abilityE:GetCastRange() + aetherRange) or 900)
 
 	local allyCreepList = bot:GetNearbyCreeps( 1600, false )
 	local allyHeroList = J.GetNearbyHeroes(bot, 1600, false, BOT_MODE_NONE )
@@ -877,6 +898,7 @@ function X.GetBestHealTarget( npcEnemy, nRadius )
 	for _, unit in pairs( allyUnit )
 	do
 		if J.IsInRange( npcEnemy, unit, nRadius + 9 )
+			and J.IsInRange( bot, unit, nCastRange )
 			and unit:GetMaxHealth() - unit:GetHealth() > maxLostHealth
 		then
 			maxLostHealth = unit:GetMaxHealth() - unit:GetHealth()
