@@ -118,8 +118,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_pipe",
 	"item_aether_lens",--
 	"item_aghanims_shard",
-	"item_force_staff",--
 	"item_boots_of_bearing",--
+	"item_force_staff",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_cyclone",
@@ -131,12 +131,6 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_kaya_and_sange",
 	"item_bottle",
-
-	"item_ultimate_scepter",
-	"item_null_talisman",
-
-	"item_black_king_bar",
-	"item_null_talisman",
 
 	"item_boots_of_bearing",
 	"item_magic_wand",
