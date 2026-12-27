@@ -12,7 +12,7 @@ local flag1 = RandomInt(1, 2) == 1 and 'Physical' or 'Magical'
 
 local tTalentTreeList = {
 						{--pos1
-							['t25'] = {10, 0},
+							['t25'] = {0, 10},
 							['t20'] = {10, 0},
 							['t15'] = {10, 0},
 							['t10'] = {10, 0},
@@ -24,7 +24,7 @@ local tTalentTreeList = {
 							['t10'] = {0, 10},
 						},
 						{--pos2P
-							['t25'] = {10, 0},
+							['t25'] = {0, 10},
 							['t20'] = {10, 0},
 							['t15'] = {10, 0},
 							['t10'] = {0, 10},
@@ -66,18 +66,16 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_wraith_band",
 	"item_boots",
 	"item_hand_of_midas",
-	"item_diffusal_blade",
 	"item_maelstrom",
 	"item_mjollnir",--
 	"item_travel_boots",
-	"item_manta",--
+	"item_dragon_lance",
 	"item_orchid",
+	"item_hurricane_pike",--
 	"item_black_king_bar",--
 	"item_bloodthorn",--
 	"item_moon_shard",
 	"item_sheepstick",--
-	"item_disperser",--
-	-- "item_skadi",--
 	"item_travel_boots_2",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
@@ -93,9 +91,9 @@ then
 
 		"item_bottle",
 		"item_magic_wand",
-		"item_spirit_vessel",
 		"item_boots",
 		"item_hand_of_midas",
+		"item_maelstrom",
 		"item_mjollnir",--
 		"item_travel_boots",
 		"item_blink",
@@ -117,14 +115,15 @@ else
 		"item_faerie_fire",
 
 		"item_bottle",
-		"item_spirit_vessel",
 		"item_magic_wand",
 		"item_boots",
 		"item_hand_of_midas",
+		"item_maelstrom",
 		"item_mjollnir",--
 		"item_travel_boots",
+		"item_dragon_lance",
 		"item_orchid",
-		"item_manta",--
+		"item_hurricane_pike",--
 		"item_greater_crit",--
 		"item_bloodthorn",--
 		"item_moon_shard",
@@ -150,8 +149,17 @@ X['sSellList'] = {
 	'item_travel_boots',
 	'item_magic_wand',
 
-	"item_sheepstick",
-	"item_hand_of_midas",
+	'item_orchid',
+	'item_wraith_band',
+
+	'item_mjollnir',
+	'item_bottle',
+
+	'item_sheepstick',
+	'item_hand_of_midas',
+
+	'item_skadi',
+	'item_hand_of_midas',
 
 }
 
@@ -375,7 +383,7 @@ function X.ConsiderMagneticField()
 			and GetUnitToUnitDistance(nInRangeAlly[1], nInRangeAlly[1]:GetAttackTarget()) <= nInRangeAlly[1]:GetAttackRange() + 50
 			and not nInRangeAlly[1]:HasModifier('modifier_arc_warden_magnetic_field')
 			then
-				return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
 			end
 		end
 	end
@@ -414,8 +422,8 @@ function X.ConsiderMagneticField()
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(888, true)
 		local nEnemyTowers = bot:GetNearbyTowers(888, true)
-		local nEnemyBarracks bot:GetNearbyBarracks(888, true)
-		local sEnemyTowers bot:GetNearbyFillers(888, true)
+		local nEnemyBarracks = bot:GetNearbyBarracks(888, true)
+		local sEnemyTowers = bot:GetNearbyFillers(888, true)
 
 		if J.IsAttacking(bot)
 		then
@@ -481,9 +489,9 @@ function X.ConsiderSparkWraith()
 
 	local nCastRange = J.GetProperCastRange(false, bot, SparkWraith:GetCastRange())
 	local nRadius = SparkWraith:GetSpecialValueInt('radius')
-	local nDamage = SparkWraith:GetSpecialValueInt('spark_damage')
+	local nDamage = SparkWraith:GetSpecialValueInt('spark_damage_base')
 	local nCastPoint = SparkWraith:GetCastPoint()
-	local nDelay = SparkWraith:GetSpecialValueInt('activation_delay') + nCastPoint
+	local nDelay = SparkWraith:GetSpecialValueFloat('base_activation_delay') + nCastPoint
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)
@@ -876,9 +884,9 @@ function X.ConsiderTempestDouble()
 end
 
 function X.IsDoubleMidasCooldown()
-	if npcDouble == nil then X.UpdateDoubleStatus() end
+	if npcDouble == nil or npcDouble:IsNull() then X.UpdateDoubleStatus() end
 
-	if npcDouble ~= nil
+	if npcDouble ~= nil and not npcDouble:IsNull() and npcDouble:IsAlive()
 	then
 		local Midas = J.GetComboItem(npcDouble, 'item_hand_of_midas')
 		if Midas ~= nil
@@ -892,12 +900,17 @@ function X.IsDoubleMidasCooldown()
 end
 
 function X.UpdateDoubleStatus()
+	if npcDouble ~= nil and (npcDouble:IsNull() or not npcDouble:IsAlive())
+	then
+		npcDouble = nil
+	end
+
 	if npcDouble == nil
 	and bot:GetLevel() >= 6
 	then
 		for _, allyHero in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES))
 		do
-			if allyHero ~= nil
+			if J.IsValid(allyHero)
 			and allyHero:IsAlive()
 			and allyHero:HasModifier('modifier_arc_warden_tempest_double')
 			then
@@ -908,7 +921,7 @@ function X.UpdateDoubleStatus()
 end
 
 function X.IsDoubleCasting()
-	if npcDouble == nil or not npcDouble:IsAlive()
+	if npcDouble == nil or npcDouble:IsNull() or not npcDouble:IsAlive()
 	then
 		return false
 	end
