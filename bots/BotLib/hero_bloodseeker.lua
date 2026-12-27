@@ -13,7 +13,7 @@ local tTalentTreeList = {
 							['t25'] = {0, 10},
 							['t20'] = {0, 10},
 							['t15'] = {0, 10},
-							['t10'] = {0, 10},
+							['t10'] = {10, 0},
 						},
 						{--pos3
 							['t25'] = {0, 10},
@@ -54,16 +54,16 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_wraith_band",
 	"item_phase_boots",
 	"item_maelstrom",
-    "item_yasha",
-    "item_black_king_bar",--
-    "item_sange_and_yasha",--
+	"item_yasha",
+	"item_black_king_bar",--
+	"item_sange_and_yasha",--
 	"item_mjollnir",--
-	"item_basher",
 	"item_aghanims_shard",
-	-- "item_butterfly",--
+	"item_basher",
+	"item_butterfly",--
 	"item_abyssal_blade",--
-	"item_skadi",--
-	"item_monkey_king_bar",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
@@ -80,16 +80,15 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_bottle",
 	"item_phase_boots",
 	"item_maelstrom",
-    "item_yasha",
-    "item_black_king_bar",--
-    "item_sange_and_yasha",--
+	"item_yasha",
+	"item_black_king_bar",--
+	"item_sange_and_yasha",--
 	"item_mjollnir",--
-	"item_basher",
 	"item_aghanims_shard",
-	-- "item_butterfly",--
+	"item_basher",
 	"item_sheepstick",--
-	"item_travel_boots",
 	"item_abyssal_blade",--
+	"item_travel_boots",
 	"item_travel_boots_2",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
@@ -101,19 +100,18 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_quelling_blade",
 	"item_magic_wand",
 
-	"item_double_wraith_band",
-	"item_boots",
+	"item_wraith_band",
 	"item_phase_boots",
 	"item_maelstrom",
 	"item_black_king_bar",--
 	"item_mjollnir",--
 	"item_heavens_halberd",--
 	nUtility,--
-	"item_basher",
-	"item_travel_boots",
-	"item_abyssal_blade",--
-	"item_travel_boots_2",--
 	"item_aghanims_shard",
+	"item_basher",
+	"item_abyssal_blade",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
@@ -126,11 +124,26 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_power_treads",
+	"item_black_king_bar",
 	"item_quelling_blade",
+
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_sange_and_yasha",
+	"item_wraith_band",
+
+	"item_mjollnir",
+	"item_wraith_band",
+
+	"item_heavens_halberd",
+	"item_wraith_band",
 
 	"item_abyssal_blade",
 	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
 
 }
 
@@ -155,13 +168,10 @@ end
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local BloodMist = bot:GetAbilityByName( 'bloodseeker_blood_mist' )
-local Thirst = bot:GetAbilityByName("bloodseeker_thirst")
 
 local castQDesire = 0
 local castWDesire, castWLocation = 0
 local castRDesire, castRTarget = 0
-local BloodMistDesire, ThirstDesire
 local botTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
@@ -171,8 +181,6 @@ function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	BloodMist = bot:GetAbilityByName( 'bloodseeker_blood_mist' )
-	Thirst = bot:GetAbilityByName("bloodseeker_thirst")
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -183,21 +191,6 @@ function X.SkillsComplement()
 	hEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 
 	botTarget = J.GetProperTarget(bot)
-	BloodMistDesire = X.ConsiderBloodMist()
-	if (BloodMistDesire > 0)
-	then
-		bot:Action_ClearActions( false )
-		bot:ActionQueue_UseAbility(BloodMist)
-		return
-	end
-
-	ThirstDesire = X.ConsiderThirst()
-	if ThirstDesire > 0
-	then
-		J.SetQueuePtToINT( bot, false )
-		bot:ActionQueue_UseAbility(Thirst)
-		return
-	end
 
 	castRDesire, castRTarget = X.ConsiderR()
 	if ( castRDesire > 0 )
@@ -214,9 +207,7 @@ function X.SkillsComplement()
 	if ( castQDesire > 0 )
 	then
 
-		bot:Action_ClearActions( false )
-
-		bot:ActionQueue_UseAbility( abilityQ )
+		bot:Action_UseAbility( abilityQ )
 		return
 
 	end
@@ -232,64 +223,6 @@ function X.SkillsComplement()
 	end
 
 
-end
-
-function X.ConsiderThirst()
-	if not J.CanCastAbility(Thirst)
-	then
-		return BOT_MODE_NONE
-	end
-
-	if J.IsGoingOnSomeone( bot )
-	then
-		if J.IsValidHero( botTarget )
-			and J.CanCastOnMagicImmune( botTarget )
-			and J.IsInRange( botTarget, bot, 600 )
-		then
-			if not bot:HasModifier( 'modifier_bloodseeker_thirst' )
-			then
-				return BOT_ACTION_DESIRE_HIGH, bot
-			end
-		end
-	end
-	return BOT_ACTION_DESIRE_NONE, 0
-end
-
-function X.ConsiderBloodMist()
-	if not bot:HasScepter()
-	or not J.CanCastAbility(BloodMist)
-	then
-		return BOT_MODE_NONE
-	end
-
-	local nRadius = 450
-	local nInRangeEnemyHeroList = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
-
-	if BloodMist:GetToggleState() == true
-	then
-		if nHP < 0.2
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-
-		if #nInRangeEnemyHeroList == 0
-		then
-			return BOT_ACTION_DESIRE_ABSOLUTE
-		end
-	end
-
-	if BloodMist:GetToggleState() == false
-	and nHP > 0.5
-	then
-		if J.IsValidHero(botTarget)
-		and J.IsInRange(bot, botTarget, nRadius * 0.8)
-		and J.CanCastOnNonMagicImmune(botTarget)
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-	return BOT_MODE_NONE
 end
 
 function X.ConsiderQ()
@@ -321,7 +254,7 @@ function X.ConsiderQ()
 	end
 
 	--打野时加速
-	if J.IsValid( botTarget ) and botTarget:GetTeam() == TEAM_NEUTRAL
+	if J.IsValid( botTarget ) and botTarget:GetTeam() == TEAM_NEUTRAL and nHP > 0.3
 	then
 		local tableNearbyCreeps = bot:GetNearbyCreeps( 1000, true )
 		for _, ECreep in pairs( tableNearbyCreeps )
@@ -361,7 +294,7 @@ function X.ConsiderW()
 
 	if not J.CanCastAbility(abilityW)  then return 0 end
 
-	local nRadius = 600
+	local nRadius = abilityW:GetSpecialValueInt( 'radius' )
 	local nCastRange = abilityW:GetCastRange()
 	local nCastPoint = abilityW:GetCastPoint()
 	local nDelay = abilityW:GetSpecialValueFloat( 'delay' )
@@ -395,7 +328,7 @@ function X.ConsiderW()
 
 	--推进带线
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) ) and J.IsAllowedToSpam( bot, nManaCost )
-		and tableNearbyEnemyHeroes == nil or #tableNearbyEnemyHeroes == 0
+		and ( tableNearbyEnemyHeroes == nil or #tableNearbyEnemyHeroes == 0 )
 		and #tableNearbyAllyHeroes <= 2
 	then
 		local lanecreeps = bot:GetNearbyLaneCreeps( 1000, true )
@@ -436,7 +369,7 @@ function X.ConsiderW()
 			and J.CanCastOnNonMagicImmune( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + nRadius )
 		then
-			local nCastLoc = J.GetDelayCastLocation( bot, botTarget, nCastRange, nRadius, 2.0 )
+			local nCastLoc = J.GetDelayCastLocation( bot, botTarget, nCastRange, nRadius, nDelay + nCastPoint )
 			if nCastLoc ~= nil
 			then
 				return BOT_ACTION_DESIRE_HIGH, nCastLoc
@@ -483,9 +416,8 @@ function X.ConsiderR()
 		for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 		do
 			if bot:WasRecentlyDamagedByHero( npcEnemy, 1.0 )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
-				and not npcEnemy:HasModifier( 'modifier_bloodseeker_bloodrage' )
 				and not npcEnemy:HasModifier('modifier_bloodseeker_rupture')
 			then
 				return BOT_ACTION_DESIRE_MODERATE, npcEnemy
@@ -497,10 +429,9 @@ function X.ConsiderR()
 	then
 		for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 		do
-			if J.CanCastOnNonMagicImmune( npcEnemy )
+			if J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and J.Role.IsCarry( npcEnemy:GetUnitName() )
-				and not npcEnemy:HasModifier( 'modifier_bloodseeker_bloodrage' )
 				and not npcEnemy:HasModifier('modifier_bloodseeker_rupture')
 				and not J.IsDisabled( npcEnemy )
 			then
@@ -512,15 +443,15 @@ function X.ConsiderR()
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
-			and J.CanCastOnNonMagicImmune( botTarget )
+			and J.CanCastOnMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + 100 )
-			and not botTarget:HasModifier( 'modifier_bloodseeker_bloodrage' )
 			and not botTarget:HasModifier('modifier_bloodseeker_rupture')
 			and not J.IsDisabled( botTarget )
 		then
 			local allies = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE )
-			if ( allies ~= nil and #allies >= 2 )
+			if J.GetHP( botTarget ) > 0.25
+				and ( ( allies ~= nil and #allies >= 1 ) or J.IsChasingTarget( bot, botTarget ) )
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget
 			end
