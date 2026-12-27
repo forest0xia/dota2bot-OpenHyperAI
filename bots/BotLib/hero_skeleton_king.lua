@@ -37,24 +37,23 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
 	"item_tango",
 	"item_double_branches",
-	"item_gauntlets",
-	"item_gauntlets",
 	"item_quelling_blade",
-
+	"item_gauntlets",
+	"item_circlet",
 	"item_magic_wand",
+	"item_bracer",
 	"item_phase_boots",
 	"item_armlet",
 	"item_radiance",--
 	"item_blink",
 	"item_aghanims_shard",
+	"item_black_king_bar",--
 	"item_assault",--
-	"item_ultimate_scepter",
 	"item_overwhelming_blink",--
-	"item_ultimate_scepter_2",
 	"item_abyssal_blade",--
 	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_refresher",--
 	"item_travel_boots_2",--
 }
 
@@ -62,23 +61,23 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_quelling_blade",
 	"item_gauntlets",
-	"item_magic_stick",
+	"item_circlet",
 	"item_double_branches",
-
 	"item_magic_wand",
 	"item_bracer",
 	"item_phase_boots",
 	"item_radiance",--
 	"item_blink",
-	"item_ultimate_scepter",
-	"item_assault",--
 	"item_aghanims_shard",
+	"item_black_king_bar",--
+	"item_assault",--
+	"item_ultimate_scepter",
 	"item_overwhelming_blink",--
-	"item_refresher",--
 	"item_ultimate_scepter_2",
-	"item_nullifier",--
-	"item_travel_boots_2",--
+	"item_refresher",--
+	"item_travel_boots",
 	"item_moon_shard",
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
@@ -90,10 +89,10 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_radiance", "item_quelling_blade",
+	"item_black_king_bar", "item_bracer",
+	"item_black_king_bar", "item_magic_wand",
+	"item_overwhelming_blink", "item_armlet",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_heavens_halberd", 'item_quelling_blade'} end
@@ -116,43 +115,18 @@ function X.MinionThink(hMinionUnit)
 
 end
 
---[[
-
-npc_dota_hero_skeleton_king
-
-"Ability1"		"skeleton_king_hellfire_blast"
-"Ability2"		"skeleton_king_vampiric_aura"
-"Ability3"		"skeleton_king_mortal_strike"
-"Ability4"		"generic_hidden"
-"Ability5"		"generic_hidden"
-"Ability6"		"skeleton_king_reincarnation"
-"Ability10"		"special_bonus_unique_wraith_king_7"
-"Ability11"		"special_bonus_attack_speed_20"
-"Ability12"		"special_bonus_strength_15"
-"Ability13"		"special_bonus_unique_wraith_king_6"
-"Ability14"		"special_bonus_unique_wraith_king_1"
-"Ability15"		"special_bonus_unique_wraith_king_8"
-"Ability16"		"special_bonus_unique_wraith_king_2"
-"Ability17"		"special_bonus_unique_wraith_king_4"
-
-modifier_skeleton_king_hellfire_blast
-modifier_skeleton_king_vampiric_aura
-modifier_skeleton_king_vampiric_aura_buff
-modifier_skeleton_king_mortal_strike_summon_thinker
-modifier_skeleton_king_mortal_strike
-modifier_skeleton_king_mortal_strike_summon
-modifier_skeleton_king_reincarnation
-modifier_skeleton_king_reincarnate_slow
-modifier_skeleton_king_reincarnation_scepter
-modifier_skeleton_king_reincarnation_scepter_active
-
---]]
+local function GetAbilityW()
+	local hAbility = bot:GetAbilityByName('skeleton_king_bone_guard')
+	if hAbility == nil or hAbility:IsNull() or hAbility:IsHidden() then
+		hAbility = bot:GetAbilityByName('skeleton_king_spectral_blade')
+	end
+	return hAbility
+end
 
 local abilityQ = bot:GetAbilityByName('skeleton_king_hellfire_blast')
-local abilityW = bot:GetAbilityByName('skeleton_king_spectral_blade')
+local abilityW = GetAbilityW()
 local abilityE = bot:GetAbilityByName('skeleton_king_mortal_strike')
 local abilityR = bot:GetAbilityByName('skeleton_king_reincarnation')
-local talent5 = bot:GetAbilityByName( sTalentList[5] )
 local talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 local castQDesire, castQTarget
@@ -165,14 +139,12 @@ function X.SkillsComplement()
 
 
 	abilityQ = bot:GetAbilityByName('skeleton_king_hellfire_blast')
-	abilityW = bot:GetAbilityByName('skeleton_king_spectral_blade')
+	abilityW = GetAbilityW()
 	abilityE = bot:GetAbilityByName('skeleton_king_mortal_strike')
 	abilityR = bot:GetAbilityByName('skeleton_king_reincarnation')
-	talent5 = bot:GetAbilityByName( sTalentList[5] )
 	talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
-    if not abilityW or (abilityW == nil or abilityW:IsNull() or abilityW:IsHidden()) then abilityW = bot:GetAbilityByName('skeleton_king_bone_guard') end
 
 	nKeepMana = 160
 	nLV = bot:GetLevel()
@@ -209,14 +181,14 @@ function X.ConsiderQ()
 	if not J.CanCastAbility(abilityQ)
 		or X.ShouldSaveMana( abilityQ )
 	then
-		return BOT_ACTION_DESIRE_NONE, 0
+		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	local nCastRange = abilityQ:GetCastRange()
+	local nCastRange = J.GetProperCastRange( false, bot, abilityQ:GetCastRange() )
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nSkillLV = abilityQ:GetLevel()
-	local nDamage = 40 * ( nSkillLV - 1 ) + 100
+	local nDamage = abilityQ:GetSpecialValueInt( 'damage' ) + abilityQ:GetSpecialValueInt( 'blast_dot_damage' ) * abilityQ:GetSpecialValueFloat( 'blast_dot_duration' )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 	local allyList =  J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE )
@@ -249,7 +221,7 @@ function X.ConsiderQ()
 			end
 
 			if GetUnitToUnitDistance( bot, npcEnemy ) <= nCastRange + 80
-				and J.CanKillTarget( npcEnemy, nDamage * 1.68, nDamageType )
+				and J.CanKillTarget( npcEnemy, nDamage, nDamageType )
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy
 			end
@@ -364,7 +336,7 @@ function X.ConsiderQ()
 
 	--打肉的时候输出
 	if bot:GetActiveMode() == BOT_MODE_ROSHAN
-		and bot:GetMana() >= 600
+		and nMP > 0.45
 	then
 		local npcTarget = bot:GetAttackTarget()
 		if J.IsRoshan( npcTarget )
@@ -417,7 +389,7 @@ function X.ConsiderQ()
 
 	
 
-	return 0
+	return BOT_ACTION_DESIRE_NONE, nil
 
 end
 
@@ -426,7 +398,7 @@ function X.ConsiderW()
 		or not bot:HasModifier( "modifier_skeleton_king_bone_guard" )
 		or X.ShouldSaveMana( abilityW )
 		or abilityW:GetName() ~= "skeleton_king_bone_guard"
-	then return 0 end
+	then return BOT_ACTION_DESIRE_NONE end
 
 	local nStack = 0
 	local modIdx = bot:GetModifierByName( "modifier_skeleton_king_bone_guard" )
@@ -434,6 +406,9 @@ function X.ConsiderW()
 		nStack = bot:GetModifierStackCount( modIdx )
 	end
 	local maxStack = abilityW:GetSpecialValueInt( "max_skeleton_charges" )
+	if maxStack <= 0 or nStack <= 0 then
+		return BOT_ACTION_DESIRE_NONE
+	end
 
 	local nEnemysHerosInView = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 	local npcTarget = J.GetProperTarget( bot )
@@ -442,20 +417,20 @@ function X.ConsiderW()
 	if J.IsValidHero( npcTarget )
 		and #nEnemysHerosInView == 1
 		and J.IsInRange( npcTarget, bot, 650 )
-		and ( nStack / maxStack >= 0.6 or (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) )
+		and ( nStack / maxStack >= 0.6 or ( nStack >= 2 and talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained() ) )
 	then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
 	--buff叠满了靠近兵线的时候
-	if ( nStack == maxStack or (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) )
+	if ( nStack >= maxStack or ( nStack >= math.max( 3, math.floor( maxStack * 0.75 ) ) and talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained() ) )
 		and nLV >= 4
 		and ( X.IsNearLaneFront( bot ) or J.IsFarming( bot ) )
 	then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	return 0
+	return BOT_ACTION_DESIRE_NONE
 end
 
 function X.IsNearLaneFront( bot )
@@ -474,11 +449,10 @@ end
 
 function X.ShouldSaveMana( nAbility )
 
---	if talent5:IsTrained() then return false end
-
 	if nLV >= 6
 	and nAbility ~= nil and not nAbility:IsNull()
 	and abilityR ~= nil and not abilityR:IsNull()
+	and abilityR:IsTrained()
 	and abilityR:GetCooldownTimeRemaining() <= 3.0
 	and ( bot:GetMana() - nAbility:GetManaCost() < abilityR:GetManaCost() )
 	then
