@@ -23,7 +23,7 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
-local sRandomItem_1 = RandomInt( 1, 9 ) > 6 and "item_black_king_bar" or "item_heavens_halberd"
+local sRandomItem_1 = RandomInt( 1, 9 ) > 5 and "item_lotus_orb" or "item_heavens_halberd"
 
 local sRoleItemsBuyList = {}
 
@@ -56,13 +56,13 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_bracer",
 	"item_arcane_boots",
 	"item_blade_mail",
+	"item_aghanims_shard",
 	"item_crimson_guard",--
 	"item_black_king_bar",--
 	sRandomItem_1,--
-	"item_aghanims_shard",
+	"item_heart",--
 	"item_assault",--
 	"item_ultimate_scepter_2",
-	"item_wind_waker",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -93,37 +93,29 @@ sRoleItemsBuyList['pos_4'] = {
 	'item_priest_outfit',
 	"item_hand_of_midas",
 	"item_mekansm",
-	"item_glimmer_cape",
+	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_guardian_greaves",
-	"item_spirit_vessel",
-	"item_lotus_orb",
-	"item_mjollnir",--
-	"item_ultimate_scepter",
-	"item_sheepstick",
-	"item_mystic_staff",
+	"item_guardian_greaves",--
+	"item_spirit_vessel",--
+	"item_lotus_orb",--
+	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
-	"item_shivas_guard",
-    "item_moon_shard",
+	"item_sheepstick",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
 	'item_mage_outfit',
 	"item_hand_of_midas",
-	"item_glimmer_cape",
-
-    "item_pavise",
+	"item_glimmer_cape",--
+	"item_pavise",
 	"item_pipe",--
-    "item_solar_crest",--
-	"item_lotus_orb",--
+	"item_solar_crest",--
 	"item_aghanims_shard",
-	"item_spirit_vessel",--
-	"item_ultimate_scepter",
+	"item_lotus_orb",--
 	"item_shivas_guard",--
-	"item_mystic_staff",
 	"item_ultimate_scepter_2",
-    "item_moon_shard",
-	"item_sheepstick",--
+	"item_moon_shard",
 }
 
 
@@ -131,12 +123,25 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_power_treads", "item_quelling_blade",
-
+	"item_crimson_guard", "item_quelling_blade",
 	"item_basher", "item_quelling_blade",
+
 	"item_satanic", "item_magic_wand",
+	"item_black_king_bar", "item_magic_wand",
+	"item_lotus_orb", "item_magic_wand",
+
 	"item_assault", "item_bracer",
-	"item_assault", "item_bottle",
 	"item_satanic", "item_bracer",
+	"item_assault", "item_bottle",
+
+	"item_heart", "item_blade_mail",
+	"item_assault", "item_blade_mail",
+
+	"item_shivas_guard", "item_hand_of_midas",
+	"item_lotus_orb", "item_null_talisman",
+
+	"item_travel_boots_2", "item_power_treads",
+	"item_travel_boots_2", "item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -275,6 +280,7 @@ function X.ConsiderViscousNasalGoo()
 
 	if J.IsInTeamFight(bot, 1200) then
 		if J.IsValidHero(nEnemyHeroes[1])
+		and J.IsInRange(bot, nEnemyHeroes[1], nCastRange)
 		and J.CanBeAttacked(nEnemyHeroes[1])
         and J.CanCastOnNonMagicImmune(nEnemyHeroes[1])
 		and not nEnemyHeroes[1]:HasModifier('modifier_necrolyte_reapers_scythe')
@@ -297,7 +303,10 @@ function X.ConsiderViscousNasalGoo()
 	end
 
 	if J.IsRetreating(bot) and not J.IsRealInvisible(bot) then
-		if J.IsValidHero(nEnemyHeroes[1]) and J.IsInRange(bot, nEnemyHeroes[1], nCastRange) then
+		if J.IsValidHero(nEnemyHeroes[1])
+		and J.IsInRange(bot, nEnemyHeroes[1], nCastRange)
+		and J.CanCastOnNonMagicImmune(nEnemyHeroes[1])
+		then
 			if J.IsInTeamFight(bot, 1200) or not J.IsInLaningPhase() then
 				return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]
 			end
@@ -379,7 +388,9 @@ function X.ConsiderQuillSpray()
 	local fManaAfter = J.GetManaAfter(QuillSpray:GetManaCost())
 
 	if J.IsInTeamFight(bot, 1200) then
-		if J.IsValidHero(nEnemyHeroes[1]) then
+		if J.IsValidHero(nEnemyHeroes[1])
+		and J.IsInRange(bot, nEnemyHeroes[1], nRadius)
+		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
@@ -414,7 +425,7 @@ function X.ConsiderQuillSpray()
     or J.IsGoingOnSomeone(bot)
     or J.IsFarming(bot)
 	then
-		if J.CanBeAttacked(nEnemyCreeps[1]) and fManaAfter > 0.25 then
+		if J.IsValid(nEnemyCreeps[1]) and J.CanBeAttacked(nEnemyCreeps[1]) and fManaAfter > 0.25 then
 			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
@@ -469,7 +480,7 @@ function X.ConsiderBristleback()
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nRadius = 350
+	local nRadius = 550
 	local nManaCost = Bristleback:GetManaCost()
 	local fManaAfter = J.GetManaAfter(nManaCost)
 	local fManaThreshold1 = J.GetManaThreshold(bot, nManaCost, {Bristleback, Hairball})
@@ -611,7 +622,7 @@ function X.ConsiderWarpath()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nInRangeAlly = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
+	local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
 	local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 800)
 
 	if J.IsInTeamFight(bot, 1200) then
