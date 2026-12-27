@@ -144,7 +144,6 @@ X['sSellList'] = {
 	"item_ultimate_scepter", "item_quelling_blade",
 	"item_black_king_bar", "item_bottle",
 	"item_shivas_guard", "item_bracer",
-	"item_heart", "item_magic_wand",
 	"item_refresher", "item_blade_mail",
 	"item_pipe", "item_magic_wand",
 }
@@ -820,13 +819,20 @@ function X.ConsiderAS()
 		if nAoeLoc ~= nil
 		then
 			local vBotLoc = bot:GetLocation()
-			local loc = vBotLoc + (vBotLoc - nAoeLoc)
-			if J.GetDistance( vBotLoc, loc ) > nCastRange
+			local nActualRange = kunkka_tidal_wave:GetCastRange()
+			if J.GetDistance( vBotLoc, nAoeLoc ) <= 650
 			then
-				loc = J.VectorTowards( vBotLoc, loc, nCastRange )
+				local loc = vBotLoc + (vBotLoc - nAoeLoc)
+				return BOT_ACTION_DESIRE_HIGH, loc
+			else
+				local loc = nAoeLoc
+				if J.GetDistance( vBotLoc, loc ) > nActualRange
+				then
+					loc = J.VectorTowards( vBotLoc, loc, nActualRange )
+				end
+				return BOT_ACTION_DESIRE_HIGH, loc
 			end
-			return BOT_ACTION_DESIRE_HIGH, loc
-		end		
+		end
 	end
 	
 
