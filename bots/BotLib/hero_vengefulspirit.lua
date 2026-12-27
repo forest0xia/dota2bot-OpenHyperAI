@@ -41,7 +41,6 @@ sRoleItemsBuyList['pos_4'] = {
     "item_aghanims_shard",
     "item_force_staff",
     "item_lotus_orb",--
-    "item_aghanims_shard",
     "item_hurricane_pike",--
     "item_moon_shard",
     "item_ultimate_scepter_2",
@@ -67,8 +66,6 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_aghanims_shard",
 	"item_hurricane_pike",--
 	"item_sheepstick",--
-	"item_orchid",
-	"item_bloodthorn",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
@@ -81,19 +78,18 @@ sRoleItemsBuyList['pos_3'] = {
 
 	"item_magic_wand",
 	"item_power_treads",
-	"item_witch_blade",
-    "item_force_staff",
+	"item_dragon_lance",
+	"item_ultimate_scepter",
+	"item_manta",--
 	"item_hurricane_pike",--
 	"item_aghanims_shard",
 	"item_black_king_bar",--
-	"item_devastator",--
-	"item_orchid",
-	"item_bloodthorn",--
-	"item_sheepstick",--
+	"item_butterfly",--
 	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_greater_crit",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
-	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -103,10 +99,9 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_pipe", "item_magic_wand",
+	"item_butterfly", "item_magic_wand",
+	"item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -197,13 +192,19 @@ function X.ConsiderMagicMissile()
 
             if J.IsInLaningPhase()
             then
-                local nInRangeTower = enemyHero:GetNearbyTowers(700, true)
+                local nAllyTowers = bot:GetNearbyTowers(1600, false)
 
-                if nInRangeTower ~= nil and #nInRangeTower >= 1
-                and J.IsValidBuilding(nInRangeTower[1])
-                and nInRangeTower[1]:GetAttackTarget() == enemyHero
+                if nAllyTowers ~= nil
                 then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                    for _, tower in pairs(nAllyTowers)
+                    do
+                        if J.IsValidBuilding(tower)
+                        and J.IsInRange(enemyHero, tower, 700)
+                        and tower:GetAttackTarget() == enemyHero
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, enemyHero
+                        end
+                    end
                 end
             end
         end
@@ -212,13 +213,13 @@ function X.ConsiderMagicMissile()
     local nAllyHeroes = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
     do
-        local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, 1200, true, BOT_MODE_NONE)
-
         if J.IsValidHero(allyHero)
         and J.IsRetreating(allyHero)
         and allyHero:WasRecentlyDamagedByAnyHero(1.5)
         and not allyHero:IsIllusion()
         then
+            local nAllyInRangeEnemy = J.GetEnemiesNearLoc(allyHero:GetLocation(), 1200)
+
             if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
             and J.IsValidHero(nAllyInRangeEnemy[1])
             and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
@@ -255,8 +256,8 @@ function X.ConsiderMagicMissile()
             and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+                local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+                local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
                 local currDmg = enemyHero:GetEstimatedDamageToTarget(true, bot, 5, DAMAGE_TYPE_ALL)
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
@@ -286,8 +287,8 @@ function X.ConsiderMagicMissile()
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+                local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+                local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
                 and ((#nTargetInRangeAlly > #nInRangeAlly)
@@ -355,7 +356,8 @@ function X.ConsiderWaveOfTerror()
 
     local nCastRange = J.GetProperCastRange(false, bot, WaveOfTerror:GetCastRange())
 	local nRadius = WaveOfTerror:GetSpecialValueInt('wave_width')
-    local nDamage = WaveOfTerror:GetAbilityDamage()
+    local nDamage = WaveOfTerror:GetSpecialValueInt('damage')
+    if nDamage == nil or nDamage <= 0 then nDamage = WaveOfTerror:GetAbilityDamage() end
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -397,8 +399,8 @@ function X.ConsiderWaveOfTerror()
             and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+                local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+                local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
                 local currDmg = enemyHero:GetEstimatedDamageToTarget(true, bot, 5, DAMAGE_TYPE_ALL)
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
@@ -434,8 +436,8 @@ function X.ConsiderWaveOfTerror()
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+                local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+                local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
                 and ((#nTargetInRangeAlly > #nInRangeAlly)
@@ -543,6 +545,7 @@ function X.ConsiderNetherSwap()
     for _, allyHero in pairs(nAllyHeroes)
     do
         if J.IsValidHero(allyHero)
+        and allyHero ~= bot
         -- and J.IsCore(allyHero)
         and not J.IsSuspiciousIllusion(allyHero)
         then
@@ -557,6 +560,56 @@ function X.ConsiderNetherSwap()
         end
     end
 
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+    local bMagicMissileReady = J.CanCastAbility(MagicMissile)
+    local nMissileRange = bMagicMissileReady and J.GetProperCastRange(false, bot, MagicMissile:GetCastRange()) or 0
+    for _, enemyHero in pairs(nEnemyHeroes)
+    do
+        if J.IsValidHero(enemyHero)
+        and J.CanCastOnMagicImmune(enemyHero)
+        and enemyHero:IsChanneling()
+        then
+            local bMissileCanHandle = bMagicMissileReady
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.IsInRange(bot, enemyHero, nMissileRange)
+
+            if not bMissileCanHandle
+            then
+                local bSafeToSwap = true
+                if bMagicMissileReady and J.CanCastOnNonMagicImmune(enemyHero)
+                then
+                    local nEnemyTowers = bot:GetNearbyTowers(1600, true)
+                    local bNearEnemyTower = false
+                    if nEnemyTowers ~= nil
+                    then
+                        for _, tower in pairs(nEnemyTowers)
+                        do
+                            if J.IsValidBuilding(tower)
+                            and J.IsInRange(enemyHero, tower, 750)
+                            then
+                                bNearEnemyTower = true
+                                break
+                            end
+                        end
+                    end
+
+                    local nAlliesNearTarget = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+                    local nEnemiesNearTarget = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
+                    if (bNearEnemyTower and J.GetHP(bot) < 0.5)
+                    or #nEnemiesNearTarget > #nAlliesNearTarget + 1
+                    then
+                        bSafeToSwap = false
+                    end
+                end
+
+                if bSafeToSwap
+                then
+                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                end
+            end
+        end
+    end
+
 	if J.IsGoingOnSomeone(bot)
 	then
         local target = nil
@@ -566,7 +619,7 @@ function X.ConsiderNetherSwap()
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnMagicImmune(enemyHero)
             and not J.IsInRange(bot, enemyHero, nCastRange / 2)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
@@ -575,8 +628,8 @@ function X.ConsiderNetherSwap()
             and not enemyHero:HasModifier('modifier_legion_commander_duel')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
+                local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+                local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
                 local currDmg = enemyHero:GetEstimatedDamageToTarget(true, bot, 5, DAMAGE_TYPE_ALL)
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
