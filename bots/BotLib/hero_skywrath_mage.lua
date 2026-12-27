@@ -41,17 +41,18 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_blood_grenade",
 
 	"item_magic_wand",
+	"item_null_talisman",
 	"item_arcane_boots",
 	"item_rod_of_atos",
 	"item_glimmer_cape",--
-	"item_aether_lens",--
+	"item_force_staff",--
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
 	"item_ultimate_scepter",
 	"item_octarine_core",--
 	"item_gungir",--
-	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 	"item_moon_shard",
 }
 
@@ -63,37 +64,37 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_blood_grenade",
 
 	"item_magic_wand",
+	"item_null_talisman",
 	"item_tranquil_boots",
 	"item_glimmer_cape",--
-	"item_pipe",
+	"item_force_staff",--
 	"item_rod_of_atos",
-	-- "item_aether_lens",--
 	"item_aghanims_shard",
 	"item_boots_of_bearing",--
 	"item_ultimate_scepter",
 	"item_octarine_core",--
 	"item_gungir",--
-	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
 	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
 	"item_crystal_maiden_outfit",
 	"item_rod_of_atos",
---	"item_glimmer_cape",
-    "item_kaya",
+	"item_kaya",
 	"item_ultimate_scepter",
-    "item_kaya_and_sange",--
+	"item_kaya_and_sange",--
 	"item_aghanims_shard",
 	"item_octarine_core",--
 	"item_gungir",--
+	"item_travel_boots",
 	"item_cyclone",
+	"item_ultimate_scepter_2",
 	"item_sheepstick",--
 	"item_wind_waker",--
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
-    "item_travel_boots_2",--
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -102,26 +103,24 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_double_circlet",
 
 	"item_bottle",
-	'item_null_talisman',
+	"item_null_talisman",
 	"item_magic_wand",
-	'item_null_talisman',
+	"item_null_talisman",
 	"item_arcane_boots",
 	"item_rod_of_atos",
---	"item_glimmer_cape",
-    "item_kaya",
+	"item_kaya",
 	"item_ultimate_scepter",
-    "item_kaya_and_sange",--
+	"item_kaya_and_sange",--
 	"item_aghanims_shard",
-	"item_dagon_2",
+	"item_blink",
 	"item_octarine_core",--
 	"item_gungir",--
-	-- "item_cyclone",
-	"item_sheepstick",--
-    "item_dagon_5",--
-	-- "item_wind_waker",--
-	"item_moon_shard",
+	"item_travel_boots",
 	"item_ultimate_scepter_2",
-    "item_travel_boots_2",--
+	"item_sheepstick",--
+	"item_arcane_blink",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
 }
 
 
@@ -130,10 +129,8 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_sheepstick", "item_magic_wand",
+	"item_ultimate_scepter", "item_null_talisman",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -216,8 +213,9 @@ function X.SkillsComplement()
 	nInRangeEnemyHeroList = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE )
 
 
+	aetherRange = 0
 	local aether = J.IsItemAvailable( "item_aether_lens" )
-	if aether ~= nil then aetherRange = 200 end
+	if aether ~= nil then aetherRange = 225 end
 
 
 	castEDesire, castETarget, sMotive = X.ConsiderE()
@@ -278,7 +276,9 @@ function X.ConsiderQ()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetSpecialValueInt( "bolt_damage" ) + bot:GetAttributeValue( ATTRIBUTE_INTELLECT ) * 1.6
+	local nIntMultiplier = abilityQ:GetSpecialValueFloat( "int_multiplier" )
+	if nIntMultiplier == nil or nIntMultiplier <= 0 then nIntMultiplier = 1.5 end
+	local nDamage = abilityQ:GetSpecialValueInt( "bolt_damage" ) + bot:GetAttributeValue( ATTRIBUTE_INTELLECT ) * nIntMultiplier
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyHeroList = J.GetNearbyHeroes(bot, math.min(nCastRange + 50, 1600), true, BOT_MODE_NONE )
 	local nAttackDamage = bot:GetAttackDamage()
@@ -324,6 +324,7 @@ function X.ConsiderQ()
 		if #nInRangeEnemyHeroList >= 1 and nMP > 0.5 and nSkillLV >= 2 then
 			local npcEnemy = nInRangeEnemyHeroList[1]
 			if J.IsValidHero(npcEnemy)
+			and J.CanCastOnNonMagicImmune(npcEnemy)
 			and J.IsInRange(bot, npcEnemy, nCastRange) then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, "Q消耗"..npcEnemy:GetUnitName()
 			end
@@ -431,7 +432,9 @@ function X.ConsiderW()
 	local nCastRange = 1600
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
-	local nDamage = abilityW:GetAbilityDamage()
+	local nDamage = abilityW:GetSpecialValueInt( "damage" )
+	local nSpeed = abilityW:GetSpecialValueInt( "speed" )
+	if nSpeed == nil or nSpeed <= 0 then nSpeed = 800 end
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 	local nSkillTarget = hEnemyList[1]
@@ -440,7 +443,7 @@ function X.ConsiderW()
 		and J.CanCastOnNonMagicImmune( nSkillTarget )
 	then
 		local nDist = GetUnitToUnitDistance( bot, nSkillTarget )
-		if J.WillMagicKillTarget( bot, nSkillTarget, nDamage, nCastPoint + nDist/1200 )
+		if J.WillMagicKillTarget( bot, nSkillTarget, nDamage, nCastPoint + nDist / nSpeed )
 		then
 			return BOT_ACTION_DESIRE_HIGH, 'W击杀'..J.Chat.GetNormName( nSkillTarget )
 		end
@@ -451,6 +454,7 @@ function X.ConsiderW()
 		if #nInRangeEnemyHeroList >= 1 and nMP > 0.5 and (nSkillLV >= 2 or nLV <= 2) then
 			local npcEnemy = nInRangeEnemyHeroList[1]
 			if J.IsValidHero(npcEnemy)
+			and J.CanCastOnNonMagicImmune(npcEnemy)
 			and J.IsInRange(bot, npcEnemy, nCastRange) then
 				return BOT_ACTION_DESIRE_HIGH, "W消耗"..npcEnemy:GetUnitName()
 			end
@@ -525,7 +529,7 @@ function X.ConsiderE()
 			if J.IsValidHero( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
-				and not J.IsDisabled( npcEnemy )
+				and not npcEnemy:HasModifier( "modifier_skywrath_mage_ancient_seal" )
 				and not npcEnemy:IsSilenced()
 			then
 				local npcEnemyDamage = npcEnemy:GetEstimatedDamageToTarget( false, bot, 3.0, DAMAGE_TYPE_MAGICAL )
@@ -570,7 +574,7 @@ function X.ConsiderE()
 			and J.CanCastOnNonMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange )
-			and not J.IsDisabled( botTarget )
+			and not botTarget:HasModifier( "modifier_skywrath_mage_ancient_seal" )
 			and not botTarget:IsSilenced()
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget, "E进攻"
@@ -633,10 +637,11 @@ function X.ConsiderR()
 	
 	if nCastRange > 1400 then nCastRange = 1400 end
 	
-	local nRadius = 170
+	local nRadius = abilityR:GetSpecialValueInt( "radius" )
+	if nRadius == nil or nRadius <= 0 then nRadius = 170 end
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
-	local nDamage = abilityR:GetAbilityDamage()
+	local nDamage = abilityR:GetSpecialValueInt( "damage" )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyHeroList = J.GetNearbyHeroes(bot, math.min(nCastRange + 200, 1600), true, BOT_MODE_NONE )
 
