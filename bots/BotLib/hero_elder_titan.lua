@@ -29,8 +29,7 @@ local tAllAbilityBuildList = {
 
 
 local nAbilityBuildList
-
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
+local nTalentBuildList
 
 if sRole == "pos_1"
 then
@@ -39,84 +38,104 @@ else
     nAbilityBuildList   = tAllAbilityBuildList[2]
 end
 
+if sRole == "pos_1" or sRole == "pos_2" or sRole == "pos_3"
+then
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+else
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+end
+
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_bristleback_outfit",
-	"item_blade_mail",--
-	"item_heavens_halberd",--
-	"item_lotus_orb",--
-	"item_black_king_bar",--
+	"item_tango",
+	"item_quelling_blade",
+	"item_double_branches",
+	"item_circlet",
+	"item_gauntlets",
+	"item_bracer",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_echo_sabre",
+	"item_ultimate_scepter",
+	"item_black_king_bar",
+	"item_harpoon",
+	"item_greater_crit",
+	"item_ultimate_scepter_2",
+	"item_abyssal_blade",
+	"item_assault",
 	"item_travel_boots",
-	"item_abyssal_blade",--
-	-- "item_heart",--
+	"item_travel_boots_2",
+	"item_aghanims_shard",
 	"item_moon_shard",
-	"item_aghanims_shard",--bugged
-    "item_ultimate_scepter_2",
-	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tank_outfit",
 	"item_vanguard",
-	"item_crimson_guard",--
-	"item_heavens_halberd",--
-    "item_shivas_guard",--
-	"item_assault",--
+	"item_crimson_guard",
+	"item_heavens_halberd",
+	"item_shivas_guard",
+	"item_assault",
+	"item_heart",
 	"item_travel_boots",
+	"item_travel_boots_2",
+	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_heart",--
-	"item_aghanims_shard",--bugged
-	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
+	"item_priest_outfit",
 	"item_mekansm",
 	"item_glimmer_cape",
 	"item_guardian_greaves",
 	"item_spirit_vessel",
 	"item_lotus_orb",
-	"item_gungir",--
-	--"item_holy_locket",
 	"item_ultimate_scepter",
-	"item_sheepstick",
-	"item_mystic_staff",
-	"item_ultimate_scepter_2",
 	"item_shivas_guard",
-	"item_aghanims_shard",--bugged
-    "item_moon_shard",
+	"item_ultimate_scepter_2",
+	"item_sheepstick",
+	"item_aghanims_shard",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
+	"item_mage_outfit",
 	"item_glimmer_cape",
-
-    "item_pavise",
-    "item_solar_crest",--
-	"item_lotus_orb",--
-	"item_pipe",--
-
-	"item_spirit_vessel",--
+	"item_pavise",
+	"item_solar_crest",
+	"item_boots_of_bearing",
+	"item_lotus_orb",
+	"item_pipe",
 	"item_ultimate_scepter",
-	"item_shivas_guard",--
-	"item_mystic_staff",
 	"item_ultimate_scepter_2",
-    "item_moon_shard",
-	"item_aghanims_shard",--bugged
-	"item_sheepstick",--
+	"item_sheepstick",
+	"item_aghanims_shard",
+	"item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_travel_boots",
+	"item_echo_sabre",
 	"item_quelling_blade",
 
-	"item_abyssal_blade",
+	"item_echo_sabre",
+	"item_bracer",
+
+	"item_crimson_guard",
+	"item_quelling_blade",
+
+	"item_heavens_halberd",
+	"item_bracer",
+
+	"item_solar_crest",
+	"item_null_talisman",
+
+	"item_lotus_orb",
 	"item_magic_wand",
 }
 
@@ -176,7 +195,7 @@ function X.MinionThink(hMinionUnit)
 	if J.Utils.IsUnitWithName(hMinionUnit, 'elder_titan_ancestral_spirit') and SpiritShouldBeAvailable() then
         bot.theAstralSpirit = hMinionUnit
 
-		if EchoStomp:IsInAbilityPhase() or bot:IsChanneling() then bot:Action_ClearActions(false); return end
+		if (EchoStomp ~= nil and not EchoStomp:IsNull() and EchoStomp:IsInAbilityPhase()) or bot:IsChanneling() then return end
 		if bot:IsUsingAbility() or bot:IsCastingAbility() then return end
 		if hMinionUnit:IsUsingAbility() or hMinionUnit:IsCastingAbility() then return end
 
@@ -185,7 +204,7 @@ function X.MinionThink(hMinionUnit)
             return
         end
 
-		if ConsiderReturnMinion() > 0 then
+		if J.CanCastAbility(ReturnAstralSpirit) and ConsiderReturnMinion() > 0 then
 			bot:Action_UseAbility(ReturnAstralSpirit)
             return
         end
@@ -222,12 +241,14 @@ function X.SkillsComplement()
 		touchedUnits = { }
         targetTouchUnits = nil
 		bot:ActionQueue_UseAbilityOnLocation(AstralSpirit, AstralSpiritLocation)
+		return
     end
 
     local EarthSplitterDesire, EarthSplitterLocation = ConsiderEarthSplitter()
     if EarthSplitterDesire > 0 then
 		J.SetQueuePtToINT(bot, false)
 		bot:ActionQueue_UseAbilityOnLocation(EarthSplitter, EarthSplitterLocation)
+		return
     end
 
     local castMoveAstralSpiritDesire, castMoveAstralSpiritLocation = ConsiderMoveAstralSpirit();
@@ -243,7 +264,7 @@ function ConsiderAstralSpirit()
     if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
 	if bot:HasModifier('modifier_elder_titan_ancestral_spirit_buff') then return BOT_ACTION_DESIRE_NONE end
 
-	local nCastRange = AstralSpirit:GetSpecialValueInt('AbilityCastRange')
+	local nCastRange = J.GetProperCastRange(false, bot, AstralSpirit:GetCastRange())
 
 	if J.IsValidTarget(botTarget) and (J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot))
 	then
@@ -264,7 +285,11 @@ end
 function ConsiderMoveAstralSpirit()
     if not J.CanCastAbility(MoveAstralSpirit) then return BOT_ACTION_DESIRE_NONE end
     if not SpiritShouldBeAvailable() then return BOT_ACTION_DESIRE_NONE end
-    if bot.theAstralSpirit == nil then return BOT_ACTION_DESIRE_NONE end
+    if bot.theAstralSpirit == nil or bot.theAstralSpirit:IsNull() or not bot.theAstralSpirit:IsAlive() then
+        bot.theAstralSpirit = nil
+        targetTouchUnits = nil
+        return BOT_ACTION_DESIRE_NONE
+    end
 
     if targetTouchUnits == nil then
         local enemyCreeps = bot:GetNearbyCreeps(1600, true);
@@ -273,8 +298,8 @@ function ConsiderMoveAstralSpirit()
 
     if targetTouchUnits ~= nil then
         if #targetTouchUnits >= 1 and #touchedUnits < #targetTouchUnits then
-            for i, enemy in pairs(targetTouchUnits)
-            do
+            for i = #targetTouchUnits, 1, -1 do
+                local enemy = targetTouchUnits[i]
                 if J.IsValid(enemy)
                 and (not J.Utils.HasValue(touchedUnits, enemy))
                 and J.Utils.GetLocationToLocationDistance(bot.theAstralSpirit:GetLocation(), enemy:GetLocation()) > 30 then
@@ -293,16 +318,17 @@ function ConsiderEarthSplitter()
 	if not J.CanCastAbility(EarthSplitter) then return BOT_ACTION_DESIRE_NONE end
     if bot:IsUsingAbility() or bot:IsCastingAbility() then return BOT_ACTION_DESIRE_NONE end
 
-	local nCastRange = EarthSplitter:GetSpecialValueInt('AbilityCastRange')
-    local crack_width = 300
-    local crack_time = 3.14
+	local nCastRange = J.GetProperCastRange(false, bot, EarthSplitter:GetCastRange())
+    local crack_width = EarthSplitter:GetSpecialValueInt('crack_width')
+    local crack_time = EarthSplitter:GetSpecialValueFloat('crack_time')
+    local nDamagePct = EarthSplitter:GetSpecialValueInt('damage_pct') / 100
 
 	if J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot)
 	then
 		-- Check for enemies caught in Chronosphere/Black Hole with enough remaining duration
 		for _, npcEnemy in pairs(nEnemyHeroes) do
 			if J.IsValidHero(npcEnemy)
-			and J.CanCastOnNonMagicImmune(npcEnemy)
+			and J.CanCastOnMagicImmune(npcEnemy)
 			and J.IsInRange(bot, npcEnemy, nCastRange)
 			and IsInChronoOrBlackHoleWithDuration(npcEnemy, 1.8)
 			then
@@ -332,11 +358,15 @@ function ConsiderEarthSplitter()
 
         if J.IsValidHero( botTarget )
 			and #nEnemyHeroes >= #nAllyHeroes
-			and J.CanCastOnNonMagicImmune( botTarget )
-			and J.CanKillTarget( botTarget, botTarget:GetMaxHealth() * 0.4, DAMAGE_TYPE_MAGICAL )
+			and J.CanCastOnMagicImmune( botTarget )
 		then
-            local loc = J.GetCorrectLoc(botTarget, crack_time)
-			return BOT_ACTION_DESIRE_HIGH, loc
+			local nHalfDmg = botTarget:GetMaxHealth() * nDamagePct * 0.5
+			if botTarget:GetActualIncomingDamage(nHalfDmg, DAMAGE_TYPE_PHYSICAL)
+				+ botTarget:GetActualIncomingDamage(nHalfDmg, DAMAGE_TYPE_MAGICAL) >= botTarget:GetHealth()
+			then
+                local loc = J.GetCorrectLoc(botTarget, crack_time)
+				return BOT_ACTION_DESIRE_HIGH, loc
+			end
 		end
 
 	end
@@ -357,10 +387,9 @@ function ConsiderEchoStomp(eveluator)
 	if not J.CanCastAbility(EchoStomp) then return BOT_ACTION_DESIRE_NONE end
 
 	local nRadius = EchoStomp:GetSpecialValueInt("radius");
-	local nDamage = EchoStomp:GetSpecialValueInt("stomp_damage");
 
 	if eveluator == nil then eveluator = bot end
-	local nInEchoRangeEnemyHeroes = eveluator:GetNearbyHeroes(nRadius, true, BOT_MODE_NONE)
+	local nInEchoRangeEnemyHeroes = J.GetEnemiesNearLoc(eveluator:GetLocation(), nRadius)
 
 	for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
 		if npcEnemy:IsChanneling() -- 打断技能
@@ -410,21 +439,6 @@ function ConsiderEchoStomp(eveluator)
 			or botTarget:GetCurrentMovementSpeed() <= 250
 			or IsInChronoOrBlackHole(botTarget) )
 		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-
-		-- AoE check: only count stompable enemies
-		local nAoEStompable = 0
-		for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
-			if J.IsValidHero(npcEnemy)
-			and ( J.IsDisabled(npcEnemy)
-				or npcEnemy:GetCurrentMovementSpeed() <= 250
-				or IsInChronoOrBlackHole(npcEnemy) )
-			then
-				nAoEStompable = nAoEStompable + 1
-			end
-		end
-		if nAoEStompable >= 3 then
 			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
