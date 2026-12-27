@@ -97,9 +97,10 @@ local function TryMoveWardToMain(hItem)
 		end
 	end
 	if targetMain ~= nil then
-		bot:ActionImmediate_SwapItems(wardSlot, targetMain)
-		if bot:DistanceFromFountain() > 0 and bot:DistanceFromSecretShop() > 0 then
-			bot._wardSwapReadyAt = DotaTime() + 6.25
+		if bot:ActionImmediate_SwapItems(wardSlot, targetMain) then
+			if bot:DistanceFromFountain() > 0 and bot:DistanceFromSecretShop() > 0 then
+				bot._wardSwapReadyAt = DotaTime() + 6.25
+			end
 		end
 	end
 	return false

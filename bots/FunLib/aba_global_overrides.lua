@@ -793,12 +793,14 @@ local originalActionImmediate_SwapItems = CDOTA_Bot_Script.ActionImmediate_SwapI
 local itemSwapGapTime = 6 + 5 -- 6s item cd after swap, 5s delta time for item usage reaction.
 function CDOTA_Bot_Script:ActionImmediate_SwapItems(intnSlot1, intnSlot2)
 	if self == nil or self:IsNull() or not self:IsAlive() then
-		return nil
+		return false
 	end
 	if self.itemSwapTime == nil then
-		self.itemSwapTime = 0
+		self.itemSwapTime = -999
 	end
-	if #self:GetNearbyHeroes(1000, true, BOT_MODE_NONE) == 0 and DotaTime() - self.itemSwapTime > itemSwapGapTime then
+	local inShop = IsUnitInShop(self)
+	local gap = inShop and 0.25 or itemSwapGapTime
+	if (inShop or #self:GetNearbyHeroes(1000, true, BOT_MODE_NONE) == 0) and (DotaTime() - self.itemSwapTime > gap) then
 		local movedInItem = nil
 		if intnSlot1 >= 6 and intnSlot1 <= 8 and intnSlot2 >= 0 and intnSlot2 <= 5 then
 			movedInItem = self:GetItemInSlot(intnSlot1)
@@ -806,10 +808,10 @@ function CDOTA_Bot_Script:ActionImmediate_SwapItems(intnSlot1, intnSlot2)
 			movedInItem = self:GetItemInSlot(intnSlot2)
 		end
 		self.itemSwapTime = DotaTime()
-		local res = originalActionImmediate_SwapItems(self, intnSlot1, intnSlot2)
+		originalActionImmediate_SwapItems(self, intnSlot1, intnSlot2)
 		if movedInItem ~= nil and not movedInItem:IsNull() then
 			local mName = movedInItem:GetName()
-			if not IsUnitInShop(self) then
+			if not inShop then
 				local readyAt = DotaTime() + 6.25
 				self._bpItemReadyAt = self._bpItemReadyAt or {}
 				self._bpNameReadyAt = self._bpNameReadyAt or {}
@@ -822,9 +824,9 @@ function CDOTA_Bot_Script:ActionImmediate_SwapItems(intnSlot1, intnSlot2)
 				if self._bpNameReadyAt and mName then self._bpNameReadyAt[mName] = nil end
 			end
 		end
-		return res
+		return true
 	end
-	return nil
+	return false
 end
 
 local originalGetUnitToLocationDistance = CDOTA_Bot_Script.GetUnitToLocationDistance

@@ -1156,7 +1156,9 @@ function M.Register( X, state )
 	--银月
 	X.ConsiderItemDesire["item_moon_shard"] = function( hItem )
 		local bot = state.bot
-		if bot:GetNetWorth() < 18000 or Utils.CountBackpackEmptySpace(bot) >= 3
+		local msSlot = bot:FindItemSlot('item_moon_shard')
+		local inMain = (msSlot >= 0 and msSlot <= 5)
+		if bot:GetNetWorth() < 18000 or (not inMain and Utils.CountBackpackEmptySpace(bot) >= 3)
 		then
 			return BOT_ACTION_DESIRE_NONE
 		end

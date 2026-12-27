@@ -456,20 +456,24 @@ function M.HandleAlchemistScepterGifting(bot, state)
 					break
 				end
 			end
-			bot:ActionImmediate_SwapItems(scepSlot, targetMain)
-			bot._alchSwappedBpSlot = scepSlot
-			bot._lastAlchScepSwapTime = currentTime
+			if bot:ActionImmediate_SwapItems(scepSlot, targetMain) then
+				bot._alchSwappedBpSlot = scepSlot
+				bot._lastAlchScepSwapTime = currentTime
+			end
 		elseif scepSlot < 0 and bot._alchSwappedBpSlot ~= nil then
 			local bpItem = bot:GetItemInSlot(bot._alchSwappedBpSlot)
-			if bpItem ~= nil then
+			if bpItem == nil then
+				bot._alchSwappedBpSlot = nil
+			else
 				for ms = 0, 5 do
 					if bot:GetItemInSlot(ms) == nil then
-						bot:ActionImmediate_SwapItems(bot._alchSwappedBpSlot, ms)
+						if bot:ActionImmediate_SwapItems(bot._alchSwappedBpSlot, ms) then
+							bot._alchSwappedBpSlot = nil
+						end
 						break
 					end
 				end
 			end
-			bot._alchSwappedBpSlot = nil
 		end
 	end
 

@@ -1,3 +1,5 @@
+local GAMEMODE_TURBO = GAMEMODE_TURBO or 23
+
 local Item = require( GetScriptDirectory()..'/FunLib/aba_item' )
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 local Utils = require( GetScriptDirectory()..'/FunLib/utils' )
@@ -143,9 +145,10 @@ function M.ManageInventoryAndSelling(bot, state)
 							end
 						end
 						if targetMain ~= nil then
-							bot:ActionImmediate_SwapItems(wardSlot, targetMain)
-							bot._lastWardSwapTime = currentTime
-							bot._wardSwapReadyAt = (botDistanceFromFountain > 0 and bot:DistanceFromSecretShop() > 0) and (currentTime + 6.25) or 0
+							if bot:ActionImmediate_SwapItems(wardSlot, targetMain) then
+								bot._lastWardSwapTime = currentTime
+								bot._wardSwapReadyAt = (botDistanceFromFountain > 0 and bot:DistanceFromSecretShop() > 0) and (currentTime + 6.25) or 0
+							end
 							break
 						end
 					end
@@ -155,8 +158,9 @@ function M.ManageInventoryAndSelling(bot, state)
 						for bpSlot = 6, 8 do
 							local bpItem = bot:GetItemInSlot(bpSlot)
 							if bpItem == nil then
-								bot:ActionImmediate_SwapItems(wardSlot, bpSlot)
-								bot._lastWardSwapTime = currentTime
+								if bot:ActionImmediate_SwapItems(wardSlot, bpSlot) then
+									bot._lastWardSwapTime = currentTime
+								end
 								break
 							end
 						end
@@ -218,8 +222,8 @@ function M.ManageInventoryAndSelling(bot, state)
 	--出售过渡装备
 	local countEmptyBackpack = Utils.CountBackpackEmptySpace(bot)
 	if currentTime > bot.sell_time + 0.5
-		and countEmptyBackpack <= 1
-		and ( botDistanceFromFountain <= 100 or bot:DistanceFromSecretShop() <= 100 )
+		and countEmptyBackpack <= 2
+		and ( GetGameMode() == GAMEMODE_TURBO or botDistanceFromFountain <= 100 or bot:DistanceFromSecretShop() <= 100 )
 	then
 		bot.sell_time = currentTime
 

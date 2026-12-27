@@ -224,31 +224,60 @@ function ItemQueries.attach( Item, ItemLists, ItemRecipes )
 		
 	-- end
 
+	local tAllBootsSet = {
+		item_boots = true,
+		item_phase_boots = true,
+		item_power_treads = true,
+		item_tranquil_boots = true,
+		item_arcane_boots = true,
+		item_travel_boots = true,
+		item_travel_boots_2 = true,
+		item_guardian_greaves = true,
+		item_boots_of_bearing = true,
+		item_berserkers_sabatons = true,
+	}
+
 	function Item.GetMainInvLessValItemSlot( bot )
 
-		local minPrice = 10000
-		local minSlot = - 1
+		local bootCount = 0
 		for i = 0, 5
 		do
 			local item = bot:GetItemInSlot( i )
-			
 			if item == nil
 			then
 				return i
 			end
-			
+			if tAllBootsSet[item:GetName()] then
+				bootCount = bootCount + 1
+			end
+		end
+
+		local minPrice = 10000
+		local minSlot = - 1
+		local soleBootSlot = - 1
+		for i = 0, 5
+		do
+			local item = bot:GetItemInSlot( i )
 			if item ~= nil
 				and not Item.IsCanNotSwitchItem( item:GetName() )
 			then
-				local cost = GetItemCost( item:GetName() )
-				if cost < minPrice then
-					minPrice = cost
-					minSlot = i
+				local itemName = item:GetName()
+				if bootCount == 1 and tAllBootsSet[itemName] then
+					soleBootSlot = i
+				else
+					local cost = GetItemCost( itemName )
+					if cost < minPrice then
+						minPrice = cost
+						minSlot = i
+					end
 				end
 			end
 		end
 
-		return minSlot
+		if minSlot ~= -1 then
+			return minSlot
+		end
+		return soleBootSlot
 
 	end
 

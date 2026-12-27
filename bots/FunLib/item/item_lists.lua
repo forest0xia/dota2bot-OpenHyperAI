@@ -416,6 +416,8 @@ ItemLists['tEarlyBoots'] = {
 
 ItemLists['sCanNotSwitchItems'] = {
 		'item_aegis',
+		'item_rapier',
+		'item_roshans_banner',
 		'item_refresher_shard',
 		'item_cheese',
 		'item_bloodstone',

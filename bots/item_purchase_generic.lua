@@ -9,6 +9,7 @@ local RecipeSolver = require( GetScriptDirectory()..'/FunLib/purchase/recipe_sol
 local BuyListInit = require( GetScriptDirectory()..'/FunLib/purchase/buy_list_init' )
 local ConsumablesAndSpecial = require( GetScriptDirectory()..'/FunLib/purchase/consumables_and_special' )
 local ShopExecution = require( GetScriptDirectory()..'/FunLib/purchase/shop_execution' )
+local InventoryRebalancer = require( GetScriptDirectory()..'/FunLib/purchase/inventory_rebalancer' )
 
 local X = {}
 
@@ -106,6 +107,8 @@ function ItemPurchaseThink()
 	SellManager.ManageInventoryAndSelling(bot, state)
 
 	ConsumablesAndSpecial.HandleAlchemistScepterGifting(bot, state)
+
+	InventoryRebalancer.RebalanceInventory(bot, state)
 
 	ShopExecution.ProcessPurchaseQueue(bot, state, RecipeSolver, SellManager)
 end
