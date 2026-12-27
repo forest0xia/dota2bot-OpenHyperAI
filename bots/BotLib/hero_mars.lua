@@ -24,33 +24,30 @@ local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
-local sUtility = {"item_pipe", "item_lotus_orb", "item_heavens_halberd", "item_crimson_guard"}
-local nUtility = sUtility[RandomInt(1, #sUtility)]
-
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_3'] = {
-    "item_tango",
+	"item_tango",
 	"item_double_branches",
-    "item_quelling_blade",
+	"item_quelling_blade",
 
 	"item_magic_wand",
 	"item_double_bracer",
 	"item_boots",
-    "item_phase_boots",
+	"item_phase_boots",
 	"item_soul_ring",
-    "item_blink",
+	"item_blink",
 	"item_cyclone",
-    "item_black_king_bar",--
-    "item_aghanims_shard",
-    nUtility,--
-    "item_octarine_core",--
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_refresher",--
+	"item_sheepstick",--
 	"item_wind_waker",--
-    "item_travel_boots",
-    "item_overwhelming_blink",--
+	"item_travel_boots",
+	"item_overwhelming_blink",--
 	"item_travel_boots_2",--
-    "item_moon_shard",
-    "item_ultimate_scepter_2"
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -85,9 +82,11 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_blink", "item_quelling_blade",
+	"item_cyclone", "item_bracer",
+	"item_black_king_bar", "item_magic_wand",
+	"item_refresher", "item_soul_ring",
+	"item_travel_boots", "item_phase_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -113,7 +112,7 @@ local GodsRebukeDesire, GodsRebukeLocation
 local BulwarkDesire
 local ArenaOfBloodDesire, ArenaOfBloodLocation
 
-local SpearToAllyDesire, SpearToAllyLocation
+local SpearToAllyDesire, SpearToAllyLocation, BlinkLocation
 local ArenaOfBloodCastTime = 0
 
 local nAllyHeroes, nEnemyHeroes
@@ -200,7 +199,7 @@ function X.ConsiderSpearOfMars()
 			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
 			and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
 			and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-			and not enemyHero:HasModifier('modifier_oracle_false_promise')
+			and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
 			and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
 			and not enemyHero:HasModifier('modifier_troll_warlord_battle_trance')
 			then
@@ -372,7 +371,7 @@ function X.ConsiderGodsRebuke()
 		and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
 		and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
 		and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-		and not enemyHero:HasModifier('modifier_oracle_false_promise')
+		and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
 		and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
 			return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
@@ -462,7 +461,12 @@ function X.ConsiderGodsRebuke()
 					if  nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
 					and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL)
 					then
-						return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetLocation()
+						if  J.IsValidHero(nInRangeEnemy[1])
+						and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= nRadius * 0.5
+						then
+							return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetLocation()
+						end
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
 					end
 				end
 			end
@@ -505,7 +509,7 @@ function X.ConsiderBulwark()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nRange = Bulwark:GetSpecialValueInt('soldier_offset')
+	local nRange = math.max(Bulwark:GetSpecialValueInt('redirect_close_range'), 275)
 
 	if J.IsRetreating(bot)
 	and not J.IsRealInvisible(bot)
@@ -543,6 +547,7 @@ function X.ConsiderBulwark()
 	end
 
 	if J.IsGoingOnSomeone(bot)
+	and J.IsValidTarget(botTarget)
 	and J.IsInRange(bot, botTarget, nRange)
 	then
 		if bot:HasScepter()
@@ -571,7 +576,7 @@ function X.ConsiderArenaOfBlood()
 	local nCastRange = J.GetProperCastRange(false, bot, ArenaOfBlood:GetCastRange())
 	local nCastPoint = ArenaOfBlood:GetCastPoint()
 	local nRadius = ArenaOfBlood:GetSpecialValueInt('radius')
-	local nDuration = ArenaOfBlood:GetSpecialValueInt('duration')
+	local nDuration = ArenaOfBlood:GetSpecialValueFloat('duration')
 
 	if J.IsInTeamFight(bot, 1300)
 	then
@@ -624,10 +629,10 @@ function X.ConsiderArenaOfBlood()
 			and J.IsChasingTarget(enemyHero, bot)
 			and not J.IsSuspiciousIllusion(enemyHero)
 			and not J.IsDisabled(enemyHero)
-			and not nInRangeEnemy[1]:HasModifier('modifier_legion_commander_duel')
-			and not nInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
+			and not enemyHero:HasModifier('modifier_legion_commander_duel')
+			and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
 			then
-				local nTargetInRangeAlly = nInRangeEnemy[1]:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
+				local nTargetInRangeAlly = enemyHero:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
 
 				if  nTargetInRangeAlly ~= nil
 				and #nTargetInRangeAlly > #nInRangeAlly + 2
@@ -674,7 +679,8 @@ function X.ConsiderSpearToAlly()
 				and #nInRangeAlly >= 2
 				and hAllyTarget ~= nil
 				then
-					local eta = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) / nCastPoint
+					local nSafeSpeed = (nSpeed ~= nil and nSpeed > 0) and nSpeed or 1400
+					local eta = (GetUnitToUnitDistance(bot, botTarget) / nSafeSpeed) + nCastPoint
 					return BOT_ACTION_DESIRE_HIGH, hAllyTarget:GetLocation(), J.GetCorrectLoc(botTarget, eta)
 				end
 			end
