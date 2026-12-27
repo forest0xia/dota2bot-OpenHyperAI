@@ -101,7 +101,7 @@ npc_dota_hero_juggernaut
 "Ability1"		"juggernaut_blade_fury"
 "Ability2"		"juggernaut_healing_ward"
 "Ability3"		"juggernaut_blade_dance"
-"Ability4"		"juggernaut_swift_slash"
+"Ability4"		"generic_hidden"
 "Ability5"		"generic_hidden"
 "Ability6"		"juggernaut_omni_slash"
 "Ability10"		"special_bonus_all_stats_5"
@@ -127,13 +127,11 @@ modifier_juggernaut_omnislash_invulnerability
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
-local abilityD = bot:GetAbilityByName( 'juggernaut_swift_slash' )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
 local castEDesire, castETarget
-local castDDesire, castDTarget
 local castRDesire, castRTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
@@ -145,7 +143,6 @@ function X.SkillsComplement()
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
-	abilityD = bot:GetAbilityByName( 'juggernaut_swift_slash' )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -172,17 +169,6 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, true )
 
 		bot:ActionQueue_UseAbilityOnEntity( abilityR, castRTarget )
-		return
-	end
-
-	castDDesire, castDTarget, sMotive = X.ConsiderD()
-	if castDDesire > 0
-	then
-		J.SetReportMotive( bDebugMode, sMotive )
-
-		J.SetQueuePtToINT( bot, true )
-
-		bot:ActionQueue_UseAbilityOnEntity( abilityD, castDTarget )
 		return
 	end
 	
@@ -251,7 +237,7 @@ function X.ConsiderQ()
 				or bot:GetAttackDamage() < 160
 				or J.WillMagicKillTarget( bot, botTarget, abilityQ:GetSpecialValueInt( 'blade_fury_damage' ) * 3, 0 )
 				or bot:IsRooted()
-				or bot:IsSilenced() )
+				or bot:HasScepter() )
 		then
 			hCastTarget = botTarget
 			sCastMotive = 'Q-攻击:'..J.Chat.GetNormName( hCastTarget )
@@ -445,68 +431,6 @@ function X.ConsiderW()
 
 	return BOT_ACTION_DESIRE_NONE
 
-
-end
-
-
-function X.ConsiderD()
-
-	if abilityD == nil
-		or abilityD:IsHidden()
-		or not J.CanCastAbility( abilityD )
-		or bot:HasModifier( 'modifier_juggernaut_blade_fury' )
-		or bot:HasModifier( 'modifier_juggernaut_omnislash' )
-	then return BOT_ACTION_DESIRE_NONE end
-
-	local nCastRange = abilityD:GetCastRange()
-	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange + 50 )
-	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
-	local hCastTarget = nil
-	local sCastMotive = nil
-
-	--防御眩晕弹道
-	if J.IsStunProjectileIncoming( bot, 1000 )
-	then
-		for _, npcEnemy in pairs( nInBonusEnemyList )
-		do
-			if J.IsValid( npcEnemy )
-				and J.CanCastOnMagicImmune( npcEnemy )
-				and J.CanCastOnTargetAdvanced( npcEnemy )
-			then
-				hCastTarget = npcEnemy
-				sCastMotive = 'D-防御:'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-			end
-		end
-	end
-
-	--攻击敌人时
-	if J.IsGoingOnSomeone( bot )
-	then
-		if J.IsValidHero( botTarget )
-			and J.IsInRange( botTarget, bot, nCastRange + 200 )
-			and J.CanCastOnMagicImmune( botTarget )
-			and J.CanCastOnTargetAdvanced( botTarget )
-		then
-			hCastTarget = botTarget
-			sCastMotive = 'D-攻击:'..J.Chat.GetNormName( hCastTarget )
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-		end
-
-		for _, npcEnemy in pairs( nInRangeEnemyList )
-		do
-			if J.IsValidHero( npcEnemy )
-				and J.CanCastOnMagicImmune( npcEnemy )
-				and J.CanCastOnTargetAdvanced( npcEnemy )
-			then
-				hCastTarget = npcEnemy
-				sCastMotive = 'D-攻击:'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-			end
-		end
-	end
-
-	return BOT_ACTION_DESIRE_NONE
 
 end
 
