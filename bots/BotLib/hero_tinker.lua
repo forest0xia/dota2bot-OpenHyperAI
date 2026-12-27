@@ -108,10 +108,7 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_shivas_guard", "item_bottle",
-	"item_shivas_guard", "item_magic_wand",
-	"item_black_king_bar", "item_soul_ring",
-	"item_sheepstick", "item_soul_ring",
+	"item_gungir", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
