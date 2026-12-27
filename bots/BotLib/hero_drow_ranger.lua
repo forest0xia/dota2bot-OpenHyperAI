@@ -39,26 +39,23 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_double_branches",
 	"item_slippers",
 	"item_circlet",
-	"item_magic_wand",
 
+	"item_magic_wand",
 	"item_wraith_band",
 	"item_power_treads",
 	"item_dragon_lance",
 	"item_yasha",
 	"item_manta",
-	"item_ultimate_scepter",
-    "item_force_staff",
-	"item_hurricane_pike",--
-	RandomItem,--
-	"item_butterfly",--
-	"item_hydras_breath",--
+	"item_force_staff",
+	"item_hurricane_pike",
+	RandomItem, -- item_black_king_bar or item_sphere
+	"item_butterfly",
 	"item_aghanims_shard",
-	"item_greater_crit",--
-	"item_moon_shard",
-	"item_satanic",--
+	"item_greater_crit",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 	"item_travel_boots",
-	"item_travel_boots_2",--
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -72,8 +69,8 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_satanic",
-	"item_magic_wand",
+	"item_hurricane_pike", "item_magic_wand",
+	"item_butterfly", "item_wraith_band",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_ranged_carry' }, {} end
@@ -96,29 +93,29 @@ end
 
 --[[
 
-npc_dota_hero_drow_ranger
+npc_dota_hero_drow_ranger (Dota 7.42)
 
 "Ability1"		"drow_ranger_frost_arrows"
 "Ability2"		"drow_ranger_wave_of_silence"
-"Ability3"		"drow_ranger_trueshot"
-"Ability4"		"generic_hidden"
-"Ability5"		"generic_hidden"
+"Ability3"		"drow_ranger_multishot"
+"Ability4"		"drow_ranger_glacier"        (Aghanim's Shard)
+"Ability5"		"drow_ranger_trueshot"       (Innate)
 "Ability6"		"drow_ranger_marksmanship"
-"Ability10"		"special_bonus_movement_speed_20"
-"Ability11"		"special_bonus_all_stats_5"
-"Ability12"		"special_bonus_agility_10"
-"Ability13"		"special_bonus_unique_drow_ranger_2"
-"Ability14"		"special_bonus_evasion_25"
-"Ability15"		"special_bonus_unique_drow_ranger_4"
-"Ability16"		"special_bonus_unique_drow_ranger_1"
-"Ability17"		"special_bonus_cooldown_reduction_50"
+"Ability10"		"special_bonus_unique_drow_ranger_2"
+"Ability11"		"special_bonus_unique_drow_ranger_gust_selfmovespeed"
+"Ability12"		"special_bonus_unique_drow_ranger_6"
+"Ability13"		"special_bonus_unique_drow_ranger_1"
+"Ability14"		"special_bonus_unique_drow_ranger_8"
+"Ability15"		"special_bonus_unique_drow_ranger_7"
+"Ability16"		"special_bonus_unique_drow_ranger_3"
+"Ability17"		"special_bonus_unique_drow_ranger_4"
 
 modifier_drow_ranger_frost_arrows
 modifier_drow_ranger_frost_arrows_slow
 modifier_drowranger_wave_of_silence_knockback
+modifier_drow_ranger_multishot
+modifier_drow_ranger_glacier
 modifier_drow_ranger_trueshot
-modifier_drow_ranger_trueshot_global
-modifier_drow_ranger_trueshot_aura
 modifier_drow_ranger_marksmanship
 modifier_drow_ranger_marksmanship_reduction
 
@@ -154,6 +151,7 @@ function X.SkillsComplement()
 	nMP = bot:GetMana()/bot:GetMaxMana()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
 	nLV = bot:GetLevel()
+	botTarget = J.GetProperTarget( bot )
 	hEnemyList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 	hAllyList = J.GetAlliesNearLoc( bot:GetLocation(), 1600 )
 	abilityM = J.IsItemAvailable( "item_mask_of_madness" )
@@ -227,7 +225,9 @@ function X.ConsiderE()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
-	local nCastRange = 850
+	local nArrowRangeBase = abilityE:GetSpecialValueInt( 'arrow_range_base' )
+	if nArrowRangeBase <= 0 then nArrowRangeBase = 475 end
+	local nCastRange = math.min( bot:GetAttackRange() + nArrowRangeBase, 1600 )
 	local nRadius = 200
 	local nDamage = 0
 	local nCastPoint = abilityE:GetCastPoint()
@@ -235,14 +235,14 @@ function X.ConsiderE()
 	local nManaCost = abilityE:GetManaCost()
 	local nTargetLocation = nil
 
-	local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange + 100, true, BOT_MODE_NONE )
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, math.min( nCastRange + 100, 1600 ), true, BOT_MODE_NONE )
 
 
 	if J.IsGoingOnSomeone( bot )
 	then
 		local npcTarget = J.GetProperTarget( bot )
 		if J.IsValidHero( npcTarget )
-			and J.CanCastOnNonMagicImmune( npcTarget )
+			and J.CanBeAttacked( npcTarget )
 			and J.IsInRange( npcTarget, bot, nCastRange )
 			and ( npcTarget:IsFacingLocation( bot:GetLocation(), 120 )
 				  or npcTarget:GetAttackTarget() ~= nil )
@@ -322,6 +322,7 @@ function X.ConsiderWM()
 	local nCastRange = abilityW:GetCastRange()
 	local nCastPoint = abilityW:GetCastPoint()
 	local nRadius = abilityW:GetAOERadius()
+	local nTargetLocation = nil
 
 	local nEnemysHeroesInView = hEnemyList
 	local nEnemysHeroesNearBy = J.GetNearbyHeroes(bot, 500, true, BOT_MODE_NONE )
@@ -380,9 +381,8 @@ function X.ConsiderW()
 	for _, npcEnemy in pairs( nEnemyHeroes )
 	do
 		if J.IsValid( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
 			and npcEnemy:IsChanneling()
-			and not npcEnemy:HasModifier( "modifier_teleporting" )
-			--and not npcEnemy:HasModifier( "modifier_boots_of_travel_incoming" )
 		then
 			nTargetLocation = npcEnemy:GetLocation()
 			return BOT_ACTION_DESIRE_HIGH, nTargetLocation
@@ -405,6 +405,7 @@ function X.ConsiderW()
 		for _, npcEnemy in pairs( nEnemyHeroes )
 		do
 			if J.IsValid( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 )
 				and GetUnitToUnitDistance( bot, npcEnemy ) <= 510
 			then
@@ -712,7 +713,7 @@ function X.ConsiderQ()
 	if npcMode == BOT_MODE_RETREAT
 	then
 
-		nDistance = 999
+		local nDistance = 999
 		local nTargetUint = nil
 		for _, npcEnemy in pairs( nEnemysHeroesInAttackRange )
 		do
@@ -757,16 +758,9 @@ function X.ConsiderGlacier()
 	end
 
 	local nAttackRange = bot:GetAttackRange()
-	local nEnemyHeroes = J.GetNearbyHeroes(bot,nAttackRange, true, BOT_MODE_NONE)
-	local nAllyHeroes = J.GetNearbyHeroes(bot,nAttackRange, true, BOT_MODE_ATTACK)
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, nAttackRange, true, BOT_MODE_NONE)
+	local nAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
 	botTarget = J.GetProperTarget(bot)
-
-	local alliesAroundLoc = J.GetAlliesNearLoc(bot:GetLocation(), 500)
-
-	if #alliesAroundLoc > 1
-	then
-		return BOT_ACTION_DESIRE_LOW
-	end
 
 	if J.IsRetreating(bot)
 	and ((#nEnemyHeroes ~= nil and #nEnemyHeroes >= 2) or J.GetHP(bot) < 0.3)
@@ -783,8 +777,8 @@ function X.ConsiderGlacier()
 	if J.IsGoingOnSomeone(bot)
 	then
 		if J.IsValidTarget(botTarget)
-		and (J.CanCastAbility(abilityE) and J.CanCastOnNonMagicImmune(botTarget))
-		and J.IsInRange(bot, botTarget, abilityE:GetCastRange() + 200)
+		and (J.CanCastAbility(abilityE) and J.CanBeAttacked(botTarget))
+		and J.IsInRange(bot, botTarget, math.min(bot:GetAttackRange() + 475 + 200, 1600))
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
