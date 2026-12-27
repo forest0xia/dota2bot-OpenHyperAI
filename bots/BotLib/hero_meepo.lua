@@ -34,7 +34,6 @@ sRoleItemsBuyList['pos_1'] = {
     "item_magic_wand",
     "item_power_treads",
     "item_sange_and_yasha",--
-    "item_aghanims_shard",
     "item_blink",
     "item_diffusal_blade",
     "item_ultimate_scepter",
@@ -58,7 +57,6 @@ sRoleItemsBuyList['pos_2'] = {
     "item_magic_wand",
     "item_power_treads",
     "item_sange_and_yasha",--
-    "item_aghanims_shard",
     "item_blink",
     "item_diffusal_blade",
     "item_ultimate_scepter",
@@ -83,7 +81,6 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
     "item_blink", "item_quelling_blade",
     "item_diffusal_blade", "item_wraith_band",
-    "item_skadi", "item_magic_wand",
     "item_travel_boots", "item_power_treads",
 }
 
@@ -141,12 +138,10 @@ end
 local EarthBind         = bot:GetAbilityByName('meepo_earthbind')
 local Poof              = bot:GetAbilityByName('meepo_poof')
 local Dig               = bot:GetAbilityByName('meepo_petrify')
-local FlingRelease      = bot:GetAbilityByName('meepo_fling_release')
 
 local EarthBindDesire, EarthBindLocation
 local PoofDesire, PoofTarget
 local DigDesire
-local FlingDesire, FlingTarget
 
 local Meepos = {}
 
@@ -164,7 +159,6 @@ function X.SkillsComplement()
     EarthBind      = bot:GetAbilityByName('meepo_earthbind')
     Poof           = bot:GetAbilityByName('meepo_poof')
     Dig            = bot:GetAbilityByName('meepo_petrify')
-    FlingRelease   = bot:GetAbilityByName('meepo_fling_release')
 
     -- Cache per-tick variables
     Meepos       = J.GetMeepos()
@@ -195,20 +189,6 @@ function X.SkillsComplement()
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnLocation(EarthBind, EarthBindLocation)
         RecordEarthBindCast(EarthBindLocation)
-        return
-    end
-
-    FlingDesire, FlingTarget = X.ConsiderFling()
-    if FlingDesire > 0 and FlingTarget ~= nil
-    then
-        J.SetQueuePtToINT(bot, false)
-        if ABILITY_BEHAVIOR_POINT ~= nil
-        and J.CheckBitfieldFlag(FlingRelease:GetBehavior() or 0, ABILITY_BEHAVIOR_POINT)
-        then
-            bot:ActionQueue_UseAbilityOnLocation(FlingRelease, FlingTarget:GetLocation())
-        else
-            bot:ActionQueue_UseAbilityOnEntity(FlingRelease, FlingTarget)
-        end
         return
     end
 end
@@ -695,35 +675,6 @@ function X.ConsiderDig()
     end
 
     return BOT_ACTION_DESIRE_NONE
-end
-
-function X.ConsiderFling()
-    if FlingRelease == nil
-    or FlingRelease:IsNull()
-    or FlingRelease:IsHidden()
-    or not J.CanCastAbility(FlingRelease)
-    then
-        return BOT_ACTION_DESIRE_NONE, nil
-    end
-
-    local nCastRange = FlingRelease:GetSpecialValueInt('range')
-    if nCastRange == nil or nCastRange <= 0 then
-        nCastRange = FlingRelease:GetCastRange()
-    end
-    nCastRange = J.GetProperCastRange(false, bot, nCastRange)
-
-    if J.IsGoingOnSomeone(bot)
-    then
-        if J.IsValidHero(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and not J.IsSuspiciousIllusion(botTarget)
-        then
-            return BOT_ACTION_DESIRE_HIGH, botTarget
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X
