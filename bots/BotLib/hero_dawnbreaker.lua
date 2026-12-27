@@ -29,17 +29,16 @@ sRoleItemsBuyList['pos_3'] = {
     "item_double_branches",
     "item_quelling_blade",
 
-    "item_magic_wand",
     "item_bracer",
+    "item_magic_wand",
     "item_phase_boots",
     "item_soul_ring",
     "item_echo_sabre",
-    "item_desolator",--
-    "item_aghanims_shard",
-    "item_black_king_bar",--
-    "item_heavens_halberd",--
-    "item_assault",--
     "item_harpoon",--
+    "item_desolator",--
+    "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_assault",--
     "item_abyssal_blade",--
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
@@ -47,35 +46,46 @@ sRoleItemsBuyList['pos_3'] = {
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_guardian_greaves",--
+    "item_double_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_boots",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_guardian_greaves",--
+    "item_glimmer_cape",--
     "item_aghanims_shard",
-	"item_assault",--
-	"item_heavens_halberd",--
+    "item_heavens_halberd",--
+    "item_assault",--
     "item_shivas_guard",--
     "item_refresher",--
+    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_pipe",--
+    "item_double_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_boots",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_guardian_greaves",--
+    "item_glimmer_cape",--
     "item_aghanims_shard",
-	"item_assault",--
-	"item_heavens_halberd",--
+    "item_pipe",--
+    "item_assault",--
     "item_shivas_guard",--
     "item_refresher",--
+    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -83,14 +93,16 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_heavens_halberd",
-	"item_quelling_blade",
-
-	"item_abyssal_blade",
-	"item_magic_wand",
-
-	"item_assault",
-	"item_ancient_janggo",
+    "item_desolator",
+    "item_bracer",
+    "item_black_king_bar",
+    "item_quelling_blade",
+    "item_black_king_bar",
+    "item_soul_ring",
+    "item_assault",
+    "item_magic_wand",
+    "item_abyssal_blade",
+    "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -142,6 +154,7 @@ function X.SkillsComplement()
     if CelestialHammerDesire > 0
     then
         local nSpeed = (CelestialHammer ~= nil and not CelestialHammer:IsNull() and CelestialHammer:GetSpecialValueInt('projectile_speed') or 0)
+        if nSpeed <= 0 then nSpeed = 1600 end
         ConvergeHammerLocation = CelestialHammerLocation
 
         if CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:IsTrained()
@@ -193,8 +206,8 @@ function X.ConsiderStarBreaker()
     local nComboDuration = Starbreaker:GetSpecialValueFloat('duration')
 	local nCastPoint = Starbreaker:GetCastPoint()
     local nMana = bot:GetMana() / bot:GetMaxMana()
-    local nDamage = bot:GetAttackDamage()
-                    + Starbreaker:GetSpecialValueInt('swipe_damage')
+    local nDamage = bot:GetAttackDamage() * 3
+                    + Starbreaker:GetSpecialValueInt('swipe_damage') * 2
                     + Starbreaker:GetSpecialValueInt('smash_damage')
     local botTarget = J.GetProperTarget(bot)
 
@@ -202,12 +215,13 @@ function X.ConsiderStarBreaker()
     for _, enemyHero in pairs(nEnemyHeroes)
 	do
         if J.IsValidHero(enemyHero)
-        and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.CanBeAttacked(enemyHero)
         and J.IsInRange(bot, enemyHero, nRadius)
         and not J.IsSuspiciousIllusion(enemyHero)
         and not J.IsDisabled(enemyHero)
         then
-            if enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero)
+            if J.CanCastOnNonMagicImmune(enemyHero)
+            and (enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero))
             then
                 return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
             end
@@ -242,7 +256,7 @@ function X.ConsiderStarBreaker()
         local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius * 1.5, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.CanBeAttacked(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and not J.IsSuspiciousIllusion(botTarget)
         and not J.IsDisabled(botTarget)
@@ -261,7 +275,7 @@ function X.ConsiderStarBreaker()
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nRadius, nRadius, 0, 0)
 
         if nNeutralCreeps ~= nil and ((#nNeutralCreeps >= 3 and nLocationAoE.count >= 3)
-                                    or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep() and nLocationAoE.count >= 3))
+                                    or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep() and nLocationAoE.count >= 2))
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
@@ -336,6 +350,7 @@ function X.ConsiderCelestialHammer()
     local nCastRange = CelestialHammer:GetSpecialValueInt('range')
 	local nCastPoint = CelestialHammer:GetCastPoint()
     local nSpeed = CelestialHammer:GetSpecialValueInt('projectile_speed')
+    if nSpeed <= 0 then nSpeed = 1600 end
     local nDamage = CelestialHammer:GetSpecialValueInt('hammer_damage')
     local nMana = bot:GetMana() / bot:GetMaxMana()
 
@@ -345,7 +360,8 @@ function X.ConsiderCelestialHammer()
         nSpeed = nSpeed * (1 + ((CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:GetSpecialValueInt('value') or 0) / 100))
     end
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+    local nSearchRange = math.min(nCastRange, 1600)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
 	do
 		if J.IsValidHero(enemyHero)
@@ -365,8 +381,8 @@ function X.ConsiderCelestialHammer()
 	if J.IsGoingOnSomeone(bot)
 	then
 		local botTarget = J.GetProperTarget(bot)
-        local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetNearbyHeroes(bot, nSearchRange, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
@@ -384,8 +400,8 @@ function X.ConsiderCelestialHammer()
 
     if J.IsRetreating(bot)
 	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetNearbyHeroes(bot, nSearchRange, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and ((#nInRangeEnemy > #nInRangeAlly)
@@ -412,7 +428,7 @@ function X.ConsiderCelestialHammer()
     if J.IsLaning(bot)
     and nMana > 0.75
 	then
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
 
         for _, creep in pairs(nEnemyLaneCreeps)
         do
@@ -451,11 +467,13 @@ function X.ConsiderConverge()
         nSpeed = nSpeed * (1 + ((CelestialHammerCastRangeTalent ~= nil and not CelestialHammerCastRangeTalent:IsNull() and CelestialHammerCastRangeTalent:GetSpecialValueInt('value') or 0) / 100))
     end
 
+    local nSearchRange = math.min(nCastRange, 1600)
+
     if J.IsGoingOnSomeone(bot)
     and ConvergeHammerLocation ~= nil
     then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetNearbyHeroes(bot, nSearchRange, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
 
 		if J.IsValidTarget(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
@@ -481,12 +499,12 @@ function X.ConsiderConverge()
     if J.IsRetreating(bot)
     and not IsHammerCastedWhenRetreatingToEnemy
     then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetNearbyHeroes(bot, nSearchRange, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and ((#nInRangeEnemy > #nInRangeAlly)
-            or J.GetHP(bot) and bot:WasRecentlyDamagedByAnyHero(2))
+            or (J.GetHP(bot) < 0.7 and bot:WasRecentlyDamagedByAnyHero(2)))
         and J.IsValidHero(nInRangeEnemy[1])
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         and not J.IsDisabled(nInRangeEnemy[1])
@@ -530,8 +548,8 @@ function X.ConsiderSolarGuardian()
             if not IsTargetLocInBigUlt(nTeamFightLocation)
             and (nNeabyEnemyNearAllyList ~= nil and #nNeabyEnemyNearAllyList >= 1)
             then
-                local aLocationAoE = bot:FindAoELocation(false, true, nTeamFightLocation, GetUnitToLocationDistance(bot, nTeamFightLocation), nRadius, nTotalCastTime, 0)
-                local eLocationAoE = bot:FindAoELocation(true, true, nTeamFightLocation, GetUnitToLocationDistance(bot, nTeamFightLocation), nRadius, nTotalCastTime, 0)
+                local aLocationAoE = bot:FindAoELocation(false, true, nTeamFightLocation, nRadius, nRadius, nTotalCastTime, 0)
+                local eLocationAoE = bot:FindAoELocation(true, true, nTeamFightLocation, nRadius, nRadius, nTotalCastTime, 0)
                 local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
 
                 if aLocationAoE.count >= 1 and eLocationAoE.count >= 1
@@ -559,13 +577,14 @@ function X.ConsiderSolarGuardian()
 			then
                 local nAllyHeroes = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
                 local furthestAlly = nil
+                local dist = 0
 
                 for i = 1, #GetTeamPlayers( GetTeam() )
                 do
                     local ally = GetTeamMember(i)
-                    local dist = 0
 
                     if ally ~= nil
+                    and ally ~= bot
                     and ally:IsAlive()
                     and GetUnitToUnitDistance(bot, ally) > dist
                     then
