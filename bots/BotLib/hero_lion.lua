@@ -185,8 +185,6 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local talent4 = bot:GetAbilityByName( sTalentList[4] )
-local talent5 = bot:GetAbilityByName( sTalentList[5] )
 local talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 local castQDesire, castQLocation
@@ -205,8 +203,6 @@ function X.SkillsComplement()
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	talent4 = bot:GetAbilityByName( sTalentList[4] )
-	talent5 = bot:GetAbilityByName( sTalentList[5] )
 	talent7 = bot:GetAbilityByName( sTalentList[7] )
 
 	if X.ConsiderStopDrain() > 0
@@ -228,7 +224,6 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
---	if talent4:IsTrained() then aetherRange = aetherRange + talent4:GetSpecialValueInt( "value" ) end
 	
 
 	castRDesire, castRTarget, sMotive = X.ConsiderR()
@@ -335,14 +330,14 @@ function X.ConsiderQ()
 	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
-	local nCastRange = abilityQ:GetCastRange() + aetherRange + 20
+	local nCastRange = math.min( abilityQ:GetCastRange() + aetherRange + 20, 1600 )
 	local nRadius	 = abilityQ:GetSpecialValueInt( "width" )
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( "damage" )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-	local nInBonusEnemyList = J.GetNearbyHeroes(bot, nCastRange + 200, true, BOT_MODE_NONE )
+	local nInBonusEnemyList = J.GetNearbyHeroes(bot, math.min( nCastRange + 200, 1600 ), true, BOT_MODE_NONE )
 
 	local nTargetLocation = nil
 
@@ -829,9 +824,7 @@ function X.ConsiderR()
 	local nRawDamage = abilityR:GetSpecialValueInt( "damage" )
 	if bot:HasScepter()
 	then
-		nRadius = abilityR:GetSpecialValueInt( 'splash_radius_scepter' )
-		local nScepterDamage = abilityR:GetSpecialValueInt( "damage_scepter" )
-		if nScepterDamage > 0 then nRawDamage = nScepterDamage end
+		nRadius = abilityR:GetSpecialValueInt( "splash_radius" )
 	end
 
 	local nDamage = nRawDamage + nDamageBonus
@@ -1003,8 +996,7 @@ end
 
 function X.GetAbilityRDamageBonus()
 
-	local nTalantDamage = (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) and talent5:GetSpecialValueInt( 'value' ) or 0
-	local nDamageBonus = (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetSpecialValueInt( 'damage_per_kill' ) or 0) + nTalantDamage
+	local nDamageBonus = (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetSpecialValueInt( 'damage_per_kill' ) or 0)
 	local sModifierName = "modifier_lion_finger_of_death_kill_counter"
 	local nModifierCount = J.GetModifierCount( bot, sModifierName )
 	
