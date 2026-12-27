@@ -32,7 +32,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{3,1,3,1,3,1,1,3,2,6,6,2,2,2,6},--pos1/2/3 core: E-max
+						{3,1,3,2,3,6,3,1,1,1,6,2,2,2,6},--pos1/2/3 core: E-max
 						{3,1,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos4/5 support: Q-max
 }
 
@@ -68,14 +68,14 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_soul_ring",
 	"item_echo_sabre",
 	"item_aghanims_shard",
-	"item_consecrated_wraps",--
 	"item_harpoon",--
 	"item_blink",
 	sCrimsonPipeHalberd,--
 	"item_black_king_bar",--
-	"item_shivas_guard",--
 	"item_assault",--
 	"item_overwhelming_blink",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
@@ -90,32 +90,29 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_double_branches",
 	"item_magic_wand",
 	"item_tranquil_boots",
-	"item_solar_crest",
-	"item_glimmer_cape",
-	"item_blink",
-	"item_boots_of_bearing",
+	"item_solar_crest",--
+	"item_glimmer_cape",--
+	"item_blink",--
+	"item_boots_of_bearing",--
 	"item_aghanims_shard",
 	"item_consecrated_wraps",--
 	"item_sheepstick",--
-	"item_ultimate_scepter",
-	"item_shivas_guard",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 	"item_mage_outfit",
 	"item_ancient_janggo",
-	"item_glimmer_cape",
-	"item_consecrated_wraps",--
-	"item_boots_of_bearing",
-	"item_pipe",
-    "item_ultimate_scepter",
-	"item_cyclone",
---	"item_wraith_pact",
-	"item_shivas_guard",
-	"item_sheepstick",
+	"item_glimmer_cape",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_boots_of_bearing",--
+	"item_aghanims_shard",
+	"item_pipe",--
+	"item_cyclone",--
+	"item_sheepstick",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 }
@@ -123,10 +120,26 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
+	"item_harpoon",
 	"item_quelling_blade",
 
+	"item_black_king_bar",
+	"item_bracer",
+
+	"item_black_king_bar",
+	"item_soul_ring",
+
+	"item_assault",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
+	"item_pipe",
+	"item_null_talisman",
+
+	"item_sheepstick",
+	"item_magic_wand",
 }
 
 
@@ -184,14 +197,12 @@ local function ResolveOmniAbilities()
 end
 
 local abilityQ, abilityW, abilityE, abilityR = ResolveOmniAbilities()
-local abilityAS = sAbilityList[4] and bot:GetAbilityByName( sAbilityList[4] ) or nil
 local talent7 = sTalentList[7] and bot:GetAbilityByName( sTalentList[7] ) or nil
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
 local castEDesire, castETarget
 local castRDesire, castRTarget
-local castASDesire, castASTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
@@ -199,7 +210,6 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
-	abilityAS = sAbilityList[4] and bot:GetAbilityByName( sAbilityList[4] ) or nil
 	talent7 = sTalentList[7] and bot:GetAbilityByName( sTalentList[7] ) or nil
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
@@ -323,7 +333,8 @@ function X.ConsiderQ()
 			--优先通过治疗队友来击杀
 			for _, npcAlly in pairs( nInRangeAllyHeroList )
 			do
-				if J.IsInRange( npcAlly, npcEnemy, nRadius )
+				if J.IsInRange( bot, npcAlly, nCastRange )
+					and J.IsInRange( npcAlly, npcEnemy, nRadius )
 					and J.GetHP( npcAlly ) < bestTargetHP
 				then
 					bestTarget = npcAlly
@@ -381,7 +392,7 @@ function X.ConsiderQ()
 
 		if bestTarget ~= nil
 		then
-			local nearbyEnemyList = J.GetNearbyHeroes(bot,  nRadius, true, BOT_MODE_NONE)
+			local nearbyEnemyList = J.GetEnemiesNearLoc( bestTarget:GetLocation(), nRadius )
 			for _, npcEnemy in pairs( nearbyEnemyList )
 			do
 				if J.CanCastOnMagicImmune( npcEnemy )
@@ -431,7 +442,8 @@ function X.ConsiderQ()
 	then
 		for _, npcAlly in pairs( nInRangeAllyHeroList )
 		do
-			if npcAlly:GetMaxHealth() - npcAlly:GetHealth() > nDamage * 1.2
+			if J.IsInRange( bot, npcAlly, nCastRange )
+				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() > nDamage * 1.2
 			then
 				local nearbyEnemyList = J.GetNearbyHeroes(npcAlly,  nRadius - 20, true, BOT_MODE_NONE )
 				if J.IsValidHero( nearbyEnemyList[1] )
@@ -475,7 +487,8 @@ function X.ConsiderQ()
 				local creepCount = 0
 				for i = 1, #enemyLaneCreepList
 				do
-					if enemyLaneCreepList[i]:GetHealth() < nDamage
+					if J.IsInRange( creep, enemyLaneCreepList[i], nRadius )
+						and enemyLaneCreepList[i]:GetHealth() < nDamage
 					then
 						creepCount = creepCount + 1
 					end
@@ -605,7 +618,14 @@ function X.ConsiderW()
 	local nDamage = 0
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nDuration = abilityW:GetSpecialValueInt( "duration" )
-	local nHealHealth = abilityW:GetSpecialValueInt( "hp_regen" ) * nDuration
+	if nDuration == nil or nDuration <= 0 then
+		nDuration = 6
+	end
+	local nBaseHpRegen = abilityW:GetSpecialValueInt( "base_hpregen" )
+	if nBaseHpRegen == nil or nBaseHpRegen <= 0 then
+		nBaseHpRegen = 8 + 4 * ( nSkillLV - 1 )
+	end
+	local nHealHealth = nBaseHpRegen * nDuration
 --	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 --	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
@@ -616,6 +636,7 @@ function X.ConsiderW()
 		if J.IsValidHero( npcAlly )
 			and J.IsInRange( bot, npcAlly, nCastRange + 300 )
 			and not npcAlly:HasModifier( 'modifier_omniknight_repel' )
+			and not npcAlly:HasModifier( 'modifier_omniknight_martyr' )
 			and not npcAlly:IsMagicImmune()
 			and not npcAlly:IsInvulnerable()
 			and not npcAlly:IsIllusion()
@@ -654,9 +675,8 @@ function X.ConsiderW()
 			end
 
 
-			--为准备打架的力量队友辅助
+			--为准备打架的队友辅助
 			if J.IsGoingOnSomeone( npcAlly )
-				and npcAlly:GetPrimaryAttribute() == ATTRIBUTE_STRENGTH
 			then
 				local allyTarget = J.GetProperTarget( npcAlly )
 				if J.IsValidHero( allyTarget )
@@ -664,7 +684,7 @@ function X.ConsiderW()
 					and J.IsInRange( npcAlly, allyTarget, npcAlly:GetAttackRange() + 60 )
 				then
 					hCastTarget = npcAlly
-					sCastMotive = 'W-进攻辅助力量队友:'..J.Chat.GetNormName( hCastTarget )
+					sCastMotive = 'W-进攻辅助队友:'..J.Chat.GetNormName( hCastTarget )
 					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 				end
 			end
@@ -698,7 +718,19 @@ function X.ConsiderE()
 	local nCastPoint = abilityE:GetCastPoint()
 	local nManaCost = abilityE:GetManaCost()
 	local nSkillLV = abilityE:GetLevel()
-	local nDamage = 25 * nSkillLV + 25 + bot:GetAttackDamage() * ( 0.5 + nSkillLV * 0.1 )
+	local nBonusDamage = abilityE:GetSpecialValueInt( "bonus_damage" )
+	if nBonusDamage == nil or nBonusDamage <= 0 then
+		nBonusDamage = 25 + 20 * ( nSkillLV - 1 )
+	end
+	local nBaseDamagePct = abilityE:GetSpecialValueInt( "base_damage" )
+	if nBaseDamagePct == nil or nBaseDamagePct <= 0 then
+		nBaseDamagePct = 30 + 20 * ( nSkillLV - 1 )
+	end
+	local nBaseDamage = ( bot.GetBaseDamage ~= nil and bot:GetBaseDamage() ) or bot:GetAttackDamage() or 0
+	if nBaseDamage <= 0 then
+		nBaseDamage = bot:GetAttackDamage() or 0
+	end
+	local nDamage = nBonusDamage + ( nBaseDamagePct / 100 ) * nBaseDamage
 	local nDamageType = DAMAGE_TYPE_PURE
 
 	local allyList =  J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE )
@@ -713,7 +745,7 @@ function X.ConsiderE()
 	for _, npcEnemy in pairs( nEnemysHerosInBonus )
 	do
 		if J.IsValid( npcEnemy )
-			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 			and not J.IsSuspiciousIllusion( npcEnemy )
 			and not npcEnemy:HasModifier( 'modifier_abaddon_borrowed_time' )
@@ -737,7 +769,7 @@ function X.ConsiderE()
 		for _, npcEnemy in pairs( nEnemysHerosInRange )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and not J.IsSuspiciousIllusion( npcEnemy )
 				and not npcEnemy:HasModifier( 'modifier_item_blade_mail_reflect' )
@@ -754,7 +786,7 @@ function X.ConsiderE()
 	then
 		local npcTarget = J.GetProperTarget( bot )
 		if J.IsValidHero( npcTarget )
-			and J.CanCastOnNonMagicImmune( npcTarget )
+			and J.CanCastOnMagicImmune( npcTarget )
 			and J.CanCastOnTargetAdvanced( npcTarget )
 			and J.IsInRange( npcTarget, bot, nCastRange + 80 )
 			and not J.IsSuspiciousIllusion( npcTarget )
@@ -762,10 +794,7 @@ function X.ConsiderE()
 			and not npcTarget:HasModifier( 'modifier_dazzle_shallow_grave' )
 			and not npcTarget:HasModifier( 'modifier_item_blade_mail_reflect' )
 		then
-			if nSkillLV >= 3 or nMP > 0.68 or J.GetHP( npcTarget ) < 0.4 or nHP < 0.25
-			then
-				return BOT_ACTION_DESIRE_HIGH, npcTarget
-			end
+			return BOT_ACTION_DESIRE_HIGH, npcTarget
 		end
 	end
 
@@ -776,9 +805,8 @@ function X.ConsiderE()
 		do
 			if J.IsValid( npcEnemy )
 				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 )
-						or nMP > 0.8
 						or GetUnitToUnitDistance( bot, npcEnemy ) <= 400 )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and not J.IsDisabled( npcEnemy )
 				and not npcEnemy:HasModifier( 'modifier_item_blade_mail_reflect' )
@@ -791,7 +819,7 @@ function X.ConsiderE()
 	if J.IsFarming( bot )
 		and nSkillLV >= 3
 		and ( bot:GetAttackDamage() < 200 or nMP > 0.88 )
-		and nMP > 0.71 and #hEnemyList == 0
+		and #hEnemyList == 0
 	then
 		local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 100 )
 
@@ -843,7 +871,7 @@ function X.ConsiderE()
 		for _, npcEnemy in pairs( nEnemysHerosInRange )
 		do
 			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and npcEnemy:IsFacingLocation( bot:GetLocation(), 45 )
 				and not npcEnemy:HasModifier( 'modifier_item_blade_mail_reflect' )
