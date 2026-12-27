@@ -55,9 +55,9 @@ const defaultBuild = [
     "item_travel_boots",
     "item_satanic",
     "item_aghanims_shard",
+    "item_ultimate_scepter_2",
     "item_assault",
     "item_travel_boots_2",
-    "item_ultimate_scepter_2",
     "item_moon_shard",
 ];
 const roleItemBuyList: ItemBuilds = {
@@ -82,8 +82,8 @@ const roleItemBuyList: ItemBuilds = {
         "item_mage_outfit",
         "item_ancient_janggo",
         "item_glimmer_cape",
-        "item_pipe",
         "item_boots_of_bearing",
+        "item_pipe",
         "item_aghanims_shard",
         "item_shivas_guard",
         "item_cyclone",
