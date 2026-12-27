@@ -33,7 +33,7 @@ sRoleItemsBuyList['pos_1'] = {
 
     "item_magic_wand",
     "item_wraith_band",
-    "item_phase_boots",
+    "item_power_treads",
     "item_bfury",--
     "item_yasha",
     "item_black_king_bar",--
@@ -57,10 +57,9 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-    
+    "item_sange_and_yasha", "item_wraith_band",
+    "item_satanic", "item_magic_wand",
+    "item_travel_boots_2", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -130,14 +129,14 @@ function X.SkillsComplement()
     end
 end
 
-function X.ConsiderBerserkersRage(BerserkersRage)
-    if not J.CanCastAbility(BerserkersRage)
+function X.ConsiderBerserkersRage(hSwitchStance)
+    if not J.CanCastAbility(hSwitchStance)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nBonusRange = BerserkersRage:GetSpecialValueInt('bonus_range')
-    local nBonusMS = BerserkersRage:GetSpecialValueInt('bonus_move_speed')
+    local nBonusRange = hSwitchStance:GetSpecialValueInt('bonus_range')
+    local nBonusMS = (BerserkersRage ~= nil and not BerserkersRage:IsNull() and BerserkersRage:GetSpecialValueInt('bonus_move_speed') or 0)
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
 
     if J.IsGoingOnSomeone(bot)
@@ -148,7 +147,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
             if J.IsChasingTarget(bot, botTarget)
             and not J.IsLocationInChrono(botTarget:GetLocation())
             then
-                if BerserkersRage:GetToggleState() == false
+                if hSwitchStance:GetToggleState() == false
                 then
                     return BOT_ACTION_DESIRE_HIGH
                 else
@@ -157,10 +156,10 @@ function X.ConsiderBerserkersRage(BerserkersRage)
             else
                 if J.IsAttacking(bot)
                 and J.IsInRange(bot, botTarget, 150)
-                and BerserkersRage:GetToggleState() == false
+                and hSwitchStance:GetToggleState() == false
                 and not J.IsChasingTarget(bot, botTarget)
                 then
-                    if BerserkersRage:GetToggleState() == false
+                    if hSwitchStance:GetToggleState() == false
                     then
                         return BOT_ACTION_DESIRE_HIGH
                     else
@@ -191,7 +190,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
                 if nInRangeEnemy[1]:GetCurrentMovementSpeed() > bot:GetCurrentMovementSpeed()
                 and nInRangeEnemy[1]:GetCurrentMovementSpeed() < bot:GetCurrentMovementSpeed() + nBonusMS
                 then
-                    if BerserkersRage:GetToggleState() == false
+                    if hSwitchStance:GetToggleState() == false
                     then
                         return BOT_ACTION_DESIRE_HIGH
                     else
@@ -207,14 +206,14 @@ function X.ConsiderBerserkersRage(BerserkersRage)
 	then
 		if nEnemyHeroes ~= nil and #nEnemyHeroes == 0
         then
-            if BerserkersRage:GetToggleState() == false
+            if hSwitchStance:GetToggleState() == false
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
                 return BOT_ACTION_DESIRE_NONE
             end
         else
-            if BerserkersRage:GetToggleState() == true
+            if hSwitchStance:GetToggleState() == true
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
@@ -225,7 +224,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
 
     if J.IsFarming(bot)
 	then
-        if BerserkersRage:GetToggleState() == false
+        if hSwitchStance:GetToggleState() == false
         then
             return BOT_ACTION_DESIRE_HIGH
         else
@@ -249,7 +248,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
 
 		if enemyRange < 324
         then
-            if BerserkersRage:GetToggleState() == false
+            if hSwitchStance:GetToggleState() == false
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
@@ -259,7 +258,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
 
 		if enemyRange > 324
         then
-            if BerserkersRage:GetToggleState() == true
+            if hSwitchStance:GetToggleState() == true
             then
                 return BOT_ACTION_DESIRE_HIGH
             else
@@ -268,7 +267,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
 		end
 	end
 
-    if BerserkersRage:GetToggleState() == false
+    if hSwitchStance:GetToggleState() == false
     then
         return BOT_ACTION_DESIRE_HIGH
     end
@@ -339,7 +338,6 @@ function X.ConsiderWhirlingAxesRanged()
         and J.IsValidHero(nInRangeEnemy[1])
         and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
         and J.IsChasingTarget(nInRangeEnemy[1], bot)
-        and J.IsAttacking(bot)
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         and not J.IsDisabled(nInRangeEnemy[1])
         and not nInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
@@ -456,7 +454,7 @@ function X.ConsiderWhirlingAxesRanged()
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
         end
 
-        if nInRangeEnemy ~= nil and #nInRangeEnemy ~= nil
+        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.IsValidHero(nInRangeEnemy[1])
         and J.IsAttacking(nInRangeEnemy[1])
         and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
@@ -498,8 +496,8 @@ function X.ConsiderWhirlingAxesMelee()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nRadius = (WhirlingAxesRanged ~= nil and not WhirlingAxesRanged:IsNull() and WhirlingAxesRanged:GetSpecialValueInt('max_range') or 0)
-    local nDamage = (WhirlingAxesRanged ~= nil and not WhirlingAxesRanged:IsNull() and WhirlingAxesRanged:GetSpecialValueInt('damage') or 0)
+    local nRadius = WhirlingAxesMelee:GetSpecialValueInt('max_range')
+    local nDamage = WhirlingAxesMelee:GetSpecialValueInt('damage')
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -603,14 +601,14 @@ function X.ConsiderWhirlingAxesMelee()
                 or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
             and J.GetMP(bot) > 0.3
             then
-                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+                return BOT_ACTION_DESIRE_HIGH
             end
 
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
             if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
             and J.GetMP(bot) > 0.3
             then
-                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+                return BOT_ACTION_DESIRE_HIGH
             end
         end
     end
@@ -640,7 +638,7 @@ function X.ConsiderWhirlingAxesMelee()
             return BOT_ACTION_DESIRE_HIGH
         end
 
-        if nInRangeEnemy ~= nil and #nInRangeEnemy ~= nil
+        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.IsValidHero(nInRangeEnemy[1])
         and J.IsAttacking(nInRangeEnemy[1])
         and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
@@ -739,7 +737,6 @@ function X.ConsiderBattleTrance()
         local nInRangeAlly = J.GetNearbyHeroes(bot,600, false, BOT_MODE_NONE)
 
         if J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
         and nInRangeAlly ~= nil and #nInRangeAlly >= 2
