@@ -243,8 +243,10 @@ local function TryMoveSmokeToMain(unit)
 	end
 	if targetMain ~= nil then
 		if unit:ActionImmediate_SwapItems(smokeSlot, targetMain) then
+			local now = DotaTime()
+			unit._smokeProtectedUntil = now + 15
 			if unit:DistanceFromFountain() > 0 and unit:DistanceFromSecretShop() > 0 then
-				unit._smokeSwapReadyAt = DotaTime() + 6.25
+				unit._smokeSwapReadyAt = now + 6.25
 			end
 		end
 	end

@@ -29,15 +29,17 @@ local NEVER_EVICT_MAIN = {
 	item_moon_shard = true,
 }
 
-local HIGH_PRIORITY_ITEMS = {
+local TOP_TIER_PROMOTION_ITEMS = {
 	item_aegis = true,
 	item_rapier = true,
 	item_gem = true,
 	item_roshans_banner = true,
 	item_cheese = true,
 	item_refresher_shard = true,
+}
+
+local HIGH_PRIORITY_ITEMS = {
 	item_black_king_bar = true,
-	item_moon_shard = true,
 }
 
 local WARD_ITEMS = {
@@ -108,9 +110,18 @@ local function IsProtectedMainItem(bot, slot, name, botMode, currentTime, soleBe
 		return true
 	end
 	if name == 'item_smoke_of_deceit' then
-		if (bot._smokeSwapReadyAt ~= nil and currentTime < bot._smokeSwapReadyAt + 10)
+		if (bot._smokeProtectedUntil ~= nil and currentTime < bot._smokeProtectedUntil)
+			or (bot._smokeSwapReadyAt ~= nil and currentTime < bot._smokeSwapReadyAt + 10)
 			or botMode == BOT_MODE_ROSHAN
 		then
+			return true
+		end
+	end
+	if (name == 'item_clarity' or name == 'item_flask')
+		and bot._consumableProtectedUntil ~= nil
+	then
+		local protectedUntil = bot._consumableProtectedUntil[name]
+		if protectedUntil ~= nil and currentTime < protectedUntil then
 			return true
 		end
 	end
@@ -141,7 +152,13 @@ local function ScoreItem(bot, slot, hItem, name, isBp, botMode, currentTime, nea
 	end
 
 	local score = GetItemCost(name) or 0
-	if HIGH_PRIORITY_ITEMS[name] then
+	if TOP_TIER_PROMOTION_ITEMS[name] then
+		score = 10000 + score
+	elseif name == 'item_moon_shard' then
+		if (bot:GetNetWorth() or 0) >= 18000 then
+			score = 10000 + score
+		end
+	elseif HIGH_PRIORITY_ITEMS[name] then
 		score = score + 1500
 	end
 	if slot == soleBestBootSlot then

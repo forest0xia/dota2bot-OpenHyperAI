@@ -430,8 +430,9 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 				or bot:WasRecentlyDamagedByAnyHero( 3.1 ) )
 			and ( raindropCharge == 1 or raindropCharge >= 7 )
 		then
-			bot.switchTime = currentTime
-			bot:ActionImmediate_SwapItems( raindrop, 6 )
+			if bot:ActionImmediate_SwapItems( raindrop, 6 ) then
+				bot.switchTime = currentTime
+			end
 		end
 	end
 end

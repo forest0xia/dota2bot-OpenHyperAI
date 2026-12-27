@@ -247,7 +247,7 @@ function ItemQueries.attach( Item, ItemLists, ItemRecipes )
 			then
 				return i
 			end
-			if tAllBootsSet[item:GetName()] then
+			if not item:IsNull() and tAllBootsSet[item:GetName()] then
 				bootCount = bootCount + 1
 			end
 		end
@@ -258,7 +258,7 @@ function ItemQueries.attach( Item, ItemLists, ItemRecipes )
 		for i = 0, 5
 		do
 			local item = bot:GetItemInSlot( i )
-			if item ~= nil
+			if item ~= nil and not item:IsNull()
 				and not Item.IsCanNotSwitchItem( item:GetName() )
 			then
 				local itemName = item:GetName()

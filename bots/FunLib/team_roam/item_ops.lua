@@ -145,7 +145,9 @@ function M.SwapSmokeSupport(bot)
 	
 				if leastCostItem ~= -1
 				then
-					bot:ActionImmediate_SwapItems(smokeSlot, leastCostItem)
+					if bot:ActionImmediate_SwapItems(smokeSlot, leastCostItem) then
+						bot._smokeProtectedUntil = DotaTime() + 15
+					end
 				end
 			end
 		end
@@ -154,6 +156,9 @@ end
 
 -- Swap Items for healing
 function M.TrySwapInvItemForClarity(bot, state)
+	if bot:DistanceFromFountain() == 0 then
+		return
+	end
 	if 	DotaTime() >= state.SwappedClarityTime + 6.3
 	and bot:GetActiveMode() ~= BOT_MODE_WARD
 	then
@@ -164,7 +169,10 @@ function M.TrySwapInvItemForClarity(bot, state)
 
 			if lessValItem ~= -1
 			then
-				bot:ActionImmediate_SwapItems(cSlot, lessValItem)
+				if bot:ActionImmediate_SwapItems(cSlot, lessValItem) then
+					bot._consumableProtectedUntil = bot._consumableProtectedUntil or {}
+					bot._consumableProtectedUntil['item_clarity'] = DotaTime() + 12
+				end
 			end
 		end
 
@@ -173,6 +181,9 @@ function M.TrySwapInvItemForClarity(bot, state)
 end
 
 function M.TrySwapInvItemForFlask(bot, state)
+	if bot:DistanceFromFountain() == 0 then
+		return
+	end
 	if 	DotaTime() >= state.SwappedFlaskTime + 6.2
 	and bot:GetActiveMode() ~= BOT_MODE_WARD
 	then
@@ -183,7 +194,10 @@ function M.TrySwapInvItemForFlask(bot, state)
 
 			if lessValItem ~= -1
 			then
-				bot:ActionImmediate_SwapItems(cSlot, lessValItem)
+				if bot:ActionImmediate_SwapItems(cSlot, lessValItem) then
+					bot._consumableProtectedUntil = bot._consumableProtectedUntil or {}
+					bot._consumableProtectedUntil['item_flask'] = DotaTime() + 12
+				end
 			end
 		end
 
@@ -201,7 +215,9 @@ function M.TrySwapInvItemForSmoke(bot, state)
 
 			if lessValItem ~= -1
 			then
-				bot:ActionImmediate_SwapItems(cSlot, lessValItem)
+				if bot:ActionImmediate_SwapItems(cSlot, lessValItem) then
+					bot._smokeProtectedUntil = DotaTime() + 15
+				end
 			end
 		end
 
