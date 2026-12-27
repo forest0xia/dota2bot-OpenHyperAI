@@ -25,76 +25,91 @@ local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_4'] = {
-	"item_enchanted_mango",
+	"item_tango",
+	"item_double_branches",
 	"item_blood_grenade",
-	"item_priest_outfit",
-	"item_mekansm",
+	"item_faerie_fire",
+	"item_magic_stick",
+	"item_magic_wand",
+	"item_arcane_boots",
 	"item_glimmer_cape",--
-    "item_rod_of_atos",
-	"item_guardian_greaves",--
-    "item_gungir",--
-	"item_shivas_guard",--
+	"item_blink",--
+	"item_aether_lens",--
 	"item_aghanims_shard",
+	"item_force_staff",--
+	"item_guardian_greaves",--
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
 	"item_moon_shard",
-	"item_octarine_core",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_double_branches",
 	"item_blood_grenade",
-	'item_mage_outfit',
-	'item_ancient_janggo',
-	'item_glimmer_cape',
-	'item_boots_of_bearing',
-	'item_pipe',
-	"item_rod_of_atos",
-    "item_gungir",--
-	"item_shivas_guard",
-	'item_cyclone',
-	'item_sheepstick',
-	"item_wind_waker",
-	"item_moon_shard",
+	"item_faerie_fire",
+	"item_magic_stick",
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_glimmer_cape",--
+	"item_solar_crest",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_cyclone",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
+	"item_wind_waker",--
+	"item_aeon_disk",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-    "item_tango",
-    "item_double_branches",
-    "item_blight_stone",
-
-    "item_tranquil_boots",
-    "item_magic_wand",
-    "item_maelstrom",
-    "item_force_staff",
-    "item_gungir",--
-    "item_boots_of_bearing",--
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_mantle",
+	"item_magic_stick",
+	"item_magic_wand",
+	"item_null_talisman",
+	"item_arcane_boots",
+	"item_rod_of_atos",
+	"item_gungir",--
+	"item_force_staff",
 	"item_shivas_guard",--
-    "item_ultimate_scepter",
-    "item_sheepstick",--
-    "item_hurricane_pike",--
-    "item_aghanims_shard",
-    "item_ultimate_scepter_2",
-    "item_greater_crit",--
-    "item_moon_shard",
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_hurricane_pike",--
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
+	"item_sheepstick",--
+	"item_octarine_core",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_crystal_maiden_outfit",
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_mantle",
+	"item_magic_stick",
+	"item_magic_wand",
+	"item_null_talisman",
+	"item_arcane_boots",
 	"item_rod_of_atos",
-	"item_maelstrom",
-    "item_aether_lens",
 	"item_gungir",--
 	"item_black_king_bar",--
 	"item_travel_boots",
 	"item_orchid",
 	"item_bloodthorn",--
 	"item_ultimate_scepter",
-	"item_moon_shard",
-    "item_sheepstick",--
-	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
+	"item_sheepstick",--
+	"item_octarine_core",--
+	"item_aghanims_shard",
+	"item_moon_shard",
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -102,10 +117,23 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_blink",
+	"item_magic_wand",
+
+	"item_force_staff",
+	"item_magic_wand",
+
+	"item_gungir",
+	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_null_talisman",
 
 	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_null_talisman",
 
+	"item_travel_boots",
+	"item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -151,7 +179,7 @@ local CrystalBallDesire, CrystalBallLocation
 local WeightedPieDesire, WeightedPieTarget
 local UnicycleDesire
 
-local TameTheBeastsCastTime
+local TameTheBeastsCastTime = 0
 
 local botTarget, botLevel
 
@@ -170,10 +198,35 @@ function X.SkillsComplement()
 	WeightedPie = bot:GetAbilityByName("ringmaster_weighted_pie")
 	Unicycle = bot:GetAbilityByName("ringmaster_summon_unicycle")
 
-	if J.CanNotUseAbility(bot) or bot:IsCastingAbility() or bot:IsChanneling() then return end
-
     botTarget = J.GetProperTarget(bot)
     botLevel = bot:GetLevel()
+
+    if bot:IsAlive()
+    and not bot:IsStunned()
+    and not bot:IsHexed()
+    and not bot:IsSilenced()
+    and not bot:IsNightmared()
+    and not J.IsCommandRestricted(bot)
+    then
+        TameTheBeastsCrackDesire = X.ConsiderTameTheBeastsCrack()
+        if TameTheBeastsCrackDesire > 0
+        then
+            bot:Action_UseAbility(TameTheBeastsCrack)
+            bot.whip_to_cancel = false
+            bot.whip_to_kill = false
+            bot.whip_to_kill_target = nil
+            bot.whip_to_engage = false
+            bot.whip_to_retreat = false
+            bot.whip_to_push = false
+            bot.whip_to_defend = false
+            bot.whip_to_farm = false
+            bot.whip_to_miniboss = false
+            bot.whip_to_aoe_kill = false
+            return
+        end
+    end
+
+	if J.CanNotUseAbility(bot) or bot:IsCastingAbility() or bot:IsChanneling() then return end
 
     WhoopeeCushionDesire = X.ConsiderWhoopeeCushion()
     if WhoopeeCushionDesire > 0
@@ -187,23 +240,6 @@ function X.SkillsComplement()
     then
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnLocation(WheelOfWonder, WheelOfWonderLocation)
-        return
-    end
-
-    TameTheBeastsCrackDesire = X.ConsiderTameTheBeastsCrack()
-    if TameTheBeastsCrackDesire > 0
-    then
-        bot:Action_UseAbility(TameTheBeastsCrack)
-        bot.whip_to_cancel = false
-        bot.whip_to_kill = false
-        bot.whip_to_kill_target = nil
-        bot.whip_to_engage = false
-        bot.whip_to_retreat = false
-        bot.whip_to_push = false
-        bot.whip_to_defend = false
-        bot.whip_to_farm = false
-        bot.whip_to_miniboss = false
-        bot.whip_to_aoe_kill = false
         return
     end
 
@@ -221,6 +257,7 @@ function X.SkillsComplement()
     then
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnEntity(EscapeAct, EscapeActTarget)
+        return
     end
 
     ImpalementArtsDesire, ImpalementArtsLocation = X.ConsiderImpalementArts()
@@ -228,6 +265,7 @@ function X.SkillsComplement()
     then
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnLocation(ImpalementArts, ImpalementArtsLocation)
+        return
     end
 
     StrongmanTonicDesire, StrongmanTonicTarget = X.ConsiderStrongmanTonic()
@@ -417,9 +455,10 @@ function X.ConsiderTameTheBeasts()
     and J.GetManaAfter(nManaCost) > 0.33
     then
         local tCreeps = bot:GetNearbyCreeps(nCastRange + 150, true)
-        if J.CanBeAttacked(tCreeps[1])
+        if #tCreeps >= 1
+        and J.CanBeAttacked(tCreeps[1])
         and not J.IsRunning(tCreeps[1])
-        and (#tCreeps >= 2 or #tCreeps >= 1 and tCreeps[1]:IsAncientCreep())
+        and (#tCreeps >= 2 or tCreeps[1]:IsAncientCreep())
         then
             local nLocationAoE = bot:FindAoELocation(true, false, tCreeps[1]:GetLocation(), nInnerRadius, nInnerRadius, 0, 0)
             local targetLoc = J.GetCenterOfUnits(tCreeps)
@@ -508,7 +547,7 @@ function X.ConsiderTameTheBeastsCrack()
     end
 
     local nChannelTime = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetChannelTime() or 0)
-    local nCastRange = J.GetProperCastRange(bot, false, (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetCastRange() or 0))
+    local nCastRange = J.GetProperCastRange(false, bot, (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetCastRange() or 0))
     local nCastPoint = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetCastPoint() or 0)
     local nOuterRadius = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetSpecialValueInt('start_width') or 0)
     local nInnerRadius = (TameTheBeasts ~= nil and not TameTheBeasts:IsNull() and TameTheBeasts:GetSpecialValueInt('end_width') or 0)
@@ -519,7 +558,8 @@ function X.ConsiderTameTheBeastsCrack()
     local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
-    local nDamageWindow = math.min(DotaTime() - TameTheBeastsCastTime, nChannelTime)
+    local nElapsed = (TameTheBeastsCastTime or 0) > 0 and (DotaTime() - TameTheBeastsCastTime) or 0
+    local nDamageWindow = math.min(nElapsed, nChannelTime)
     local nDamage = RemapValClamped(nDamageWindow, 0, 1, nMinDamage, nMaxDamage)
 
     if bot.whip_to_aoe_kill
@@ -553,7 +593,7 @@ function X.ConsiderTameTheBeastsCrack()
         if J.IsValidHero(tEnemyHeroes[1]) and botLevel < 15
         or J.GetHP(bot) < 0.15
         then
-            if J.IsInRange(bot, tEnemyHeroes[1], 350)
+            if J.IsValidHero(tEnemyHeroes[1]) and J.IsInRange(bot, tEnemyHeroes[1], 350)
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -566,7 +606,7 @@ function X.ConsiderTameTheBeastsCrack()
         or J.IsValidHero(tEnemyHeroes[1]) and botLevel < 15
         or J.GetHP(bot) < 0.15
         then
-            if J.IsInRange(bot, tEnemyHeroes[1], nInnerRadius)
+            if J.IsValidHero(tEnemyHeroes[1]) and J.IsInRange(bot, tEnemyHeroes[1], nInnerRadius)
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -926,7 +966,7 @@ function X.ConsiderFunhouseMirror()
 
     if (J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot))
     then
-        if (J.IsRoshan(botTarget) or J.IsTormentor(bot))
+        if (J.IsRoshan(botTarget) or J.IsTormentor(botTarget))
         and J.IsInRange(bot, botTarget, 900)
         and J.IsAttacking(bot)
         then
@@ -1168,14 +1208,17 @@ function X.ConsiderUnicycle()
 end
 
 function X.IsBeingAttacked(unit)
+    if not J.IsValid(unit) then return false end
+
     for _, enemy in pairs(GetUnitList(UNIT_LIST_ENEMIES))
     do
-        if J.IsValid(unit)
+        if J.IsValid(enemy)
+        and enemy:GetAttackTarget() == unit
         then
             local enemyName = enemy:GetUnitName()
             if J.IsValidHero(enemy)
             or J.IsValidBuilding(enemy)
-            or string.find(enemyName, 'warlock_golem')
+            or (enemyName ~= nil and string.find(enemyName, 'warlock_golem'))
             then
                 return true
             end
