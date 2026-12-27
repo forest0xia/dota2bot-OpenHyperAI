@@ -18,7 +18,7 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
 						['t25'] = {0, 10},
-						['t20'] = {0, 10},
+						['t20'] = {10, 0},
 						['t15'] = {10, 0},
 						['t10'] = {0, 10},
 }
@@ -39,33 +39,28 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_blink",
 	"item_aghanims_shard",
 	"item_black_king_bar",--
-	"item_ultimate_scepter",
-	"item_travel_boots",
-	"item_overwhelming_blink",--
 	"item_abyssal_blade",--
+	"item_overwhelming_blink",--
+	"item_heart",--
+	"item_travel_boots",
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_heart",--
 	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
-
-	"item_tank_outfit",
-	"item_crimson_guard",--
+	"item_sven_outfit",
 	"item_blade_mail",--
 	"item_blink",
 	"item_aghanims_shard",
-	"item_heavens_halberd",--
-	"item_skypiercer",--
+	"item_black_king_bar",--
+	"item_shivas_guard",--
+	"item_overwhelming_blink",--
+	"item_heart",--
 	"item_travel_boots",
-	"item_assault",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_heart",--
-	"item_overwhelming_blink",--
 	"item_travel_boots_2",--
-
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -78,11 +73,20 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_travel_boots",
+	"item_blink",
 	"item_quelling_blade",
+
+	"item_black_king_bar",
+	"item_bracer",
+
+	"item_shivas_guard",
+	"item_magic_wand",
 
 	"item_abyssal_blade",
 	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
 }
 
 
@@ -138,7 +142,7 @@ local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 local talent7 = bot:GetAbilityByName( sTalentList[7] )
-local talent5 = bot:GetAbilityByName( sTalentList[5] )
+local talent8 = bot:GetAbilityByName( sTalentList[8] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
@@ -156,7 +160,7 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	talent7 = bot:GetAbilityByName( sTalentList[7] )
-	talent5 = bot:GetAbilityByName( sTalentList[5] )
+	talent8 = bot:GetAbilityByName( sTalentList[8] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -237,8 +241,8 @@ function X.ConsiderQ()
 	--打断敌人施法
 	for _, npcEnemy in pairs( nInRangeEnemyList )
 	do 
-		if npcEnemy:IsChanneling()
-			and not npcEnemy:IsMagicImmune()
+		if J.IsValidHero( npcEnemy )
+			and npcEnemy:IsChanneling()
 		then
 			hCastTarget = npcEnemy
 			sCastMotive = 'Q-打断'..J.Chat.GetNormName( hCastTarget )
@@ -252,7 +256,7 @@ function X.ConsiderQ()
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( botTarget, bot, nRadius - 90 )
-			and J.CanCastOnNonMagicImmune( botTarget )			
+			and J.CanCastOnMagicImmune( botTarget )			
 			and not J.IsDisabled( botTarget )
 		then			
 			hCastTarget = botTarget
@@ -275,7 +279,6 @@ function X.ConsiderQ()
 		if #laneCreepList >= 4
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
-			hCastTarget = creep
 			sCastMotive = 'Q-带线'..(#laneCreepList)
 			return BOT_ACTION_DESIRE_HIGH, sCastMotive
 		end
@@ -316,20 +319,6 @@ function X.ConsiderQ()
 		end
 	end
 
-	--Roshan: taunt Roshan to absorb hits
-	if bot:GetActiveMode() == BOT_MODE_ROSHAN
-		and J.GetManaAfter( nManaCost ) > 0.3
-		and nHP > 0.3
-	then
-		if J.IsRoshan( botTarget )
-			and not J.IsDisabled( botTarget )
-			and J.IsInRange( bot, botTarget, nRadius )
-			and J.IsAttacking( bot )
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
 	return BOT_ACTION_DESIRE_NONE
 
 
@@ -350,7 +339,7 @@ function X.ConsiderW()
 	local nDuration = abilityW:GetSpecialValueInt( 'duration' )
 	local nDamage = abilityW:GetSpecialValueInt( 'damage_per_second' ) * nDuration
 	
-	local nDamageType = DAMAGE_TYPE_MAGICAL
+	local nDamageType = DAMAGE_TYPE_PURE
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
@@ -363,8 +352,8 @@ function X.ConsiderW()
 		if J.IsValid( npcEnemy )
 			and J.CanCastOnNonMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
-			and J.WillMagicKillTarget( bot, npcEnemy, nDamage , nDuration )
-			and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger_self' )
+			and J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_PURE )
+			and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger' )
 		then
 			hCastTarget = npcEnemy
 			sCastMotive = 'W-击杀'..J.Chat.GetNormName( hCastTarget )
@@ -381,7 +370,7 @@ function X.ConsiderW()
 			and J.IsInRange( botTarget, bot, nCastRange )
 			and J.CanCastOnNonMagicImmune( botTarget )			
 			and J.CanCastOnTargetAdvanced( botTarget )
-			and not botTarget:HasModifier( 'modifier_axe_battle_hunger_self' )
+			and not botTarget:HasModifier( 'modifier_axe_battle_hunger' )
 		then			
 			hCastTarget = botTarget
 			sCastMotive = 'W-先手'..J.Chat.GetNormName( hCastTarget )
@@ -399,7 +388,7 @@ function X.ConsiderW()
 		for _, npcEnemy in pairs( nInBonusEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger_self' )
+				and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger' )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
@@ -430,7 +419,7 @@ function X.ConsiderW()
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and npcEnemy:GetAttackTarget() == nil
-				and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger_self' )
+				and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger' )
 			then
 				hCastTarget = npcEnemy
 				sCastMotive = 'W-对线消耗:'..J.Chat.GetNormName( hCastTarget )
@@ -450,7 +439,7 @@ function X.ConsiderW()
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
-				and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger_self' )
+				and not npcEnemy:HasModifier( 'modifier_axe_battle_hunger' )
 			then
 				hCastTarget = npcEnemy
 				sCastMotive = 'W-撤退:'..J.Chat.GetNormName( hCastTarget )
@@ -470,7 +459,7 @@ function X.ConsiderW()
 
 		if J.IsValid( targetCreep )
 			and not J.IsRoshan( targetCreep )
-			and not targetCreep:HasModifier( 'modifier_axe_battle_hunger_self' )
+			and not targetCreep:HasModifier( 'modifier_axe_battle_hunger' )
 			and not J.CanKillTarget( targetCreep, bot:GetAttackDamage() * 2.88, DAMAGE_TYPE_PHYSICAL )
 		then
 			hCastTarget = targetCreep
@@ -486,7 +475,7 @@ function X.ConsiderW()
         and not J.IsDisabled(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
-        and not botTarget:HasModifier('modifier_axe_battle_hunger_self')
+        and not botTarget:HasModifier('modifier_axe_battle_hunger')
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
@@ -498,7 +487,7 @@ function X.ConsiderW()
         and not J.IsDisabled(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
-        and not botTarget:HasModifier('modifier_axe_battle_hunger_self')
+        and not botTarget:HasModifier('modifier_axe_battle_hunger')
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
@@ -522,8 +511,13 @@ function X.ConsiderR()
 	local nCastPoint = abilityR:GetCastPoint()
 	local nManaCost = abilityR:GetManaCost()
 	
-	local nKillDamage = 150 + 100 * nSkillLV
-	if (talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained()) then nKillDamage = nKillDamage + talent5:GetSpecialValueInt( 'value' ) end
+	local nKillDamage = abilityR:GetSpecialValueInt( 'damage' )
+	if nKillDamage == 0 then nKillDamage = 175 + 100 * nSkillLV end
+	if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained())
+		and nKillDamage < 175 + 100 * nSkillLV + 150
+	then
+		nKillDamage = nKillDamage + talent8:GetSpecialValueInt( 'value' )
+	end
 	
 	local nDamageType = DAMAGE_TYPE_PURE
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
@@ -540,7 +534,6 @@ function X.ConsiderR()
 			and npcEnemy:GetHealth() + npcEnemy:GetHealthRegen() * 0.8 < nKillDamage
 			and not J.IsHaveAegis( npcEnemy )
 			and not npcEnemy:IsInvulnerable()
-			and not npcEnemy:IsMagicImmune() --V BUG
 			and not X.HasSpecialModifier( npcEnemy )
 			and not X.IsKillBotAntiMage( npcEnemy )
 		then
