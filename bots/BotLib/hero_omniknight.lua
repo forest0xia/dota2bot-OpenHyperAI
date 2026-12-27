@@ -124,19 +124,10 @@ X['sSellList'] = {
 	"item_quelling_blade",
 
 	"item_black_king_bar",
-	"item_bracer",
-
-	"item_black_king_bar",
-	"item_soul_ring",
-
-	"item_assault",
 	"item_magic_wand",
 
 	"item_travel_boots",
 	"item_phase_boots",
-
-	"item_pipe",
-	"item_null_talisman",
 
 	"item_sheepstick",
 	"item_magic_wand",
@@ -197,7 +188,6 @@ local function ResolveOmniAbilities()
 end
 
 local abilityQ, abilityW, abilityE, abilityR = ResolveOmniAbilities()
-local talent7 = sTalentList[7] and bot:GetAbilityByName( sTalentList[7] ) or nil
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
@@ -209,8 +199,6 @@ local aetherRange = 0
 
 
 function X.SkillsComplement()
-
-	talent7 = sTalentList[7] and bot:GetAbilityByName( sTalentList[7] ) or nil
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -301,8 +289,6 @@ function X.ConsiderQ()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( 'heal' )
-
-	if talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained() then nDamage = nDamage + talent7:GetSpecialValueInt( 'value' ) end
 
 	local nDamageType = DAMAGE_TYPE_PURE
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange + nRadius )
@@ -895,7 +881,7 @@ function X.ConsiderR()
 	if nRadius == nil or nRadius <= 0 then nRadius = 700 end
 
 	local bGlobal = bot:HasScepter()
-	local bSelfHasGA = bot:HasModifier( 'modifier_omniknight_guardian_angel' )
+	local bSelfHasGA = bot:HasModifier( 'modifier_omninight_guardian_angel' )
 
 	local function EvaluateClusterAround( centerUnit )
 		local allyList = J.GetAlliesNearLoc( centerUnit:GetLocation(), nRadius )
@@ -917,7 +903,7 @@ function X.ConsiderR()
 
 		for _, allyHero in pairs( allyList or {} ) do
 			if J.IsValidHero( allyHero ) and allyHero:IsAlive() and not allyHero:IsIllusion()
-				and not allyHero:HasModifier( 'modifier_omniknight_guardian_angel' )
+				and not allyHero:HasModifier( 'modifier_omninight_guardian_angel' )
 			then
 				allySet[allyHero] = true
 				local hp = J.GetHP( allyHero )
