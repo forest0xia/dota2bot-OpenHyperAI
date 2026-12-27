@@ -38,10 +38,10 @@ sRoleItemsBuyList['pos_4'] = {
     "item_aghanims_shard",
     "item_black_king_bar",--
     "item_lotus_orb",--
+    "item_ultimate_scepter_2",
     "item_solar_crest",--
     "item_wind_waker",--
     "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -60,9 +60,9 @@ sRoleItemsBuyList['pos_5'] = {
     "item_blink",
     "item_solar_crest",--
 	"item_heavens_halberd",--
+    "item_ultimate_scepter_2",
     "item_lotus_orb",--
     "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -73,12 +73,12 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_crimson_guard",--
 	"item_black_king_bar",--
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_assault",--
 	"item_travel_boots",
 	"item_aghanims_shard",
 	"item_satanic",--
 	"item_overwhelming_blink",--
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -93,6 +93,9 @@ X['sSellList'] = {
 
 	"item_crimson_guard",
 	"item_quelling_blade",
+
+	"item_black_king_bar",
+	"item_magic_wand",
 
 	"item_satanic",
 	"item_echo_sabre",
