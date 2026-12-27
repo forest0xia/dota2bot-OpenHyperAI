@@ -45,22 +45,19 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_faerie_fire",
-    "item_branches",
-    "item_branches",
+    "item_double_branches",
     "item_quelling_blade",
     "item_circlet",
     "item_magic_wand",
 
     "item_phase_boots",
     "item_soul_ring",
-    -- "item_echo_sabre",
     "item_basher",
-    "item_greater_crit",--
     "item_black_king_bar",--
-    "item_monkey_king_bar",--
+    "item_greater_crit",--
     "item_abyssal_blade",--
     "item_satanic",--
-    "item_ultimate_scepter",
+    "item_monkey_king_bar",--
     "item_moon_shard",
     "item_travel_boots",
     "item_travel_boots_2",--
@@ -68,69 +65,80 @@ sRoleItemsBuyList['pos_1'] = {
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_tank_outfit",
-	"item_crimson_guard",--
+    "item_tango",
+    "item_double_branches",
+    "item_quelling_blade",
+    "item_circlet",
+    "item_gauntlets",
+    "item_bracer",
+    "item_magic_wand",
+
+    "item_phase_boots",
+    "item_blink",--
+    "item_black_king_bar",--
     "item_basher",
-	"item_heavens_halberd",--
-	"item_travel_boots",
-    "item_monkey_king_bar",--
-	"item_assault",--
-	-- "item_sheepstick",--
-	"item_aghanims_shard",
-	"item_ultimate_scepter",
+    "item_aghanims_shard",
+    "item_assault",--
     "item_abyssal_blade",--
-	"item_moon_shard",
-	"item_travel_boots_2",--
-	"item_ultimate_scepter_2",
-	-- "item_octarine_core",--
+    "item_crimson_guard",--
+    "item_moon_shard",
+    "item_travel_boots",
+    "item_travel_boots_2",--
+    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_guardian_greaves",--
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_wand",
+
+    "item_phase_boots",--
+    "item_pavise",
+    "item_solar_crest",--
+    "item_blink",--
+    "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_glimmer_cape",--
     "item_basher",
-    "item_monkey_king_bar",--
-	"item_assault",--
-	"item_heavens_halberd",--
-	"item_aghanims_shard",
     "item_abyssal_blade",--
-	"item_ultimate_scepter",
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
+    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_priest_outfit',
-	"item_hand_of_midas",
-	"item_mekansm",
-	"item_glimmer_cape",--
-	"item_pipe",--
-    "item_basher",
-    "item_monkey_king_bar",--
-	"item_assault",--
-	"item_heavens_halberd",--
-	"item_aghanims_shard",
-    "item_abyssal_blade",--
-	"item_ultimate_scepter",
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_wand",
+
+    "item_arcane_boots",
+    "item_pavise",
+    "item_solar_crest",--
+    "item_glimmer_cape",--
+    "item_mekansm",
+    "item_guardian_greaves",--
+    "item_blink",--
+    "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_pipe",--
+    "item_ultimate_scepter_2",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+    "item_black_king_bar", "item_quelling_blade",
+    "item_black_king_bar", "item_soul_ring",
+    "item_black_king_bar", "item_bracer",
+    "item_black_king_bar", "item_magic_wand",
+    "item_glimmer_cape", "item_magic_wand",
+    "item_travel_boots", "item_phase_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then
-    X['sBuyList'], X['sSellList'] = { 'PvN_marci' }, {}
+    X['sBuyList'], X['sSellList'] = { 'PvN_melee_carry' }, {}
 end
 
 nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] = J.SetUserHeroInit( nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] )
@@ -154,14 +162,12 @@ end
 
 local Dispose          = bot:GetAbilityByName( "marci_grapple" )
 local Rebound          = bot:GetAbilityByName( "marci_companion_run" )
-local Sidekick         = bot:GetAbilityByName( "marci_guardian" )
 local Unleash          = bot:GetAbilityByName( "marci_unleash" )
 local Bodyguard        = bot:GetAbilityByName('marci_bodyguard')
 local SpecialDelivery  = bot:GetAbilityByName('marci_special_delivery')
 
-local DisposeDesire, DisposeTaret
+local DisposeDesire, DisposeTarget
 local ReboundDesire, ReboundTarget
-local SidekickDesire, SidekickTarget
 local UnleashDesire
 local BodyguardDesire, BodyguardTarget
 local SpecialDeliveryDesire
@@ -172,7 +178,6 @@ function X.SkillsComplement()
 
     Dispose = bot:GetAbilityByName( "marci_grapple" )
     Rebound = bot:GetAbilityByName( "marci_companion_run" )
-    Sidekick = bot:GetAbilityByName( "marci_guardian" )
     Unleash = bot:GetAbilityByName( "marci_unleash" )
     Bodyguard = bot:GetAbilityByName('marci_bodyguard')
     SpecialDelivery = bot:GetAbilityByName('marci_special_delivery')
@@ -184,10 +189,10 @@ function X.SkillsComplement()
         return
     end
 
-    DisposeDesire, DisposeTaret = X.ConsiderDispose()
+    DisposeDesire, DisposeTarget = X.ConsiderDispose()
     if DisposeDesire > 0 then
         J.SetQueuePtToINT(bot, false)
-        bot:ActionQueue_UseAbilityOnEntity(Dispose, DisposeTaret)
+        bot:ActionQueue_UseAbilityOnEntity(Dispose, DisposeTarget)
         return
     end
 
@@ -195,13 +200,6 @@ function X.SkillsComplement()
     if ReboundDesire > 0 then
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnEntity(Rebound, ReboundTarget)
-        return
-    end
-
-    SidekickDesire, SidekickTarget = X.ConsiderSidekick()
-    if SidekickDesire > 0 then
-        J.SetQueuePtToINT(bot, false)
-        bot:ActionQueue_UseAbilityOnEntity(Sidekick, SidekickTarget)
         return
     end
 
@@ -225,7 +223,9 @@ function X.ConsiderSpecialDelivery()
 end
 
 function X.ConsiderBodyguard()
-    if not J.CanCastAbility(Bodyguard) then
+    if not J.CanCastAbility(Bodyguard)
+    or bot:HasModifier('modifier_marci_bodyguard_self')
+    then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
@@ -251,7 +251,7 @@ function X.ConsiderBodyguard()
             and not ally:IsIllusion()
             and not J.IsMeepoClone(ally)
             and not ally:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not ally:HasModifier('modifier_marci_guardian_buff')
+            and not ally:HasModifier('modifier_marci_bodyguard_ally')
             and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
             then
                 local allyAttackDamage = ally:GetAttackDamage() * ally:GetAttackSpeed()
@@ -377,7 +377,7 @@ function X.ConsiderRebound()
             if J.IsGoingOnSomeone(bot) and not J.IsInTeamFight(bot, 1600) then -- don't go jumping around teamfights
                 if J.IsValidHero(botTarget)
                 and J.CanBeAttacked(botTarget)
-                and J.IsInRange(bot, ally, nRadius)
+                and J.IsInRange(ally, botTarget, nRadius)
                 and J.CanCastOnNonMagicImmune(botTarget)
                 and not botTarget:HasModifier('modifier_enigma_black_hole_pull')
                 and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
@@ -493,52 +493,6 @@ function X.ConsiderRebound()
                     end
                 end
             end
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE, nil
-end
-
-function X.ConsiderSidekick()
-    if not J.CanCastAbility(Sidekick) then
-        return BOT_ACTION_DESIRE_NONE, nil
-    end
-
-    local nCastRange = J.GetProperCastRange(false, bot, Sidekick:GetCastRange())
-
-    local tEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1200, true)
-
-    if J.IsGoingOnSomeone(bot)
-    or J.IsPushing(bot)
-    or J.IsDefending(bot)
-    or (J.IsLaning(bot) and #tEnemyLaneCreeps >= 3)
-    or (J.IsDoingRoshan(bot) and J.IsRoshan(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
-    or (J.IsDoingTormentor(bot) and J.IsTormentor(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
-    then
-        local nAllyHeroes = bot:GetNearbyHeroes(nCastRange, false, BOT_MODE_NONE)
-
-        local target = nil
-        local targetAttackDamage = 0
-        for _, ally in pairs(nAllyHeroes) do
-            if J.IsValidHero(ally)
-            and bot ~= ally
-            and J.IsInRange(bot, ally, nCastRange)
-            and not ally:IsIllusion()
-            and not J.IsMeepoClone(ally)
-            and not ally:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not ally:HasModifier('modifier_marci_guardian_buff')
-            and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
-            then
-                local allyAttackDamage = ally:GetAttackDamage() * ally:GetAttackSpeed()
-                if allyAttackDamage > targetAttackDamage then
-                    targetAttackDamage = allyAttackDamage
-                    target = ally
-                end
-            end
-        end
-
-        if target ~= nil then
-            return BOT_ACTION_DESIRE_HIGH, target
         end
     end
 
