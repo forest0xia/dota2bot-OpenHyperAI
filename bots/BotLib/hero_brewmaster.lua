@@ -89,9 +89,9 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_assault",--
 	"item_heavens_halberd",--
     "item_shivas_guard",--
-    "item_refresher",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_refresher",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -104,9 +104,9 @@ sRoleItemsBuyList['pos_5'] = {
     "item_aghanims_shard",
 	"item_assault",--
     "item_shivas_guard",--
-    "item_refresher",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_refresher",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
@@ -127,6 +127,9 @@ X['sSellList'] = {
 	"item_black_king_bar",
 	"item_magic_wand",
 
+	"item_guardian_greaves",
+	"item_magic_wand",
+
 	"item_assault",
 	"item_magic_wand",
 
@@ -147,6 +150,9 @@ X['sSellList'] = {
 
 	"item_abyssal_blade",
 	"item_hand_of_midas",
+
+	"item_guardian_greaves",
+	"item_urn_of_shadows",
 
 	"item_assault",
 	"item_urn_of_shadows",
