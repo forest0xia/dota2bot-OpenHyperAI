@@ -657,7 +657,7 @@ function X.CanUseRefresherShard()
     and ChaosMeteor:GetCooldownTimeRemaining() >= 10 -- 技能快好了的话没必要刷新
     and ChaosMeteor:GetCooldownTimeRemaining()/ChaosMeteor:GetCooldown() <= 0.7 -- 不想马上就刷新因为可能可以再连一些技能，或者技能已经快好了
     and X.IsAbilityAvailableOnSlots(ChaosMeteor)
-    and #nEnemyHeroes > 0
+    and nEnemyHeroes ~= nil and #nEnemyHeroes > 0
     and ( J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot ) )
     and bot:GetMana() >= (ChaosMeteorMana * 2 + ChaosMeteorMana) then
         return true
@@ -1632,12 +1632,14 @@ function X.ConsiderIceWall()
 
         if nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
         and J.IsValidHero(nEnemyHeroes[1])
-        and X.CheckTempModifiers(TempNonMovableModifierNames, nEnemyHeroes[1], 1) > 0
         and J.IsInRange(bot, nEnemyHeroes[1], nSimpleIceWallCheckDistance)
         and (not isInLaningPhase or (isInLaningPhase and J.GetMP(bot) > 0.7) or J.GetHP(nEnemyHeroes[1]) < 0.3)
         and J.CanCastOnNonMagicImmune(nEnemyHeroes[1])
         and bot:IsFacingLocation(nEnemyHeroes[1]:GetLocation(), 30) then
-            return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]:GetLocation()
+            local tempDesire, tempCount = X.CheckTempModifiers(TempNonMovableModifierNames, nEnemyHeroes[1], 1)
+            if tempCount == 0 or tempDesire > 0 then
+                return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]:GetLocation()
+            end
         end
 	end
 
@@ -1652,13 +1654,10 @@ function X.ConsiderIceWall()
                 if J.IsValidHero(enemyHero)
                 and J.CanCastOnNonMagicImmune(enemyHero)
                 and J.IsInRange(bot, enemyHero, nSimpleIceWallCheckDistance) then
-                    return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, 0.5)
-                end
-                if X.CheckTempModifiers(TempNonMovableModifierNames, enemyHero, 1) > 0
-                and J.IsInRange(bot, enemyHero, nSimpleIceWallCheckDistance)
-                and J.CanCastOnNonMagicImmune(enemyHero)
-                and bot:IsFacingLocation(enemyHero:GetLocation(), 30) then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
+                    local tempDesire, tempCount = X.CheckTempModifiers(TempNonMovableModifierNames, enemyHero, 1)
+                    if tempCount == 0 or tempDesire > 0 then
+                        return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, 0.5)
+                    end
                 end
             end
         end
