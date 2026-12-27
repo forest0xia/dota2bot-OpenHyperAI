@@ -30,20 +30,19 @@ sRoleItemsBuyList['pos_1'] = {
     "item_quelling_blade",
 
     "item_wraith_band",
+    "item_magic_wand",
     "item_power_treads",
     "item_blade_mail",
-    "item_magic_wand",
     "item_radiance",--
     "item_manta",--
-    "item_ultimate_scepter",
-    "item_orchid",
     "item_skadi",--
-    "item_basher",
+    "item_orchid",
     "item_aghanims_shard",
     "item_bloodthorn",--
+    "item_basher",
+    "item_abyssal_blade",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
-    "item_abyssal_blade",--
     "item_travel_boots_2",--
 }
 
@@ -58,9 +57,11 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
+    "item_radiance", "item_quelling_blade",
+    "item_manta", "item_wraith_band",
+    "item_skadi", "item_magic_wand",
+    "item_orchid", "item_blade_mail",
+    "item_travel_boots_2", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -160,6 +161,7 @@ function X.ConsiderSpectralDagger()
     local nRadius = SpectralDagger:GetSpecialValueInt('path_radius')
     local nDamage = SpectralDagger:GetSpecialValueInt('damage')
     local nSpeed = SpectralDagger:GetSpecialValueInt('speed')
+    if nSpeed == nil or nSpeed <= 0 then nSpeed = 800 end
     local botTarget = J.GetProperTarget(bot)
 
     if J.IsStuck(bot)
@@ -167,12 +169,12 @@ function X.ConsiderSpectralDagger()
         return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), 'loc'
     end
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
         and J.CanCastOnNonMagicImmune(enemyHero)
-        and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PURE)
+        and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
         and not J.IsSuspiciousIllusion(enemyHero)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
         and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -180,22 +182,15 @@ function X.ConsiderSpectralDagger()
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
+            local nDelay = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+            local loc = enemyHero:GetExtrapolatedLocation(nDelay)
+
+            if J.IsInRange(bot, enemyHero, nCastRange / 2 - 150)
             then
-                local loc = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
-
-                if J.IsInRange(bot, enemyHero, nCastRange / 2 - 150)
-                then
-                    loc = enemyHero:GetLocation()
-                end
-
-                return BOT_ACTION_DESIRE_HIGH, loc, 'loc'
+                loc = enemyHero:GetLocation()
             end
 
-            if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PURE)
-            then
-                return BOT_ACTION_DESIRE_HIGH, enemyHero, 'unit'
-            end
+            return BOT_ACTION_DESIRE_HIGH, loc, 'loc'
         end
     end
 
@@ -266,22 +261,15 @@ function X.ConsiderSpectralDagger()
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             then
-                if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
+                local nDelay = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+                local loc = enemyHero:GetExtrapolatedLocation(nDelay)
+
+                if J.IsInRange(bot, enemyHero, nCastRange / 2 - 150)
                 then
-                    local loc = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
-
-                    if J.IsInRange(bot, enemyHero, nCastRange / 2 - 150)
-                    then
-                        loc = enemyHero:GetLocation()
-                    end
-
-                    return BOT_ACTION_DESIRE_HIGH, loc, 'loc'
+                    loc = enemyHero:GetLocation()
                 end
 
-                if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PURE)
-                then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero, 'unit'
-                end
+                return BOT_ACTION_DESIRE_HIGH, loc, 'loc'
             end
         end
 	end
@@ -362,7 +350,7 @@ function X.ConsiderSpectralDagger()
         and J.GetMP(bot) > 0.25
         and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         then
-            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList), 'loc'
         end
 	end
 
@@ -560,17 +548,16 @@ end
 
 function X.ConsiderShadowStep()
     if not J.CanCastAbility(ShadowStep)
-    or J.IsInLaningPhase()
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
     ShadowStepDuration = ShadowStep:GetSpecialValueFloat('duration')
-    local nTeamFightLocation = J.GetTeamFightLocation(bot)
+    local nCastRange = J.GetProperCastRange(false, bot, ShadowStep:GetCastRange())
 
     if J.IsGoingOnSomeone(bot)
     then
-        local weakestTarget = J.GetVulnerableWeakestUnit(bot, true, true, 1600)
+        local weakestTarget = J.GetVulnerableWeakestUnit(bot, true, true, nCastRange)
 
         if J.IsValidTarget(weakestTarget)
         and GetUnitToUnitDistance(bot, weakestTarget) > 600
@@ -591,44 +578,6 @@ function X.ConsiderShadowStep()
         end
     end
 
-    if nTeamFightLocation ~= nil
-    and GetUnitToLocationDistance(bot, nTeamFightLocation) > 1600
-    and bot:GetLevel() >= 6
-    and bot:GetNetWorth() > 5000
-    and not J.IsRetreating(bot)
-    and not J.IsGoingOnSomeone(bot)
-    then
-        local nHealth = 99999
-        local weakestTarget = nil
-        local nEnemyHeroes = J.GetEnemiesNearLoc(nTeamFightLocation, 1200)
-
-        for _, enemyHero in pairs(nEnemyHeroes)
-        do
-            if J.IsValidHero(enemyHero)
-            and not J.IsSuspiciousIllusion(enemyHero)
-            and not J.IsLocationInChrono(enemyHero:GetLocation())
-            and not J.IsLocationInBlackHole(enemyHero:GetLocation())
-            then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nInRangeEnemy = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
-
-                if nHealth > enemyHero:GetHealth()
-                and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-                and #nInRangeAlly >= #nInRangeEnemy
-                then
-                    nHealth = enemyHero:GetHealth()
-                    weakestTarget = enemyHero
-                end
-            end
-        end
-
-        if weakestTarget ~= nil
-        then
-            ShadowStepEnemyTarget = weakestTarget
-            return BOT_ACTION_DESIRE_HIGH, weakestTarget
-        end
-    end
-
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
@@ -636,7 +585,6 @@ function X.ConsiderHaunt()
     if (Haunt == nil or Haunt:IsNull() or not Haunt:IsTrained())
     or not J.CanCastAbility(Haunt)
     or Haunt:IsHidden()
-    or J.CanCastAbility(ShadowStep)
     or J.IsInLaningPhase()
     then
         return BOT_ACTION_DESIRE_NONE
