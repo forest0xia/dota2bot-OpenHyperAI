@@ -73,15 +73,15 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_phase_boots",
 	"item_phylactery",
 	"item_ultimate_scepter",
-	"item_octarine_core",--
 	"item_black_king_bar",--
-	"item_caduceus",--
 	"item_assault",--
-	"item_travel_boots",
-	"item_monkey_king_bar",--
+	"item_caduceus",--
+	"item_octarine_core",--
 	"item_ultimate_scepter_2",
-	"item_travel_boots_2",--
+	"item_travel_boots",
 	"item_moon_shard",
+	"item_monkey_king_bar",--
+	"item_travel_boots_2",--
 	"item_aghanims_shard",
 }
 
@@ -96,15 +96,15 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_magic_wand",
 	"item_phylactery",
 	"item_ultimate_scepter",
-	"item_octarine_core",--
 	"item_black_king_bar",--
-	"item_caduceus",--
 	"item_assault",--
-	"item_travel_boots",
-	"item_monkey_king_bar",--
+	"item_caduceus",--
+	"item_octarine_core",--
 	"item_ultimate_scepter_2",
-	"item_travel_boots_2",--
+	"item_travel_boots",
 	"item_moon_shard",
+	"item_monkey_king_bar",--
+	"item_travel_boots_2",--
 	"item_aghanims_shard",
 }
 
@@ -121,11 +121,11 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_black_king_bar",--
 	sUtilityItem,--
 	"item_caduceus",--
-	"item_assault",--
 	"item_travel_boots",
 	"item_ultimate_scepter_2",
-	"item_travel_boots_2",--
 	"item_moon_shard",
+	"item_assault",--
+	"item_travel_boots_2",--
 	"item_aghanims_shard",
 }
 
@@ -143,10 +143,10 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_boots_of_bearing",--
 	"item_vladmir",--
 	"item_cyclone",--
-	"item_sheepstick",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
+	"item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -163,16 +163,31 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_boots_of_bearing",--
 	"item_consecrated_wraps",--
 	"item_lotus_orb",--
-	"item_sheepstick",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
+	"item_sheepstick",--
 }
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_caduceus",
+	"item_quelling_blade",
+
+	"item_caduceus",
+	"item_bottle",
+
+	"item_caduceus",
+	"item_magic_wand",
+
+	"item_pipe",
+	"item_quelling_blade",
+
+	"item_pipe",
+	"item_magic_wand",
+
 	"item_black_king_bar",
 	"item_quelling_blade",
 
@@ -182,16 +197,19 @@ X['sSellList'] = {
 	"item_black_king_bar",
 	"item_magic_wand",
 
-	"item_assault",
-	"item_phylactery",
-
 	"item_force_staff",
 	"item_orb_of_frost",
 
-	"item_sheepstick",
+	"item_cyclone",
+	"item_magic_wand",
+
+	"item_consecrated_wraps",
 	"item_magic_wand",
 
 	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
 	"item_magic_wand",
 
 	"item_travel_boots",
