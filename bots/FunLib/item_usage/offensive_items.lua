@@ -1034,11 +1034,18 @@ function M.Register( X, state )
 			if nAttackTarget:IsHero()
 				or ( #nEnemyHeroInView == 0 and not bot:WasRecentlyDamagedByAnyHero( 2.0 ) )
 			then
-				if ( #nEnemyHeroInView == 0 )
-				or ( botName ~= "npc_dota_hero_sniper"
-					or botName ~= "npc_dota_hero_medusa"
-					or botName ~= "npc_dota_hero_faceless_void" and J.GetUltimateAbility(bot):GetCooldown() > 0)
-				then
+				local bAllowMoM = ( #nEnemyHeroInView == 0 )
+				if not bAllowMoM then
+					if botName == "npc_dota_hero_faceless_void" then
+						local hUlt = J.GetUltimateAbility( bot )
+						local bUltReady = hUlt ~= nil and not hUlt:IsNull() and hUlt:IsTrained() and hUlt:GetCooldownTimeRemaining() <= 0
+						-- Never silence Faceless Void while Chronosphere is ready; activate freely inside Chrono or while on CD
+						bAllowMoM = bot:HasModifier( "modifier_faceless_void_chronosphere_speed" ) or not bUltReady
+					else
+						bAllowMoM = true
+					end
+				end
+				if bAllowMoM then
 					bot:SetTarget( nAttackTarget )
 					hEffectTarget = nAttackTarget
 					sCastMotive = '启动'
