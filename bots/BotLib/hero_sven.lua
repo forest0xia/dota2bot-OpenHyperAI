@@ -50,8 +50,6 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_satanic",--
 	"item_moon_shard",
 	"item_swift_blink",--
-	"item_orchid",
-	"item_bloodthorn",--
 	"item_ultimate_scepter_2",
 	"item_aghanims_shard",
 
@@ -71,14 +69,11 @@ X['sSellList'] = {
 	"item_echo_sabre",
 	"item_quelling_blade",
 
-	"item_travel_boots",
+	"item_greater_crit",
 	"item_magic_wand",
 
-	"item_greater_crit",
-	"item_hand_of_midas",
-
-	"item_overwhelming_blink",
-	"item_echo_sabre",
+	"item_satanic",
+	"item_mask_of_madness",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_str_carry' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -205,8 +200,8 @@ function X.ConsiderQ()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nSkillLV = abilityQ:GetLevel()
-	local nDamage = 80 * nSkillLV
-	local nRadius = 255
+	local nDamage = abilityQ:GetAbilityDamage() + (bot:HasScepter() and abilityQ:GetSpecialValueInt('scepter_bonus_damage') or 0)
+	local nRadius = abilityQ:GetSpecialValueInt('bolt_aoe')
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 	local nAllies =  J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE )
@@ -440,7 +435,7 @@ function X.ConsiderQ()
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, ''
+			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
@@ -638,12 +633,12 @@ function X.SvenConsiderTarget()
 
 	local nInAttackRangeNearestEnemyHero = nEnemyHeroInRange[1]
 
-	if J.IsValidHero( nInAttackRangeWeakestEnemyHero )
-		and J.CanBeAttacked( nInAttackRangeWeakestEnemyHero )
+	if J.IsValidHero( nInAttackRangeNearestEnemyHero )
+		and J.CanBeAttacked( nInAttackRangeNearestEnemyHero )
 		and ( GetUnitToUnitDistance( botTarget, bot ) >  350 or J.HasForbiddenModifier( botTarget ) )
 	then
 		--更改目标为
-		bot:SetTarget( nInAttackRangeWeakestEnemyHero )
+		bot:SetTarget( nInAttackRangeNearestEnemyHero )
 		return
 	end
 
