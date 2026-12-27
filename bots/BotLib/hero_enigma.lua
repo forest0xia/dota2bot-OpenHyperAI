@@ -138,10 +138,6 @@ local DemonicSummoning  = bot:GetAbilityByName('enigma_demonic_conversion')
 local MidnightPulse     = bot:GetAbilityByName('enigma_midnight_pulse')
 local BlackHole         = bot:GetAbilityByName('enigma_black_hole')
 
-local MaleficeAdditionalInstanceTalent = bot:GetAbilityByName('special_bonus_unique_enigma_2')
-local MidnightPulseRadiusTalent = bot:GetAbilityByName('special_bonus_unique_enigma_9')
-local BlackHoleDamageTalent = bot:GetAbilityByName('special_bonus_unique_enigma_6')
-
 local MaleficeDesire, MaleficeTarget
 local DemonicSummoningDesire, DemonicSummoningLocation
 local MidnightPulseDesire, MidnightPulseLocation
@@ -162,9 +158,6 @@ function X.SkillsComplement()
 	DemonicSummoning = bot:GetAbilityByName('enigma_demonic_conversion')
 	MidnightPulse = bot:GetAbilityByName('enigma_midnight_pulse')
 	BlackHole = bot:GetAbilityByName('enigma_black_hole')
-	MaleficeAdditionalInstanceTalent = bot:GetAbilityByName('special_bonus_unique_enigma_2')
-	MidnightPulseRadiusTalent = bot:GetAbilityByName('special_bonus_unique_enigma_9')
-	BlackHoleDamageTalent = bot:GetAbilityByName('special_bonus_unique_enigma_6')
 
     botTarget = J.GetProperTarget(bot)
 
@@ -269,12 +262,6 @@ function X.ConsiderMalefice()
 
 	local nCastRange = J.GetProperCastRange(false, bot, Malefice:GetCastRange())
     local nStunInstances = Malefice:GetSpecialValueInt('stun_instances')
-
-    if (MaleficeAdditionalInstanceTalent ~= nil and not MaleficeAdditionalInstanceTalent:IsNull() and MaleficeAdditionalInstanceTalent:IsTrained())
-    then
-        nStunInstances = nStunInstances + MaleficeAdditionalInstanceTalent:GetSpecialValueInt('value')
-    end
-
 	local nDamage = Malefice:GetSpecialValueInt('damage') * nStunInstances
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange + 150, true, BOT_MODE_NONE)
@@ -563,11 +550,6 @@ function X.ConsiderMidnightPulse()
     local nCastRange = J.GetProperCastRange(false, bot, MidnightPulse:GetCastRange())
     local nRadius = MidnightPulse:GetSpecialValueInt('radius')
 
-    if (MidnightPulseRadiusTalent ~= nil and not MidnightPulseRadiusTalent:IsNull() and MidnightPulseRadiusTalent:IsTrained())
-    then
-        nRadius = nRadius + MidnightPulseRadiusTalent:GetSpecialValueInt('value')
-    end
-
 	if J.IsInTeamFight(bot, 1200)
 	then
 		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius / 2, 0, 0)
@@ -652,11 +634,6 @@ function X.ConsiderBlackHole()
     local nRadius = BlackHole:GetSpecialValueInt('radius')
     local nDamage = BlackHole:GetSpecialValueInt('damage')
     local nDuration = BlackHole:GetSpecialValueInt('duration')
-
-    if (BlackHoleDamageTalent ~= nil and not BlackHoleDamageTalent:IsNull() and BlackHoleDamageTalent:IsTrained())
-    then
-        nDamage = nDamage + BlackHoleDamageTalent:GetSpecialValueInt('value')
-    end
 
 	if J.IsInTeamFight(bot, 1200)
 	then
