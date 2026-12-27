@@ -38,9 +38,9 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_butterfly",--
 	"item_basher",
 	"item_abyssal_blade",--
-	"item_black_king_bar",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_black_king_bar",--
 	"item_aghanims_shard",
 }
 
@@ -62,7 +62,7 @@ X['sSellList'] = {
 	"item_skadi",
 	"item_wraith_band",
 
-	"item_black_king_bar",
+	"item_abyssal_blade",
 	"item_bfury",
 }
 
