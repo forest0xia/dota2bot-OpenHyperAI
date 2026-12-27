@@ -49,12 +49,10 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_aghanims_shard",
 	"item_basher",
 	"item_sphere",--
-	"item_ultimate_scepter",
 	"item_disperser",--
 	"item_abyssal_blade",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_monkey_king_bar",--
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -70,34 +68,13 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
+	"item_manta",
 	"item_quelling_blade",
 
-	"item_ultimate_scepter",
-	"item_magic_wand",
+	"item_greater_crit",
+	"item_wraith_band",
 
-	"item_cyclone",
-	"item_magic_wand",
-
-	"item_shivas_guard",
-	'item_magic_wand',
-	
-	"item_power_treads",
-	"item_quelling_blade",
-
-	"item_lotus_orb",
-	"item_quelling_blade",
-
-	"item_assault",
-	"item_magic_wand",
-	
-	"item_travel_boots",
-	"item_magic_wand",
-
-	"item_assault",
-	"item_ancient_janggo",
-	
-	"item_vladmir",
+	"item_basher",
 	"item_magic_wand",
 }
 
@@ -149,16 +126,15 @@ modifier_riki_tricks_of_the_trade_phase
 local abilityQ = sAbilityList[1] and bot:GetAbilityByName( sAbilityList[1] ) or nil
 local abilityW = sAbilityList[2] and bot:GetAbilityByName( sAbilityList[2] ) or nil
 local abilityE = sAbilityList[3] and bot:GetAbilityByName( sAbilityList[3] ) or nil
-local abilityAS = sAbilityList[4] and bot:GetAbilityByName( sAbilityList[4] ) or nil
+local abilityInnate = bot:GetAbilityByName( 'riki_innate_backstab' )
 local abilityR = sAbilityList[6] and bot:GetAbilityByName( sAbilityList[6] ) or nil
+local talent1 = sTalentList[1] and bot:GetAbilityByName( sTalentList[1] ) or nil
 local talent5 = sTalentList[5] and bot:GetAbilityByName( sTalentList[5] ) or nil
-local talent6 = sTalentList[6] and bot:GetAbilityByName( sTalentList[6] ) or nil
 local talent8 = sTalentList[8] and bot:GetAbilityByName( sTalentList[8] ) or nil
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
 local castEDesire, castETarget
-local castASDesire, castASTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
@@ -173,10 +149,10 @@ function X.SkillsComplement()
 	abilityQ = sAbilityList[1] and bot:GetAbilityByName( sAbilityList[1] ) or nil
 	abilityW = sAbilityList[2] and bot:GetAbilityByName( sAbilityList[2] ) or nil
 	abilityE = sAbilityList[3] and bot:GetAbilityByName( sAbilityList[3] ) or nil
-	abilityAS = sAbilityList[4] and bot:GetAbilityByName( sAbilityList[4] ) or nil
+	abilityInnate = bot:GetAbilityByName( 'riki_innate_backstab' )
 	abilityR = sAbilityList[6] and bot:GetAbilityByName( sAbilityList[6] ) or nil
+	talent1 = sTalentList[1] and bot:GetAbilityByName( sTalentList[1] ) or nil
 	talent5 = sTalentList[5] and bot:GetAbilityByName( sTalentList[5] ) or nil
-	talent6 = sTalentList[6] and bot:GetAbilityByName( sTalentList[6] ) or nil
 	talent8 = sTalentList[8] and bot:GetAbilityByName( sTalentList[8] ) or nil
 
 	if J.CanNotUseAbility( bot ) or DotaTime() < nLastBlinkTime + nAttackPoint + 0.3 then return end
@@ -249,7 +225,7 @@ function X.ConsiderQ()
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 
 	local nRadius = abilityQ:GetSpecialValueInt( "radius" )
-	if talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained() then nRadius = nRadius + talent8:GetSpecialValueInt( "value" ) end
+	if talent1 ~= nil and not talent1:IsNull() and talent1:IsTrained() then nRadius = nRadius + talent1:GetSpecialValueInt( "value" ) end
 	local nCastTarget = nil
 
 	--打断
@@ -313,7 +289,7 @@ function X.ConsiderQ()
 		do
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
-				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 4.0 ) or bot:GetActiveModeDesire() > BOT_ACTION_DESIRE_VERYHIGH )
+				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 4.0 ) or bot:GetActiveModeDesire() > BOT_MODE_DESIRE_VERYHIGH )
 			then
 				nCastTarget = J.GetDelayCastLocation( bot, npcEnemy, nCastRange, nRadius, nCastPoint + 0.2 )
 				if nCastTarget ~= nil
@@ -353,21 +329,23 @@ function X.ConsiderW()
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
 
-	if talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained() then nCastRange = nCastRange + talent6:GetSpecialValueInt( "value" )	end
+	if talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained() then nCastRange = nCastRange + talent8:GetSpecialValueInt( "value" ) end
 
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
 
 	local nPhysicalDamge = bot:GetAttackDamage()
-	if abilityR ~= nil and not abilityR:IsNull() and abilityR:IsTrained()
+	local nBonusRate = 0.55
+	if abilityInnate ~= nil and not abilityInnate:IsNull()
 	then
-		local nBonusRate = (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetSpecialValueFloat( "damage_multiplier" ) or 0)
-		if talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained() then nBonusRate = nBonusRate + talent5:GetSpecialValueFloat( "value" ) end
-		nPhysicalDamge = nPhysicalDamge + bot:GetAttributeValue( ATTRIBUTE_AGILITY ) * nBonusRate
+		local nInnateRate = abilityInnate:GetSpecialValueFloat( "damage_multiplier" )
+		if nInnateRate ~= nil and nInnateRate > 0 then nBonusRate = nInnateRate end
 	end
+	if talent5 ~= nil and not talent5:IsNull() and talent5:IsTrained() then nBonusRate = nBonusRate + talent5:GetSpecialValueFloat( "value" ) end
+	nPhysicalDamge = nPhysicalDamge + bot:GetAttributeValue( ATTRIBUTE_AGILITY ) * nBonusRate
 
 	local nDamage = abilityW:GetSpecialValueInt( "bonus_damage" )
-	local nDamageType = DAMAGE_TYPE_MAGICAL
+	local nDamageType = DAMAGE_TYPE_PHYSICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local aliveEnemyCount = J.GetNumOfAliveHeroes( true )
 
@@ -379,11 +357,11 @@ function X.ConsiderW()
 	do
 		if J.IsValidHero( npcEnemy )
 			and not npcEnemy:IsAttackImmune()
-			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnMagicImmune( npcEnemy )
 			and J.CanCastOnTargetAdvanced( npcEnemy )
 			and J.IsInRange( bot, npcEnemy, nCastRange + 100 )
-			and ( J.WillMixedDamageKillTarget( npcEnemy, nPhysicalDamge, nDamage, 0, nCastPoint )
-				or ( npcEnemy:IsChanneling() and J.WillMixedDamageKillTarget( npcEnemy, nPhysicalDamge * 3, nDamage, 0, nCastPoint * 3 ) ) )
+			and ( J.WillMixedDamageKillTarget( npcEnemy, nPhysicalDamge + nDamage, 0, 0, nCastPoint )
+				or ( npcEnemy:IsChanneling() and J.WillMixedDamageKillTarget( npcEnemy, nPhysicalDamge * 3 + nDamage, 0, 0, nCastPoint * 3 ) ) )
 		then
 			nCastTarget = npcEnemy
 			bot:SetTarget( nCastTarget )
@@ -403,7 +381,7 @@ function X.ConsiderW()
 		do
 			if J.IsValid( npcEnemy )
 				and not npcEnemy:IsAttackImmune()
-				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
 				local npcEnemyHealth = npcEnemy:GetHealth()
@@ -435,7 +413,7 @@ function X.ConsiderW()
 
 		if J.IsValidHero( botTarget )
 			and not botTarget:IsAttackImmune()
-			and J.CanCastOnNonMagicImmune( botTarget )
+			and J.CanCastOnMagicImmune( botTarget )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + 50 )
 		then
@@ -475,7 +453,6 @@ function X.ConsiderW()
 			for _, unit in pairs( nAllUnits )
 			do
 				if J.IsValid( unit )
-					and not unit:IsMagicImmune()
 					and GetUnitToUnitDistance( unit, bot ) > 300
 					and J.GetDistanceFromAllyFountain( unit ) < targetUnitDistance
 				then
@@ -507,7 +484,7 @@ function X.ConsiderW()
 			if J.IsValid( creep )
 				and J.IsKeyWordUnit( keyWord, creep )
 				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and J.WillMixedDamageKillTarget( creep, nPhysicalDamge, nDamage, 0, nCastPoint )
+				and J.WillMixedDamageKillTarget( creep, nPhysicalDamge + nDamage, 0, 0, nCastPoint )
 				and not J.CanKillTarget( creep, bot:GetAttackDamage() * 1.3, DAMAGE_TYPE_PHYSICAL )
 			then
 				nCastTarget = creep
@@ -591,7 +568,8 @@ function X.ConsiderE()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 
-	local nRadius = abilityE:GetSpecialValueInt( "range" )
+	local nRadius = abilityE:GetSpecialValueInt( "radius" )
+	if nRadius == nil or nRadius <= 0 then nRadius = 425 end
 	local vEscapeLoc = J.GetLocationTowardDistanceLocation( bot, J.GetTeamFountain(), nCastRange )
 	local nCastTarget = nil
 
@@ -651,113 +629,6 @@ function X.ConsiderE()
 
 	return BOT_ACTION_DESIRE_NONE
 
-
-end
-
-
-
-function X.ConsiderAS()
-
-	if abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained()
-		or not J.CanCastAbility(abilityAS)
-	then
-		return BOT_ACTION_DESIRE_NONE, 0
-	end
-
-	local nRadius = 700
-	local nCastRange = abilityAS:GetCastRange()
-	local nCastPoint = abilityAS:GetCastPoint()
-	local nManaCost = abilityAS:GetManaCost()
-
-	
-	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-	for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
-	do
-		if J.CanCastOnNonMagicImmune( npcEnemy )
-			and J.CanCastOnTargetAdvanced( npcEnemy )
-			and npcEnemy:IsChanneling()
-		then
-			return BOT_ACTION_DESIRE_HIGH, npcEnemy, "AS-打断"
-		end
-	end
-
-	
-	if J.IsRetreating( bot )
-	then
-		local enemyHeroList = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE )
-		local targetHero = enemyHeroList[1]
-		if J.IsValidHero( targetHero )
-			and J.CanCastOnNonMagicImmune( targetHero )
-			and J.CanCastOnTargetAdvanced( targetHero )
-			and not J.IsDisabled( targetHero )
-		then
-			return BOT_ACTION_DESIRE_HIGH, targetHero, "AS-撤退了"
-		end
-	end
-	
-
-	if J.IsInTeamFight( bot, 1400 )
-		and #hEnemyList >= 3
-	then
-		local npcMostDangerousEnemy = nil
-		local nMostDangerousDamage = 0
-
-		for _, npcEnemy in pairs( hEnemyList )
-		do
-			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
-				and J.CanCastOnTargetAdvanced( npcEnemy )
-				and not J.IsDisabled( npcEnemy )
-				and not npcEnemy:IsDisarmed()
-			then
-				local npcEnemyDamage = npcEnemy:GetEstimatedDamageToTarget( false, bot, 3.0, DAMAGE_TYPE_PHYSICAL )
-				if ( npcEnemyDamage > nMostDangerousDamage )
-				then
-					nMostDangerousDamage = npcEnemyDamage
-					npcMostDangerousEnemy = npcEnemy
-				end
-			end
-		end
-
-		if ( npcMostDangerousEnemy ~= nil )
-		then
-			return BOT_ACTION_DESIRE_HIGH, npcMostDangerousEnemy, "AS-团战控制"
-		end
-		
-	end
-	
-
-	if J.IsGoingOnSomeone( bot )
-	then
-		if J.IsValidHero(botTarget)
-			and J.CanCastOnNonMagicImmune(botTarget)
-		then
-			if J.IsInRange( bot, botTarget, nCastRange )
-				and not J.IsInRange( bot, botTarget, 600 )
-				and not J.IsDisabled( botTarget )
-				and bot:IsFacingLocation( botTarget:GetLocation(), 30 )
-				and not botTarget:IsFacingLocation( bot:GetLocation(), 100 )
-			then
-				return BOT_ACTION_DESIRE_HIGH, botTarget, "AS-追击"
-			end
-			
-			local enemyHeroList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_ACTION_DESIRE_NONE )
-			if #enemyHeroList >= 2
-			then
-				for _, npcEnemy in pairs( enemyHeroList )
-				do 
-					if npcEnemy ~= botTarget
-						and J.CanCastOnNonMagicImmune( npcEnemy )
-						and not J.IsDisabled( npcEnemy )
-					then
-						return BOT_ACTION_DESIRE_HIGH, npcEnemy, "AS-睡眠敌方"
-					end
-				end
-			end		
-		end
-	end
-
-	return BOT_ACTION_DESIRE_NONE, 0
 
 end
 
