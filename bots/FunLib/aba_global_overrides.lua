@@ -419,8 +419,11 @@ end
 
 local function ClampLocToMap(vLocation)
 	if vLocation == nil then return nil end
-	local b = GetSafeMapBounds()
+	local t = type(vLocation)
+	if t ~= 'userdata' and t ~= 'table' then return vLocation end
 	local x, y = vLocation.x, vLocation.y
+	if x == nil or y == nil then return vLocation end
+	local b = GetSafeMapBounds()
 	if x > b[3] or x < b[1] or y > b[4] or y < b[2] then
 		return Vector(math.max(b[1], math.min(b[3], x)), math.max(b[2], math.min(b[4], y)), vLocation.z or 128)
 	end
@@ -428,16 +431,23 @@ local function ClampLocToMap(vLocation)
 end
 
 local function IsAbilityAnItem(hAbility)
-	if hAbility == nil or hAbility:IsNull() then return false end
+	if hAbility == nil or hAbility.IsNull == nil or hAbility:IsNull() or hAbility.GetName == nil then return false end
 	local name = hAbility:GetName()
 	return name ~= nil and string.sub(name, 1, 5) == 'item_'
 end
 
 local function CanUnitCastAbilitySafe(unit, hAbility)
-	if unit == nil or unit:IsNull() or not unit:IsAlive() then
+	if unit == nil or unit.IsNull == nil or unit:IsNull() or unit.IsAlive == nil or not unit:IsAlive() then
 		return false
 	end
-	if hAbility == nil or hAbility:IsNull() or hAbility:IsHidden() then
+	if hAbility == nil then
+		return false
+	end
+	local abType = type(hAbility)
+	if (abType ~= 'table' and abType ~= 'userdata') or hAbility.IsNull == nil or hAbility:IsNull() or hAbility.GetName == nil then
+		return false
+	end
+	if hAbility.IsHidden ~= nil and hAbility:IsHidden() then
 		return false
 	end
 	local abName = hAbility:GetName()
@@ -460,7 +470,19 @@ local function CanUnitCastAbilitySafe(unit, hAbility)
 end
 
 local function IsInvalidDeadEntityTarget(hTarget)
-	if hTarget == nil or hTarget:IsNull() then
+	if hTarget == nil then
+		return true
+	end
+	local t = type(hTarget)
+	if t ~= 'table' and t ~= 'userdata' then
+		return true
+	end
+	if hTarget.IsNull == nil or hTarget:IsNull() then
+		return true
+	end
+	-- Reject non-unit handles (e.g. ability/item handles or vectors accidentally passed as hTarget)
+	-- while never blocking valid map entities (Watchers/Outposts/Lotus Pools/Twin Gates) which expose CDOTA_BaseNPC methods
+	if hTarget.IsHero == nil or hTarget.IsCreep == nil or hTarget.IsAlive == nil then
 		return true
 	end
 	-- Guard dead hero/creep targets (order 19) while never blocking non-living map entities (Watchers/Outposts/Lotus Pools)

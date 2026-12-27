@@ -63,9 +63,9 @@ function X.ConsiderStolenSpell(ability)
     then
         ShurikenToss = ability
         ShurikenTossDesire, ShurikenTossTarget = X.ConsiderShurikenToss()
-        if ShurikenTossDesire > 0
+        if ShurikenTossDesire > 0 and ShurikenTossTarget ~= nil
         then
-            bot:ActionQueue_UseAbilityOnEntity(ShurikenToss, ShurikenToss)
+            bot:ActionQueue_UseAbilityOnEntity(ShurikenToss, ShurikenTossTarget)
             return
         end
     end
@@ -196,7 +196,8 @@ function X.ConsiderShurikenToss()
 			then
 				for _, nUnit in pairs( nEnemyUnitList )
 				do
-					if J.IsInRange( nUnit, npcEnemy, nRadius - 100 )
+					if J.IsValid( nUnit )
+						and J.IsInRange( nUnit, botTarget, nRadius - 100 )
 						and not nUnit:IsMagicImmune()
 						and J.CanCastOnTargetAdvanced( nUnit )
 						and not nUnit:HasModifier( "modifier_bounty_hunter_track" )
