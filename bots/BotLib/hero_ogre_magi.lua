@@ -52,34 +52,32 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tank_outfit",
-    "item_hand_of_midas",
-	"item_crimson_guard",--
+	"item_hand_of_midas",
+	"item_crimson_guard",
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
-	"item_heavens_halberd",--
+	"item_heavens_halberd",
+	"item_assault",
+	"item_sheepstick",
+	"item_octarine_core",
 	"item_travel_boots",
-	"item_assault",--
-	"item_sheepstick",--
-	"item_moon_shard",
-	"item_travel_boots_2",--
+	"item_travel_boots_2",
 	"item_ultimate_scepter_2",
-	"item_octarine_core",--
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_1'] = {
-	
 	"item_bristleback_outfit",
 	"item_hand_of_midas",
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
 	"item_dagon_5",
-	"item_travel_boots",
-	"item_sheepstick", --
+	"item_black_king_bar",
+	"item_sheepstick",
 	"item_octarine_core",
-	"item_moon_shard",
+	"item_bloodthorn",
+	"item_travel_boots",
 	"item_travel_boots_2",
 	"item_ultimate_scepter_2",
-	"item_bloodthorn",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -93,67 +91,93 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_magic_wand",
 	"item_hand_of_midas",
 	"item_blade_mail",
-	"item_heart",--
-	"item_black_king_bar",--
-	"item_shivas_guard",--
-	"item_ultimate_scepter",
-	"item_octarine_core",--
+	"item_heart",
+	"item_black_king_bar",
+	"item_shivas_guard",
+	"item_octarine_core",
+	"item_sheepstick",
 	"item_travel_boots",
+	"item_travel_boots_2",
 	"item_ultimate_scepter_2",
-	"item_sheepstick",--
-	"item_travel_boots_2",--
 	"item_moon_shard",
 	"item_aghanims_shard",
 }
 
 sRoleItemsBuyList['pos_4'] = {
-	'item_priest_outfit',
+	"item_priest_outfit",
 	"item_hand_of_midas",
 	"item_mekansm",
 	"item_glimmer_cape",
 	"item_aghanims_shard",
 	"item_guardian_greaves",
+	"item_blink",
 	"item_spirit_vessel",
 	"item_lotus_orb",
-	"item_gungir",--
-	--"item_holy_locket",
-	"item_ultimate_scepter",
 	"item_sheepstick",
-	"item_mystic_staff",
 	"item_ultimate_scepter_2",
-	"item_shivas_guard",
-    "item_moon_shard",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	'item_mage_outfit',
-	"item_hand_of_midas",
+	"item_mage_outfit",
+	"item_ancient_janggo",
 	"item_glimmer_cape",
-
-    "item_pavise",
-	"item_pipe",--
-    "item_solar_crest",--
-	"item_lotus_orb",--
+	"item_pavise",
+	"item_solar_crest",
+	"item_boots_of_bearing",
 	"item_aghanims_shard",
-	"item_spirit_vessel",--
-	"item_ultimate_scepter",
-	"item_shivas_guard",--
-	"item_mystic_staff",
+	"item_force_staff",
+	"item_lotus_orb",
+	"item_sheepstick",
 	"item_ultimate_scepter_2",
-    "item_moon_shard",
-	"item_sheepstick",--
+	"item_moon_shard",
 }
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_crimson_guard",
+	"item_quelling_blade",
+
+	"item_dagon_5",
+	"item_quelling_blade",
+
+	"item_heart",
+	"item_bottle",
 
 	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_bracer",
+
+	"item_black_king_bar",
+	"item_soul_ring",
+
+	"item_heavens_halberd",
+	"item_bracer",
+
+	"item_assault",
+	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_magic_wand",
+
+	"item_octarine_core",
+	"item_blade_mail",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_force_staff",
+	"item_null_talisman",
 
 	"item_sheepstick",
 	"item_hand_of_midas",
+
+	"item_travel_boots",
+	"item_power_treads",
+
+	"item_travel_boots",
+	"item_phase_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_OM' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -208,8 +232,7 @@ local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityD = bot:GetAbilityByName( sAbilityList[4] )
 local FireShield = bot:GetAbilityByName( sAbilityList[5] )
-local talent2 = bot:GetAbilityByName( sTalentList[2] )
-local talent8 = bot:GetAbilityByName( sTalentList[8] )
+local talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 local castQDesire, castQTarget
 local castWDesire, castWTarget
@@ -220,7 +243,7 @@ local FireShieldDesire, FireShieldTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
-local talent8Damage = 0
+local talent6Damage = 0
 
 
 function X.SkillsComplement()
@@ -231,15 +254,14 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityD = bot:GetAbilityByName( sAbilityList[4] )
 	FireShield = bot:GetAbilityByName( sAbilityList[5] )
-	talent2 = bot:GetAbilityByName( sTalentList[2] )
-	talent8 = bot:GetAbilityByName( sTalentList[8] )
+	talent6 = bot:GetAbilityByName( sTalentList[6] )
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
 
 	nKeepMana = 300
 	aetherRange = 0
-	talent8Damage = 0
+	talent6Damage = 0
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana()/bot:GetMaxMana()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
@@ -250,8 +272,7 @@ function X.SkillsComplement()
 
 	local aether = J.IsItemAvailable( "item_aether_lens" )
 	if aether ~= nil then aetherRange = 200 end
---	if talent2:IsTrained() then aetherRange = aetherRange + talent2:GetSpecialValueInt( "value" ) end
-	if (talent8 ~= nil and not talent8:IsNull() and talent8:IsTrained()) then talent8Damage = talent8Damage + talent8:GetSpecialValueInt( "value" ) end
+	if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) then talent6Damage = talent6Damage + talent6:GetSpecialValueInt( "value" ) end
 
 
 	castQDesire, castQTarget, sMotive = X.ConsiderQ()
@@ -326,7 +347,7 @@ function X.ConsiderQ()
 
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
-	local nDamage = abilityQ:GetSpecialValueInt( "fireblast_damage" ) + talent8Damage
+	local nDamage = abilityQ:GetSpecialValueInt( "fireblast_damage" ) + talent6Damage
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 50, true, BOT_MODE_NONE )
@@ -344,8 +365,10 @@ function X.ConsiderQ()
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'Q打断'..J.Chat.GetNormName( npcEnemy )
 			end
 
+			local nKillDamage = nDamage
+			if nLV >= 6 then nKillDamage = nDamage * 2.38 end
 			if J.IsInRange( bot, npcEnemy, nCastRange + 80 )
-				and J.WillMagicKillTarget( bot, npcEnemy, nDamage * 2.38, nCastPoint )
+				and J.WillMagicKillTarget( bot, npcEnemy, nKillDamage, nCastPoint )
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'Q击杀'..J.Chat.GetNormName( npcEnemy )
 			end
@@ -537,8 +560,8 @@ function X.ConsiderQ()
 
 	if J.IsDoingTormentor(bot) then
 		if J.IsTormentor(botTarget)
-        and J.IsInRange( botTarget, bot, 800 )
-        and J.IsAttacking(bot)
+		and J.IsInRange( botTarget, bot, nCastRange )
+		and J.IsAttacking(bot)
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget, ''
 		end
@@ -829,7 +852,7 @@ function X.ConsiderE()
 				and ally:GetAttackDamage() > maxDamage
 			then
 				bestAlly = ally
-				nMaxDamage = ally:GetAttackDamage()
+				maxDamage = ally:GetAttackDamage()
 			end
 		end
 
@@ -931,11 +954,13 @@ function X.ConsiderD()
 
 	local nCastPoint = abilityD:GetCastPoint()
 	local nManaCost = abilityD:GetManaCost()
-	local nDamage = abilityD:GetSpecialValueInt( "fireblast_damage" )
+	local nBaseDamage = abilityD:GetSpecialValueInt( "base_damage" )
+	if nBaseDamage == nil or nBaseDamage <= 0 then nBaseDamage = 150 end
+	local nStrMultiplier = abilityD:GetSpecialValueFloat( "str_multiplier" )
+	if nStrMultiplier == nil or nStrMultiplier <= 0 then nStrMultiplier = 1.5 end
+	local nDamage = nBaseDamage + nStrMultiplier * ( bot:GetAttributeValue( ATTRIBUTE_STRENGTH ) or 0 )
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-
-	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 50, true, BOT_MODE_NONE )
 	local nInBonusEnemyList = J.GetNearbyHeroes(bot, nCastRange + 200, true, BOT_MODE_NONE )
 
 	if nManaCost/bot:GetMaxMana() > 0.45 and nHP > 0.25 then return 0 end
@@ -1141,16 +1166,16 @@ function X.ConsiderFireShield()
 	for _, npcEnemy in pairs( hEnemyList )
 	do
 		if J.IsValidHero( npcEnemy )
-		and J.CanCastOnNonMagicImmune( npcEnemy )
 		then
 			local enemyTarget = npcEnemy:GetAttackTarget()
 
 			if enemyTarget ~= nil
+			and enemyTarget:GetTeam() == bot:GetTeam()
 			and J.IsInRange( bot, enemyTarget, nCastRange )
 			and not enemyTarget:HasModifier( 'modifier_fountain_glyph' )
 			and not enemyTarget:HasModifier( 'modifier_ogre_magi_smash_buff' )
 			then
-				if enemyTarget:IsTower() and npcEnemy:IsBot()
+				if enemyTarget:IsTower()
 				then
 					return BOT_ACTION_DESIRE_HIGH, enemyTarget, "AS-守塔"
 				end
@@ -1161,7 +1186,7 @@ function X.ConsiderFireShield()
 					return BOT_ACTION_DESIRE_HIGH, enemyTarget, "AS-保护队友:"..J.Chat.GetNormName(enemyTarget)
 				end
 			end
-		end	
+		end
 	end
 
 	return BOT_ACTION_DESIRE_NONE, 0
