@@ -127,6 +127,16 @@ local AstralStepDesire, AstralStepLocation
 -- local DissimilateDuration = 0
 
 local AstralStepCastTime = -100
+local AetherRemnantCastTime = -100
+
+local function GetAstralStepCharges()
+	local modIdx = bot:GetModifierByName('modifier_void_spirit_astral_step_charge_counter')
+	if modIdx ~= nil and modIdx > -1
+	then
+		return bot:GetModifierStackCount(modIdx) or 1
+	end
+	return 1
+end
 
 function X.SkillsComplement()
     AetherRemnant = bot:GetAbilityByName( "void_spirit_aether_remnant" )
@@ -162,13 +172,6 @@ function X.SkillsComplement()
         return
     end
 
-	AetherRemnantDesire, AetherRemnantLocation = X.ConsiderAetherRemnant()
-    if AetherRemnantDesire > 0
-    then
-        bot:Action_UseAbilityOnLocation(AetherRemnant, AetherRemnantLocation)
-        return
-    end
-
 	DissimilateDesire = X.ConsiderDissimilate()
     if DissimilateDesire > 0
     then
@@ -182,10 +185,19 @@ function X.SkillsComplement()
         bot:Action_UseAbility(ResonantPulse)
         return
     end
+
+	AetherRemnantDesire, AetherRemnantLocation = X.ConsiderAetherRemnant()
+    if AetherRemnantDesire > 0
+    then
+        bot:Action_UseAbilityOnLocation(AetherRemnant, AetherRemnantLocation)
+        AetherRemnantCastTime = DotaTime()
+        return
+    end
 end
 
 function X.ConsiderAetherRemnant()
     if not J.CanCastAbility(AetherRemnant)
+	or DotaTime() < AetherRemnantCastTime + 2.0
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -272,6 +284,29 @@ function X.ConsiderDissimilate()
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
+	if J.IsInTeamFight(bot, 1200)
+	then
+		if J.GetHP(bot) < 0.70 and bot:WasRecentlyDamagedByAnyHero(1.5)
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+
+		local nEnemyHeroes = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
+		if nEnemyHeroes ~= nil
+		then
+			for _, enemyHero in pairs(nEnemyHeroes)
+			do
+				if J.IsValidHero(enemyHero)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+				then
+					return BOT_ACTION_DESIRE_HIGH
+				end
+			end
+		end
+	end
+
 	if J.IsGoingOnSomeone(bot)
 	-- and not CanQuadCombo()
 	then
@@ -281,9 +316,7 @@ function X.ConsiderDissimilate()
 		if J.IsValidHero(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nRadius)
-		and not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 50)
 		and not J.IsSuspiciousIllusion(botTarget)
-		and not J.IsDisabled(botTarget)
 		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and #nInRangeAlly >= #nInRangeEnemy
@@ -307,6 +340,23 @@ function X.ConsiderDissimilate()
 		and not J.IsRealInvisible(bot)
 		then
 			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot))
+	and (bot:GetMana() / bot:GetMaxMana()) > 0.40
+	then
+		local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius + 250, true, BOT_MODE_NONE)
+		if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
+		then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+			local nCreepCount = (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps or 0)
+								+ (nNeutralCreeps ~= nil and #nNeutralCreeps or 0)
+			if nCreepCount >= 3
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
 		end
 	end
 
@@ -349,12 +399,35 @@ function X.ConsiderResonantPulse()
 		end
 	end
 
+	if J.IsInTeamFight(bot, 1200)
+	then
+		local nValidEnemies = 0
+		if nEnemyHeroes ~= nil
+		then
+			for _, enemyHero in pairs(nEnemyHeroes)
+			do
+				if J.IsValidHero(enemyHero)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				then
+					if bot:HasScepter() and not enemyHero:IsSilenced()
+					then
+						return BOT_ACTION_DESIRE_VERYHIGH
+					end
+					nValidEnemies = nValidEnemies + 1
+				end
+			end
+		end
+
+		if nValidEnemies >= 1
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
 	if J.IsGoingOnSomeone(bot)
 	-- and not CanQuadCombo()
 	then
-		local nInRangeAlly = J.GetNearbyHeroes(bot,nRadius + 150, false, BOT_MODE_NONE)
-		local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
-
 		if J.IsValidHero(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nRadius)
@@ -363,8 +436,6 @@ function X.ConsiderResonantPulse()
 		and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
 		and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
 		and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
-		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-		and #nInRangeAlly >= #nInRangeEnemy
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -450,6 +521,7 @@ function X.ConsiderAstralStep()
 	local nCastRange = AstralStep:GetSpecialValueInt('max_travel_distance')
 	local nCastPoint = AstralStep:GetCastPoint()
 	local nDamage = AstralStep:GetSpecialValueInt('pop_damage')
+	local nCharges = GetAstralStepCharges()
 	local botTarget = J.GetProperTarget(bot)
 
 	if DotaTime() < AstralStepCastTime + nCastPoint
@@ -481,6 +553,48 @@ function X.ConsiderAstralStep()
 		end
 	end
 
+	if J.IsInTeamFight(bot, 1200)
+	then
+		local nInRangeAlly = J.GetNearbyHeroes(bot, nCastRange + 100, false, BOT_MODE_NONE)
+		local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+
+		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+		and (nCharges >= 2 or #nInRangeAlly >= #nInRangeEnemy)
+		then
+			if J.IsValidHero(botTarget)
+			and J.CanCastOnMagicImmune(botTarget)
+			and J.IsInRange(bot, botTarget, nCastRange)
+			and not J.IsSuspiciousIllusion(botTarget)
+			and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
+			then
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+			end
+
+			local hBestTarget = nil
+			local nLowestHP = math.huge
+			for _, enemyHero in pairs(nInRangeEnemy)
+			do
+				if J.IsValidHero(enemyHero)
+				and J.CanCastOnMagicImmune(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+				then
+					local nHP = enemyHero:GetHealth()
+					if nHP < nLowestHP
+					then
+						nLowestHP = nHP
+						hBestTarget = enemyHero
+					end
+				end
+			end
+
+			if hBestTarget ~= nil
+			then
+				return BOT_ACTION_DESIRE_HIGH, hBestTarget:GetExtrapolatedLocation(nCastPoint)
+			end
+		end
+	end
+
 	if J.IsGoingOnSomeone(bot)
 	-- and not CanQuadCombo()
 	then
@@ -490,9 +604,10 @@ function X.ConsiderAstralStep()
 		if J.IsValidHero(botTarget)
 		and J.CanCastOnMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
-		and not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 100)
+		and (not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 100)
+			or J.GetHP(botTarget) < 0.45
+			or nCharges >= 2)
 		and not J.IsSuspiciousIllusion(botTarget)
-		and not J.IsDisabled(botTarget)
 		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and #nInRangeAlly >= #nInRangeEnemy
