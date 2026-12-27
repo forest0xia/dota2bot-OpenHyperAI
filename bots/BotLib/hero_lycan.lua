@@ -25,9 +25,6 @@ if sRole == 'pos_2' then nAbilityBuildList = tAllAbilityBuildList[1] end
 if sRole == 'pos_3' then nAbilityBuildList = tAllAbilityBuildList[2] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
-if sRole == 'pos_1' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList) end
-if sRole == 'pos_2' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList) end
-if sRole == 'pos_3' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList) end
 
 local sUtility = {"item_pipe", "item_lotus_orb", "item_heavens_halberd", "item_crimson_guard"}
 local nUtility = sUtility[RandomInt(1, #sUtility)]
@@ -47,11 +44,12 @@ sRoleItemsBuyList['pos_1'] = {
     "item_manta",--
     "item_aghanims_shard",
     "item_harpoon",--
-	"item_orchid",
+    "item_orchid",
     "item_black_king_bar",--
     "item_bloodthorn",--
     "item_skadi",--
     "item_moon_shard",
+    "item_travel_boots",
     "item_travel_boots_2",--
     "item_ultimate_scepter_2",
 }
@@ -71,7 +69,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_aghanims_shard",
     "item_harpoon",--
     "item_black_king_bar",--
-	"item_orchid",
+    "item_orchid",
     "item_bloodthorn",--
     "item_travel_boots",
     "item_skadi",--
@@ -87,15 +85,14 @@ sRoleItemsBuyList['pos_3'] = {
     "item_quelling_blade",
 
     "item_magic_wand",
-    "item_helm_of_the_dominator",
-    "item_vladmir",--
+    "item_helm_of_the_dominator",--
+    "item_vladmir",
     "item_ristuls_devotion",--
-    "item_ancient_janggo",
     "item_aghanims_shard",
+    "item_black_king_bar",--
     "item_assault",--
     nUtility,--
     "item_travel_boots",
-    "item_sheepstick",--
     "item_moon_shard",
     "item_travel_boots_2",--
     "item_ultimate_scepter_2",
@@ -108,10 +105,23 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_manta",
+    "item_bottle",
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+    "item_manta",
+    "item_bracer",
 
+    "item_harpoon",
+    "item_ring_of_basilius",
+
+    "item_black_king_bar",
+    "item_quelling_blade",
+
+    "item_black_king_bar",
+    "item_magic_wand",
+
+    "item_travel_boots",
+    "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -130,12 +140,12 @@ end
 local SummonWolves  = bot:GetAbilityByName('lycan_summon_wolves')
 local Howl          = bot:GetAbilityByName('lycan_howl')
 local FeralImpulse  = bot:GetAbilityByName('lycan_feral_impulse')
-local WoflBite      = bot:GetAbilityByName('lycan_wolf_bite')
+local WolfBite      = bot:GetAbilityByName('lycan_wolf_bite')
 local ShapeShift    = bot:GetAbilityByName('lycan_shapeshift')
 
 local SummonWolvesDesire
 local HowlDesire
-local WoflBiteDesire, WoflBiteTarget
+local WolfBiteDesire, WolfBiteTarget
 local ShapeShiftDesire
 
 function X.SkillsComplement()
@@ -144,7 +154,7 @@ function X.SkillsComplement()
     SummonWolves = bot:GetAbilityByName('lycan_summon_wolves')
     Howl = bot:GetAbilityByName('lycan_howl')
     FeralImpulse = bot:GetAbilityByName('lycan_feral_impulse')
-    WoflBite = bot:GetAbilityByName('lycan_wolf_bite')
+    WolfBite = bot:GetAbilityByName('lycan_wolf_bite')
     ShapeShift = bot:GetAbilityByName('lycan_shapeshift')
 
     ShapeShiftDesire = X.ConsiderShapeShift()
@@ -168,7 +178,12 @@ function X.SkillsComplement()
         return
     end
 
-    -- WoflBiteDesire, WoflBiteTarget = X.ConsiderWoflBite()
+    WolfBiteDesire, WolfBiteTarget = X.ConsiderWolfBite()
+    if WolfBiteDesire > 0
+    then
+        bot:Action_UseAbilityOnEntity(WolfBite, WolfBiteTarget)
+        return
+    end
 end
 
 function X.ConsiderSummonWolves()
@@ -196,7 +211,7 @@ function X.ConsiderSummonWolves()
 		if J.IsValidTarget(botTarget)
         and J.IsInRange(bot, botTarget, 800)
         and not J.IsSuspiciousIllusion(botTarget)
-        and nInRangeAlly ~= nil and nInRangeEnemy
+        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeAlly >= #nInRangeEnemy
 		then
 			return BOT_ACTION_DESIRE_HIGH
@@ -209,7 +224,7 @@ function X.ConsiderSummonWolves()
 
         if J.IsAttacking(bot)
         then
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 0
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -283,7 +298,7 @@ function X.ConsiderHowl()
                     local allyTarget = allyHero:GetAttackTarget()
 
                     if J.IsValidTarget(allyTarget)
-                    and J.IsInRange(bot, allyTarget, allyHero:GetAttackRange())
+                    and J.IsInRange(allyHero, allyTarget, allyHero:GetAttackRange() + 150)
                     and allyHero:IsFacingLocation(allyTarget:GetLocation(), 30)
                     and J.IsAttacking(allyHero)
                     and not J.IsSuspiciousIllusion(allyTarget)
@@ -313,7 +328,7 @@ function X.ConsiderHowl()
 		if J.IsValidTarget(botTarget)
         and J.IsInRange(bot, botTarget, 800)
         and not J.IsSuspiciousIllusion(botTarget)
-        and nInRangeAlly ~= nil and nInRangeEnemy
+        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeAlly >= #nInRangeEnemy
 		then
 			return BOT_ACTION_DESIRE_HIGH
@@ -416,7 +431,7 @@ function X.ConsiderShapeShift()
 		if J.IsValidTarget(botTarget)
         and J.IsInRange(bot, botTarget, 800)
         and not J.IsSuspiciousIllusion(botTarget)
-        and nInRangeAlly ~= nil and nInRangeEnemy
+        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeAlly >= #nInRangeEnemy
 		then
 			return BOT_ACTION_DESIRE_HIGH
@@ -424,6 +439,64 @@ function X.ConsiderShapeShift()
     end
 
     return BOT_ACTION_DESIRE_NONE
+end
+
+function X.ConsiderWolfBite()
+    if not bot:HasScepter()
+    or not J.CanCastAbility(WolfBite)
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
+    local nCastRange = J.GetProperCastRange(false, bot, WolfBite:GetCastRange())
+    local botTarget = J.GetProperTarget(bot)
+
+    if J.IsInTeamFight(bot, 1200)
+    or (J.IsGoingOnSomeone(bot)
+        and J.IsValidTarget(botTarget)
+        and J.IsInRange(bot, botTarget, 1000)
+        and not J.IsSuspiciousIllusion(botTarget))
+    or (J.IsDoingRoshan(bot)
+        and J.IsRoshan(botTarget)
+        and J.IsInRange(bot, botTarget, 800)
+        and J.IsAttacking(bot)
+        and J.CanBeAttacked(botTarget))
+    or (J.IsDoingTormentor(bot)
+        and J.IsTormentor(botTarget)
+        and J.IsInRange(bot, botTarget, 800)
+        and J.IsAttacking(bot)
+        and J.CanBeAttacked(botTarget))
+    then
+        local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange + 150, false, BOT_MODE_NONE)
+        local target = nil
+        local targetDPS = 0
+
+        if nAllyHeroes ~= nil then
+            for _, ally in pairs(nAllyHeroes) do
+                if J.IsValidHero(ally)
+                and ally ~= bot
+                and J.IsCore(ally)
+                and not ally:IsIllusion()
+                and not J.IsMeepoClone(ally)
+                and not ally:HasModifier('modifier_lycan_shapeshift')
+                and not ally:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
+                then
+                    local allyDPS = ally:GetAttackDamage() * ally:GetAttackSpeed()
+                    if allyDPS > targetDPS then
+                        targetDPS = allyDPS
+                        target = ally
+                    end
+                end
+            end
+        end
+
+        if target ~= nil then
+            return BOT_ACTION_DESIRE_HIGH, target
+        end
+    end
+
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X
