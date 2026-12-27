@@ -1,5 +1,4 @@
 local X = {}
-local bDebugMode = ( 1 == 10 )
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
@@ -29,10 +28,10 @@ sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
     "item_circlet",
-    "item_gauntlets",
+    "item_slippers",
 
     "item_bottle",
-    "item_bracer",
+    "item_wraith_band",
     "item_boots",
     "item_magic_wand",
     "item_power_treads",
@@ -55,9 +54,9 @@ sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_double_branches",
     "item_circlet",
-    "item_gauntlets",
-    
-    "item_bracer",
+    "item_slippers",
+
+    "item_wraith_band",
     "item_boots",
     "item_magic_wand",
     "item_power_treads",
@@ -86,8 +85,8 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
-	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_bloodthorn",
+	"item_echo_sabre",
 
 }
 
@@ -127,7 +126,7 @@ local AstralStepDesire, AstralStepLocation
 -- local AetherRemnantActivationTime = 0
 -- local DissimilateDuration = 0
 
-local RemnantCastTime = -100
+local AstralStepCastTime = -100
 
 function X.SkillsComplement()
     AetherRemnant = bot:GetAbilityByName( "void_spirit_aether_remnant" )
@@ -159,25 +158,29 @@ function X.SkillsComplement()
     if AstralStepDesire > 0
     then
         bot:Action_UseAbilityOnLocation(AstralStep, AstralStepLocation)
-        RemnantCastTime = DotaTime()
+        AstralStepCastTime = DotaTime()
+        return
     end
 
 	AetherRemnantDesire, AetherRemnantLocation = X.ConsiderAetherRemnant()
     if AetherRemnantDesire > 0
     then
         bot:Action_UseAbilityOnLocation(AetherRemnant, AetherRemnantLocation)
+        return
     end
 
 	DissimilateDesire = X.ConsiderDissimilate()
     if DissimilateDesire > 0
     then
         bot:Action_UseAbility(Dissimilate)
+        return
     end
 
 	ResonantPulseDesire = X.ConsiderResonantPulse()
     if ResonantPulseDesire > 0
     then
         bot:Action_UseAbility(ResonantPulse)
+        return
     end
 end
 
@@ -222,7 +225,6 @@ function X.ConsiderAetherRemnant()
 		if J.IsValidHero(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
-		and not J.IsInRange(bot, botTarget, nRadius)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not J.IsDisabled(botTarget)
 		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
@@ -319,7 +321,6 @@ function X.ConsiderResonantPulse()
 
 	local nRadius = ResonantPulse:GetSpecialValueInt('radius')
 	local nDamage = ResonantPulse:GetSpecialValueInt('damage')
-	local nManaCost = ResonantPulse:GetManaCost()
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 	local botTarget = J.GetProperTarget(bot)
 
@@ -329,15 +330,22 @@ function X.ConsiderResonantPulse()
 		if J.IsValidTarget(enemyHero)
 		and J.CanCastOnNonMagicImmune(enemyHero)
 		and J.IsInRange(bot, enemyHero, nRadius)
-		and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
 		and not J.IsSuspiciousIllusion(enemyHero)
-		and not enemyHero:HasModifier('modifier_abaddon_aphotic_shield')
-		and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
-		and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-		and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
-		and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
-			return BOT_ACTION_DESIRE_HIGH
+			if bot:HasScepter() and enemyHero:IsChanneling()
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+
+			if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
+			and not enemyHero:HasModifier('modifier_abaddon_aphotic_shield')
+			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+			and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+			and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+			and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
 		end
 	end
 
@@ -382,7 +390,7 @@ function X.ConsiderResonantPulse()
 		end
 	end
 
-	if J.IsPushing(bot) or J.IsDefending(bot)
+	if (J.IsPushing(bot) or J.IsDefending(bot))
 	and not bot:HasModifier('modifier_void_spirit_resonant_pulse_physical_buff')
 	then
 		local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius + 200, true, BOT_MODE_NONE)
@@ -444,7 +452,7 @@ function X.ConsiderAstralStep()
 	local nDamage = AstralStep:GetSpecialValueInt('pop_damage')
 	local botTarget = J.GetProperTarget(bot)
 
-	if DotaTime() < RemnantCastTime + nCastPoint
+	if DotaTime() < AstralStepCastTime + nCastPoint
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -460,7 +468,7 @@ function X.ConsiderAstralStep()
 	for _, enemyHero in pairs(nEnemyHeroes)
 	do
 		if J.IsValidTarget(enemyHero)
-		and J.CanCastOnNonMagicImmune(enemyHero)
+		and J.CanCastOnMagicImmune(enemyHero)
 		and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
 		and not J.IsSuspiciousIllusion(enemyHero)
 		and not enemyHero:HasModifier('modifier_abaddon_aphotic_shield')
@@ -480,7 +488,8 @@ function X.ConsiderAstralStep()
 		local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 
 		if J.IsValidHero(botTarget)
-		and J.CanCastOnNonMagicImmune(botTarget)
+		and J.CanCastOnMagicImmune(botTarget)
+		and J.IsInRange(bot, botTarget, nCastRange)
 		and not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 100)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not J.IsDisabled(botTarget)
@@ -501,7 +510,6 @@ function X.ConsiderAstralStep()
 		and ((#nInRangeEnemy > #nInRangeAlly)
 			or (J.GetHP(bot) < 0.65 and bot:WasRecentlyDamagedByAnyHero(2)))
 		and J.IsValidHero(nInRangeEnemy[1])
-		and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
 		and J.IsInRange(bot, nInRangeEnemy[1], nCastRange - 75)
 		and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
 		and not J.IsDisabled(nInRangeEnemy[1])
