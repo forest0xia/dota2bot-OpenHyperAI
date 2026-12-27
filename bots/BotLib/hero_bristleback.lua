@@ -42,8 +42,8 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_basher",
 	"item_satanic",--
 	"item_abyssal_blade",--
-	"item_assault",--
 	"item_ultimate_scepter_2",
+	"item_assault",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -100,8 +100,8 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_lotus_orb",--
 	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
-	"item_sheepstick",--
 	"item_moon_shard",
+	"item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -113,9 +113,9 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_solar_crest",--
 	"item_aghanims_shard",
 	"item_lotus_orb",--
-	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
+	"item_shivas_guard",--
 }
 
 
@@ -128,6 +128,7 @@ X['sSellList'] = {
 
 	"item_satanic", "item_magic_wand",
 	"item_black_king_bar", "item_magic_wand",
+	"item_solar_crest", "item_magic_wand",
 	"item_lotus_orb", "item_magic_wand",
 
 	"item_assault", "item_bracer",
@@ -137,6 +138,7 @@ X['sSellList'] = {
 	"item_heart", "item_blade_mail",
 	"item_assault", "item_blade_mail",
 
+	"item_lotus_orb", "item_hand_of_midas",
 	"item_shivas_guard", "item_hand_of_midas",
 	"item_lotus_orb", "item_null_talisman",
 
