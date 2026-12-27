@@ -108,7 +108,7 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-    "item_black_king_bar", "item_quelling_blade",
+    "item_black_king_bar", "item_magic_wand",
     "item_pipe", "item_magic_wand",
     "item_glimmer_cape", "item_magic_wand",
     "item_sheepstick", "item_wind_lace",
@@ -355,6 +355,7 @@ function X.ConsiderLeechSeed()
         do
             if J.IsValidHero(enemyHero)
             and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanBeAttacked(enemyHero)
             and J.IsInRange(bot, enemyHero, nCastRange)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
@@ -391,6 +392,7 @@ function X.ConsiderLeechSeed()
         if nInRangeAlly ~= nil and nInRangeEnemy
         and J.IsValidHero(nInRangeEnemy[1])
         and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
+        and J.CanBeAttacked(nInRangeEnemy[1])
         and J.IsInRange(bot, nInRangeEnemy[1], nCastRange)
         and J.IsChasingTarget(nInRangeEnemy[1], bot)
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
