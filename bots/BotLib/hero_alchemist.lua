@@ -54,14 +54,41 @@ X['sSellList'] = {
 	"item_assault",
 	"item_quelling_blade",
 
+	"item_pipe",
+	"item_quelling_blade",
+
+	"item_shivas_guard",
+	"item_quelling_blade",
+
 	"item_black_king_bar",
+	"item_bracer",
+
+	"item_silver_edge",
+	"item_bracer",
+
+	"item_sange_and_yasha",
+	"item_bracer",
+
+	"item_abyssal_blade",
 	"item_bracer",
 
 	"item_sange_and_yasha",
 	"item_magic_wand",
 
+	"item_silver_edge",
+	"item_magic_wand",
+
+	"item_monkey_king_bar",
+	"item_magic_wand",
+
+	"item_mage_slayer",
+	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_magic_wand",
+
 	"item_abyssal_blade",
-	"item_soul_ring",
+	"item_magic_wand",
 
 	"item_travel_boots_2",
 	"item_phase_boots",
@@ -108,12 +135,17 @@ function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
 		"item_radiance",
 	}
 
+	local slotCount = 2 -- item_phase_boots (from item_sven_outfit) + item_radiance
 	local added = { item_sven_outfit = true, item_phase_boots = true, item_radiance = true }
-	local function AddUnique(itemName)
-		if itemName ~= nil and not added[itemName] then
-			added[itemName] = true
-			build[#build + 1] = itemName
+	local function AddUnique(itemName, isConsumable)
+		if itemName == nil or added[itemName] then return false end
+		if not isConsumable and slotCount >= 6 then return false end
+		added[itemName] = true
+		build[#build + 1] = itemName
+		if not isConsumable then
+			slotCount = slotCount + 1
 		end
+		return true
 	end
 
 	-- Major Item #2 (FIRST real fighting item after Radiance!)
@@ -135,22 +167,21 @@ function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
 		AddUnique("item_black_king_bar")
 	elseif isAhead and p.hardDisableScore <= 1.2 and p.magicBurstCount <= 1 then
 		-- Big lead + almost zero hard disables (Match 10 style): hyper-aggressive attack speed / lockdown!
-		AddUnique("item_moon_shard")
+		AddUnique("item_moon_shard", true)
 	elseif p.passiveBreakCount >= 1 then
 		AddUnique("item_silver_edge")
 	else
 		AddUnique("item_sange_and_yasha")
 	end
 
-	-- Major Item #4: Fill secondary HP-quality / counter slot
+	-- Major Item #4: Fill secondary HP-quality / counter slot (mutually exclusive to respect 6-slot cap)
 	if not added["item_assault"] then
 		AddUnique("item_assault")
-	end
-	if p.passiveBreakCount >= 1 then
+	elseif p.passiveBreakCount >= 1 and not added["item_silver_edge"] then
 		AddUnique("item_silver_edge")
-	elseif p.evasionCount >= 1 then
+	elseif p.evasionCount >= 1 and not added["item_monkey_king_bar"] then
 		AddUnique("item_monkey_king_bar")
-	elseif p.magicBurstCount >= 2 and not added["item_pipe"] then
+	elseif p.magicBurstCount >= 2 and not added["item_pipe"] and not added["item_mage_slayer"] then
 		AddUnique("item_mage_slayer")
 	elseif (p.regenHealCount >= 2 or isBehind) and not added["item_shivas_guard"] then
 		AddUnique("item_shivas_guard")
@@ -158,18 +189,26 @@ function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
 		AddUnique("item_sange_and_yasha")
 	end
 
-	-- Major Item #5: Reliable BKB-piercing lockdown + melee damage block
-	AddUnique("item_abyssal_blade")
-
 	-- Late safety BKB if deferred earlier and enemy still has any disable
 	if not added["item_black_king_bar"] and p.hardDisableScore >= 0.8 then
 		AddUnique("item_black_king_bar")
 	end
 
-	-- Late luxury non-slot upgrades & mobility (Aghanim's Scepter gifting begins automatically right after!)
-	AddUnique("item_aghanims_shard")
-	AddUnique("item_moon_shard")
-	AddUnique("item_travel_boots_2")
+	-- Major Item #5: Reliable BKB-piercing lockdown + melee damage block
+	AddUnique("item_abyssal_blade")
+
+	-- Ensure all 6 permanent slots are filled (e.g. when Moon Shard was taken at #3 and BKB was skipped)
+	if slotCount < 6 then
+		AddUnique("item_sange_and_yasha")
+	end
+	if slotCount < 6 then
+		AddUnique("item_shivas_guard")
+	end
+
+	-- Late luxury non-slot upgrades & boot replacement (Aghanim's Scepter gifting begins automatically right after!)
+	AddUnique("item_aghanims_shard", true)
+	AddUnique("item_moon_shard", true)
+	AddUnique("item_travel_boots_2", true)
 
 	return build
 end
@@ -586,7 +625,8 @@ function X.ConsiderAcidSpray()
 				and ((#nNeutralCreeps >= 2 and nLocationAoE.count >= 2)
 					or (#nNeutralCreeps >= 1 and nNeutralCreeps[1]:IsAncientCreep()))
 				then
-					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+					local targetLoc = (nLocationAoE.count >= 1) and nLocationAoE.targetloc or nNeutralCreeps[1]:GetLocation()
+					return BOT_ACTION_DESIRE_HIGH, targetLoc
 				end
 
 				if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
@@ -937,7 +977,7 @@ function X.ConsiderBerserkPotion()
 		and J.IsInRange(bot, allyHero, nCastRange)
 		and not allyHero:HasModifier('modifier_legion_commander_press_the_attack')
 		and not allyHero:HasModifier('modifier_item_satanic_unholy')
-		and not allyHero:IsMagicImmune()
+		and not allyHero:HasModifier('modifier_alchemist_berserk_potion')
 		and not allyHero:IsInvulnerable()
 		and not allyHero:IsIllusion()
 		and allyHero:CanBeSeen()
