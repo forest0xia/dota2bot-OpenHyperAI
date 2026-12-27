@@ -44,8 +44,8 @@ sRoleItemsBuyList['pos_4'] = {
     "item_aghanims_shard",
     nUtility,--
     "item_ultimate_scepter",
-    "item_wind_waker",--
     "item_ultimate_scepter_2",
+    "item_wind_waker",--
     "item_moon_shard",
 }
 
@@ -66,8 +66,8 @@ sRoleItemsBuyList['pos_5'] = {
     "item_boots_of_bearing",--
     "item_aghanims_shard",
     "item_ultimate_scepter",
-    "item_wind_waker",--
     "item_ultimate_scepter_2",
+    "item_wind_waker",--
     "item_moon_shard",
 }
 
@@ -129,7 +129,7 @@ sRoleItemsBuyList['pos_2'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_shivas_guard",
+	"item_force_staff",
 	"item_magic_wand",
 
 	"item_travel_boots",
