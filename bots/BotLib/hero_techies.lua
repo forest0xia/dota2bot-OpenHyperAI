@@ -37,12 +37,12 @@ sRoleItemsBuyList['pos_4'] = {
     "item_glimmer_cape",--
     "item_guardian_greaves",--
     "item_force_staff",--
-    "item_lotus_orb",--
+    "item_consecrated_wraps",--
     "item_octarine_core",--
-    "item_sheepstick",--
     "item_aghanims_shard",
     "item_moon_shard",
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -59,10 +59,10 @@ sRoleItemsBuyList['pos_5'] = {
     "item_force_staff",--
     "item_boots_of_bearing",--
     "item_octarine_core",--
-    "item_sheepstick",--
     "item_aghanims_shard",
     "item_moon_shard",
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -79,24 +79,24 @@ sRoleItemsBuyList['pos_3'] = {
     "item_kaya_and_sange",--
     "item_boots_of_bearing",--
     "item_octarine_core",--
-    "item_sheepstick",--
     "item_aghanims_shard",
     "item_moon_shard",
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_1'] = {
 	"item_crystal_maiden_outfit",
     "item_kaya",
     "item_kaya_and_sange",--
-    "item_aether_lens",
     "item_black_king_bar",--
     "item_shivas_guard",--
     "item_aghanims_shard",
 	"item_octarine_core",--
-    -- "item_sheepstick",--
+    "item_travel_boots",
     "item_moon_shard",
     "item_ultimate_scepter_2",
+    "item_sheepstick",--
     "item_travel_boots_2",--
 }
 
@@ -106,8 +106,20 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 
+	"item_guardian_greaves",
+	"item_circlet",
+
+	"item_pipe",
+	"item_circlet",
+
+	"item_kaya",
+	"item_circlet",
+
+	"item_force_staff",
+	"item_magic_wand",
+
 	"item_black_king_bar",
-	"item_quelling_blade",
+	"item_null_talisman",
 
 }
 
@@ -166,7 +178,7 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
         local nCastPoint = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetCastPoint() or 0)
-        local nLeapDuration = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetSpecialValueInt('stun_radius') or 0)
+        local nLeapDuration = (BlastOff ~= nil and not BlastOff:IsNull() and BlastOff:GetSpecialValueFloat('duration') or 0)
 
         if Flag == 1
         then
@@ -472,7 +484,8 @@ function X.ConsiderReactiveTazer()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nRadius = ReactiveTazer:GetSpecialValueInt('stun_radius')
+    local nRadius = ReactiveTazer:GetSpecialValueInt('explosion_radius')
+    if nRadius == nil or nRadius <= 0 then nRadius = 400 end
 
     if J.IsGoingOnSomeone(bot)
     and not CanDoCombo1()
@@ -596,7 +609,7 @@ function X.ConsiderBlastOff()
                 then
                     if J.IsInLaningPhase()
                     then
-                        if nEnemyHeroes ~= nil and #nEnemyTowers >= 1
+                        if nEnemyTowers ~= nil and #nEnemyTowers >= 1
                         then
                             flag = true
                         end
@@ -609,7 +622,7 @@ function X.ConsiderBlastOff()
                 else
                     if J.IsInLaningPhase()
                     then
-                        if nEnemyHeroes ~= nil and #nEnemyTowers >= 1
+                        if nEnemyTowers ~= nil and #nEnemyTowers >= 1
                         then
                             flag = true
                         end
