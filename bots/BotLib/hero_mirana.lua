@@ -111,7 +111,6 @@ X['sSellList'] = {
 	"item_black_king_bar", "item_wraith_band",
 	"item_orchid", "item_magic_wand",
 	"item_travel_boots", "item_power_treads",
-	"item_sheepstick", "item_magic_wand",
 }
 
 
@@ -140,9 +139,9 @@ npc_dota_hero_mirana
 "Ability1"		"mirana_starfall"
 "Ability2"		"mirana_arrow"
 "Ability3"		"mirana_leap"
-"Ability4"		"generic_hidden"
+"Ability4"		"mirana_celestial_quiver"
 "Ability5"		"generic_hidden"
-"Ability6"		"mirana_invis" -- or "mirana_solar_flare" (Solar Flare facet)
+"Ability6"		"mirana_invis"
 -- Dota 7.42 talents (indices 1..8 via J.Skill.GetTalentList):
 -- t10: [1] -2s Starstorm Cooldown / [2] Core right talent
 -- t15: [3] Support left talent    / [4] Core right talent
@@ -177,7 +176,7 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 	
-	if J.CanNotUseAbility(bot) or bot:IsInvisible() then return end
+	if J.CanNotUseAbility( bot ) then return end
 
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
@@ -649,28 +648,6 @@ function X.ConsiderR()
 
 	local hCastTarget = nil
 	local sCastMotive = nil
-
-	-- Solar Flare facet: cast globally during active teamfights
-	if abilityR:GetName() == 'mirana_solar_flare'
-	then
-		for i = 1, #GetTeamPlayers( GetTeam() )
-		do
-			local npcAlly = GetTeamMember( i )
-			if J.IsValidHero( npcAlly )
-				and J.IsInTeamFight( npcAlly, 1200 )
-			then
-				local enemyList = J.GetNearbyHeroes( npcAlly, 1200, true, BOT_MODE_NONE )
-				if #enemyList >= 2
-				then
-					hCastTarget = npcAlly
-					sCastMotive = 'R-烈日炎威团战:'..J.Chat.GetNormName( hCastTarget )
-					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-				end
-			end
-		end
-
-		return BOT_ACTION_DESIRE_NONE
-	end
 
 	-- Moonlight Shadow (mirana_invis): gank approach and retreating escapes
 	for i = 1, #GetTeamPlayers( GetTeam() )
