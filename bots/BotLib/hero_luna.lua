@@ -42,9 +42,9 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_dragon_lance",
 	"item_hurricane_pike",--
 	"item_satanic",--
-	"item_moon_shard",
 	"item_butterfly",--
-	"item_hydras_breath",--
+	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
 }
@@ -60,10 +60,11 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
-	"item_black_king_bar",
-	"item_quelling_blade",
-
+	"item_manta", "item_quelling_blade",
+	"item_black_king_bar", "item_wraith_band",
+	"item_hurricane_pike", "item_magic_wand",
+	"item_satanic", "item_mask_of_madness",
+	"item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_ranged_carry' }, {} end
@@ -80,18 +81,16 @@ function X.MinionThink(hMinionUnit)
 end
 
 local LucentBeam 	= bot:GetAbilityByName('luna_lucent_beam')
--- local MoonGlaives 	= bot:GetAbilityByName('luna_moon_glaive')
 local LunarOrbit    = bot:GetAbilityByName("luna_lunar_orbit")
 -- local LunarBlessing = bot:GetAbilityByName('luna_lunar_blessing')
 local Eclipse 		= bot:GetAbilityByName('luna_eclipse')
-local talent6 		= bot:GetAbilityByName(sTalentList[6])
+local talent4 		= sTalentList[4] ~= nil and bot:GetAbilityByName(sTalentList[4]) or nil
 
 local LucentBeamDesire, LucentBeamTarget
-local MoonGlaivesDesire
 local LunarOrbitDesire
 local EclipseDesire
 
-local talent6BonusDamage = 0
+local lucentBeamBonusDamage = 0
 
 local botTarget
 
@@ -101,19 +100,16 @@ function X.SkillsComplement()
 	LucentBeam = bot:GetAbilityByName('luna_lucent_beam')
 	LunarOrbit = bot:GetAbilityByName("luna_lunar_orbit")
 	Eclipse = bot:GetAbilityByName('luna_eclipse')
-	talent6 = bot:GetAbilityByName(sTalentList[6])
+	talent4 = sTalentList[4] ~= nil and bot:GetAbilityByName(sTalentList[4]) or nil
 
 	botTarget = J.GetProperTarget(bot)
 	J.ConsiderTarget()
 
-	if (talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()) then talent6BonusDamage = talent6:GetSpecialValueInt('value') end
+	lucentBeamBonusDamage = 0
+	if talent4 ~= nil and not talent4:IsNull() and talent4:IsTrained() then
+		lucentBeamBonusDamage = talent4:GetSpecialValueInt('value')
+	end
 
-	-- MoonGlaivesDesire = X.ConsiderMoonGlaives()
-	-- if MoonGlaivesDesire > 0
-	-- then
-	-- 	bot:Action_UseAbility(MoonGlaives)
-	-- 	return
-	-- end
 	LunarOrbitDesire = X.ConsiderLunarOrbit()
 	if LunarOrbitDesire > 0
 	then
@@ -162,14 +158,14 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderLucentBeam()
-	if not J.CanCastAbility(LucentBeam)
+	if LucentBeam == nil or LucentBeam:IsNull() or not J.CanCastAbility(LucentBeam)
 	then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	local nCastRange = J.GetProperCastRange(false, bot, LucentBeam:GetCastRange())
 	local nAbilityLevel = LucentBeam:GetLevel()
-	local nDamage = LucentBeam:GetSpecialValueInt('beam_damage') + talent6BonusDamage
+	local nDamage = LucentBeam:GetSpecialValueInt('beam_damage') + lucentBeamBonusDamage
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange + 300, true, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)
@@ -237,7 +233,7 @@ function X.ConsiderLucentBeam()
 		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
 			local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
+			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 			and #nInRangeAlly >= #nInRangeEnemy
@@ -316,7 +312,7 @@ function X.ConsiderLucentBeam()
 		and not J.IsRoshan(targetCreep)
 		and not J.CanKillTarget(targetCreep, bot:GetAttackDamage() * 1.68, DAMAGE_TYPE_PHYSICAL)
 		and not J.CanKillTarget(targetCreep, nDamage - 10, DAMAGE_TYPE_MAGICAL)
-		and J.GetManaAfter(LucentBeam:GetManaCost()) * bot:GetMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
+		and J.GetManaAfter(LucentBeam:GetManaCost()) * bot:GetMaxMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
 		then
 			return BOT_ACTION_DESIRE_HIGH, targetCreep
 		end
@@ -400,79 +396,10 @@ function X.ConsiderLunarOrbit()
 		and bot:WasRecentlyDamagedByAnyHero(1)
 		and not J.IsDisabled(botTarget)
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget
-		end
-	end
-
-	if J.IsRetreating(bot)
-    then
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
-        for _, enemyHero in pairs(nInRangeEnemy)
-        do
-            if J.IsValidHero(enemyHero)
-            and J.IsChasingTarget(enemyHero, bot)
-			and J.IsInRange(bot, enemyHero, 700)
-            and not J.IsSuspiciousIllusion(enemyHero)
-            and not J.IsDisabled(enemyHero)
-            then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
-
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and ((#nTargetInRangeAlly > #nInRangeAlly)
-                    or bot:WasRecentlyDamagedByAnyHero(1.5))
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                end
-            end
-        end
-    end
-
-	if J.IsFarming(bot)
-	then
-		local nCreeps = bot:GetNearbyCreeps(nRadius, true)
-
-		if nCreeps ~= nil
-		and (#nCreeps >= 3 or (#nCreeps >= 2 and nCreeps[1]:IsAncientCreep()))
-		and J.CanBeAttacked(nCreeps[1])
-		and J.IsAttacking(bot)
-		and J.GetManaAfter(LunarOrbit:GetManaCost()) * bot:GetMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
-		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
 
-	return BOT_ACTION_DESIRE_NONE
-end
-
-function X.ConsiderMoonGlaives()
-	if not MoonGlaives:IsTrained()
-	or not MoonGlaives:IsFullyCastable()
-	then
-		return BOT_ACTION_DESIRE_NONE
-	end
-
-	local nRadius = 175
-	local nEnemyHeroes = J.GetNearbyHeroes(bot,700, true, BOT_MODE_NONE)
-
-	if J.GetHP(bot) < 0.5
-	and bot:WasRecentlyDamagedByAnyHero(1)
-	and nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
-	then
-		return BOT_ACTION_DESIRE_HIGH
-	end
-
-	if J.IsGoingOnSomeone(bot)
-	then
-		if J.IsValidTarget(botTarget)
-		and J.IsInRange(bot, botTarget, nRadius)
-		and bot:WasRecentlyDamagedByAnyHero(1)
-		and not J.IsDisabled(botTarget)
-		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget
-		end
-	end
-
 	if J.IsRetreating(bot)
     then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
@@ -505,7 +432,7 @@ function X.ConsiderMoonGlaives()
 		and (#nCreeps >= 3 or (#nCreeps >= 2 and nCreeps[1]:IsAncientCreep()))
 		and J.CanBeAttacked(nCreeps[1])
 		and J.IsAttacking(bot)
-		and J.GetManaAfter(MoonGlaives:GetManaCost()) * bot:GetMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
+		and J.GetManaAfter(LunarOrbit:GetManaCost()) * bot:GetMaxMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -515,25 +442,28 @@ function X.ConsiderMoonGlaives()
 end
 
 function X.ConsiderEclipse()
-	if not J.CanCastAbility(Eclipse)
+	if Eclipse == nil or Eclipse:IsNull() or not J.CanCastAbility(Eclipse)
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
 	local nRadius = Eclipse:GetSpecialValueInt('radius')
-	local nDamage = (LucentBeam ~= nil and not LucentBeam:IsNull() and LucentBeam:GetSpecialValueInt('beam_damage') or 0)
+	local nBeamDamage = (LucentBeam ~= nil and not LucentBeam:IsNull() and LucentBeam:GetSpecialValueInt('beam_damage') or 0) + lucentBeamBonusDamage
+	local nTotalBeams = Eclipse:GetSpecialValueInt('beams')
+	local nMaxHits = Eclipse:GetSpecialValueInt('hit_count')
 
 	if J.IsInTeamFight(bot, 1200)
 	then
 		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 75)
 		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
 		then
+			local nEstimatedDamage = nBeamDamage * math.min(nMaxHits, math.max(1, math.floor(nTotalBeams / #nInRangeEnemy)))
 			local canKillACore = false
 			for _, enemyHero in pairs(nInRangeEnemy)
 			do
 				if J.IsValidHero(enemyHero)
 				and J.CanCastOnNonMagicImmune(enemyHero)
-				and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
+				and J.CanKillTarget(enemyHero, nEstimatedDamage, DAMAGE_TYPE_MAGICAL)
 				-- and J.IsCore(enemyHero)
 				and not J.IsSuspiciousIllusion(enemyHero)
 				and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
@@ -565,7 +495,7 @@ function X.ConsiderEclipse()
 		and not (botTarget:GetHealth() <= bot:GetAttackDamage() * 4)
 		then
 			local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
+			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 			and #nInRangeAlly >= #nInRangeEnemy
