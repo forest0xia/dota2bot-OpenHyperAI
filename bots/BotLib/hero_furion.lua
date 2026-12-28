@@ -330,12 +330,51 @@ function X.ConsiderSprout()
         and allyHero:WasRecentlyDamagedByAnyHero(5)
         and not allyHero:IsIllusion()
         and (not J.IsCore(bot) or J.GetMP(bot) > 0.5) then
-            local nAllyEnemies = allyHero:GetNearbyHeroes(nCastRange, true, BOT_MODE_NONE)
-            if J.IsValidHero(nAllyEnemies[1])
+            local nAllyEnemies = J.GetNearbyHeroes(allyHero, nCastRange, true, BOT_MODE_NONE)
+            if nAllyEnemies ~= nil
+            and J.IsValidHero(nAllyEnemies[1])
             and CanBeSprouted(nAllyEnemies[1])
             and J.IsInRange(bot, nAllyEnemies[1], nCastRange)
             and J.IsChasingTarget(nAllyEnemies[1], allyHero) then
                 return BOT_ACTION_DESIRE_HIGH, nAllyEnemies[1]
+            end
+        end
+    end
+
+    -- Laning: secure contested ranged/siege creeps or high-mana harass
+    if J.IsLaning(bot)
+    and J.GetManaAfter(Sprout:GetManaCost()) > 0.4 then
+        local nSproutDamage = Sprout:GetSpecialValueInt('sprout_damage')
+        if nSproutDamage ~= nil and nSproutDamage > 0
+        and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)) then
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            if nEnemyLaneCreeps ~= nil and nEnemyHeroes ~= nil then
+                for _, creep in pairs(nEnemyLaneCreeps) do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and not creep:HasModifier('modifier_fountain_glyph')
+                    and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                    and J.CanKillTarget(creep, nSproutDamage, DAMAGE_TYPE_MAGICAL) then
+                        for _, enemy in pairs(nEnemyHeroes) do
+                            if J.IsValidHero(enemy)
+                            and not J.IsSuspiciousIllusion(enemy)
+                            and GetUnitToUnitDistance(creep, enemy) <= 600 then
+                                return BOT_ACTION_DESIRE_HIGH, creep
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        if J.GetManaAfter(Sprout:GetManaCost()) > 0.65 and nEnemyHeroes ~= nil then
+            for _, enemy in pairs(nEnemyHeroes) do
+                if CanBeSprouted(enemy)
+                and J.CanCastOnMagicImmune(enemy)
+                and J.IsInRange(bot, enemy, nCastRange)
+                and not J.IsDisabled(enemy) then
+                    return BOT_ACTION_DESIRE_MODERATE, enemy
+                end
             end
         end
     end
@@ -388,8 +427,8 @@ function X.ConsiderTeleportation()
                 and J.IsInRange(allyHero, allyTarget, 800)
                 and J.GetHP(allyHero) > 0.25
                 and not J.IsSuspiciousIllusion(allyTarget) then
-                    local nTargetAllies = allyTarget:GetNearbyHeroes(800, false, BOT_MODE_NONE)
-                    local nAllyAllies = allyHero:GetNearbyHeroes(800, false, BOT_MODE_NONE)
+                    local nTargetAllies = J.GetNearbyHeroes(allyTarget, 800, false, BOT_MODE_NONE)
+                    local nAllyAllies = J.GetNearbyHeroes(allyHero, 800, false, BOT_MODE_NONE)
                     if nAllyAllies and nTargetAllies
                     and #nAllyAllies + 1 >= #nTargetAllies
                     and not J.IsLocationInChrono(J.GetCorrectLoc(allyHero, nChannelTime)) then
@@ -511,7 +550,10 @@ function X.ConsiderNaturesCall()
     end
 
     -- Laning
-    if J.IsLaning(bot) and J.GetManaAfter(NaturesCall:GetManaCost()) > 0.3 and bAttacking then
+    if J.IsLaning(bot)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    and J.GetManaAfter(NaturesCall:GetManaCost()) > 0.3
+    and bAttacking then
         if nEnemyLaneCreeps and #nEnemyLaneCreeps >= 2 and J.CanBeAttacked(nEnemyLaneCreeps[1]) then
             return BOT_ACTION_DESIRE_HIGH, nInRangeTrees[1]
         end
@@ -624,7 +666,9 @@ function X.ConsiderSproutCall()
     end
 
     -- Laning: 2+ creeps
-    if J.IsLaning(bot) and bAttacking then
+    if J.IsLaning(bot)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    and bAttacking then
         if nEnemyLaneCreeps and #nEnemyLaneCreeps >= 2 and J.CanBeAttacked(nEnemyLaneCreeps[1]) then
             return BOT_ACTION_DESIRE_HIGH, bot, bot:GetLocation()
         end
