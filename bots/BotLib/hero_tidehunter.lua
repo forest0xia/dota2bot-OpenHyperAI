@@ -16,22 +16,31 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
+local bCoreRole = J.IsCore( bot )
+
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {10, 0},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+						{--pos1,2,3 (Core)
+							['t25'] = {0, 10},
+							['t20'] = {10, 0},
+							['t15'] = {0, 10},
+							['t10'] = {10, 0},
+						},
+						{--pos4,5 (Support)
+							['t25'] = {0, 10},
+							['t20'] = {0, 10},
+							['t15'] = {0, 10},
+							['t10'] = {0, 10},
+						},
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,3,3,6,3,2,2,2,6,1,1,1,6},--pos3
+						{1,3,2,3,3,6,3,2,2,2,6,1,1,1,6},--pos1,2,3 (Core)
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos4,5 (Support)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = bCoreRole and tAllAbilityBuildList[1] or tAllAbilityBuildList[2]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
-
-local sFirstAuraItem = RandomInt( 1, 5 ) <= 3 and "item_consecrated_wraps" or "item_vladmir"
+local nTalentBuildList = J.Skill.GetTalentBuild( bCoreRole and tTalentTreeList[1] or tTalentTreeList[2] )
 
 local sRoleItemsBuyList = {}
 
@@ -45,7 +54,7 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_boots",
 	"item_soul_ring",
 	"item_phase_boots",
-	sFirstAuraItem,--
+	"item_consecrated_wraps",--
 	"item_blink",
 	"item_ultimate_scepter",
 	"item_black_king_bar",--
@@ -74,8 +83,9 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_aghanims_shard",
 	"item_assault",--
 	"item_ultimate_scepter",
-	"item_overwhelming_blink",--
+	"item_greater_crit",--
 	"item_ultimate_scepter_2",
+	"item_overwhelming_blink",--
 	"item_moon_shard",
 	"item_satanic",--
 	"item_travel_boots_2",--
@@ -98,67 +108,77 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_ultimate_scepter",
 	"item_assault",--
 	"item_monkey_king_bar",--
-	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
+	"item_overwhelming_blink",--
 	"item_moon_shard",
 	"item_satanic",--
 	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_4'] = {
-    "item_double_tango",
-    "item_faerie_fire",
-    "item_wind_lace",
+	"item_double_tango",
+	"item_faerie_fire",
+	"item_double_branches",
+	"item_wind_lace",
 
-    "item_magic_wand",
-    "item_arcane_boots",
-    "item_guardian_greaves",--
-    "item_blink",
-    "item_ultimate_scepter",
-    "item_aghanims_shard",
-    "item_black_king_bar",--
-    "item_lotus_orb",--
-	"item_gungir",--
-    "item_wind_waker",--
-    "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
-    "item_moon_shard",
-	"item_travel_boots_2",--
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_blink",--
+	"item_glimmer_cape",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_force_staff",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_pipe",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_double_tango",
-    "item_faerie_fire",
-    "item_wind_lace",
+	"item_double_tango",
+	"item_faerie_fire",
+	"item_double_branches",
+	"item_wind_lace",
 
-    "item_magic_wand",
-    "item_arcane_boots",
-    "item_pipe",--
-    "item_blink",
-    "item_ultimate_scepter",
-    "item_aghanims_shard",
-    "item_black_king_bar",--
-    "item_lotus_orb",--
-	"item_gungir",--
-    "item_wind_waker",--
-    "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
-    "item_moon_shard",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_blink",--
+	"item_aghanims_shard",
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_pipe",--
 	"item_travel_boots_2",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
 	"item_black_king_bar",
 	"item_quelling_blade",
 
 	"item_shivas_guard",
 	"item_soul_ring",
 
+	"item_assault",
+	"item_soul_ring",
+
 	"item_satanic",
 	"item_vladmir",
+
+	"item_lotus_orb",
+	"item_wind_lace",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_travel_boots_2",
+	"item_phase_boots",
+
+	"item_travel_boots_2",
+	"item_arcane_boots",
 }
 
 
@@ -224,6 +244,12 @@ local DeadInTheWaterDesire, AnchorTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
+
+local function IsWithoutSpellShield( npcEnemy )
+	return not npcEnemy:HasModifier( "modifier_item_sphere_target" )
+			and not npcEnemy:HasModifier( "modifier_antimage_spell_shield" )
+			and not npcEnemy:HasModifier( "modifier_item_lotus_orb_active" )
+end
 
 
 function X.SkillsComplement()
@@ -457,10 +483,41 @@ function X.ConsiderQ()
 	end
 	
 	
-	--对线期间补刀
-	if bot:GetActiveMode() == BOT_MODE_LANING or ( nLV <= 7 and #hAllyList <= 2 )
+	--保护撤退核心队友
+	if hAllyList ~= nil and nInRangeEnemyList ~= nil
 	then
-		local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 200, true )
+		for _, allyHero in pairs( hAllyList )
+		do
+			if allyHero ~= bot
+				and J.IsValidHero( allyHero )
+				and not allyHero:IsIllusion()
+				and J.IsCore( allyHero )
+				and J.IsRetreating( allyHero )
+				and allyHero:WasRecentlyDamagedByAnyHero( 3.0 )
+			then
+				for _, npcEnemy in pairs( nInRangeEnemyList )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.IsInRange( allyHero, npcEnemy, 550 )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and ( bHasScepter or J.CanCastOnTargetAdvanced( npcEnemy ) )
+						and not J.IsDisabled( npcEnemy )
+					then
+						hCastTarget = npcEnemy
+						sCastMotive = 'Q-掩护队友'..J.Chat.GetNormName( hCastTarget )
+						return BOT_ACTION_DESIRE_HIGH, bHasScepter and hCastTarget:GetLocation() or hCastTarget, sCastMotive
+					end
+				end
+			end
+		end
+	end
+
+
+	--对线期间补刀
+	if ( J.IsLaning( bot ) or ( nLV <= 7 and #hAllyList <= 2 ) )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
+	then
+		local laneCreepList = bot:GetNearbyLaneCreeps( math.min( nCastRange + 200, 1600 ), true )
 		local keyWord = "ranged"
 		for _, creep in pairs( laneCreepList )
 		do
@@ -661,45 +718,78 @@ function X.ConsiderE()
 	end
 	
 	
-	--对线期间消耗收兵
-	if J.IsLaning( bot )
+	--保护撤退核心队友
+	if hAllyList ~= nil and nInRangeEnemyList ~= nil
 	then
-		local nCanKillMeleeCount = 0
-		local nCanKillRangedCount = 0
-		local hLaneCreepList = bot:GetNearbyLaneCreeps( nCastRange, true )
-		for _, creep in pairs( hLaneCreepList )
+		for _, allyHero in pairs( hAllyList )
 		do
-			if J.IsValid( creep )
-				and not creep:HasModifier( "modifier_fountain_glyph" )
-				--and not J.IsOtherAllysTarget( creep )
+			if allyHero ~= bot
+				and J.IsValidHero( allyHero )
+				and not allyHero:IsIllusion()
+				and J.IsCore( allyHero )
+				and J.IsRetreating( allyHero )
+				and allyHero:WasRecentlyDamagedByAnyHero( 3.0 )
 			then
-				local lastHitDamage = nDamage
-				if J.IsItemAvailable( "item_quelling_blade" ) then lastHitDamage = lastHitDamage + 12 end
-				
-				if J.WillKillTarget( creep, lastHitDamage, nDamageType, nCastPoint )
-				then
-					if J.IsKeyWordUnit( 'ranged', creep )
+				for _, npcEnemy in pairs( nInRangeEnemyList )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.IsInRange( allyHero, npcEnemy, 500 )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+						and not npcEnemy:IsDisarmed()
 					then
-						nCanKillRangedCount = nCanKillRangedCount + 1
+						hCastTarget = npcEnemy
+						sCastMotive = 'E-掩护队友'..J.Chat.GetNormName( hCastTarget )
+						return BOT_ACTION_DESIRE_HIGH, sCastMotive
 					end
-
-					if J.IsKeyWordUnit( 'melee', creep )
-					then
-						nCanKillMeleeCount = nCanKillMeleeCount + 1
-					end
-
 				end
 			end
 		end
+	end
 
-		if nCanKillMeleeCount + nCanKillRangedCount >= 3
-		then
-			return BOT_ACTION_DESIRE_HIGH, 'E对线1'
-		end
 
-		if nCanKillRangedCount >= 1 and nCanKillMeleeCount >= 1
+	--对线期间消耗收兵
+	if J.IsLaning( bot )
+	then
+		local hLaneCreepList = bot:GetNearbyLaneCreeps( nCastRange, true )
+		if J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 )
 		then
-			return BOT_ACTION_DESIRE_HIGH, 'E对线2'
+			local nCanKillMeleeCount = 0
+			local nCanKillRangedCount = 0
+			for _, creep in pairs( hLaneCreepList )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					--and not J.IsOtherAllysTarget( creep )
+				then
+					local lastHitDamage = nDamage
+					if J.IsItemAvailable( "item_quelling_blade" ) then lastHitDamage = lastHitDamage + 12 end
+
+					if J.WillKillTarget( creep, lastHitDamage, nDamageType, nCastPoint )
+					then
+						if J.IsKeyWordUnit( 'ranged', creep )
+						then
+							nCanKillRangedCount = nCanKillRangedCount + 1
+						end
+
+						if J.IsKeyWordUnit( 'melee', creep )
+						then
+							nCanKillMeleeCount = nCanKillMeleeCount + 1
+						end
+
+					end
+				end
+			end
+
+			if nCanKillMeleeCount + nCanKillRangedCount >= 3
+			then
+				return BOT_ACTION_DESIRE_HIGH, 'E对线1'
+			end
+
+			if nCanKillRangedCount >= 1 and nCanKillMeleeCount >= 1
+			then
+				return BOT_ACTION_DESIRE_HIGH, 'E对线2'
+			end
 		end
 
 		if #hLaneCreepList == 0
@@ -727,15 +817,19 @@ function X.ConsiderE()
 	
 	
 	
-	--打野AOE
+	--打野AOE（含单个大野/远古野）
 	if J.IsFarming( bot )
 		and DotaTime() > 6 * 60
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
-		local creepList = bot:GetNearbyNeutralCreeps( nRadius )
+		local creepList = bot:GetNearbyNeutralCreeps( math.min( nRadius, 1600 ) )
 
-		if #creepList >= 2
+		if creepList ~= nil
 			and J.IsValid( botTarget )
+			and ( #creepList >= 2
+				or ( #creepList >= 1
+					and J.IsValid( creepList[1] )
+					and ( creepList[1]:IsAncientCreep() or creepList[1]:GetMaxHealth() >= 950 ) ) )
 		then
 			hCastTarget = botTarget
 			sCastMotive = 'E-打野AOE'..(#creepList)
@@ -867,6 +961,40 @@ function X.ConsiderR()
 		end		
 	end
 
+	--掩护撤退核心队友（防守毁灭）
+	if hAllyList ~= nil and nInBonusEnemyList ~= nil and #nInBonusEnemyList >= 2
+	then
+		for _, allyHero in pairs( hAllyList )
+		do
+			if allyHero ~= bot
+				and J.IsValidHero( allyHero )
+				and not allyHero:IsIllusion()
+				and J.IsCore( allyHero )
+				and J.IsRetreating( allyHero )
+				and J.GetHP( allyHero ) < 0.55
+				and allyHero:WasRecentlyDamagedByAnyHero( 3.0 )
+			then
+				local nAoeCount = 0
+				for _, npcEnemy in pairs( nInBonusEnemyList )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.IsInRange( allyHero, npcEnemy, 600 )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+					then
+						nAoeCount = nAoeCount + 1
+					end
+				end
+
+				if nAoeCount >= 2
+				then
+					sCastMotive = 'R-掩护队友'..nAoeCount
+					return BOT_ACTION_DESIRE_HIGH, sCastMotive
+				end
+			end
+		end
+	end
+
 	return BOT_ACTION_DESIRE_NONE
 
 
@@ -911,6 +1039,34 @@ function X.ConsiderDeadInTheWater()
 		end
 	end
 
+	--掩护撤退核心队友（拴住追击敌人）
+	if hAllyList ~= nil and nInRangeEnmyList ~= nil
+	then
+		for _, allyHero in pairs(hAllyList)
+		do
+			if allyHero ~= bot
+			and J.IsValidHero(allyHero)
+			and not allyHero:IsIllusion()
+			and J.IsCore(allyHero)
+			and J.IsRetreating(allyHero)
+			and allyHero:WasRecentlyDamagedByAnyHero(3.0)
+			then
+				for _, npcEnemy in pairs(nInRangeEnmyList)
+				do
+					if J.IsValidHero(npcEnemy)
+					and J.IsMoving(npcEnemy)
+					and J.IsInRange(allyHero, npcEnemy, 550)
+					and J.CanCastOnNonMagicImmune(npcEnemy)
+					and IsWithoutSpellShield(npcEnemy)
+					and not J.IsDisabled(npcEnemy)
+					then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy
+					end
+				end
+			end
+		end
+	end
+
 	local npcEnemy = nInRangeEnmyList[1]
 	if J.IsValidHero(npcEnemy)
 	and J.IsMoving(npcEnemy)
@@ -924,12 +1080,6 @@ function X.ConsiderDeadInTheWater()
 	end
 
 	return BOT_ACTION_DESIRE_NONE, nil
-end
-
-function IsWithoutSpellShield(npcEnemy)
-	return not npcEnemy:HasModifier("modifier_item_sphere_target")
-			and not npcEnemy:HasModifier("modifier_antimage_spell_shield")
-			and not npcEnemy:HasModifier("modifier_item_lotus_orb_active")
 end
 
 return X
