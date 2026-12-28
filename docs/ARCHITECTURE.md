@@ -31,9 +31,10 @@ Dota 2 is a freeform game: almost any hero can succeed in either a **Core** (`po
 
 ### Hard Rules (Permanent — Never Violate)
 
-1. **NEVER implement dynamic post-draft / post-populate hero-to-role auto-reordering.**
-   - Do **NOT** permute `Role.RoleAssignment` or `Role.HeroPositions` using `HeroPosWeights` to force traditional carries into `pos_1` and traditional supports into `pos_5` after heroes are populated/drafted.
-   - Although role-reordering produces an artificial winrate bump, it is explicitly banned as a **cheat-style shortcut** that sweeps broken per-hero Core/Support logic under the rug.
+1. **NEVER implement automatic hero-to-role reordering; keep human `!pos` pre-horn only.**
+   - **Preserve human `!pos` chat swap before creeps spawn** (`GAME_STATE_HERO_SELECTION` / `STRATEGY_TIME` / `PRE_GAME` while `DotaTime() < 0`) so human players can choose their desired position.
+   - **After creeps spawn (`DotaTime() >= 0` / horn)**: ALL role swapping is forbidden.
+   - **When a team has NO human players (all-bot team)**: ANY role swapping or automatic hero-to-role reordering (e.g., permuting `Role.RoleAssignment` / `Role.HeroPositions` using `HeroPosWeights` to force carries into `pos_1` and supports into `pos_5`) is **strictly and permanently forbidden at ALL phases**. Although it artificially inflates winrate, it is banned as a **cheat-style shortcut** that hides broken per-hero Core/Support logic.
 2. **Every hero bot (`BotLib/hero_*.lua`) MUST be able to carry BOTH Core (`pos_1`/`pos_2`/`pos_3`) and Support (`pos_4`/`pos_5`) roles:**
    - **No lazy cross-role item aliasing**: NEVER alias `sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']` or `['pos_5'] = ['pos_1']` when `pos_1` buys expensive greedy farming items (Battle Fury, Radiance, Manta, etc.) that stall completely on support income. Every hero needs viable low-income utility/sustain builds for `pos_4`/`pos_5` AND genuine scaling/farming builds for `pos_1`/`pos_2`/`pos_3`.
    - **Role-aware farming & combat ability usage**: Core builds (including spell-caster cores) MUST actively use their abilities/combos to last-hit in lane, shove waves, and clear neutral camps; Support builds (including traditional carry heroes) MUST use their control/sustain/utility spells proactively for allies and skirmishes.
