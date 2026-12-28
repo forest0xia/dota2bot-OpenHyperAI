@@ -25,6 +25,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						{1,2,1,3,1,6,2,2,2,1,6,3,3,3,6},--pos2
                         {2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos3
+                        {3,2,3,1,3,6,3,2,2,2,6,1,1,1,6},--support (pos4/5: max Infernal Blade + Scorched Earth!)
 }
 
 local nAbilityBuildList
@@ -34,6 +35,10 @@ if sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -92,9 +97,45 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_ancient_janggo",
+    "item_blink",--
+    "item_force_staff",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_lotus_orb",--
+    "item_shivas_guard",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_glimmer_cape",--
+    "item_blink",--
+    "item_mekansm",
+    "item_aghanims_shard",
+    "item_guardian_greaves",--
+    "item_pipe",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -111,6 +152,24 @@ X['sSellList'] = {
 
 	"item_travel_boots",
 	"item_phase_boots",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_pipe",
+	"item_blood_grenade",
+
+	"item_pipe",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
 
 }
 
@@ -275,10 +334,11 @@ function X.ConsiderDevour()
         --     end
         -- end
 
+        local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
         local nEnemyTowers = bot:GetNearbyTowers(1600, true)
         local nCreepTarget = X.GetRangedOrSiegeCreep(nCreeps, nMaxLevel)
 
-        if nCreepTarget ~= nil
+        if nCreepTarget ~= nil and not bSupYieldLane
         then
             if J.IsLaning(bot)
             and nEnemyTowers ~= nil
@@ -300,6 +360,7 @@ function X.ConsiderDevour()
             and not J.IsRoshan(creep)
             and not J.IsTormentor(creep)
             and (not creep:IsAncientCreep() or J.HasAghanimsShard(bot))
+            and (not bSupYieldLane or creep:GetTeam() == TEAM_NEUTRAL)
             then
                 table.insert(nValidCreeps, creep)
             end
@@ -308,6 +369,7 @@ function X.ConsiderDevour()
         for _, creep in pairs(nValidCreeps)
         do
             if J.IsInLaningPhase()
+            and not bSupYieldLane
             and creep:GetTeam() ~= bot:GetTeam()
             and creep:GetTeam() ~= TEAM_NEUTRAL
             and nEnemyTowers ~= nil
@@ -546,23 +608,41 @@ function X.ConsiderInfernalBlade()
 
     if J.IsLaning(bot)
 	then
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange + 75, true)
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-            and J.CanBeAttacked(creep)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-			and creep:GetHealth() <= nBurnDamage
-			then
-				local nCreepInRangeHero = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+        if J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)
+        then
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange + 75, true)
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                and creep:GetHealth() <= nBurnDamage
+                then
+                    local nCreepInRangeHero = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
 
-				if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
-                and GetUnitToUnitDistance(creep, nCreepInRangeHero[1]) < 500
-				then
-					return BOT_ACTION_DESIRE_HIGH, creep
-				end
-			end
-		end
+                    if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
+                    and GetUnitToUnitDistance(creep, nCreepInRangeHero[1]) < 500
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
+                end
+            end
+        elseif J.GetMP(bot) > 0.45 then
+            -- Support Doom lane harass on enemy heroes in melee range
+            for _, enemyHero in pairs(nEnemyHeroes) do
+                if J.IsValidHero(enemyHero)
+                and J.IsInRange(bot, enemyHero, nCastRange + 150)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                then
+                    local nEnemyTowers = enemyHero:GetNearbyTowers(700, false)
+                    if nEnemyTowers ~= nil and #nEnemyTowers == 0 then
+                        return BOT_ACTION_DESIRE_HIGH, enemyHero
+                    end
+                end
+            end
+        end
 	end
 
 	if J.IsDoingRoshan(bot)

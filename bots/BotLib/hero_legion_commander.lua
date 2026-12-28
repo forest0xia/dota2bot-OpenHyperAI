@@ -16,10 +16,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos3
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--core (pos1/2/3)
+						{2,1,2,1,2,6,2,1,1,3,6,3,3,3,6},--support (pos4/5: max Press the Attack dispel/heal!)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -56,9 +57,47 @@ sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_pavise",
+	"item_blink",--
+	"item_solar_crest",--
+	"item_glimmer_cape",--
+	"item_aghanims_shard",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",--
+	"item_force_staff",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_glimmer_cape",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_mekansm",
+	"item_guardian_greaves",--
+	"item_blink",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -75,6 +114,21 @@ X['sSellList'] = {
 
 	sCrimsonPipeHalberd,
 	"item_blade_mail",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
+	"item_force_staff",
+	"item_blood_grenade",
+
+	"item_blink",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
 
 }
 
@@ -300,6 +354,7 @@ function X.ConsiderQ()
 
 	--对线消耗或补刀
 	if J.IsLaning( bot )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		--对线消耗
 		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, 50, 450, 2 )
@@ -409,6 +464,8 @@ function X.ConsiderW()
 
 	
 	
+	local bSupport = not J.IsCore( bot )
+
 	for _, npcAlly in pairs( hAllyList )
 	do 
 		if J.IsValidHero( npcAlly )
@@ -416,39 +473,42 @@ function X.ConsiderW()
 			and not npcAlly:HasModifier( 'modifier_legion_commander_press_the_attack' )
 			and not npcAlly:IsMagicImmune()
 			and not npcAlly:IsInvulnerable()
+			and not npcAlly:IsIllusion()
 			and npcAlly:CanBeSeen()
 		then
 		
 		
-			--为加攻速
-			if not npcAlly:IsBot()
-				and npcAlly:GetLevel() >= 6
-				and npcAlly:GetAttackTarget() ~= nil
-				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= 120
-			then
-				hCastTarget = npcAlly
-				sCastMotive = 'W-加攻速:'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive	
-			end
-		
-			--为被控制队友解状态
+			--为被控制/沉默/缠绕的队友强驱散 (top priority for support & core LC!)
 			if J.IsDisabled( npcAlly )
+				or npcAlly:IsSilenced()
+				or npcAlly:IsRooted()
 			then
 				hCastTarget = npcAlly
 				sCastMotive = 'W-解状态:'..J.Chat.GetNormName( hCastTarget )
 				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive			
 			end
 
-			--为撤退中的队友加移速
+			--为撤退中的队友加移速与回血
 			if J.IsRetreating( npcAlly )
 				and J.IsRunning( npcAlly )
-				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= 300
+				and ( npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= ( bSupport and 150 or 300 ) )
 				and npcAlly:WasRecentlyDamagedByAnyHero( 5.0 )
-				and npcAlly:IsFacingLocation( GetAncient( GetTeam() ):GetLocation(), 30 )
+				and ( bSupport or npcAlly:IsFacingLocation( GetAncient( GetTeam() ):GetLocation(), 30 ) )
 			then
 				hCastTarget = npcAlly
 				sCastMotive = 'W-加移速:'..J.Chat.GetNormName( hCastTarget )
 				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			end
+
+			--为加攻速 (human ally or allied core when playing support)
+			if ( not npcAlly:IsBot() or ( bSupport and npcAlly ~= bot and J.IsCore( npcAlly ) ) )
+				and npcAlly:GetLevel() >= ( bSupport and 3 or 6 )
+				and npcAlly:GetAttackTarget() ~= nil
+				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= 120
+			then
+				hCastTarget = npcAlly
+				sCastMotive = 'W-加攻速:'..J.Chat.GetNormName( hCastTarget )
+				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive	
 			end
 			
 			--为准备打架的队友辅助
@@ -465,8 +525,9 @@ function X.ConsiderW()
 				end
 			end
 			
-			--为残血队友buff
-			if J.GetHP( npcAlly ) < 0.3
+			--为残血/对线消耗的队友回血续航
+			if J.GetHP( npcAlly ) < ( bSupport and 0.50 or 0.3 )
+				or ( bSupport and npcAlly ~= bot and J.IsCore( npcAlly ) and J.GetHP( npcAlly ) < 0.72 and nMP > 0.45 )
 			then
 				hCastTarget = npcAlly
 				sCastMotive = 'W-为队友回血:'..J.Chat.GetNormName( hCastTarget )

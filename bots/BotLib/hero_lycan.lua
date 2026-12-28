@@ -17,12 +17,14 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
                         {1,3,1,3,1,6,1,3,3,2,2,6,2,2,6},--pos1,2
 						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos3
+						{2,1,2,1,2,6,2,1,1,3,6,3,3,3,6},--support (pos4/5: max Howl + Wolves utility!)
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[1]
 if sRole == 'pos_1' then nAbilityBuildList = tAllAbilityBuildList[1] end
 if sRole == 'pos_2' then nAbilityBuildList = tAllAbilityBuildList[1] end
 if sRole == 'pos_3' then nAbilityBuildList = tAllAbilityBuildList[2] end
+if sRole == 'pos_4' or sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[3] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
 
@@ -98,9 +100,47 @@ sRoleItemsBuyList['pos_3'] = {
     "item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_vladmir",--
+    "item_ancient_janggo",
+    "item_pavise",
+    "item_solar_crest",--
+    "item_glimmer_cape",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_pipe",--
+    "item_lotus_orb",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_vladmir",--
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_aghanims_shard",
+    "item_mekansm",
+    "item_guardian_greaves",--
+    "item_pavise",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -122,6 +162,21 @@ X['sSellList'] = {
 
     "item_travel_boots",
     "item_power_treads",
+
+    "item_solar_crest",
+    "item_blood_grenade",
+
+    "item_pipe",
+    "item_blood_grenade",
+
+    "item_pipe",
+    "item_magic_wand",
+
+    "item_lotus_orb",
+    "item_blood_grenade",
+
+    "item_lotus_orb",
+    "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -218,7 +273,7 @@ function X.ConsiderSummonWolves()
 		end
 	end
 
-    if (J.IsPushing(bot) or J.IsDefending(bot) or J.IsLaning(bot))
+    if (J.IsPushing(bot) or J.IsDefending(bot) or (J.IsLaning(bot) and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))))
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(800, true)
 
@@ -316,6 +371,24 @@ function X.ConsiderHowl()
             if GetUnitToLocationDistance(bot, nTeamFightLocation) > 1600
             then
                 return BOT_ACTION_DESIRE_HIGH
+            end
+        end
+    end
+
+    -- Support Howl: reduce enemy armor & attack damage when an allied core is trading/fighting nearby
+    if not J.IsCore(bot) and J.GetMP(bot) > 0.35 then
+        local nInRangeAlly = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
+        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1 then
+            for _, allyHero in pairs(nInRangeAlly) do
+                if J.IsValidHero(allyHero)
+                and allyHero ~= bot
+                and not allyHero:IsIllusion()
+                and J.IsCore(allyHero)
+                and (J.IsGoingOnSomeone(allyHero) or allyHero:WasRecentlyDamagedByAnyHero(2.0))
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
             end
         end
     end

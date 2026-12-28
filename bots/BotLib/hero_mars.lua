@@ -17,10 +17,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-							{2,1,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos3
+							{2,1,1,2,1,6,1,2,2,3,6,3,3,3,6},--core (pos1/2/3)
+							{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--support (pos4/5: max Spear of Mars early!)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -75,18 +76,63 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_blink",--
+	"item_cyclone",
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",--
+	"item_lotus_orb",--
+	"item_wind_waker",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_glimmer_cape",--
+	"item_blink",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_mekansm",
+	"item_guardian_greaves",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_blink", "item_quelling_blade",
 	"item_cyclone", "item_bracer",
+	"item_desolator", "item_bottle",
+	"item_assault", "item_bracer",
+	"item_black_king_bar", "item_bracer",
 	"item_black_king_bar", "item_magic_wand",
 	"item_refresher", "item_soul_ring",
 	"item_travel_boots", "item_phase_boots",
+	"item_force_staff", "item_blood_grenade",
+	"item_lotus_orb", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
+	"item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -267,6 +313,7 @@ function X.ConsiderSpearOfMars()
 	end
 
 	if J.IsLaning(bot) and bot:GetLevel() < 6
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
 		for _, creep in pairs(nEnemyLaneCreeps) do
 			if  J.IsValid(creep)
@@ -442,6 +489,7 @@ function X.ConsiderGodsRebuke()
 
 	if  J.IsLaning(bot)
 	and J.GetMP(bot) > 0.33
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
 		local aveCreepHealth = 0

@@ -25,10 +25,11 @@ local tTalentTreeList = {
 
 
 local tAllAbilityBuildList = {
-							{2,1,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos1,3
+							{2,1,2,3,2,6,2,3,3,3,6,1,1,1,6},--core (pos1/2/3)
+							{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: max Wraithfire Blast stun!)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -82,9 +83,45 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_blink",--
+	"item_vladmir",--
+	"item_ancient_janggo",
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_force_staff",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_blink",--
+	"item_aghanims_shard",
+	"item_mekansm",
+	"item_guardian_greaves",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -93,6 +130,12 @@ X['sSellList'] = {
 	"item_black_king_bar", "item_bracer",
 	"item_black_king_bar", "item_magic_wand",
 	"item_overwhelming_blink", "item_armlet",
+	"item_travel_boots", "item_phase_boots",
+	"item_force_staff", "item_blood_grenade",
+	"item_lotus_orb", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
+	"item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_heavens_halberd", 'item_quelling_blade'} end
@@ -293,6 +336,29 @@ function X.ConsiderQ()
 		end
 	end
 
+	--辅助保护被追击的队友 (peel enemy diving an injured ally)
+	if not J.IsCore( bot ) then
+		for _, npcAlly in pairs( allyList ) do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and not npcAlly:IsIllusion()
+				and ( J.IsRetreating( npcAlly ) or J.GetHP( npcAlly ) < 0.50 )
+				and npcAlly:WasRecentlyDamagedByAnyHero( 2.5 )
+			then
+				for _, npcEnemy in pairs( nEnemysHerosInRange ) do
+					if J.IsValidHero( npcEnemy )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and J.CanCastOnTargetAdvanced( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+						and J.IsInRange( npcAlly, npcEnemy, 550 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy
+					end
+				end
+			end
+		end
+	end
+
 	--撤退时保护自己
 	if J.IsRetreating( bot )
 	then
@@ -422,10 +488,11 @@ function X.ConsiderW()
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	--buff叠满了靠近兵线的时候
+	--buff叠满了靠近兵线的时候 (support WK yields lane creeps while allied core is nearby during laning)
 	if ( nStack >= maxStack or ( nStack >= math.max( 3, math.floor( maxStack * 0.75 ) ) and talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained() ) )
 		and nLV >= 4
-		and ( X.IsNearLaneFront( bot ) or J.IsFarming( bot ) )
+		and ( ( X.IsNearLaneFront( bot ) and not ( J.IsLaning( bot ) and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) ) )
+			or J.IsFarming( bot ) )
 	then
 		return BOT_ACTION_DESIRE_HIGH
 	end

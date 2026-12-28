@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,2,3,6,3,3,2,2,1,6,1,1,6},--pos2
+						{1,3,2,2,3,6,3,3,2,2,1,6,1,1,6},--core (pos1/2/3)
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: max Inner Fire AoE disarm/knockback!)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -57,15 +58,86 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
-
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
-
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_pavise",
+	"item_glimmer_cape",--
+	"item_solar_crest",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",--
+	"item_heavens_halberd",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_aghanims_shard",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",--
+	"item_pipe",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-X['sSellList'] = {}
+X['sSellList'] = {
+	"item_black_king_bar",
+	"item_gauntlets",
+
+	"item_hurricane_pike",
+	"item_gauntlets",
+
+	"item_satanic",
+	"item_gauntlets",
+
+	"item_travel_boots",
+	"item_boots",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_heavens_halberd",
+	"item_blood_grenade",
+
+	"item_heavens_halberd",
+	"item_magic_wand",
+
+	"item_pipe",
+	"item_blood_grenade",
+
+	"item_pipe",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+}
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_huskar' }, {} end
 
@@ -306,8 +378,31 @@ function X.ConsiderQ()
 
 	
 
+	--辅助保护队友 (disarm/knockback enemy diving an injured ally)
+	if not J.IsCore( bot ) then
+		for _, npcAlly in pairs( hAllyList ) do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and not npcAlly:IsIllusion()
+				and ( J.IsRetreating( npcAlly ) or J.GetHP( npcAlly ) < 0.50 )
+				and npcAlly:WasRecentlyDamagedByAnyHero( 2.5 )
+			then
+				for _, npcEnemy in pairs( nInRangeEnemyList ) do
+					if J.IsValidHero( npcEnemy )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+						and J.IsInRange( npcAlly, npcEnemy, 500 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, "Q保护队友:"..J.Chat.GetNormName( npcEnemy )
+					end
+				end
+			end
+		end
+	end
+
 	--对线
 	if J.IsLaning( bot )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local nLaneCreepList = bot:GetNearbyLaneCreeps( nRadius, true )
 		local nCanKillCount = 0
@@ -470,6 +565,7 @@ function X.ConsiderW()
 		--补刀
 		if J.IsWithoutTarget( bot )
 			and not J.IsAttacking( bot )
+			and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 		then
 			local nLaneCreepList = bot:GetNearbyLaneCreeps( 666, true )
 			for _, creep in pairs( nLaneCreepList )

@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-	{2,3,1,3,3,6,3,2,2,2,6,1,1,1,6},--pos3
+	{2,3,1,3,3,6,3,2,2,2,6,1,1,1,6},--core (pos1/2/3)
+	{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--support (pos4/5: max Battle Hunger + Berserker's Call!)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -65,9 +66,46 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_blink",--
+	"item_urn_of_shadows",
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_spirit_vessel",--
+	"item_ancient_janggo",
+	"item_boots_of_bearing",--
+	"item_lotus_orb",--
+	"item_shivas_guard",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_glimmer_cape",--
+	"item_blink",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_mekansm",
+	"item_guardian_greaves",--
+	"item_pipe",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
@@ -87,6 +125,21 @@ X['sSellList'] = {
 
 	"item_travel_boots",
 	"item_phase_boots",
+
+	"item_force_staff",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_pipe",
+	"item_blood_grenade",
+
+	"item_pipe",
+	"item_magic_wand",
 }
 
 
@@ -267,8 +320,33 @@ function X.ConsiderQ()
 	
 
 
+	--辅助保护被追击的队友 (peel enemy diving an injured ally)
+	if not J.IsCore( bot ) then
+		for _, npcAlly in pairs( hAllyList ) do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and not npcAlly:IsIllusion()
+				and ( J.IsRetreating( npcAlly ) or J.GetHP( npcAlly ) < 0.45 )
+				and npcAlly:WasRecentlyDamagedByAnyHero( 2.5 )
+			then
+				for _, npcEnemy in pairs( nInRangeEnemyList ) do
+					if J.IsValidHero( npcEnemy )
+						and J.CanCastOnMagicImmune( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+						and J.IsInRange( npcAlly, npcEnemy, 450 )
+					then
+						hCastTarget = npcEnemy
+						sCastMotive = 'Q-保护队友'..J.Chat.GetNormName( hCastTarget )
+						return BOT_ACTION_DESIRE_HIGH, sCastMotive
+					end
+				end
+			end
+		end
+	end
+
 	--带线时嘲讽小兵攻击自己
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and not ( J.IsLaning( bot ) and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		and J.IsAllowedToSpam( bot, nManaCost )
 		and bot:GetAttackTarget() ~= nil
 		and DotaTime() > 6 * 60
@@ -410,8 +488,8 @@ function X.ConsiderW()
 	end
 	
 	
-	--对线期间消耗
-	if J.IsLaning( bot ) and nMP > 0.5
+	--对线期间消耗 (Battle Hunger only targets enemy heroes; support Axe zones more actively)
+	if J.IsLaning( bot ) and ( nMP > 0.5 or ( not J.IsCore( bot ) and nMP > 0.35 ) )
 	then
 		for _, npcEnemy in pairs( nInRangeEnemyList )
 		do 

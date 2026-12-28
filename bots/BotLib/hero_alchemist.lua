@@ -19,10 +19,11 @@ local tTalentTreeList = {
 
 -- Max Acid Spray (Q) by Lv7 for wave/double-camp farm & -armor physical amp, paired with Unstable Concoction (W)
 local tAllAbilityBuildList = {
-						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos1/2/3
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--core (pos1/2/3)
+						{2,1,2,1,2,6,2,1,1,3,6,3,3,3,6},--support (pos4/5: max Unstable Concoction + Acid Spray!)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -46,8 +47,48 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_pavise",
+	"item_blink",--
+	"item_solar_crest",--
+	"item_glimmer_cape",--
+	"item_aghanims_shard",
+	"item_ancient_janggo",
+	"item_boots_of_bearing",--
+	"item_pipe",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_pavise",
+	"item_glimmer_cape",--
+	"item_solar_crest",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_mekansm",
+	"item_guardian_greaves",--
+	"item_pipe",--
+	"item_lotus_orb",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -102,6 +143,21 @@ X['sSellList'] = {
 
 	"item_travel_boots_2",
 	"item_phase_boots",
+
+	"item_glimmer_cape",
+	"item_blood_grenade",
+
+	"item_pipe",
+	"item_blood_grenade",
+
+	"item_pipe",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -126,6 +182,8 @@ X['bDeafaultItem'] = false
 --      to allies & self (4200g/5800g refund for allies who already own Aghs!).
 -- ----------------------------------------------------------------------------
 function X.GetDynamicBuyList(hBot, enemyProfile, _baseList)
+	if not J.IsCore(hBot) then return _baseList end
+
 	local p = enemyProfile or {
 		hardDisableScore = 2.0,
 		magicBurstCount = 1,
@@ -665,14 +723,42 @@ function X.ConsiderAcidSpray()
 
 	if J.IsLaning(bot)
 	then
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(750, true)
-		local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+		local bCore = J.IsCore(bot)
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
 
-		if J.GetMP(bot) > 0.55
-		and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-		and nLocationAoE.count >= 3
-		then
-			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+		if not bSupYieldLane then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(750, true)
+			local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+
+			if J.GetMP(bot) > 0.55
+			and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+			and nLocationAoE.count >= 3
+			then
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+			end
+		elseif J.GetMP(bot) > 0.45 then
+			-- Support lane zoning: drop Acid Spray on enemy hero away from friendly core's low-HP creeps
+			local nLaneEnemies = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+			for _, enemyHero in pairs(nLaneEnemies) do
+				if J.IsValidHero(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and J.IsInRange(bot, enemyHero, nCastRange - 50)
+				then
+					local nLowCreepsNear = 0
+					local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+					for _, creep in pairs(nEnemyLaneCreeps) do
+						if J.IsValid(creep)
+						and GetUnitToUnitDistance(enemyHero, creep) <= nRadius
+						and J.GetHP(creep) < 0.45
+						then
+							nLowCreepsNear = nLowCreepsNear + 1
+						end
+					end
+					if nLowCreepsNear == 0 then
+						return BOT_ACTION_DESIRE_MODERATE, enemyHero:GetLocation()
+					end
+				end
+			end
 		end
 	end
 
@@ -784,6 +870,31 @@ function X.ConsiderUnstableConcoction()
 				or (J.GetHP(bot) < 0.6 and bot:WasRecentlyDamagedByAnyHero(2.2)))
 			then
 				return BOT_ACTION_DESIRE_HIGH
+			end
+		end
+	end
+
+	if not J.IsCore(bot) then
+		-- Support peel & setup: brew concoction to protect a retreating/damaged ally or zone enemy diving a core
+		local nInRangeAlly = J.GetNearbyHeroes(bot, 1000, false, BOT_MODE_NONE)
+		for _, allyHero in pairs(nInRangeAlly) do
+			if J.IsValidHero(allyHero)
+			and allyHero ~= bot
+			and not allyHero:IsIllusion()
+			and (J.IsRetreating(allyHero) or J.GetHP(allyHero) < 0.55)
+			and allyHero:WasRecentlyDamagedByAnyHero(2.5)
+			then
+				for _, enemyHero in pairs(nEnemyHeroes) do
+					if J.IsValidHero(enemyHero)
+					and J.CanCastOnNonMagicImmune(enemyHero)
+					and not J.IsSuspiciousIllusion(enemyHero)
+					and not J.IsDisabled(enemyHero)
+					and J.IsInRange(bot, enemyHero, nCastRange - 125)
+					and J.IsInRange(allyHero, enemyHero, 700)
+					then
+						return BOT_ACTION_DESIRE_HIGH
+					end
+				end
 			end
 		end
 	end
@@ -1036,6 +1147,14 @@ function X.ConsiderBerserkPotion()
 				then
 					return BOT_ACTION_DESIRE_HIGH, allyHero
 				end
+			end
+
+			if not J.IsCore(bot)
+			and allyHero ~= bot
+			and J.GetHP(allyHero) < 0.55
+			and allyHero:WasRecentlyDamagedByAnyHero(3.0)
+			then
+				return BOT_ACTION_DESIRE_HIGH, allyHero
 			end
 		end
 	end

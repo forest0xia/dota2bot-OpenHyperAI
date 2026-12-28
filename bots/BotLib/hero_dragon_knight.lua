@@ -34,6 +34,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 	{1,2,1,3,3,6,3,3,1,1,6,2,2,2,6},--pos2
 	{1,2,3,3,3,6,3,1,1,1,6,2,2,2,6},--pos3
+	{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--support (pos4/5: max Dragon Tail stun early!)
 }
 
 local nAbilityBuildList
@@ -43,6 +44,10 @@ if sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -99,9 +104,45 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_2']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_blink",--
+	"item_ancient_janggo",
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_lotus_orb",--
+	"item_pipe",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_glimmer_cape",--
+	"item_blink",--
+	"item_mekansm",
+	"item_aghanims_shard",
+	"item_guardian_greaves",--
+	"item_force_staff",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
@@ -137,6 +178,12 @@ X['sSellList'] = {
 	"item_crimson_guard", "item_bracer",
 	"item_satanic", "item_armlet",
 	"item_travel_boots", "item_power_treads",
+	"item_lotus_orb", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
+	"item_pipe", "item_blood_grenade",
+	"item_pipe", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
+	"item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -395,7 +442,9 @@ function X.ConsiderBreatheFire()
         end
 	end
 
-	if J.IsLaning(bot) and J.IsInLaningPhase() and fManaAfter > fManaThreshold2 then
+	if J.IsLaning(bot) and J.IsInLaningPhase() and fManaAfter > fManaThreshold2
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+	then
 		for _, creep in ipairs(nEnemyCreeps) do
 			if  J.IsValid(creep)
 			and J.CanBeAttacked(creep)
@@ -442,7 +491,9 @@ function X.ConsiderBreatheFire()
 		end
 	end
 
-	if fManaAfter > fManaThreshold2 and not J.IsLateGame() and bAttacking and not bInDragonForm then
+	if fManaAfter > fManaThreshold2 and not J.IsLateGame() and bAttacking and not bInDragonForm
+	and not (J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
+	then
 		for _, creep in ipairs(nEnemyCreeps) do
 			if J.IsValid(creep)
 			and J.CanBeAttacked(creep)
@@ -597,6 +648,30 @@ function X.ConsiderDragonTail()
 				or botHP < 0.5
 				then
 					return BOT_ACTION_DESIRE_HIGH, enemyHero
+				end
+			end
+		end
+	end
+
+	-- Support peel: stun enemy hero chasing/attacking an injured ally
+	if not J.IsCore(bot) then
+		for _, allyHero in pairs(nAllyHeroes) do
+			if J.IsValidHero(allyHero)
+			and allyHero ~= bot
+			and not allyHero:IsIllusion()
+			and (J.IsRetreating(allyHero) or J.GetHP(allyHero) < 0.50)
+			and allyHero:WasRecentlyDamagedByAnyHero(2.5)
+			then
+				for _, enemyHero in pairs(nEnemyHeroes) do
+					if J.IsValidHero(enemyHero)
+					and J.IsInRange(bot, enemyHero, nCastRange + 250)
+					and J.IsInRange(allyHero, enemyHero, 550)
+					and J.CanCastOnNonMagicImmune(enemyHero)
+					and J.CanCastOnTargetAdvanced(enemyHero)
+					and not J.IsDisabled(enemyHero)
+					then
+						return BOT_ACTION_DESIRE_HIGH, enemyHero
+					end
 				end
 			end
 		end
