@@ -197,8 +197,17 @@ X['sSellList'] = {
 	"item_black_king_bar",
 	"item_magic_wand",
 
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_force_staff",
+	"item_blood_grenade",
+
 	"item_force_staff",
 	"item_orb_of_frost",
+
+	"item_boots_of_bearing",
+	"item_blood_grenade",
 
 	"item_cyclone",
 	"item_magic_wand",
@@ -486,18 +495,21 @@ function X.ConsiderQ()
 	end
 
 
-	--对线期间补刀远程兵
-	if ( bot:GetActiveMode() == BOT_MODE_LANING or ( nLV <= 7 and #hAllyList <= 2 ) )
+	--对线期间补刀远程/攻城/旗手兵 (Pos 4/5 supports yield lane creeps when an allied core is nearby)
+	local bSupYieldLane = J.IsLaning( bot ) and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 )
+	if ( J.IsLaning( bot ) or ( nLV <= 7 and #hAllyList <= 2 and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) ) ) )
+		and not bSupYieldLane
 		and not bot:IsInvisible()
 		and bot:GetMana() >= 150
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 300, true )
-		local keyWord = "ranged"
 		for _, creep in pairs( nLaneCreeps )
 		do
 			if J.IsValid( creep )
 				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and J.IsKeyWordUnit( keyWord, creep )
+				and ( J.IsKeyWordUnit( "ranged", creep )
+					or J.IsKeyWordUnit( "siege", creep )
+					or J.IsKeyWordUnit( "flagbearer", creep ) )
 				and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint + GetUnitToUnitDistance( bot, creep )/1100 )
 				and GetUnitToUnitDistance( creep, bot ) > 300
 			then
