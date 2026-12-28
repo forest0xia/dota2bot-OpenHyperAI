@@ -28,6 +28,50 @@ local sCrimsonPipeLotus = sUtility[RandomInt(1, #sUtility)]
 
 local sRoleItemsBuyList = {}
 
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_quelling_blade",
+    "item_bracer",
+    "item_magic_wand",
+
+    "item_phase_boots",
+    "item_blade_mail",
+    "item_blink",
+    "item_radiance",--
+    "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_heart",--
+    "item_overwhelming_blink",--
+    "item_assault",--
+    "item_travel_boots",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_travel_boots_2",--
+}
+
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_quelling_blade",
+    "item_bracer",
+    "item_magic_wand",
+
+    "item_phase_boots",
+    "item_blade_mail",
+    "item_blink",
+    "item_sange_and_yasha",--
+    "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_heart",--
+    "item_overwhelming_blink",--
+    "item_shivas_guard",--
+    "item_travel_boots",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_travel_boots_2",--
+}
+
 sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
@@ -36,21 +80,19 @@ sRoleItemsBuyList['pos_3'] = {
     "item_magic_wand",
 
     "item_phase_boots",
+    "item_vanguard",
     "item_blink",
-    sCrimsonPipeLotus,
+    sCrimsonPipeLotus,--
     "item_black_king_bar",--
     "item_aghanims_shard",
     "item_heart",--
     "item_shivas_guard",--
     "item_overwhelming_blink",--
-    "item_travel_boots_2",--
+    "item_travel_boots",
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_travel_boots_2",--
 }
-
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
     "item_tango",
@@ -95,7 +137,19 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-    "item_blink",
+    "item_radiance",
+    "item_quelling_blade",
+
+    "item_sange_and_yasha",
+    "item_quelling_blade",
+
+    "item_crimson_guard",
+    "item_quelling_blade",
+
+    "item_pipe",
+    "item_quelling_blade",
+
+    "item_lotus_orb",
     "item_quelling_blade",
 
     "item_black_king_bar",
@@ -103,6 +157,21 @@ X['sSellList'] = {
 
     "item_heart",
     "item_magic_wand",
+
+    "item_heart",
+    "item_vanguard",
+
+    "item_shivas_guard",
+    "item_vanguard",
+
+    "item_assault",
+    "item_blade_mail",
+
+    "item_shivas_guard",
+    "item_blade_mail",
+
+    "item_travel_boots",
+    "item_phase_boots",
 
     "item_travel_boots_2",
     "item_phase_boots",
@@ -205,6 +274,15 @@ function X.ConsiderHoofStomp()
 
 	local nRadius = HoofStomp:GetSpecialValueInt('radius')
 	local nDamage = HoofStomp:GetSpecialValueInt('stomp_damage')
+    local nManaCost = HoofStomp:GetManaCost()
+    local fManaAfter = J.GetManaAfter(nManaCost)
+    local bHasEnoughManaForStampede = true
+    if (Stampede ~= nil and not Stampede:IsNull() and Stampede:IsTrained())
+    and J.CanCastAbility(Stampede)
+    and bot:GetMana() - nManaCost <= Stampede:GetManaCost()
+    then
+        bHasEnoughManaForStampede = false
+    end
     local botTarget = J.GetProperTarget(bot)
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
@@ -235,25 +313,19 @@ function X.ConsiderHoofStomp()
 	then
 		if J.IsValidTarget(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius - 100)
+        and J.IsInRange(bot, botTarget, nRadius - 35)
         and not J.IsSuspiciousIllusion(botTarget)
         and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+            local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+            local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
-                if (Stampede ~= nil and not Stampede:IsNull() and Stampede:IsTrained())
-                and J.CanCastAbility(Stampede)
+                if bHasEnoughManaForStampede
                 then
-                    if bot:GetMana() - HoofStomp:GetManaCost() > Stampede:GetManaCost()
-                    then
-                        return BOT_ACTION_DESIRE_HIGH
-                    end
-                else
                     return BOT_ACTION_DESIRE_HIGH
                 end
             end
@@ -274,7 +346,7 @@ function X.ConsiderHoofStomp()
         and not J.IsDisabled(nInRangeEnemy[1])
         and not nInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
         then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1200, false, BOT_MODE_NONE)
+            local nTargetInRangeAlly = J.GetEnemiesNearLoc(nInRangeEnemy[1]:GetLocation(), 1200)
 
             if nTargetInRangeAlly ~= nil
             and ((#nTargetInRangeAlly > #nInRangeAlly)
@@ -282,6 +354,40 @@ function X.ConsiderHoofStomp()
             then
 		        return BOT_ACTION_DESIRE_HIGH
             end
+        end
+    end
+
+    if (J.IsPushing(bot) or J.IsDefending(bot))
+    and bHasEnoughManaForStampede
+    and fManaAfter > 0.35
+    and J.IsAttacking(bot)
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
+    if J.IsFarming(bot)
+    and bHasEnoughManaForStampede
+    and fManaAfter > 0.30
+    and J.IsAttacking(bot)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+        if nNeutralCreeps ~= nil
+        and (#nNeutralCreeps >= 2 or (#nNeutralCreeps >= 1 and nNeutralCreeps[1]:IsAncientCreep()))
+        and J.CanBeAttacked(nNeutralCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH
         end
     end
 
@@ -321,6 +427,7 @@ function X.ConsiderDoubleEdge()
     local nAttackRange = bot:GetAttackRange()
     local nStrengthDamageMul = DoubleEdge:GetSpecialValueInt("strength_damage") / 100
 	local nDamage = DoubleEdge:GetSpecialValueInt("edge_damage") + (nStrength * nStrengthDamageMul)
+    local nSelfDamage = bot:GetActualIncomingDamage(nDamage, DAMAGE_TYPE_MAGICAL)
 	local botTarget = J.GetProperTarget(bot)
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange + nAttackRange, true, BOT_MODE_NONE)
@@ -335,7 +442,7 @@ function X.ConsiderDoubleEdge()
         and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
-        and bot:GetHealth() > nDamage * 1.2
+        and bot:GetHealth() > nSelfDamage * 1.2
         then
             return BOT_ACTION_DESIRE_HIGH, enemyHero
         end
@@ -352,10 +459,10 @@ function X.ConsiderDoubleEdge()
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
-        and bot:GetHealth() > nDamage * 1.5
+        and bot:GetHealth() > nSelfDamage * 1.5
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+            local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+            local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
@@ -372,8 +479,8 @@ function X.ConsiderDoubleEdge()
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
         and J.CanBeAttacked(nEnemyLaneCreeps[1])
         and J.IsAttacking(bot)
-        and bot:GetHealth() > nDamage * 1.5
-        and (bot:GetHealth() - nDamage) / bot:GetMaxHealth() > 0.5
+        and bot:GetHealth() > nSelfDamage * 1.5
+        and (bot:GetHealth() - nSelfDamage) / bot:GetMaxHealth() > 0.5
         and J.GetHP(nEnemyLaneCreeps[1]) > 0.33
         then
             return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]
@@ -384,8 +491,8 @@ function X.ConsiderDoubleEdge()
     then
         if J.IsAttacking(bot)
         and J.GetHP(bot) > 0.3
-        and bot:GetHealth() > nDamage * 1.5
-        and (bot:GetHealth() - nDamage) / bot:GetMaxHealth() > 0.3
+        and bot:GetHealth() > nSelfDamage * 1.5
+        and (bot:GetHealth() - nSelfDamage) / bot:GetMaxHealth() > 0.3
         then
             local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange * 2)
             if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
@@ -411,22 +518,33 @@ function X.ConsiderDoubleEdge()
             local canKill = 0
             local creepList = {}
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange * 2, true)
+            local bSafeSelfHP = J.GetHP(bot) > 0.3
+                and bot:GetHealth() > nSelfDamage * 1.5
+                and (bot:GetHealth() - nSelfDamage) / bot:GetMaxHealth() > 0.3
 
             for _, creep in pairs(nEnemyLaneCreeps)
             do
                 if J.IsValid(creep)
-                and creep:GetHealth() <= nDamage
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
                 then
+                    if bSafeSelfHP
+                    and (J.IsKeyWordUnit('ranged', creep)
+                        or J.IsKeyWordUnit('flagbearer', creep)
+                        or J.IsKeyWordUnit('siege', creep))
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
+
                     canKill = canKill + 1
                     table.insert(creepList, creep)
                 end
             end
 
             if canKill >= 2
+            and bSafeSelfHP
             and J.CanBeAttacked(creepList[1])
-            and J.GetHP(bot) > 0.3
-            and bot:GetHealth() > nDamage * 1.5
-            and (bot:GetHealth() - nDamage) / bot:GetMaxHealth() > 0.3
             then
                 return BOT_ACTION_DESIRE_HIGH, creepList[1]
             end
@@ -437,7 +555,7 @@ function X.ConsiderDoubleEdge()
         and J.IsValidTarget(nInRangeEnemy[1])
         and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-        and (bot:GetHealth() - nDamage) / bot:GetMaxHealth() > 0.65
+        and (bot:GetHealth() - nSelfDamage) / bot:GetMaxHealth() > 0.65
         then
             return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
         end
@@ -449,7 +567,7 @@ function X.ConsiderDoubleEdge()
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange * 2)
         and J.IsAttacking(bot)
-        and bot:GetHealth() > nDamage * 1.5
+        and bot:GetHealth() > nSelfDamage * 1.5
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
@@ -460,8 +578,8 @@ function X.ConsiderDoubleEdge()
         if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange * 2)
         and J.IsAttacking(bot)
-        and bot:GetHealth() > nDamage * 1.5
-        and (bot:GetHealth() - nDamage) / bot:GetMaxHealth() > 0.45
+        and bot:GetHealth() > nSelfDamage * 1.5
+        and (bot:GetHealth() - nSelfDamage) / bot:GetMaxHealth() > 0.45
         then
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
@@ -505,7 +623,7 @@ function X.ConsiderStampede()
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         and not J.IsDisabled(nInRangeEnemy[1])
         then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1200, false, BOT_MODE_NONE)
+            local nTargetInRangeAlly = J.GetEnemiesNearLoc(nInRangeEnemy[1]:GetLocation(), 1200)
 
             if nTargetInRangeAlly ~= nil
             and #nTargetInRangeAlly > #nInRangeAlly
@@ -575,7 +693,7 @@ function X.ConsiderWorkHorse()
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         and not J.IsDisabled(nInRangeEnemy[1])
         then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1200, false, BOT_MODE_NONE)
+            local nTargetInRangeAlly = J.GetEnemiesNearLoc(nInRangeEnemy[1]:GetLocation(), 1200)
 
             if nTargetInRangeAlly ~= nil
             and #nTargetInRangeAlly > #nInRangeAlly
