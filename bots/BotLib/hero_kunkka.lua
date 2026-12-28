@@ -23,17 +23,24 @@ local tTalentTreeList = {
 							['t15'] = {0, 10},
 							['t10'] = {0, 10},
 						},
-						{--pos3
+						{--pos1,3
 							['t25'] = {0, 10},
 							['t20'] = {0, 10},
 							['t15'] = {0, 10},
 							['t10'] = {0, 10},
 						},
+						{--pos4,5
+							['t25'] = {10, 0},
+							['t20'] = {10, 0},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
+						},
 }
 
 local tAllAbilityBuildList = {
 						{2,1,2,3,2,6,2,3,3,3,1,6,1,1,6},--pos2
-						{2,1,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos3
+						{2,1,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos1,3
+						{1,3,1,3,1,6,1,3,3,2,6,2,2,2,6},--pos4,5
 }
 
 local nAbilityBuildList
@@ -43,6 +50,10 @@ if sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[3])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -417,7 +428,7 @@ function X.ConsiderCombo1()
 		or not J.CanCastAbility(abilityE)
 		or not J.CanCastAbility(abilityR)
 	then
-		return BOT_ACTION_DESIRE_NONE, nil
+		return BOT_ACTION_DESIRE_NONE, nil, nil
 	end
 
 	local CurrMana = bot:GetMana()
@@ -425,14 +436,14 @@ function X.ConsiderCombo1()
 	local ComboMana = abilityQ:GetManaCost() + abilityE:GetManaCost() + abilityR:GetManaCost()
 
 	if ComboMana > CurrMana then
-		return BOT_ACTION_DESIRE_NONE, nil
+		return BOT_ACTION_DESIRE_NONE, nil, nil
 	end
 
 	local nCastRange = abilityE:GetCastRange() + 38
 
 	if J.IsGoingOnSomeone( bot )
 	then
-		local npcTarget = bot:GetTarget()
+		local npcTarget = J.GetProperTarget( bot )
 		if ( J.IsValidHero( npcTarget )
 			and J.CanCastOnNonMagicImmune( npcTarget )
 			and GetUnitToUnitDistance( npcTarget, bot ) > nCastRange/2
@@ -442,7 +453,7 @@ function X.ConsiderCombo1()
 		end
 	end
 
-	return BOT_ACTION_DESIRE_NONE, nil
+	return BOT_ACTION_DESIRE_NONE, nil, nil
 end
 
 
@@ -466,7 +477,7 @@ function X.ConsiderCombo2()
 
 	if J.IsGoingOnSomeone( bot )
 	then
-		local npcTarget = bot:GetTarget()
+		local npcTarget = J.GetProperTarget( bot )
 		if ( J.IsValidHero( npcTarget )
 			and J.CanCastOnNonMagicImmune( npcTarget )
 			and GetUnitToUnitDistance( npcTarget, bot ) < nCastRange )
@@ -512,7 +523,7 @@ function X.ConsiderCombo3()
 
 	if J.IsGoingOnSomeone( bot )
 	then
-		local npcTarget = bot:GetTarget()
+		local npcTarget = J.GetProperTarget( bot )
 		if ( J.IsValidHero( npcTarget )
 			and J.CanCastOnNonMagicImmune( npcTarget )
 			and GetUnitToUnitDistance( npcTarget, bot ) < nCastRange )
@@ -572,6 +583,12 @@ function X.ConsiderQ()
 	local nCastRange = J.GetProperCastRange(false, bot, abilityQ:GetCastRange())
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nDelay = abilityQ:GetSpecialValueFloat( "delay" )
+	local nRadius = abilityQ:GetSpecialValueInt( "radius" )
+	if nRadius == nil or nRadius <= 0 then nRadius = 225 end
+	local nManaCost = abilityQ:GetManaCost()
+	local nDamage = abilityQ:GetSpecialValueInt( "torrent_damage" )
+	if nDamage == nil or nDamage <= 0 then nDamage = abilityQ:GetAbilityDamage() end
+	local nCreepRange = math.min( nCastRange, 1600 )
 
 	if ( bot:GetActiveMode() == BOT_MODE_ROSHAN )
 	then
@@ -579,6 +596,144 @@ function X.ConsiderQ()
 		if ( J.IsRoshan( npcTarget ) and J.CanCastOnNonMagicImmune( npcTarget ) and J.IsInRange( npcTarget, bot, 600 ) )
 		then
 			return BOT_ACTION_DESIRE_LOW, npcTarget:GetLocation()
+		end
+	end
+
+	-- 保护撤退队友
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	local nChaserCandidates = J.GetNearbyHeroes( bot, nCreepRange, true, BOT_MODE_NONE )
+	for _, allyHero in pairs( nAllyHeroes )
+	do
+		if allyHero ~= bot
+			and J.IsValidHero( allyHero )
+			and not allyHero:IsIllusion()
+			and J.IsRetreating( allyHero )
+			and allyHero:WasRecentlyDamagedByAnyHero( 3.0 )
+		then
+			for _, npcEnemy in pairs( nChaserCandidates )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange )
+					and J.IsInRange( allyHero, npcEnemy, 600 )
+					and npcEnemy:IsFacingLocation( allyHero:GetLocation(), 45 )
+				then
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetExtrapolatedLocation( ( nDelay + nCastPoint ) * 0.68 )
+				end
+			end
+		end
+	end
+
+	-- 打钱 (信任 Desire 层授权: pos 1-5 均可清野/清线)
+	if J.IsFarming( bot ) and J.GetManaAfter( nManaCost ) > 0.35
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCreepRange )
+		if nNeutralCreeps ~= nil
+			and ( #nNeutralCreeps >= 3
+				or ( #nNeutralCreeps >= 2 and J.IsValid( nNeutralCreeps[1] ) and nNeutralCreeps[1]:IsAncientCreep() ) )
+		then
+			local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+			if nLocationAoE.count >= 2
+			then
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+			end
+			if J.IsValid( nNeutralCreeps[1] ) and J.CanBeAttacked( nNeutralCreeps[1] )
+			then
+				return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[1]:GetLocation()
+			end
+		end
+
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps( nCreepRange, true )
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+		then
+			local nAttackableCount = 0
+			for _, creep in pairs( nEnemyLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and J.CanBeAttacked( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+				then
+					nAttackableCount = nAttackableCount + 1
+				end
+			end
+			if nAttackableCount >= 3
+			then
+				local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+				if nLocationAoE.count >= 3
+				then
+					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+				end
+			end
+		end
+	end
+
+	-- 推线 / 守线
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) ) and J.GetManaAfter( nManaCost ) > 0.4
+	then
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps( nCreepRange, true )
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
+		then
+			local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+			if nLocationAoE.count >= 4
+				and J.IsValid( nEnemyLaneCreeps[1] )
+				and J.CanBeAttacked( nEnemyLaneCreeps[1] )
+			then
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+			end
+		end
+	end
+
+	-- 对线补刀与消耗
+	if J.IsLaning( bot )
+	then
+		if ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
+			and J.GetManaAfter( nManaCost ) > 0.4
+		then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps( nCreepRange, true )
+			if nEnemyLaneCreeps ~= nil
+			then
+				local nEnemyHeroes = J.GetNearbyHeroes( bot, 1200, true, BOT_MODE_NONE )
+				for _, creep in pairs( nEnemyLaneCreeps )
+				do
+					if J.IsValid( creep )
+						and J.CanBeAttacked( creep )
+						and not creep:HasModifier( 'modifier_fountain_glyph' )
+						and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+						and nDamage > 0
+						and J.CanKillTarget( creep, nDamage, DAMAGE_TYPE_MAGICAL )
+						and ( #nEnemyHeroes >= 1 or GetUnitToUnitDistance( bot, creep ) > bot:GetAttackRange() + 150 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+					end
+				end
+
+				if #nEnemyLaneCreeps >= 3
+				then
+					local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+					if nLocationAoE.count >= 3
+						and J.IsValid( nEnemyLaneCreeps[1] )
+						and J.CanBeAttacked( nEnemyLaneCreeps[1] )
+					then
+						return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+					end
+				end
+			end
+		end
+
+		if J.GetManaAfter( nManaCost ) > 0.5
+		then
+			local nEnemyHeroes = J.GetNearbyHeroes( bot, math.min( nCastRange, 1200 ), true, BOT_MODE_NONE )
+			for _, npcEnemy in pairs( nEnemyHeroes )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange )
+					and ( ( not J.IsRunning( npcEnemy ) and not J.IsMoving( npcEnemy ) )
+						or J.IsAttacking( npcEnemy ) )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetExtrapolatedLocation( ( nDelay + nCastPoint ) * 0.5 )
+				end
+			end
 		end
 	end
 
@@ -617,7 +772,7 @@ function X.ConsiderQ()
 
 	if J.IsGoingOnSomeone( bot )
 	then
-		local npcTarget = bot:GetTarget()
+		local npcTarget = J.GetProperTarget( bot )
 		if ( J.IsValidHero( npcTarget )
 			and not J.IsRunning( npcTarget )
 			and not J.IsMoving( npcTarget )
@@ -648,10 +803,37 @@ function X.ConsiderE()
 		local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE )
 		for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 		do
-			if bot:WasRecentlyDamagedByHero( npcEnemy, 1.0 )
+			if J.IsValidHero( npcEnemy )
+				and bot:WasRecentlyDamagedByHero( npcEnemy, 1.0 )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.IsInRange( bot, npcEnemy, nCastRange )
 			then
 				return BOT_ACTION_DESIRE_MODERATE, npcEnemy
+			end
+		end
+	end
+
+	-- 保护撤退队友
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	local nChaserCandidates = J.GetNearbyHeroes( bot, math.min( nCastRange, 1600 ), true, BOT_MODE_NONE )
+	for _, allyHero in pairs( nAllyHeroes )
+	do
+		if allyHero ~= bot
+			and J.IsValidHero( allyHero )
+			and not allyHero:IsIllusion()
+			and J.IsRetreating( allyHero )
+			and allyHero:WasRecentlyDamagedByAnyHero( 3.0 )
+		then
+			for _, npcEnemy in pairs( nChaserCandidates )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange )
+					and J.IsInRange( allyHero, npcEnemy, 600 )
+					and npcEnemy:IsFacingLocation( allyHero:GetLocation(), 45 )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy
+				end
 			end
 		end
 	end
@@ -760,13 +942,17 @@ function X.GetNearbyUnit( bot, npcTarget )
 
 	if bot:IsFacingLocation( npcTarget:GetLocation(), 39 )
 	then
-		local nCreeps = bot:GetNearbyCreeps( 240, true )
-		for _, creep in pairs( nCreeps )
-		do
-			if J.IsValid( creep )
-				and bot:IsFacingLocation( creep:GetLocation(), 38 )
-			then
-				return creep
+		local bSupYieldLane = J.IsLaning( bot ) and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+		then
+			local nCreeps = bot:GetNearbyCreeps( 240, true )
+			for _, creep in pairs( nCreeps )
+			do
+				if J.IsValid( creep )
+					and bot:IsFacingLocation( creep:GetLocation(), 38 )
+				then
+					return creep
+				end
 			end
 		end
 
@@ -800,6 +986,8 @@ function X.ConsiderAS()
 	local nCastRange = J.GetProperCastRange(false, bot, kunkka_tidal_wave:GetCastRange())
 	local nCastPoint = kunkka_tidal_wave:GetCastPoint()
 	local nManaCost = kunkka_tidal_wave:GetManaCost()
+	local nActualRange = kunkka_tidal_wave:GetCastRange()
+	local nCreepRange = math.min( nCastRange, 1600 )
 
 	if J.IsRetreating( bot )
 	then
@@ -809,9 +997,37 @@ function X.ConsiderAS()
 			and J.CanCastOnNonMagicImmune( targetHero )
 		then
 			return BOT_ACTION_DESIRE_HIGH, targetHero:GetLocation()
-		end		
+		end
 	end
-	
+
+	-- 保护撤退队友
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	local nChaserCandidates = J.GetNearbyHeroes( bot, nCreepRange, true, BOT_MODE_NONE )
+	for _, allyHero in pairs( nAllyHeroes )
+	do
+		if allyHero ~= bot
+			and J.IsValidHero( allyHero )
+			and not allyHero:IsIllusion()
+			and J.IsRetreating( allyHero )
+			and allyHero:WasRecentlyDamagedByAnyHero( 3.0 )
+		then
+			for _, npcEnemy in pairs( nChaserCandidates )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange )
+					and J.IsInRange( allyHero, npcEnemy, 500 )
+				then
+					local loc = npcEnemy:GetLocation()
+					if J.GetDistance( bot:GetLocation(), loc ) > nActualRange
+					then
+						loc = J.VectorTowards( bot:GetLocation(), loc, nActualRange )
+					end
+					return BOT_ACTION_DESIRE_HIGH, loc
+				end
+			end
+		end
+	end
 
 	if J.IsInTeamFight( bot, 1400 )
 	then
@@ -819,7 +1035,6 @@ function X.ConsiderAS()
 		if nAoeLoc ~= nil
 		then
 			local vBotLoc = bot:GetLocation()
-			local nActualRange = kunkka_tidal_wave:GetCastRange()
 			if J.GetDistance( vBotLoc, nAoeLoc ) <= 650
 			then
 				local loc = vBotLoc + (vBotLoc - nAoeLoc)
@@ -834,7 +1049,6 @@ function X.ConsiderAS()
 			end
 		end
 	end
-	
 
 	if J.IsGoingOnSomeone( bot )
 	then
@@ -845,6 +1059,83 @@ function X.ConsiderAS()
 		then
 			local loc = bot:GetLocation() + (bot:GetLocation() - targetHero:GetLocation())
 			return BOT_ACTION_DESIRE_HIGH, loc
+		end
+	end
+
+	-- 打钱 (信任 Desire 层授权: pos 1-5 均可清野/清线)
+	if J.IsFarming( bot ) and J.GetManaAfter( nManaCost ) > 0.35
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCreepRange )
+		if nNeutralCreeps ~= nil
+			and ( #nNeutralCreeps >= 3
+				or ( #nNeutralCreeps >= 2 and J.IsValid( nNeutralCreeps[1] ) and nNeutralCreeps[1]:IsAncientCreep() ) )
+		then
+			local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+			local loc = nil
+			if nLocationAoE.count >= 2
+			then
+				loc = nLocationAoE.targetloc
+			elseif J.IsValid( nNeutralCreeps[1] ) and J.CanBeAttacked( nNeutralCreeps[1] )
+			then
+				loc = nNeutralCreeps[1]:GetLocation()
+			end
+			if loc ~= nil
+			then
+				if J.GetDistance( bot:GetLocation(), loc ) > nActualRange
+				then
+					loc = J.VectorTowards( bot:GetLocation(), loc, nActualRange )
+				end
+				return BOT_ACTION_DESIRE_HIGH, loc
+			end
+		end
+
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps( nCreepRange, true )
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+		then
+			local nAttackableCount = 0
+			for _, creep in pairs( nEnemyLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and J.CanBeAttacked( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+				then
+					nAttackableCount = nAttackableCount + 1
+				end
+			end
+			if nAttackableCount >= 3
+			then
+				local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+				if nLocationAoE.count >= 3
+				then
+					local loc = nLocationAoE.targetloc
+					if J.GetDistance( bot:GetLocation(), loc ) > nActualRange
+					then
+						loc = J.VectorTowards( bot:GetLocation(), loc, nActualRange )
+					end
+					return BOT_ACTION_DESIRE_HIGH, loc
+				end
+			end
+		end
+	end
+
+	-- 推线 / 守线
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) ) and J.GetManaAfter( nManaCost ) > 0.35
+	then
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps( nCreepRange, true )
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+		then
+			local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+			if nLocationAoE.count >= 3
+				and J.IsValid( nEnemyLaneCreeps[1] )
+				and J.CanBeAttacked( nEnemyLaneCreeps[1] )
+			then
+				local loc = nLocationAoE.targetloc
+				if J.GetDistance( bot:GetLocation(), loc ) > nActualRange
+				then
+					loc = J.VectorTowards( bot:GetLocation(), loc, nActualRange )
+				end
+				return BOT_ACTION_DESIRE_HIGH, loc
+			end
 		end
 	end
 
