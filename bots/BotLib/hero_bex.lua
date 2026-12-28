@@ -980,6 +980,7 @@ function X.ConsiderCosmicHorrors()
 	end
 
 	-- 5. Waveclear / Pushing / Defending / Farming (spawns Horrors on creeps too!)
+	--    Trust Desire layer: once in J.IsFarming(bot), Pos 1-5 all clear waves & neutral camps freely.
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
 	and fManaAfter > math.max( 0.38, fManaThreshold2 )
 	then
@@ -987,6 +988,42 @@ function X.ConsiderCosmicHorrors()
 		if nCreepAoE ~= nil and nCreepAoE.count >= 3 then
 			local loc = ClampCosmicHorrorLoc( nCreepAoE.targetloc, nCastRange, nMinRange )
 			return BOT_ACTION_DESIRE_MODERATE, loc
+		end
+
+		if J.IsFarming( bot ) then
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+			local hValidNeutrals = {}
+			if nNeutralCreeps ~= nil then
+				for _, creep in pairs( nNeutralCreeps ) do
+					if J.IsValid( creep ) and J.CanBeAttacked( creep ) and not J.IsRoshan( creep ) then
+						table.insert( hValidNeutrals, creep )
+					end
+				end
+			end
+			if #hValidNeutrals >= 1 then
+				local bestCluster = nil
+				local hasAncientOrBig = false
+				for _, creep in pairs( hValidNeutrals ) do
+					local cluster = {}
+					local clusterHasBig = false
+					for _, other in pairs( hValidNeutrals ) do
+						if GetUnitToUnitDistance( creep, other ) <= nRadius then
+							table.insert( cluster, other )
+							if other:IsAncientCreep() or other:GetHealth() >= 550 then
+								clusterHasBig = true
+							end
+						end
+					end
+					if bestCluster == nil or #cluster > #bestCluster or ( #cluster == #bestCluster and clusterHasBig and not hasAncientOrBig ) then
+						bestCluster = cluster
+						hasAncientOrBig = clusterHasBig
+					end
+				end
+				if bestCluster ~= nil and ( #bestCluster >= 2 or ( #bestCluster == 1 and hasAncientOrBig ) ) then
+					local loc = ClampCosmicHorrorLoc( J.GetCenterOfUnits( bestCluster ), nCastRange, nMinRange )
+					return BOT_ACTION_DESIRE_MODERATE, loc
+				end
+			end
 		end
 	end
 
@@ -1096,14 +1133,85 @@ function X.ConsiderShriekCone()
 		end
 	end
 
-	-- 3. Laning / Mid / Offlane waveclear + harass (Lv2+ E clears entire wave & stacks ~80 Madness!)
-	if ( J.IsLaning( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+	-- 3a. Core Laning: secure contested or out-of-range ranged/siege creeps with Shriek Cone
+	local bCore = J.IsCore( bot )
+	local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+	if J.IsLaning( bot ) and bCore
+	and #nDangerClose == 0
+	and fManaAfter > math.max( 0.40, fManaThreshold )
+	then
+		local nShriekDPS = Shriek:GetLevel() * 50
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange - 150, true )
+		if nLaneCreeps ~= nil then
+			for _, creep in pairs( nLaneCreeps ) do
+				if J.IsValid( creep )
+				and J.CanBeAttacked( creep )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+				and J.WillMagicKillTarget( bot, creep, nShriekDPS * 1.5, 0.5 )
+				and ( #nEnemyHeroes >= 1 or GetUnitToUnitDistance( bot, creep ) > bot:GetAttackRange() + 50 )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, creep:GetLocation()
+				end
+			end
+		end
+	end
+
+	-- 3b. Farming (Trust Desire layer: once in J.IsFarming(bot), Pos 1-5 share the same efficient wave & neutral thresholds!)
+	if J.IsFarming( bot )
 	and #nDangerClose == 0
 	and fManaAfter > math.max( 0.35, fManaThreshold )
 	and Shriek:GetLevel() >= 2
 	then
 		local nCreepAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange - 150, nConeEndWidth * 0.75, 0.3, 0 )
-		if nCreepAoE ~= nil and ( nCreepAoE.count >= 4 or ( isCoreRole and nCreepAoE.count >= 3 ) ) then
+		if nCreepAoE ~= nil and nCreepAoE.count >= 3 then
+			return BOT_ACTION_DESIRE_MODERATE, nCreepAoE.targetloc
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange - 150 )
+		local hValidNeutrals = {}
+		if nNeutralCreeps ~= nil then
+			for _, creep in pairs( nNeutralCreeps ) do
+				if J.IsValid( creep ) and J.CanBeAttacked( creep ) and not J.IsRoshan( creep ) then
+					table.insert( hValidNeutrals, creep )
+				end
+			end
+		end
+		if #hValidNeutrals >= 1 then
+			local nClusterRadius = nConeEndWidth * 0.85
+			local bestCluster = nil
+			local hasAncientOrBig = false
+			for _, creep in pairs( hValidNeutrals ) do
+				local cluster = {}
+				local clusterHasBig = false
+				for _, other in pairs( hValidNeutrals ) do
+					if GetUnitToUnitDistance( creep, other ) <= nClusterRadius then
+						table.insert( cluster, other )
+						if other:IsAncientCreep() or other:GetHealth() >= 550 then
+							clusterHasBig = true
+						end
+					end
+				end
+				if bestCluster == nil or #cluster > #bestCluster or ( #cluster == #bestCluster and clusterHasBig and not hasAncientOrBig ) then
+					bestCluster = cluster
+					hasAncientOrBig = clusterHasBig
+				end
+			end
+			if bestCluster ~= nil and ( #bestCluster >= 2 or ( #bestCluster == 1 and hasAncientOrBig ) ) then
+				return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits( bestCluster )
+			end
+		end
+	end
+
+	-- 3c. Laning / Pushing / Defending waveclear (Pos 4/5 yield lane CS when an allied core is within 1200!)
+	if ( J.IsLaning( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ) )
+	and not bSupYieldLane
+	and #nDangerClose == 0
+	and fManaAfter > math.max( 0.35, fManaThreshold )
+	and Shriek:GetLevel() >= 2
+	then
+		local nCreepAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange - 150, nConeEndWidth * 0.75, 0.3, 0 )
+		if nCreepAoE ~= nil and ( nCreepAoE.count >= 4 or ( bCore and nCreepAoE.count >= 3 ) ) then
 			return BOT_ACTION_DESIRE_MODERATE, nCreepAoE.targetloc
 		end
 	end
