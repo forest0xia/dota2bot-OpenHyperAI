@@ -8,48 +8,30 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
+local isSupportRole = (sRole == 'pos_4' or sRole == 'pos_5')
+
 local tTalentTreeList = {
-                        {--pos1
+                        {--pos1,2,3 (Core)
                             ['t25'] = {10, 0},
                             ['t20'] = {10, 0},
                             ['t15'] = {0, 10},
                             ['t10'] = {10, 0},
                         },
-                        {--pos2
-                            ['t25'] = {10, 0},
-                            ['t20'] = {10, 0},
+                        {--pos4,5 (Support)
+                            ['t25'] = {0, 10},
+                            ['t20'] = {0, 10},
                             ['t15'] = {0, 10},
-                            ['t10'] = {10, 0},
-                        },
-                        {--pos3
-                            ['t25'] = {10, 0},
-                            ['t20'] = {10, 0},
-                            ['t15'] = {0, 10},
-                            ['t10'] = {10, 0},
+                            ['t10'] = {0, 10},
                         },
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos1
-                        {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos2
-                        {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos3
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos1,2,3 (Core)
+                        {2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos4,5 (Support)
 }
 
-local nAbilityBuildList
-local nTalentBuildList
-
-if sRole == "pos_1"
-then
-    nAbilityBuildList   = tAllAbilityBuildList[1]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
-elseif sRole == "pos_2"
-then
-    nAbilityBuildList   = tAllAbilityBuildList[2]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
-else
-    nAbilityBuildList   = tAllAbilityBuildList[3]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[3])
-end
+local nAbilityBuildList = isSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
+local nTalentBuildList = J.Skill.GetTalentBuild(isSupportRole and tTalentTreeList[2] or tTalentTreeList[1])
 
 local sUtility = {"item_heavens_halberd", "item_nullifier"}
 local nUtility = sUtility[RandomInt(1, #sUtility)]
@@ -169,8 +151,13 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_dragon_lance", "item_bottle",
+	"item_mjollnir", "item_bracer",
+	"item_black_king_bar", "item_bracer",
 	"item_greater_crit", "item_magic_wand",
+	"item_ultimate_scepter", "item_magic_wand",
 	"item_sheepstick", "item_dragon_lance",
+	"item_travel_boots", "item_power_treads",
 	"item_blink", "item_magic_wand",
 }
 
@@ -194,14 +181,96 @@ local GaleForce     = bot:GetAbilityByName('windrunner_gale_force')
 local FocusFire     = bot:GetAbilityByName('windrunner_focusfire')
 
 local ShackleShotDesire, ShackleShotTarget
-local PowershotDesire, PowershotLocation
+local PowershotDesire, PowershotLocation, PowershotTarget
 local WindrunDesire
 local GaleForceDesire, GaleForceLocation
 local FocusFireDesire, FocusFireTarget
 
 local botTarget
+local psChannelStartTime = 0
+local psChannelStartLoc = nil
+local psChannelEndLoc = nil
+local psChannelTarget = nil
+local psChannelDamage = 0
+local psChannelMaxTime = 1.0
+local psChannelWidth = 125
 
 function X.SkillsComplement()
+    -- Early-release controller for Powershot (W) channel:
+    -- Release early if Windrunner takes lethal incoming damage, a low-HP target
+    -- on the line can die immediately, or the tracked target leaves the line.
+    if bot:IsAlive()
+    and not bot:IsStunned()
+    and not bot:IsHexed()
+    and not bot:IsSilenced()
+    and bot:IsChanneling()
+    then
+        local activeAb = bot:GetCurrentActiveAbility()
+        if activeAb ~= nil
+        and not activeAb:IsNull()
+        and activeAb:GetName() == 'windrunner_powershot'
+        then
+            local elapsed = DotaTime() - psChannelStartTime
+            local ratio = math.min(1.0, math.max(0.0, elapsed / math.max(0.1, psChannelMaxTime)))
+            local curDamage = psChannelDamage * ratio
+
+            if elapsed >= 0.15
+            and J.GetHP(bot) < 0.25
+            and bot:WasRecentlyDamagedByAnyHero(1.0)
+            then
+                psChannelTarget = nil
+                bot:Action_MoveToLocation(bot:GetLocation())
+                return
+            end
+
+            if elapsed >= 0.20 then
+                if J.IsValid(psChannelTarget) and psChannelTarget:IsAlive() then
+                    if J.CanKillTarget(psChannelTarget, curDamage, DAMAGE_TYPE_MAGICAL) then
+                        local attackTarget = psChannelTarget
+                        psChannelTarget = nil
+                        if J.IsInRange(bot, attackTarget, bot:GetAttackRange() + 150) then
+                            bot:Action_AttackUnit(attackTarget, true)
+                        else
+                            bot:Action_MoveToLocation(bot:GetLocation())
+                        end
+                        return
+                    end
+
+                    if psChannelStartLoc ~= nil and psChannelEndLoc ~= nil then
+                        local tResult = PointToLineDistance(psChannelStartLoc, psChannelEndLoc, psChannelTarget:GetLocation())
+                        if tResult == nil or not tResult.within or tResult.distance > psChannelWidth + 80 then
+                            psChannelTarget = nil
+                            bot:Action_MoveToLocation(bot:GetLocation())
+                            return
+                        end
+                    end
+                elseif psChannelStartLoc ~= nil and psChannelEndLoc ~= nil then
+                    local tChannelEnemies = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+                    for _, enemyHero in pairs(tChannelEnemies) do
+                        if J.IsValidHero(enemyHero)
+                        and J.CanCastOnNonMagicImmune(enemyHero)
+                        and not J.IsSuspiciousIllusion(enemyHero)
+                        and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+                        and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+                        and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+                        and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+                        then
+                            local tResult = PointToLineDistance(psChannelStartLoc, psChannelEndLoc, enemyHero:GetLocation())
+                            if tResult ~= nil
+                            and tResult.within
+                            and tResult.distance <= psChannelWidth
+                            and J.CanKillTarget(enemyHero, curDamage, DAMAGE_TYPE_MAGICAL)
+                            then
+                                bot:Action_MoveToLocation(bot:GetLocation())
+                                return
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     if J.CanNotUseAbility(bot) then return end
 
     ShackleShot = bot:GetAbilityByName('windrunner_shackleshot')
@@ -227,9 +296,28 @@ function X.SkillsComplement()
         return
     end
 
-    PowershotDesire, PowershotLocation = X.ConsiderPowershot()
+    PowershotDesire, PowershotLocation, PowershotTarget = X.ConsiderPowershot()
     if PowershotDesire > 0
     then
+        psChannelStartTime = DotaTime()
+        psChannelStartLoc = bot:GetLocation()
+        psChannelTarget = PowershotTarget
+        psChannelDamage = Powershot:GetSpecialValueInt('powershot_damage')
+        psChannelMaxTime = Powershot:GetChannelTime()
+        if not psChannelMaxTime or psChannelMaxTime <= 0 then
+            psChannelMaxTime = 1.0
+        end
+        psChannelWidth = Powershot:GetSpecialValueInt('arrow_width')
+        if not psChannelWidth or psChannelWidth <= 0 then
+            psChannelWidth = 125
+        end
+        local nPsRange = Powershot:GetCastRange()
+        if PowershotLocation ~= nil and GetUnitToLocationDistance(bot, PowershotLocation) > 1 then
+            psChannelEndLoc = psChannelStartLoc + (PowershotLocation - psChannelStartLoc):Normalized() * nPsRange
+        else
+            psChannelEndLoc = PowershotLocation
+        end
+
         J.SetQueuePtToINT(bot, false)
         bot:ActionQueue_UseAbilityOnLocation(Powershot, PowershotLocation)
         return
@@ -336,15 +424,16 @@ function X.ConsiderShackleShot()
     for _, allyHero in pairs(tAllyHeroes)
     do
         if J.IsValidHero(allyHero)
+        and allyHero ~= bot
         and J.IsRetreating(allyHero)
         and J.GetMP(bot) > 0.45
         and allyHero:WasRecentlyDamagedByAnyHero(3.0)
         and not J.IsRealInvisible(bot)
         and not allyHero:IsIllusion()
         then
-            local tAllyInRangeEnemy = allyHero:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
-            for _, enemyHero in pairs(tAllyInRangeEnemy) do
+            for _, enemyHero in pairs(tEnemyHeroes) do
                 if J.IsValidHero(enemyHero)
+                and J.IsInRange(allyHero, enemyHero, 1600)
                 and J.CanCastOnNonMagicImmune(enemyHero)
                 and J.CanCastOnTargetAdvanced(enemyHero)
                 and J.IsInRange(bot, enemyHero, nCastRange)
@@ -401,7 +490,7 @@ function X.ConsiderPowershot()
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
             local eta = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint + nChannelTime
-            return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, eta)
+            return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, eta), enemyHero
         end
     end
 
@@ -419,10 +508,10 @@ function X.ConsiderPowershot()
 
             if bot:GetLevel() < 6 then
                 if J.CanKillTarget(botTarget, nDamage + bot:GetAttackDamage() * 3, DAMAGE_TYPE_ALL) then
-                    return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, eta)
+                    return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, eta), botTarget
                 end
             else
-                return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, eta)
+                return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, eta), botTarget
             end
         end
 	end
@@ -480,14 +569,16 @@ function X.ConsiderPowershot()
 				if J.GetMP(bot) > 0.3
                 and J.CanBeAttacked(creep)
                 and not J.IsRunning(creep)
+                and not bot:WasRecentlyDamagedByTower(1)
 				then
-                    if J.IsValidHero(tEnemyHeroes[1])
-                    and not J.IsSuspiciousIllusion(tEnemyHeroes[1])
-                    and not J.IsDisabled(tEnemyHeroes[1])
-                    and not bot:WasRecentlyDamagedByTower(1)
-                    and GetUnitToUnitDistance(creep, tEnemyHeroes[1]) < tEnemyHeroes[1]:GetAttackRange()
+                    local bEnemyContesting = J.IsValidHero(tEnemyHeroes[1])
+                        and not J.IsSuspiciousIllusion(tEnemyHeroes[1])
+                        and not J.IsDisabled(tEnemyHeroes[1])
+                        and GetUnitToUnitDistance(creep, tEnemyHeroes[1]) < tEnemyHeroes[1]:GetAttackRange() + 100
+                    local bUncontestedOutOfRange = not J.IsInRange(bot, creep, nAttackRange) or botMP > 0.45
+                    if bEnemyContesting or bUncontestedOutOfRange
                     then
-                        return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                        return BOT_ACTION_DESIRE_HIGH, creep:GetLocation(), creep
                     end
 				end
 			end
@@ -769,15 +860,48 @@ function X.ConsiderGaleForce()
         end
     end
 
+    local tAllyHeroes = J.GetNearbyHeroes(bot, 1600, false, BOT_MODE_NONE)
+    local tEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+    for _, allyHero in pairs(tAllyHeroes)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and not allyHero:IsIllusion()
+        and (J.IsRetreating(allyHero) or J.GetHP(allyHero) < 0.45)
+        and allyHero:WasRecentlyDamagedByAnyHero(3.0)
+        and not J.IsRealInvisible(bot)
+        then
+            for _, enemyHero in pairs(tEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.IsInRange(bot, enemyHero, math.min(nCastRange, 1600))
+                and J.IsInRange(allyHero, enemyHero, 700)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                and (J.IsChasingTarget(enemyHero, allyHero) or enemyHero:GetAttackTarget() == allyHero)
+                then
+                    local nCastLoc = (allyHero:GetLocation() + enemyHero:GetLocation()) / 2
+                    if not J.IsEnemyChronosphereInLocation(nCastLoc)
+                    and not J.IsEnemyBlackHoleInLocation(nCastLoc)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, nCastLoc
+                    end
+                end
+            end
+        end
+    end
+
     return BOT_ACTION_DESIRE_NONE, 0
 end
 
 -- Helper Funcs
 function X.GetShackleCreepTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange)
-	local nCreeps = hTarget:GetNearbyCreeps(nRadius, false)
+	local nCreeps = bot:GetNearbyCreeps(1600, true) or {}
 	for _, creep in pairs(nCreeps)
     do
         if J.IsValid(creep)
+        and J.IsInRange(hTarget, creep, nRadius)
         and J.IsInRange(hSource, creep, nCastRange)
         then
             local angle = X.GetAngleWithThreeVectors(hSource:GetLocation(), creep:GetLocation(), hTarget:GetLocation())
@@ -792,10 +916,11 @@ function X.GetShackleCreepTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRang
 end
 
 function X.GetShackleHeroTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange)
-	local nEnemyHeroes = hTarget:GetNearbyHeroes(nRadius, false, BOT_MODE_NONE)
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
+        and J.IsInRange(hTarget, enemyHero, nRadius)
         and J.IsInRange(hSource, enemyHero, nCastRange)
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
@@ -813,10 +938,11 @@ function X.GetShackleHeroTarget(hSource, hTarget, nRadius, nMaxAngle, nCastRange
 end
 
 function X.CanShackleToCreep(hSource, hTarget, nRadius, nMaxAngle)
-	local nCreeps = hTarget:GetNearbyCreeps(nRadius, false)
+	local nCreeps = bot:GetNearbyCreeps(1600, true) or {}
 	for _, creep in pairs(nCreeps)
     do
         if J.IsValid(creep)
+        and J.IsInRange(hTarget, creep, nRadius)
         then
             local angle = X.GetAngleWithThreeVectors(hSource:GetLocation(), hTarget:GetLocation(), creep:GetLocation())
             if angle <= nMaxAngle then
@@ -845,10 +971,11 @@ function X.CanShackleToHero(hSource, hTarget, nRadius, nMaxAngle)
 	end
 
     -- include illusions
-    nEnemyHeroes = hTarget:GetNearbyHeroes(nRadius, false, BOT_MODE_NONE)
+    nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
+        and J.IsInRange(hTarget, enemyHero, nRadius)
         and enemyHero ~= hTarget
         then
             local angle = X.GetAngleWithThreeVectors(hSource:GetLocation(), hTarget:GetLocation(), enemyHero:GetLocation())
@@ -862,12 +989,15 @@ function X.CanShackleToHero(hSource, hTarget, nRadius, nMaxAngle)
 end
 
 function X.CanShackleToTree(hSource, hTarget, nRadius, nMaxAngle)
-	local nTrees = hTarget:GetNearbyTrees(nRadius)
+	local nTrees = bot:GetNearbyTrees(1600) or {}
 	for _, tree in pairs(nTrees) do
         if tree then
-            local angle = X.GetAngleWithThreeVectors(hSource:GetLocation(), hTarget:GetLocation(), GetTreeLocation(tree))
-            if angle <= nMaxAngle then
-                return true
+            local vTreeLoc = GetTreeLocation(tree)
+            if GetUnitToLocationDistance(hTarget, vTreeLoc) <= nRadius then
+                local angle = X.GetAngleWithThreeVectors(hSource:GetLocation(), hTarget:GetLocation(), vTreeLoc)
+                if angle <= nMaxAngle then
+                    return true
+                end
             end
         end
 	end
