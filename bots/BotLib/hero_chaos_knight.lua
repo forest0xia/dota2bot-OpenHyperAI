@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,3,3,3,6,3,2,2,2,6,1,1,1,6},--pos1,3
+						{1,2,3,3,3,6,3,2,2,2,6,1,1,1,6},--core (pos1/2/3)
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--support (pos4/5: early Chaos Bolt + Reality Rift)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -264,12 +265,16 @@ function X.ConsiderQ()
 
 	local nCastRange = abilityQ:GetCastRange()
 	local nCastPoint = abilityQ:GetCastPoint()
+	local nManaCost = abilityQ:GetManaCost()
 	local nSkillLV = abilityQ:GetLevel()
 	local nMinDamage = abilityQ:GetSpecialValueInt( 'damage_min' )
 	local nMaxDamage = abilityQ:GetSpecialValueInt( 'damage_max' )
 	local nDamage = ( nMinDamage + nMaxDamage ) / 2
 	if nDamage <= 0 then
 		nDamage = 65 + nSkillLV * 57.5
+	end
+	if nMinDamage <= 0 then
+		nMinDamage = 70 + nSkillLV * 20
 	end
 
 	local nEnemysHeroesInCastRange = J.GetNearbyHeroes(bot, nCastRange + 99, true, BOT_MODE_NONE )
@@ -350,6 +355,36 @@ function X.ConsiderQ()
 	end
 
 	--对线期间
+	if J.IsLaning( bot )
+	then
+		local bSupYieldLane = J.IsLaning( bot ) and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+			and nMP > 0.55
+			and bot:GetMana() >= nManaCost + 70
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( math.min( nCastRange, 1600 ), true )
+			local nAttackRange = bot:GetAttackRange()
+			for _, creep in pairs( nLaneCreeps or {} )
+			do
+				if J.IsValid( creep )
+					and J.CanBeAttacked( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and J.CanCastOnNonMagicImmune( creep )
+					and ( J.IsKeyWordUnit( 'ranged', creep )
+						  or J.IsKeyWordUnit( 'siege', creep )
+						  or J.IsKeyWordUnit( 'flagbearer', creep ) )
+				then
+					local nDist = GetUnitToUnitDistance( bot, creep )
+					if nDist > nAttackRange + 80
+						and ( #nEnemysHeroesInView >= 1 or nDist > nAttackRange + 180 )
+						and J.WillMagicKillTarget( bot, creep, nMinDamage, nCastPoint + nDist / 700 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep
+					end
+				end
+			end
+		end
+	end
 
 
 	if J.IsRetreating( bot )
@@ -390,6 +425,7 @@ function X.ConsiderW()
 
 	local nCastRange = abilityW:GetCastRange()
 	local nCastPoint = abilityW:GetCastPoint()
+	local nManaCost = abilityW:GetManaCost()
 	local nSkillLV = abilityW:GetLevel()
 	local nDamage = 0
 	local bIgnoreMagicImmune = talent6 ~= nil and not talent6:IsNull() and talent6:IsTrained()
@@ -405,6 +441,9 @@ function X.ConsiderW()
 			and ( ( bIgnoreMagicImmune and J.CanCastOnMagicImmune( botTarget ) ) or J.CanCastOnNonMagicImmune( botTarget ) )
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and not J.IsDisabled( botTarget )
+			and ( not J.IsLaning( bot )
+				  or J.GetHP( botTarget ) < 0.25
+				  or ( botTarget:GetLocation() ~= nil and not J.IsLocHaveTower( 850, true, botTarget:GetLocation() ) ) )
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
@@ -438,6 +477,62 @@ function X.ConsiderW()
 	end
 
 
+	if J.IsFarming( bot )
+		and nMP > 0.35
+		and J.GetManaAfter( nManaCost ) > 0.25
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( math.min( nCastRange, 1600 ) )
+		local hBestNeutral = nil
+		local nBestNeutralHP = 0
+		for _, creep in pairs( nNeutralCreeps or {} )
+		do
+			if J.IsValid( creep )
+				and J.CanBeAttacked( creep )
+				and ( ( bIgnoreMagicImmune and J.CanCastOnMagicImmune( creep ) ) or J.CanCastOnNonMagicImmune( creep ) )
+				and not creep:HasModifier( 'modifier_chaos_knight_reality_rift_debuff' )
+				and creep:GetHealth() > bot:GetAttackDamage() * 2.5
+			then
+				if creep:GetHealth() > nBestNeutralHP then
+					nBestNeutralHP = creep:GetHealth()
+					hBestNeutral = creep
+				end
+			end
+		end
+		if hBestNeutral ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, hBestNeutral
+		end
+
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( math.min( nCastRange, 1600 ), true )
+		local hBestLaneCreep = nil
+		local nBestLaneHP = 0
+		for _, creep in pairs( nLaneCreeps or {} )
+		do
+			if J.IsValid( creep )
+				and J.CanBeAttacked( creep )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and ( ( bIgnoreMagicImmune and J.CanCastOnMagicImmune( creep ) ) or J.CanCastOnNonMagicImmune( creep ) )
+				and not creep:HasModifier( 'modifier_chaos_knight_reality_rift_debuff' )
+				and ( J.IsKeyWordUnit( 'siege', creep )
+					  or J.IsKeyWordUnit( 'melee', creep )
+					  or J.IsKeyWordUnit( 'flagbearer', creep ) )
+				and creep:GetHealth() > bot:GetAttackDamage() * 2.5
+			then
+				local vCreepLoc = creep:GetLocation()
+				if vCreepLoc ~= nil
+					and not J.IsLocHaveTower( 850, true, vCreepLoc )
+					and creep:GetHealth() > nBestLaneHP
+				then
+					nBestLaneHP = creep:GetHealth()
+					hBestLaneCreep = creep
+				end
+			end
+		end
+		if hBestLaneCreep ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, hBestLaneCreep
+		end
+	end
+
+
 	if hEnemyHeroList[1] == nil
 		and bot:GetAttackDamage() >= 150
 	then
@@ -449,6 +544,7 @@ function X.ConsiderW()
 				and not creep:HasModifier( "modifier_fountain_glyph" )
 				and J.IsKeyWordUnit( "ranged", creep )
 				and GetUnitToUnitDistance( bot, creep ) >= 350
+				and ( creep:GetLocation() == nil or not J.IsLocHaveTower( 850, true, creep:GetLocation() ) )
 			then
 				return BOT_ACTION_DESIRE_LOW, creep
 			end
