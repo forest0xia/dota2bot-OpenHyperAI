@@ -1,7 +1,8 @@
 -- ============================================================================
 -- aba_stack_pull.lua
--- Patch 7.42 Support Jungle Stacking (Pos 4/5 passing allied jungle at :50+)
--- & Safelane Support Small-Camp Pulling (when lane wave reaches enemy T1).
+-- Patch 7.42 Universal Jungle Stacking (ALL roles Pos 1-5: passing-by stacks,
+-- stacking near allied cores, AND self-stacking the very camp currently being
+-- farmed when :51-:55 arrives!) + Safelane Support Small-Camp Pulling.
 --
 -- Ground-truth 7.42 data mined directly from Dota 2 client VPKs:
 --   * Timing & arrow directions: pak01_dir.vpk -> scripts/creep_pull_timings.txt
@@ -67,12 +68,15 @@ end
 local BotStates = {}
 -- Track camps observed empty in a given minute so we don't wait at an empty camp
 local SharedCampEmptyMin = {}
+-- De-duplicate stackers so two teammates never collide stacking the exact same camp
+local SharedCampStackClaim = {}
 
 local function GetBotState(bot)
 	local pid = bot:GetPlayerID()
 	local bs = BotStates[pid]
 	if bs == nil then
 		bs = {
+			pid = pid,
 			task = nil,          -- "stack" | "pull" | nil
 			phase = "idle",      -- "idle" | "approach" | "aggro" | "pull_out"
 			camp = nil,
@@ -91,7 +95,32 @@ local function GetBotState(bot)
 	return bs
 end
 
+local function ReleaseStackClaim(bs)
+	if bs ~= nil and bs.camp ~= nil then
+		local claim = SharedCampStackClaim[bs.camp.name]
+		if claim ~= nil and claim.pid == bs.pid then
+			SharedCampStackClaim[bs.camp.name] = nil
+		end
+	end
+end
+
+local function IsCampClaimedByOther(campName, pid, targetMin, now)
+	local claim = SharedCampStackClaim[campName]
+	if claim == nil then return false end
+	if claim.pid == pid then return false end
+	if claim.targetMin ~= targetMin or (now - claim.ts) > 16.0 then
+		SharedCampStackClaim[campName] = nil
+		return false
+	end
+	return true
+end
+
+local function ClaimCampForStack(campName, pid, targetMin, now)
+	SharedCampStackClaim[campName] = { pid = pid, targetMin = targetMin, ts = now }
+end
+
 local function ResetState(bs)
+	ReleaseStackClaim(bs)
 	bs.task = nil
 	bs.phase = "idle"
 	bs.camp = nil
@@ -144,17 +173,14 @@ local function PickStagingPoint(bot, camp, dx, dy)
 	return PickPassableRayPoint(camp.loc, dx, dy, desired, 180)
 end
 
-local function IsBaseSafeAndFreeForSupport(bot)
+local function IsBaseSafeAndFree(bot)
 	if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsIllusion() or bot:IsInvulnerable() then
 		return false
 	end
 	if J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
 		return false
 	end
-	if J.GetPosition(bot) < 4 then
-		return false
-	end
-	if J.GetHP(bot) < 0.48 then
+	if J.GetHP(bot) < 0.45 then
 		return false
 	end
 	if bot:WasRecentlyDamagedByAnyHero(2.5) or bot:WasRecentlyDamagedByTower(2.0) then
@@ -236,6 +262,9 @@ local function GetNextPullWindow(pullInfo, sec)
 end
 
 local function EvaluateSafelanePull(bot, bs)
+	if J.GetPosition(bot) < 4 then
+		return 0
+	end
 	local now = DotaTime()
 	local maxPullTime = J.IsModeTurbo() and (7.5 * 60) or (9.5 * 60)
 	if now < 70 or now > maxPullTime or not J.IsInLaningPhase() then
@@ -363,15 +392,44 @@ local function EvaluateSafelanePull(bot, bs)
 end
 
 -- ============================================================================
--- Upgrade 2: Pos 4/5 Passing-By Allied Jungle Stacking (sec >= 46)
+-- Universal Jungle Stacking (ALL roles Pos 1-5):
+--   * Supports (Pos 4/5): passing-by allied camps at :46+ (even when allied cores are nearby!)
+--   * Cores (Pos 1/2/3): passing nearby camps at :49.5+ (zero long idle waits)
+--   * Active-Camp Self-Stack (Pos 1-5, including the VERY camp currently being farmed,
+--     even enemy-side Control-Zone camps when safe!): keeps hitting until exact stack second
+--     (stackStart - leadTime), then pulls out across :00 and resumes clearing the double stack!
 -- ============================================================================
-local function EvaluatePassingStack(bot, bs)
+local function ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
+	if dist <= 950 and IsLocationVisible(camp.loc) then
+		local neutrals = GetCampNeutrals(bot, camp.loc, 750)
+		if #neutrals == 0 then
+			SharedCampEmptyMin[camp.name] = curMin
+			return true, neutrals
+		end
+		-- If the camp is literally 1-2 hits from dying before stackStart, let it die cleanly so
+		-- a fresh camp spawns at :00 rather than dragging a 150-HP creep away!
+		local totalHP = 0
+		for _, nc in ipairs(neutrals) do
+			totalHP = totalHP + (nc:GetHealth() or 0)
+		end
+		if totalHP <= 260 and sec < camp.stackStart then
+			return true, neutrals
+		end
+		return false, neutrals
+	end
+	return false, nil
+end
+
+local function EvaluateJungleStack(bot, bs)
 	local now = DotaTime()
 	if now < 60 then return 0 end
 
 	local curMin = math.floor(now / 60)
 	local sec = now % 60
 	local team = GetTeam()
+	local myPos = J.GetPosition(bot)
+	local bCore = (myPos <= 3)
+	local pid = bot:GetPlayerID()
 
 	-- Continue active pull_out across the :00 minute tick until :01.3!
 	if bs.task == "stack" and bs.phase == "pull_out" and bs.camp ~= nil then
@@ -385,11 +443,13 @@ local function EvaluatePassingStack(bot, bs)
 			ResetState(bs)
 			return 0
 		end
-		return 0.86
+		ClaimCampForStack(bs.camp.name, pid, bs.targetMinute, now)
+		return 0.88
 	end
 
-	-- Wake up at :46+ (7-10s before stack trigger) so supports arrive smoothly at staging before :53-:56
-	if sec < 46 then
+	-- Earliest wake-up: supports at :46, cores at :49.5 (no wasted idle time for cores!)
+	local wakeSec = bCore and 49.5 or 46.0
+	if sec < wakeSec then
 		return 0
 	end
 
@@ -398,61 +458,100 @@ local function EvaluatePassingStack(bot, bs)
 		return 0
 	end
 
-	-- Safety: no enemy heroes nearby when attempting a casual passing-by stack
+	-- Safety: no enemy heroes nearby when attempting a stack
 	if #J.GetEnemiesNearLoc(bot:GetLocation(), 1300) > 0 then
 		return 0
 	end
 
-	-- During laning, never leave lane completely empty just to stack
-	if J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
-		return 0
-	end
+	-- During laning, never leave lane completely empty just to pass-by stack (still allows
+	-- self-stacking a jungle camp if already farming inside the jungle!)
+	local bOnlyLaner = J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane())
 
 	local ms = math.max(270, bot:GetCurrentMovementSpeed() or 300)
 	local atkRange = math.min(500, math.max(150, bot:GetAttackRange() or 150))
+	local isRanged = (bot:GetAttackRange() or 150) > 300
+	local leadTime = isRanged and 0.55 or 0.30
 
 	-- If already committed to stacking a specific camp, revalidate it first
 	if bs.task == "stack" and bs.camp ~= nil and bs.targetMinute == nextMin then
 		local camp = bs.camp
-		if SharedCampEmptyMin[camp.name] == curMin or IsAnyAllyActivelyFarmingCamp(bot, camp.loc) then
-			ResetState(bs)
-			return 0
-		end
-		if sec > camp.stackEnd + 1.2 then
+		if SharedCampEmptyMin[camp.name] == curMin
+		or IsCampClaimedByOther(camp.name, pid, nextMin, now)
+		or sec > camp.stackEnd + 1.2 then
 			ResetState(bs)
 			return 0
 		end
 		local dist = GetUnitToLocationDistance(bot, camp.loc)
 		if dist <= 1350 then
-			if dist <= 900 and IsLocationVisible(camp.loc) and #GetCampNeutrals(bot, camp.loc, 700) == 0 then
-				SharedCampEmptyMin[camp.name] = curMin
+			local skip = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
+			if skip then
 				ResetState(bs)
 				return 0
 			end
-			return (bs.phase == "aggro") and 0.86 or 0.80
+			ClaimCampForStack(camp.name, pid, nextMin, now)
+			return (bs.phase == "aggro") and 0.88 or 0.82
 		end
 		ResetState(bs)
 	end
 
-	-- Scan allied-side camps we are passing close by (<= 1150u)
-	local bestCamp = nil
-	local bestDist = 1151
+	-- Profile A: Active-Camp Self-Stack (ANY role Pos 1-5, including the VERY camp currently being farmed!)
+	-- Works on both allied camps AND safe enemy-side Control-Zone camps (zero enemies within 1600u).
+	-- Keeps attacking the camp right up until `stackStart - leadTime - 0.35`, then pulls out cleanly!
 	for i = 1, #CAMPS_742 do
 		local camp = CAMPS_742[i]
-		if camp.team == team and SharedCampEmptyMin[camp.name] ~= curMin then
+		if SharedCampEmptyMin[camp.name] ~= curMin
+		and not IsCampClaimedByOther(camp.name, pid, nextMin, now) then
 			local dist = GetUnitToLocationDistance(bot, camp.loc)
-			if dist <= 1150 and dist < bestDist then
-				-- Ensure we can reach aggro range before camp.stackEnd - 0.3
-				local travelSec = math.max(0, dist - atkRange) / ms
-				if sec + travelSec <= camp.stackEnd - 0.3 then
-					if not IsAnyAllyActivelyFarmingCamp(bot, camp.loc) then
-						local emptyVisible = (dist <= 900 and IsLocationVisible(camp.loc) and #GetCampNeutrals(bot, camp.loc, 700) == 0)
-						if emptyVisible then
-							SharedCampEmptyMin[camp.name] = curMin
-						else
-							bestDist = dist
-							bestCamp = camp
+			if dist <= 680 then
+				local safeRadius = (camp.team == team) and 1300 or 1600
+				if #J.GetEnemiesNearLoc(camp.loc, safeRadius) == 0 then
+					local skip, neutrals = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
+					if not skip and neutrals ~= nil and #neutrals > 0 then
+						local selfTrigger = camp.stackStart - leadTime - 0.35
+						if sec >= selfTrigger and sec <= camp.stackEnd + 0.4 then
+							bs.task = "stack"
+							bs.phase = "aggro"
+							bs.camp = camp
+							bs.targetMinute = nextMin
+							bs.pullDx = camp.sdx
+							bs.pullDy = camp.sdy
+							bs.aggroIssuedAt = -100
+							bs.pullOutAt = -100
+							ClaimCampForStack(camp.name, pid, nextMin, now)
+							return 0.88
 						end
+					end
+				end
+			end
+		end
+	end
+
+	-- Profile B: Passing-By Allied Camp Stack (works even when an allied core is near the camp!)
+	if bOnlyLaner then
+		return 0
+	end
+	-- Cores only detour for passing-by stacks outside early laning (or past 6m) and within 850u
+	if bCore and J.IsInLaningPhase() and now < 6 * 60 then
+		return 0
+	end
+
+	local maxScanDist = bCore and 850 or 1150
+	local bestCamp = nil
+	local bestDist = maxScanDist + 1
+	for i = 1, #CAMPS_742 do
+		local camp = CAMPS_742[i]
+		if camp.team == team
+		and SharedCampEmptyMin[camp.name] ~= curMin
+		and not IsCampClaimedByOther(camp.name, pid, nextMin, now) then
+			local dist = GetUnitToLocationDistance(bot, camp.loc)
+			if dist <= maxScanDist and dist < bestDist then
+				local travelSec = math.max(0, dist - atkRange) / ms
+				local waitBudgetOK = (not bCore) or ((camp.stackStart - leadTime - sec) <= travelSec + 2.5)
+				if waitBudgetOK and (sec + travelSec <= camp.stackEnd - 0.3) then
+					local skip = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
+					if not skip then
+						bestDist = dist
+						bestCamp = camp
 					end
 				end
 			end
@@ -471,7 +570,8 @@ local function EvaluatePassingStack(bot, bs)
 	bs.pullDy = bestCamp.sdy
 	bs.aggroIssuedAt = -100
 	bs.pullOutAt = -100
-	return 0.80
+	ClaimCampForStack(bestCamp.name, pid, nextMin, now)
+	return 0.82
 end
 
 -- ============================================================================
@@ -488,7 +588,7 @@ function SP.HasActiveTask(bot)
 end
 
 function SP.GetDesire(bot)
-	if not IsBaseSafeAndFreeForSupport(bot) then
+	if not IsBaseSafeAndFree(bot) then
 		local bs = BotStates[bot:GetPlayerID()]
 		if bs ~= nil then ResetState(bs) end
 		return BOT_MODE_DESIRE_NONE, nil
@@ -496,16 +596,16 @@ function SP.GetDesire(bot)
 
 	local bs = GetBotState(bot)
 
-	-- Priority 1: Safelane Support Small-Camp Pull when lane wave reaches enemy T1
+	-- Priority 1: Safelane Support Small-Camp Pull when lane wave reaches enemy T1 (Pos 4/5 only)
 	local pullDesire = EvaluateSafelanePull(bot, bs)
 	if pullDesire > 0 then
 		return pullDesire, "safelane_small_pull"
 	end
 
-	-- Priority 2: Pos 4/5 Passing-By Allied Jungle Stack (:50+)
-	local stackDesire = EvaluatePassingStack(bot, bs)
+	-- Priority 2: Universal Jungle Stack (Pos 1-5: active-camp self-stack & passing-by stack!)
+	local stackDesire = EvaluateJungleStack(bot, bs)
 	if stackDesire > 0 then
-		return stackDesire, "support_passby_stack"
+		return stackDesire, (J.GetPosition(bot) <= 3) and "core_jungle_stack" or "support_jungle_stack"
 	end
 
 	if bs.task ~= nil then

@@ -449,16 +449,20 @@ function X.ConsiderQ()
 	end
 
 	-- 4. Immediately purge Purifying Flames heal off lane/neutral creeps & blast 350-radius AoE!
-	--    (Completes Core Oracle's E -> Q instant farm combo with zero heal & fast channel release)
+	--    (Completes Core Oracle's E -> Q instant farm combo with zero heal & fast channel release;
+	--     during laning, Pos 4/5 supports never steal creep waves while an allied core is in lane.)
 	if J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsLaning( bot )
 	then
-		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
-		for _, creep in pairs( nLaneCreeps ) do
-			if J.IsValid( creep )
-				and not creep:HasModifier( 'modifier_fountain_glyph' )
-				and creep:HasModifier( 'modifier_oracle_purifying_flames' )
-			then
-				return BOT_ACTION_DESIRE_HIGH, creep, "Q-FarmPurgeLane", "farm"
+		local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			for _, creep in pairs( nLaneCreeps ) do
+				if J.IsValid( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and creep:HasModifier( 'modifier_oracle_purifying_flames' )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep, "Q-FarmPurgeLane", "farm"
+				end
 			end
 		end
 
@@ -752,9 +756,10 @@ function X.ConsiderE()
 	local qReadyForCombo = J.CanCastAbility( abilityQ )
 		and bot:GetMana() >= nManaCost + abilityQ:GetManaCost() + 45
 
-	--对线补刀 (previously empty! Secure ranged/siege/contested creeps with low-CD E)
+	--对线补刀 (Secure ranged/siege/contested creeps with low-CD E;
+	--         Pos 4/5 supports NEVER steal creeps during laning when an allied core is nearby!)
 	if J.IsLaning( bot )
-		and ( ( bCore and bot:GetMana() >= nManaCost + 70 ) or nMP > 0.40 )
+		and ( ( bCore and bot:GetMana() >= nManaCost + 70 ) or ( not bCore and nMP > 0.40 and not J.IsThereNonSelfCoreNearby( 1200 ) ) )
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 120, true )
 		for _, creep in pairs( nLaneCreeps )

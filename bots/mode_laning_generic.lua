@@ -131,8 +131,9 @@ function GetDesire()
 	end
 
 	-- Active laning last-hit & deny boost for ALL roles (cores actively deny too when no enemy LH is immediate!)
+	-- Supports NEVER compete with a nearby allied core (<=1200u) for lane last hits during laning phase!
 	if J.IsInLaningPhase() then
-		local canCheckLH = IsCoreRole() or not J.IsThereNonSelfCoreNearby(1000)
+		local canCheckLH = IsCoreRole() or not J.IsThereNonSelfCoreNearby(1200)
 		local hitCreep, moveToCreep = nil, false
 		if canCheckLH then
 			hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
@@ -438,7 +439,7 @@ function Think()
 	local bCanLastHit = false
 	if J.IsValid(hitCreep) then
 		if bSupport then
-			bCanLastHit = not bHumanNearby and not J.IsThereNonSelfCoreNearby(1000)
+			bCanLastHit = not bHumanNearby and not J.IsThereNonSelfCoreNearby(1200)
 		else
 			bCanLastHit = not bHumanNearby or J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700)
 		end
