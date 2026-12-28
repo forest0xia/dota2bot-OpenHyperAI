@@ -13,8 +13,8 @@ local tTalentTreeList = {
                             ['t20'] = {0, 10},
                             ['t15'] = {10, 0},
                             ['t10'] = {0, 10},
-                        },--pos3
-                        {
+                        },
+                        {--pos1,3
                             ['t25'] = {0, 10},
                             ['t20'] = {0, 10},
                             ['t15'] = {0, 10},
@@ -30,17 +30,19 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{1,2,2,3,1,6,1,1,2,2,6,3,3,3,6},--pos2
-                        {1,2,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos3
+                        {1,2,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos1,3
                         {1,2,2,3,1,6,1,1,2,2,3,6,3,3,6},--pos4,5
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[2]
+if sRole == 'pos_1' then nAbilityBuildList = tAllAbilityBuildList[2] end
 if sRole == 'pos_2' then nAbilityBuildList = tAllAbilityBuildList[1] end
 if sRole == 'pos_3' then nAbilityBuildList = tAllAbilityBuildList[2] end
 if sRole == 'pos_4' then nAbilityBuildList = tAllAbilityBuildList[3] end
 if sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[3] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2])
+if sRole == 'pos_1' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
 if sRole == 'pos_2' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
 if sRole == 'pos_3' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
 if sRole == 'pos_4' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[3]) end
@@ -162,6 +164,8 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_ultimate_scepter", "item_bracer",
 	"item_pipe", "item_bottle",
+	"item_shivas_guard", "item_magic_wand",
+	"item_travel_boots", "item_phase_boots",
 	"item_guardian_greaves", "item_magic_wand",
 }
 
@@ -194,9 +198,77 @@ local MeatHookDesire, MeatHookLocation
 local RotDesire
 local MeatShieldDesire
 local DismemberDesire, DismemberTarget
+local dismemberChannelTarget = nil
+local dismemberChannelIsAlly = false
 
 function X.SkillsComplement()
+    local Eject = bot:GetAbilityByName('pudge_eject')
+    local bSwallowingAlly = (Eject ~= nil and not Eject:IsNull() and not Eject:IsHidden())
+
+    -- Early-cancel controller for Dismember (R) channel:
+    -- Only act when actively channeling pudge_dismember (never cancel TP scrolls or Meteor Hammer).
+    if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and bot:IsChanneling() then
+        local activeAb = bot:GetCurrentActiveAbility()
+        if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'pudge_dismember' then
+            local curHP = J.GetHP(bot)
+            if dismemberChannelIsAlly then
+                local bAllyDone = false
+                if not J.IsValidHero(dismemberChannelTarget) or not dismemberChannelTarget:IsAlive() then
+                    bAllyDone = true
+                else
+                    local nEnemiesNearBot = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
+                    if J.GetHP(dismemberChannelTarget) > 0.75 and #nEnemiesNearBot == 0 then
+                        bAllyDone = true
+                    elseif curHP < 0.20 and bot:WasRecentlyDamagedByAnyHero(1.0) then
+                        bAllyDone = true
+                    end
+                end
+                if bAllyDone then
+                    dismemberChannelTarget = nil
+                    dismemberChannelIsAlly = false
+                    bot:Action_ClearActions(true)
+                    return
+                end
+            else
+                local bTargetInvalid = false
+                if dismemberChannelTarget ~= nil then
+                    if not J.IsValid(dismemberChannelTarget)
+                    or not dismemberChannelTarget:IsAlive()
+                    or dismemberChannelTarget:IsInvulnerable()
+                    then
+                        bTargetInvalid = true
+                    end
+                end
+                local bLethalThreat = curHP < 0.18
+                    and bot:WasRecentlyDamagedByAnyHero(1.0)
+                    and (bTargetInvalid or not J.IsValidHero(dismemberChannelTarget) or J.GetHP(dismemberChannelTarget) > 0.35)
+                if bTargetInvalid or bLethalThreat then
+                    dismemberChannelTarget = nil
+                    dismemberChannelIsAlly = false
+                    bot:Action_ClearActions(true)
+                    return
+                end
+            end
+        end
+    elseif not bot:IsChanneling() and not bot:IsUsingAbility() and not bot:IsCastingAbility() and not J.HasQueuedAction(bot) and not bSwallowingAlly then
+        dismemberChannelTarget = nil
+        dismemberChannelIsAlly = false
+    end
+
     if J.CanNotUseAbility(bot) then return end
+
+    -- Release Shard-swallowed ally via pudge_eject once safe or if Pudge is critically low
+    if bSwallowingAlly and J.CanCastAbility(Eject) then
+        local curHP = J.GetHP(bot)
+        local nEnemiesNearBot = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
+        local bAllySafe = (not J.IsValidHero(dismemberChannelTarget) or J.GetHP(dismemberChannelTarget) > 0.75) and #nEnemiesNearBot == 0
+        if bAllySafe or (curHP < 0.15 and bot:WasRecentlyDamagedByAnyHero(1.0)) then
+            dismemberChannelTarget = nil
+            dismemberChannelIsAlly = false
+            bot:Action_UseAbility(Eject)
+            return
+        end
+    end
 
     -- [Improvement #8] Re-fetch ability handles each tick
     local MeatHook   = bot:GetAbilityByName('pudge_meat_hook')
@@ -234,9 +306,12 @@ function X.SkillsComplement()
     DismemberDesire, DismemberTarget = X.ConsiderDismember(Dismember, botTarget, botHP, nEnemyHeroesNearRot)
     if DismemberDesire > 0
     then
+        local bIsAllyTarget = J.IsValidHero(DismemberTarget) and DismemberTarget:GetTeam() == bot:GetTeam()
+        dismemberChannelTarget = DismemberTarget
+        dismemberChannelIsAlly = bIsAllyTarget
         -- [Fix #1] Use ActionQueue to properly sequence Rot -> Flesh Heap -> Dismember
         bot:Action_ClearActions(false)
-        if botHP > 0.3 and J.CanCastAbility(Rot) and not Rot:GetToggleState() then
+        if not bIsAllyTarget and botHP > 0.3 and J.CanCastAbility(Rot) and not Rot:GetToggleState() then
             bot:ActionQueue_UseAbility(Rot)
         end
         if J.CanCastAbility(MeatShield) then
@@ -380,7 +455,8 @@ function X.ConsiderMeatHook(MeatHook, MeatShield, Dismember, botTarget, botHP, n
                 if  J.IsValid(creep)
                 and not J.IsRunning(creep)
                 and J.CanBeAttacked(creep)
-                and J.IsKeyWordUnit('siege', creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('ranged', creep))
                 and creep:GetHealth() <= nDamage
                 then
                     local nCreepInRangeHero = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
@@ -389,7 +465,7 @@ function X.ConsiderMeatHook(MeatHook, MeatShield, Dismember, botTarget, botHP, n
                         and GetUnitToUnitDistance(nCreepInRangeHero[1], creep) < 500)
                             or not J.IsInRange(bot, creep, bot:GetAttackRange() + 25))
                     and not J.IsUnitBetweenMeAndLocation(bot, creep, creep:GetLocation(), nRadius)
-                    and (J.IsCore(bot) or not J.IsCore(bot) and not J.IsThereCoreNearby(1200))
+                    and (J.IsCore(bot) or (not J.IsCore(bot) and not J.IsThereNonSelfCoreNearby(1200)))
                     then
                         return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
                     end
@@ -428,43 +504,77 @@ function X.ConsiderMeatHook(MeatHook, MeatShield, Dismember, botTarget, botHP, n
         end
 	end
 
-    -- [Fix #2] Ally save hook: changed AND to OR (ally can't have both simultaneously)
-    local nAllyHeroes = bot:GetNearbyHeroes(nCastRange, false, BOT_MODE_NONE)
+    if J.IsFarming(bot)
+    then
+        local fManaThreshold = J.GetManaThreshold(bot, nManaCost, {MeatShield, Dismember})
+        if J.GetMP(bot) > math.max(fManaThreshold, 0.35)
+        and #nEnemyHeroes == 0
+        then
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(math.min(nCastRange, 1000))
+            if nNeutralCreeps ~= nil
+            then
+                local bestCreep = nil
+                local bestHP = 0
+                for _, creep in pairs(nNeutralCreeps)
+                do
+                    if  J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and not J.IsRunning(creep)
+                    and creep:GetHealth() >= 500
+                    and creep:GetHealth() > bestHP
+                    and not J.IsUnitBetweenMeAndLocation(bot, creep, creep:GetLocation(), nRadius)
+                    then
+                        bestCreep = creep
+                        bestHP = creep:GetHealth()
+                    end
+                end
+
+                if bestCreep ~= nil
+                then
+                    return BOT_ACTION_DESIRE_HIGH, bestCreep:GetLocation()
+                end
+            end
+        end
+    end
+
+    -- [Fix #2] Ally save hook: validate allyHero first and use non-bot-safe J.GetNearbyHeroes
+    local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
     do
         if  J.IsValidHero(allyHero)
+        and allyHero ~= bot
         and not allyHero:IsIllusion()
-        and (allyHero:HasModifier('modifier_enigma_black_hole_pull')
-            or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze'))
-        and not J.IsUnitBetweenMeAndLocation(bot, allyHero, allyHero:GetLocation(), nRadius)
         then
-            return BOT_ACTION_DESIRE_HIGH, allyHero:GetLocation()
-        end
-
-        local nAllyInRangeEnemy = allyHero:GetNearbyHeroes(nCastRange, true, BOT_MODE_NONE)
-
-        if  J.IsValidHero(allyHero)
-        and J.IsRetreating(allyHero)
-        and allyHero:WasRecentlyDamagedByAnyHero(2.1)
-        and not allyHero:IsIllusion()
-        and J.GetMP(bot) > 0.31
-        then
-            if  nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
-            and J.IsValidHero(nAllyInRangeEnemy[1])
-            and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange * 0.5)
-            and J.IsRunning(allyHero)
-            and nAllyInRangeEnemy[1]:IsFacingLocation(allyHero:GetLocation(), 30)
-            and GetUnitToLocationDistance(allyHero, J.GetEscapeLoc()) > GetUnitToLocationDistance(bot, J.GetEscapeLoc())
-            and GetUnitToLocationDistance(allyHero, J.GetEscapeLoc()) - GetUnitToLocationDistance(bot, J.GetEscapeLoc()) > nCastRange * 0.4
-            and not J.IsSuspiciousIllusion(nAllyInRangeEnemy[1])
-            and not J.IsDisabled(nAllyInRangeEnemy[1])
-            and not J.IsTaunted(nAllyInRangeEnemy[1])
-            and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
-            and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not nAllyInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
+            if  (allyHero:HasModifier('modifier_enigma_black_hole_pull')
+                or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze'))
             and not J.IsUnitBetweenMeAndLocation(bot, allyHero, allyHero:GetLocation(), nRadius)
             then
                 return BOT_ACTION_DESIRE_HIGH, allyHero:GetLocation()
+            end
+
+            if  J.IsRetreating(allyHero)
+            and allyHero:WasRecentlyDamagedByAnyHero(2.1)
+            and J.GetMP(bot) > 0.31
+            then
+                local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, nCastRange, true, BOT_MODE_NONE)
+
+                if  nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
+                and J.IsValidHero(nAllyInRangeEnemy[1])
+                and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange * 0.5)
+                and J.IsRunning(allyHero)
+                and nAllyInRangeEnemy[1]:IsFacingLocation(allyHero:GetLocation(), 30)
+                and GetUnitToLocationDistance(allyHero, J.GetEscapeLoc()) > GetUnitToLocationDistance(bot, J.GetEscapeLoc())
+                and GetUnitToLocationDistance(allyHero, J.GetEscapeLoc()) - GetUnitToLocationDistance(bot, J.GetEscapeLoc()) > nCastRange * 0.4
+                and not J.IsSuspiciousIllusion(nAllyInRangeEnemy[1])
+                and not J.IsDisabled(nAllyInRangeEnemy[1])
+                and not J.IsTaunted(nAllyInRangeEnemy[1])
+                and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
+                and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                and not nAllyInRangeEnemy[1]:HasModifier('modifier_necrolyte_reapers_scythe')
+                and not J.IsUnitBetweenMeAndLocation(bot, allyHero, allyHero:GetLocation(), nRadius)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, allyHero:GetLocation()
+                end
             end
         end
     end
@@ -523,6 +633,15 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
 
     if J.IsRetreating(bot)
     then
+        if botHP <= 0.20
+        then
+            if Rot:GetToggleState() == true
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+            return BOT_ACTION_DESIRE_NONE
+        end
+
         for _, enemyHero in pairs(nEnemyHeroesNearRot)
         do
             if J.IsValidHero(enemyHero)
@@ -533,7 +652,12 @@ function X.ConsiderRot(Rot, botTarget, botHP, nRotRadius, nEnemyHeroesNearRot)
             then
                 if Rot:GetToggleState() == false
                 then
-                    return BOT_ACTION_DESIRE_HIGH
+                    if botHP > 0.25
+                    then
+                        return BOT_ACTION_DESIRE_HIGH
+                    else
+                        return BOT_ACTION_DESIRE_NONE
+                    end
                 else
                     return BOT_ACTION_DESIRE_NONE
                 end
@@ -741,6 +865,38 @@ function X.ConsiderDismember(Dismember, botTarget, botHP, nEnemyHeroesNearRot)
     end
     local nDamagePerSec = Dismember:GetSpecialValueInt('dismember_damage') + (nAttributeStrength * nSTRMul)
     local nTotalDamage = nDamagePerSec * nDuration
+
+    -- Aghanim's Shard ally-save: swallow retreating or disabled allies under enemy focus
+    if J.HasAghanimsShard(bot)
+    and botHP > 0.30
+    then
+        local nAllySaveRange = math.max(nCastRange, 300)
+        local nAllyHeroes = J.GetNearbyHeroes(bot, nAllySaveRange + 150, false, BOT_MODE_NONE)
+        for _, allyHero in pairs(nAllyHeroes)
+        do
+            if  J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and not allyHero:IsIllusion()
+            and not allyHero:IsInvulnerable()
+            and not allyHero:HasModifier('modifier_pudge_swallow_hide')
+            and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            then
+                local allyHP = J.GetHP(allyHero)
+                local nAllyEnemies = J.GetNearbyHeroes(allyHero, 900, true, BOT_MODE_NONE)
+                local bUnderFocus = (nAllyEnemies ~= nil and #nAllyEnemies >= 1 and allyHero:WasRecentlyDamagedByAnyHero(2.0))
+                local bTrappedInUlt = allyHero:HasModifier('modifier_enigma_black_hole_pull')
+                    or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                    or allyHero:HasModifier('modifier_legion_commander_duel')
+
+                if bTrappedInUlt
+                or (bUnderFocus and ((J.IsRetreating(allyHero) and allyHP < 0.45)
+                    or (J.IsDisabled(allyHero) and allyHP < 0.60)))
+                then
+                    return BOT_ACTION_DESIRE_HIGH, allyHero
+                end
+            end
+        end
+    end
 
     if J.IsGoingOnSomeone(bot)
 	then
