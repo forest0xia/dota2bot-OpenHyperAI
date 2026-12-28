@@ -114,7 +114,6 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_wraith_band",
 	"item_power_treads",
 	"item_dragon_lance",
-	"item_maelstrom",
 	"item_rod_of_atos",
 	"item_gungir",
 	"item_black_king_bar",
@@ -132,7 +131,6 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_black_king_bar", "item_wraith_band",
-	"item_gungir", "item_wraith_band",
 	"item_orchid", "item_magic_wand",
 	"item_shivas_guard", "item_magic_wand",
 	"item_travel_boots", "item_power_treads",

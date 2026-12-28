@@ -458,9 +458,9 @@ function X.ConsiderQ()
 					and J.CanCastOnTargetAdvanced( npcEnemy )
 					and not J.IsSuspiciousIllusion( npcEnemy )
 				then
-					local nEnemyCreepList = npcEnemy:GetNearbyCreeps( nRadius * 1.9, false )
-					local nEnemyHeroList = J.GetNearbyHeroes( npcEnemy, nRadius * 1.9, false, BOT_MODE_NONE )
-					if #nEnemyCreepList + #nEnemyHeroList >= 2
+					local nCreepCount = J.GetNearbyAroundLocationUnitCount( true, false, nRadius * 1.9, npcEnemy:GetLocation() )
+					local nEnemyHeroList = J.GetEnemiesNearLoc( npcEnemy:GetLocation(), nRadius * 1.9 )
+					if nCreepCount + #nEnemyHeroList >= 2
 					then
 						return BOT_ACTION_DESIRE_MODERATE, npcEnemy, 'Q-LaneHarass:'..J.Chat.GetNormName( npcEnemy )
 					end
@@ -724,40 +724,6 @@ function X.ConsiderW()
 				return BOT_ACTION_DESIRE_HIGH
 			else
 				return BOT_ACTION_DESIRE_NONE
-			end
-		end
-	end
-
-	-- Waveclear & neutral camp AoE damage with Voodoo Restoration (guard mana > 38%)
-	if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot))
-	and J.GetMP(bot) > 0.38
-	and (nInRangeEnemy == nil or #nInRangeEnemy == 0)
-	then
-		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
-		if nNeutralCreeps ~= nil
-		and (#nNeutralCreeps >= 2 or (#nNeutralCreeps >= 1 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:GetHealth() > 300))
-		then
-			if abilityW:GetToggleState() == false
-			then
-				return BOT_ACTION_DESIRE_HIGH
-			else
-				return BOT_ACTION_DESIRE_NONE
-			end
-		end
-
-		if J.IsFarming(bot) or bCore or not J.IsThereNonSelfCoreNearby(1200)
-		then
-			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-			if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-			and J.IsValid(nEnemyLaneCreeps[1])
-			and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
-			then
-				if abilityW:GetToggleState() == false
-				then
-					return BOT_ACTION_DESIRE_HIGH
-				else
-					return BOT_ACTION_DESIRE_NONE
-				end
 			end
 		end
 	end
