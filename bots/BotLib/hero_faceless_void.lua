@@ -9,19 +9,28 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0}, -- [8] +125 Chronosphere AoE (use {0, 10} for [7] +20% Backtrack Chance)
-						['t20'] = {0, 10}, -- [5] +80 Attack Speed during Chronosphere
-						['t15'] = {0, 10}, -- [3] +35 Time Lock Damage
-						['t10'] = {10, 0}, -- [2] +0.5s Time Walk Backtrack Duration
+						{--core (pos1/2/3)
+							['t25'] = {10, 0}, -- [8] +125 Chronosphere AoE (use {0, 10} for [7] +20% Backtrack Chance)
+							['t20'] = {0, 10}, -- [5] +80 Attack Speed during Chronosphere
+							['t15'] = {0, 10}, -- [3] +35 Time Lock Damage
+							['t10'] = {10, 0}, -- [2] +0.5s Time Walk Backtrack Duration
+						},
+						{--support (pos4/5)
+							['t25'] = {10, 0}, -- [8] +125 Chronosphere AoE (use {0, 10} for [7] +20% Backtrack Chance)
+							['t20'] = {0, 10}, -- [5] +80 Attack Speed during Chronosphere
+							['t15'] = {0, 10}, -- [3] +35 Time Lock Damage
+							['t10'] = {10, 0}, -- [2] +0.5s Time Walk Backtrack Duration
+						},
 }
 
 local tAllAbilityBuildList = {
-						{1,2,3,3,3,6,3,1,1,1,2,6,2,2,6},--pos1
+						{1,2,3,3,3,6,3,1,1,1,2,6,2,2,6},--core (pos1/2/3)
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--support (pos4/5)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == 'pos_4' or sRole == 'pos_5') and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild( (sRole == 'pos_4' or sRole == 'pos_5') and tTalentTreeList[2] or tTalentTreeList[1] )
 
 local sRoleItemsBuyList = {}
 
@@ -333,8 +342,21 @@ function X.ConsiderTimeWalk()
 				then
 					if J.IsInLaningPhase()
 					then
-						local nEnemyTowers = botTarget:GetNearbyTowers(700, false)
-						if nEnemyTowers ~= nil and #nEnemyTowers == 0
+						local nEnemyTowers = bot:GetNearbyTowers(1600, true)
+						local bTargetNearEnemyTower = false
+						if nEnemyTowers ~= nil
+						then
+							for _, tower in pairs(nEnemyTowers)
+							do
+								if J.IsValidBuilding(tower)
+								and GetUnitToUnitDistance(tower, botTarget) <= 700
+								then
+									bTargetNearEnemyTower = true
+									break
+								end
+							end
+						end
+						if not bTargetNearEnemyTower
 						then
 							return BOT_ACTION_DESIRE_HIGH, loc, false
 						end
@@ -385,6 +407,8 @@ function X.ConsiderTimeWalk()
 	then
 		if J.IsValid(botTarget)
 		and GetUnitToUnitDistance(bot, botTarget) > 500
+		and IsLocationPassable(botTarget:GetLocation())
+		and J.GetManaAfter(TimeWalk:GetManaCost()) > 0.35
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), false
 		end
@@ -392,30 +416,6 @@ function X.ConsiderTimeWalk()
 
 	if J.IsLaning(bot)
 	then
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-
-		-- for _, creep in pairs(nEnemyLaneCreeps)
-		-- do
-		-- 	if J.IsValid(creep)
-		-- 	and J.CanBeAttacked(creep)
-		-- 	and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-		-- 	and GetUnitToUnitDistance(creep, bot) > 500
-		-- 	then
-		-- 		local nCreepInRangeHero = creep:GetNearbyHeroes(creep:GetCurrentVisionRange(), false, BOT_MODE_NONE)
-		-- 		local nCreepInRangeTower = creep:GetNearbyTowers(700, false)
-		-- 		local nTime = (GetUnitToUnitDistance(bot, creep) / nSpeed) + nCastPoint
-		-- 		local nDamage = bot:GetAttackDamage()
-
-		-- 		if J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL, nTime)
-		-- 		and nCreepInRangeHero ~= nil and #nCreepInRangeHero == 0
-		-- 		and nCreepInRangeTower ~= nil and #nCreepInRangeTower == 0
-		-- 		then
-		-- 			bot:SetTarget(creep)
-		-- 			return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
-		-- 		end
-		-- 	end
-		-- end
-
 		if ((bot:GetMana() - TimeWalk:GetManaCost()) / bot:GetMaxMana()) > 0.85
 		and bot:DistanceFromFountain() > 100
 		and bot:DistanceFromFountain() < 6000
@@ -480,6 +480,10 @@ function X.ConsiderTimeDilation()
 	end
 
 	local nRadius = TimeDilation:GetSpecialValueInt('radius')
+	if nRadius == nil or nRadius <= 0
+	then
+		nRadius = 775
+	end
 
 	if J.IsInTeamFight(bot, 1200)
 	then
@@ -520,6 +524,69 @@ function X.ConsiderTimeDilation()
 					or bot:WasRecentlyDamagedByHero(enemyHero, 2.5))
 				then
 					return BOT_ACTION_DESIRE_HIGH
+				end
+			end
+		end
+	end
+
+	local nNearbyAllies = J.GetAlliesNearLoc(bot:GetLocation(), 1000)
+	local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
+	if nNearbyAllies ~= nil and nInRangeEnemy ~= nil and #nInRangeEnemy > 0
+	then
+		for _, allyHero in pairs(nNearbyAllies)
+		do
+			if allyHero ~= bot
+			and J.IsValidHero(allyHero)
+			and not J.IsSuspiciousIllusion(allyHero)
+			and (J.IsRetreating(allyHero) or J.GetHP(allyHero) < 0.45)
+			then
+				for _, enemyHero in pairs(nInRangeEnemy)
+				do
+					if J.IsValidHero(enemyHero)
+					and J.CanCastOnNonMagicImmune(enemyHero)
+					and not J.IsSuspiciousIllusion(enemyHero)
+					and not J.IsDisabled(enemyHero)
+					and (J.IsChasingTarget(enemyHero, allyHero) or allyHero:WasRecentlyDamagedByHero(enemyHero, 2.5))
+					then
+						return BOT_ACTION_DESIRE_HIGH
+					end
+				end
+			end
+		end
+	end
+
+	if J.IsLaning(bot)
+	and J.IsInLaningPhase()
+	and J.GetManaAfter(TimeDilation:GetManaCost()) > 0.45
+	then
+		if nInRangeEnemy ~= nil
+		then
+			for _, enemyHero in pairs(nInRangeEnemy)
+			do
+				if J.IsValidHero(enemyHero)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				then
+					local bDamagedTeam = bot:WasRecentlyDamagedByHero(enemyHero, 3.0) or J.IsAttacking(enemyHero)
+					if not bDamagedTeam and nNearbyAllies ~= nil
+					then
+						for _, allyHero in pairs(nNearbyAllies)
+						do
+							if allyHero ~= bot
+							and J.IsValidHero(allyHero)
+							and not J.IsSuspiciousIllusion(allyHero)
+							and allyHero:WasRecentlyDamagedByHero(enemyHero, 3.0)
+							then
+								bDamagedTeam = true
+								break
+							end
+						end
+					end
+
+					if bDamagedTeam
+					then
+						return BOT_ACTION_DESIRE_HIGH
+					end
 				end
 			end
 		end
