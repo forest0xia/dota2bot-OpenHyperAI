@@ -7,20 +7,31 @@ local sTalentList   = J.Skill.GetTalentList( bot )
 local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
+local isSupportRole = (sRole == 'pos_4' or sRole == 'pos_5')
+
 local tTalentTreeList = {
-						['t25'] = {0, 10}, -- [7] -2s Gravekeeper's Cloak Recovery Time
-						['t20'] = {0, 10}, -- [5] +30 Soul Assumption Damage Per Charge
-						['t15'] = {10, 0}, -- [4] Soul Assumption Hits 3 Targets
-						['t10'] = {0, 10}, -- [1] -1s Soul Assumption Cooldown
+						{--pos1,2,3 (Core: preserve 7.42 polarity, avoid Familiar talents)
+							['t25'] = {0, 10}, -- [7] -2s Gravekeeper's Cloak Recovery Time
+							['t20'] = {0, 10}, -- [5] +30 Soul Assumption Damage Per Charge
+							['t15'] = {10, 0}, -- [4] Soul Assumption Hits 3 Targets
+							['t10'] = {0, 10}, -- [1] -1s Soul Assumption Cooldown
+						},
+						{--pos4,5 (Support: preserve 7.42 polarity, avoid Familiar talents)
+							['t25'] = {0, 10}, -- [7] -2s Gravekeeper's Cloak Recovery Time
+							['t20'] = {0, 10}, -- [5] +30 Soul Assumption Damage Per Charge
+							['t15'] = {10, 0}, -- [4] Soul Assumption Hits 3 Targets
+							['t10'] = {0, 10}, -- [1] -1s Soul Assumption Cooldown
+						},
 }
 
 local tAllAbilityBuildList = {
-						{2,1,2,3,2,1,2,1,1,3,3,3,6,6,6},--max Soul Assumption/Grave Chill/Cloak; defer uncastable Familiars
+						{1,2,1,3,1,2,1,2,2,3,3,3,6,6,6},--pos1,2,3 (Core: max Grave Chill -> Soul Assumption -> Cloak; defer uncastable Familiars)
+						{2,1,2,3,2,3,2,3,3,1,1,1,6,6,6},--pos4,5 (Support: max Soul Assumption -> Cloak -> Grave Chill; defer uncastable Familiars)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = isSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild( isSupportRole and tTalentTreeList[2] or tTalentTreeList[1] )
 
 local sRoleItemsBuyList = {}
 
@@ -295,6 +306,50 @@ function X.ConsiderGraveChill()
         end
     end
 
+    -- Ally-peel: slow enemy heroes chasing or attacking a low-HP nearby ally (prioritize allied cores)
+    local nPeelAllies = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+    local nPeelEnemies = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+    if nPeelAllies ~= nil and nPeelEnemies ~= nil
+    then
+        local peelTarget = nil
+        local peelScore = -1
+        for _, ally in pairs(nPeelAllies)
+        do
+            if J.IsValidHero(ally)
+            and ally ~= bot
+            and not ally:IsIllusion()
+            and (J.GetHP(ally) < 0.50 or (J.IsRetreating(ally) and J.GetHP(ally) < 0.65))
+            then
+                local coreBonus = J.IsCore(ally) and 100 or 0
+                for _, enemyHero in pairs(nPeelEnemies)
+                do
+                    if J.IsValidTarget(enemyHero)
+                    and J.IsValidHero(enemyHero)
+                    and J.CanCastOnNonMagicImmune(enemyHero)
+                    and J.CanCastOnTargetAdvanced(enemyHero)
+                    and not J.IsSuspiciousIllusion(enemyHero)
+                    and not J.IsDisabled(enemyHero)
+                    and (J.IsChasingTarget(enemyHero, ally)
+                        or enemyHero:GetAttackTarget() == ally
+                        or (J.IsInRange(enemyHero, ally, 550) and ally:WasRecentlyDamagedByHero(enemyHero, 2.0)))
+                    then
+                        local score = coreBonus + enemyHero:GetAttackSpeed()
+                        if score > peelScore
+                        then
+                            peelScore = score
+                            peelTarget = enemyHero
+                        end
+                    end
+                end
+            end
+        end
+
+        if peelTarget ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, peelTarget
+        end
+    end
+
     if J.IsLaning(bot) and J.GetMP(bot) > 0.45
     then
         local target = nil
@@ -322,7 +377,7 @@ function X.ConsiderGraveChill()
         end
     end
 
-    if (J.IsFarming(bot) or J.IsPushing(bot))
+    if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot))
     and J.GetMP(bot) > 0.40
     and J.IsAttacking(bot)
     then
@@ -440,6 +495,47 @@ function X.ConsiderSoulAssumption()
         end
     end
 
+    -- Ally-peel counter-burst: nuke enemy heroes diving a low-HP nearby ally
+    local nPeelAllies = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+    if nPeelAllies ~= nil and nEnemyHeroes ~= nil
+    then
+        local peelTarget = nil
+        local peelHP = 20000
+        for _, ally in pairs(nPeelAllies)
+        do
+            if J.IsValidHero(ally)
+            and ally ~= bot
+            and not ally:IsIllusion()
+            and (J.GetHP(ally) < 0.50 or (J.IsRetreating(ally) and J.GetHP(ally) < 0.65))
+            then
+                for _, enemyHero in pairs(nEnemyHeroes)
+                do
+                    if J.IsValidTarget(enemyHero)
+                    and IsValidSoulAssumptionHero(enemyHero)
+                    and J.IsInRange(bot, enemyHero, nCastRange)
+                    and (Stacks >= nCombatStacks
+                        or (Stacks >= 2 and (nStackLimit <= 3 or J.GetHP(enemyHero) < 0.35)))
+                    and (J.IsChasingTarget(enemyHero, ally)
+                        or enemyHero:GetAttackTarget() == ally
+                        or (J.IsInRange(enemyHero, ally, 550) and ally:WasRecentlyDamagedByHero(enemyHero, 2.0)))
+                    then
+                        local currHP = enemyHero:GetHealth()
+                        if currHP < peelHP
+                        then
+                            peelHP = currHP
+                            peelTarget = enemyHero
+                        end
+                    end
+                end
+            end
+        end
+
+        if peelTarget ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, peelTarget
+        end
+    end
+
     if J.IsLaning(bot)
     and Stacks >= nLaneStacks
     and J.GetMP(bot) > 0.45
@@ -527,11 +623,32 @@ function X.ConsiderGravekeepersCloak()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    if J.GetHP(bot) < 0.45
-    and (bot:WasRecentlyDamagedByAnyHero(2.0)
-        or #J.GetNearbyHeroes(bot, 800, true, BOT_MODE_NONE) >= 1)
+    local nBotHP = J.GetHP(bot)
+    local bRecentlyDamaged = bot:WasRecentlyDamagedByAnyHero(2.0)
+    local nNearEnemies = J.GetNearbyHeroes(bot, 800, true, BOT_MODE_NONE)
+    local bEnemyThreat = bRecentlyDamaged or (nNearEnemies ~= nil and #nNearEnemies >= 1)
+
+    if not bEnemyThreat
     then
-        return BOT_ACTION_DESIRE_HIGH
+        return BOT_ACTION_DESIRE_NONE
+    end
+
+    if J.IsCore(bot)
+    then
+        local nAllies = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+        local nEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
+        local bOutnumbered = nAllies ~= nil and nEnemies ~= nil and #nEnemies > #nAllies
+
+        if nBotHP < 0.30
+        or (nBotHP < 0.45 and (J.IsRetreating(bot) or bOutnumbered))
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    else
+        if nBotHP < 0.45
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
     end
 
     return BOT_ACTION_DESIRE_NONE
