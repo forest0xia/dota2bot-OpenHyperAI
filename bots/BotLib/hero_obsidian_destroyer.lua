@@ -15,10 +15,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,1,3,1,1,6,1,3,3,3,6,2,2,2,6},--pos2
+						{2,1,3,1,1,6,1,3,3,3,6,2,2,2,6},--core (pos1/2/3)
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--support (pos4/5: early Astral Imprisonment max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -51,9 +52,45 @@ sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_2']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_ancient_janggo",
+    "item_aether_lens",--
+    "item_force_staff",--
+    "item_blink",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_glimmer_cape",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_aether_lens",--
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_aghanims_shard",
+    "item_guardian_greaves",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -69,6 +106,18 @@ X['sSellList'] = {
 
     "item_travel_boots",
     "item_power_treads",
+
+    "item_glimmer_cape",
+    "item_blood_grenade",
+
+    "item_lotus_orb",
+    "item_magic_wand",
+
+    "item_sheepstick",
+    "item_magic_wand",
+
+    "item_sheepstick",
+    "item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -215,24 +264,27 @@ function X.ConsiderArcaneOrb()
 		end
 	end
 
-    -- if J.IsLaning(bot)
-	-- then
-	-- 	local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nAttackRange + 200, true)
+    if J.IsLaning(bot)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    and J.GetMP(bot) > 0.45
+	then
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nAttackRange + 150, true)
 
-	-- 	for _, creep in pairs(nEnemyLaneCreeps)
-	-- 	do
-	-- 		if J.IsValid(creep)
-	-- 		and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PURE)
-	-- 		then
-	-- 			local nCreepInRangeHero = creep:GetNearbyHeroes(500, false, BOT_MODE_NONE)
+		for _, creep in pairs(nEnemyLaneCreeps)
+		do
+			if J.IsValid(creep)
+            and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PURE)
+			then
+				local nCreepInRangeHero = creep:GetNearbyHeroes(600, true, BOT_MODE_NONE)
 
-	-- 			if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
-	-- 			then
-	-- 				return BOT_ACTION_DESIRE_HIGH, creep
-	-- 			end
-	-- 		end
-	-- 	end
-	-- end
+				if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep
+				end
+			end
+		end
+	end
 
     if J.IsDoingRoshan(bot)
     then
@@ -295,26 +347,32 @@ function X.ConsiderAstralImprisonment()
         end
     end
 
-	if J.IsInTeamFight(bot, 1200)
-	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
-        for _, allyHero in pairs(nInRangeAlly)
-        do
-            if J.IsValidHero(allyHero)
-            and not allyHero:IsIllusion()
-            and allyHero:WasRecentlyDamagedByAnyHero(1)
+    -- Proactive ally save (any fight or skirmish; higher threshold for pos_4/pos_5 support OD)
+    local nSaveHPThreshold = J.IsCore(bot) and 0.33 or 0.42
+    local nSaveAllyList = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+    for _, allyHero in pairs(nSaveAllyList)
+    do
+        if J.IsValidHero(allyHero)
+        and not allyHero:IsIllusion()
+        and not allyHero:HasModifier('modifier_abaddon_borrowed_time')
+        and not allyHero:HasModifier('modifier_dazzle_shallow_grave')
+        and not allyHero:HasModifier('modifier_oracle_false_promise_timer')
+        then
+            if allyHero:HasModifier('modifier_enigma_black_hole_pull')
+            or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+            or allyHero:HasModifier('modifier_legion_commander_duel')
+            or allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            or allyHero:HasModifier('modifier_batrider_flaming_lasso')
+            or allyHero:HasModifier('modifier_pudge_dismember')
+            or (allyHero:WasRecentlyDamagedByAnyHero(2.0) and J.GetHP(allyHero) < nSaveHPThreshold and not allyHero:IsChanneling())
             then
-                if allyHero:HasModifier('modifier_enigma_black_hole_pull')
-                or allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
-                or allyHero:HasModifier('modifier_legion_commander_duel')
-                or allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-                or J.GetHP(allyHero) < 0.33
-                then
-                    return BOT_ACTION_DESIRE_HIGH, allyHero
-                end
+                return BOT_ACTION_DESIRE_HIGH, allyHero
             end
         end
+    end
 
+	if J.IsInTeamFight(bot, 1200)
+	then
         local strongestTarget = J.GetStrongestUnit(nCastRange + 150, bot, true, false, nDuration)
         if strongestTarget == nil
         then

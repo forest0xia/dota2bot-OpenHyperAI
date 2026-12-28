@@ -34,6 +34,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						{2,1,2,1,2,6,2,3,1,1,6,3,3,3,6},--pos1,2
 						{1,2,2,1,1,6,1,3,3,3,6,3,2,2,6},--pos3
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
 local nAbilityBuildList
@@ -43,6 +44,10 @@ if sRole == "pos_1" or sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -92,9 +97,48 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_spirit_vessel",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_guardian_greaves",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -119,6 +163,18 @@ X['sSellList'] = {
 
 	"item_shivas_guard",
 	"item_magic_wand",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
 }
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
 
@@ -345,6 +401,7 @@ function X.ConsiderQ()
 
 	--对线
 	if J.IsLaning( bot )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local nCanKillMeleeCount = 0
 		local nCanKillRangedCount = 0

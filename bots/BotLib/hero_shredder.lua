@@ -17,10 +17,11 @@ local tTalentTreeList = {--pos2,3
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,2,2,6,2,1,1,1,6,3,3,3,6},--pos2,3
+						{1,3,2,2,2,6,2,1,1,1,6,3,3,3,6},--core (pos1/2/3)
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: early Whirling Death + Timber Chain)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -79,9 +80,45 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_ancient_janggo",
+	"item_cyclone",--
+	"item_blink",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_glimmer_cape",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_guardian_greaves",--
+	"item_cyclone",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -94,6 +131,10 @@ X['sSellList'] = {
 	"item_cyclone", "item_magic_wand",
 	"item_travel_boots", "item_phase_boots",
 	"item_travel_boots", "item_magic_wand",
+	"item_glimmer_cape", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
+	"item_sheepstick", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -333,6 +374,7 @@ function X.ConsiderWhirlingDeath()
 
 	if J.IsLaning(bot)
 	and J.IsAllowedToSpam(bot, nManaCost)
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
 
@@ -595,6 +637,7 @@ function X.ConsiderChakram()
 	end
 
 	if J.IsLaning(bot)
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
@@ -716,6 +759,7 @@ function X.ConsiderTwistedChakram()
 
 	if J.IsLaning(bot)
 	and nMana > 0.35
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
 		for _, creep in pairs(tEnemyLaneCreeps)
 		do

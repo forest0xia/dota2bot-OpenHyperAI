@@ -15,10 +15,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,3,6,1,2,2,2,3,3,6,3,1,1,1,6,6},--pos1,2 (ult at 3)
+						{2,3,6,1,2,2,2,3,3,6,3,1,1,1,6,6},--core (pos1/2/3, ult at 3)
+						{1,2,6,1,1,2,1,2,2,6,3,3,3,3,6,6},--support (pos4/5: early Earthbind + Poof, ult at 3)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -72,16 +73,59 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_ancient_janggo",
+    "item_blink",--
+    "item_glimmer_cape",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_pavise",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_aghanims_shard",
+    "item_guardian_greaves",--
+    "item_pavise",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
     "item_blink", "item_quelling_blade",
     "item_diffusal_blade", "item_wraith_band",
+    "item_skadi", "item_magic_wand",
     "item_travel_boots", "item_power_treads",
+    "item_glimmer_cape", "item_blood_grenade",
+    "item_lotus_orb", "item_magic_wand",
+    "item_sheepstick", "item_magic_wand",
+    "item_sheepstick", "item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -538,21 +582,24 @@ function X.ConsiderPoof()
     if J.IsLaning(bot)
     and J.GetMP(bot) > 0.29
 	then
+        local bCanLaneCS = J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
         local canKillCreepsCount = 0
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
-			then
-                canKillCreepsCount = canKillCreepsCount + 1
-			end
-		end
+        if bCanLaneCS then
+		    for _, creep in pairs(nEnemyLaneCreeps)
+		    do
+			    if J.IsValid(creep)
+			    and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+			    then
+                    canKillCreepsCount = canKillCreepsCount + 1
+			    end
+		    end
 
-        if canKillCreepsCount >= 2
-        then
-            return BOT_ACTION_DESIRE_HIGH, bot
+            if canKillCreepsCount >= 2
+            then
+                return BOT_ACTION_DESIRE_HIGH, bot
+            end
         end
 
         local nInRangeEnemy = J.GetNearbyHeroes(bot,nRadius / 2.1, true, BOT_MODE_NONE)
@@ -571,22 +618,24 @@ function X.ConsiderPoof()
             end
         end
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
-			then
-				nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+        if bCanLaneCS then
+		    for _, creep in pairs(nEnemyLaneCreeps)
+		    do
+			    if J.IsValid(creep)
+			    and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+			    and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+			    then
+				    nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
 
-				if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-				and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 500
-                and botHP > 0.5 and not bot:WasRecentlyDamagedByAnyHero(2.7)
-				then
-					return BOT_ACTION_DESIRE_HIGH, bot
-				end
-			end
-		end
+				    if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+				    and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 500
+                    and botHP > 0.5 and not bot:WasRecentlyDamagedByAnyHero(2.7)
+				    then
+					    return BOT_ACTION_DESIRE_HIGH, bot
+				    end
+			    end
+		    end
+        end
 	end
 
 	if (J.IsDefending(bot) or J.IsPushing(bot))

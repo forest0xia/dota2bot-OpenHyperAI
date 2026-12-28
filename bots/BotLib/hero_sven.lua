@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,2,2,6,2,3,3,3,6,1,1,1,6},--pos1
+						{1,3,2,2,2,6,2,3,3,3,6,1,1,1,6},--core (pos1/2/3)
+						{1,3,1,3,1,6,1,3,3,2,6,2,2,2,6},--support (pos4/5: early Storm Hammer + Warcry)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -57,11 +58,49 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
-
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
-
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_ancient_janggo",
+	"item_pavise",
+	"item_blink",--
+	"item_solar_crest",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_glimmer_cape",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_guardian_greaves",--
+	"item_pavise",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -74,6 +113,21 @@ X['sSellList'] = {
 
 	"item_satanic",
 	"item_mask_of_madness",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_glimmer_cape",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_str_carry' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -311,7 +365,7 @@ function X.ConsiderQ()
 		end
 	end
 
-	--对线期间对敌方英雄使用
+	--对线期间对敌方英雄使用 / 核心补远程兵
 	if bot:GetActiveMode() == BOT_MODE_LANING or nLV <= 5
 	then
 		for _, npcEnemy in pairs( nEnemysHerosInRange )
@@ -323,6 +377,50 @@ function X.ConsiderQ()
 				and J.GetAttackEnemysAllyCreepCount( npcEnemy, 1400 ) >= 5
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy
+			end
+		end
+
+		if J.IsLaning( bot )
+			and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
+			and J.GetManaAfter( nManaCost ) > 0.45
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+					and not J.IsInRange( bot, creep, bot:GetAttackRange() + 80 )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep
+				end
+			end
+		end
+	end
+
+	--辅助掩护队友撤退或反手控制追击敌人
+	if not J.IsCore( bot )
+	then
+		for _, allyHero in pairs( nAllies )
+		do
+			if allyHero ~= bot
+				and J.IsValidHero( allyHero )
+				and not allyHero:IsIllusion()
+				and ( J.IsRetreating( allyHero ) or J.GetHP( allyHero ) < 0.45 )
+				and allyHero:WasRecentlyDamagedByAnyHero( 2.5 )
+			then
+				for _, npcEnemy in pairs( nEnemysHerosInRange )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and J.CanCastOnTargetAdvanced( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+						and J.IsInRange( allyHero, npcEnemy, 600 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy
+					end
+				end
 			end
 		end
 	end
@@ -531,6 +629,22 @@ function X.ConsiderE()
 		and nWeakestAlly:WasRecentlyDamagedByAnyHero( 4.0 )
 	then
 		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	--辅助主动为附近交战/受击的队友提供战吼护甲与移速加成
+	if not J.IsCore( bot ) and nAlliesCount >= 2 and #nEnemysHerosNearby >= 1
+	then
+		for _, allyHero in pairs( nAllies )
+		do
+			if allyHero ~= bot
+				and J.IsValidHero( allyHero )
+				and not allyHero:IsIllusion()
+				and ( ( allyHero:WasRecentlyDamagedByAnyHero( 3.0 ) and J.GetHP( allyHero ) < 0.85 )
+					or ( J.IsGoingOnSomeone( allyHero ) and J.IsAttacking( allyHero ) ) )
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+		end
 	end
 
 

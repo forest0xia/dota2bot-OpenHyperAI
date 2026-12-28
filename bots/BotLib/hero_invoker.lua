@@ -22,8 +22,8 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{2,1,2,1,3,1,2,1,2,2,3,3,3,3,3,3,2,2,1,1,1}, --冰雷核
-                        {3,1,3,1,2,3,3,1,1,3,2,3,2,3,2,2,2,2,1,1,1} --冰火核
-                        -- {1,2,2,3,2,1,2,1,2,1,2,1,2,1,1,3,3,3,3,3,3},--冰雷辅助
+                        {3,1,3,1,2,3,3,1,1,3,2,3,2,3,2,2,2,2,1,1,1}, --冰火核
+                        {1,2,2,3,2,1,2,1,2,1,2,1,2,1,1,3,3,3,3,3,3}, --冰雷辅助
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[1]
@@ -87,32 +87,92 @@ sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_2']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_urn_of_shadows",
+    "item_ancient_janggo",
+    "item_spirit_vessel",--
+    "item_force_staff",--
+    "item_boots_of_bearing",--
+    "item_glimmer_cape",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_pavise",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-if Utils['GameStates']['invoker'] == nil then
-    if (sRole == 'pos_2' or sRole == 'pos_1') and RandomInt( 1, 9 ) >= 3 then
-        Utils['GameStates']['invoker'] = { roleType = 'pos_2_qe' }
-    else
-        Utils['GameStates']['invoker'] = { roleType = 'pos_2' }
+if sRole == 'pos_4' or sRole == 'pos_5' then
+    nAbilityBuildList = tAllAbilityBuildList[3]
+    nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[1] )
+else
+    if Utils['GameStates']['invoker'] == nil then
+        if (sRole == 'pos_2' or sRole == 'pos_1') and RandomInt( 1, 9 ) >= 3 then
+            Utils['GameStates']['invoker'] = { roleType = 'pos_2_qe' }
+        else
+            Utils['GameStates']['invoker'] = { roleType = 'pos_2' }
+        end
+    end
+
+    if Utils['GameStates']['invoker'].roleType == 'pos_2_qe' then
+        X['sBuyList'] = sRoleItemsBuyList['pos_2_qe']
+        nAbilityBuildList = tAllAbilityBuildList[2]
+        nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
     end
 end
 
-if Utils['GameStates']['invoker'].roleType == 'pos_2_qe' then
-    X['sBuyList'] = sRoleItemsBuyList['pos_2_qe']
-    nAbilityBuildList = tAllAbilityBuildList[2]
-    nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
-end
-
 X['sSellList'] = {
-    "item_sheepstick",
+    "item_black_king_bar",
+    "item_null_talisman",
+
+    "item_black_king_bar",
+    "item_magic_wand",
+
+    "item_travel_boots",
+    "item_power_treads",
+
+    "item_octarine_core",
     "item_spirit_vessel",
 
     "item_sheepstick",
     "item_hand_of_midas",
+
+    "item_glimmer_cape",
+    "item_blood_grenade",
+
+    "item_lotus_orb",
+    "item_magic_wand",
+
+    "item_sheepstick",
+    "item_blood_grenade",
+
+    "item_sheepstick",
+    "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -1119,9 +1179,12 @@ function X.ConsiderAlacrity()
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(700, true)
 		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
-        and J.IsAttacking(bot)
         then
-			return BOT_ACTION_DESIRE_HIGH, bot
+            if (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)) and J.IsAttacking(bot) then
+			    return BOT_ACTION_DESIRE_HIGH, bot
+            elseif not J.IsCore(bot) and suitableTarget ~= nil and suitableTarget ~= bot and J.IsAttacking(suitableTarget) then
+                return BOT_ACTION_DESIRE_HIGH, suitableTarget
+            end
 		end
         
         local enemyHero
@@ -1287,7 +1350,8 @@ function X.ConsiderChaosMeteor()
 	--对线
 	if J.IsLaning( bot ) then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1400, true)
-		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 5
+		if (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+        and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 5
         then
 			local locationAoEKill = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 500 )
 			if locationAoEKill.count >= 3 then
@@ -1569,7 +1633,7 @@ function X.ConsiderForgeSpirit()
 		end
 	end
     
-    if (J.IsLaning( bot ) or J.IsFarming(bot))
+    if (J.IsFarming(bot) or (J.IsLaning( bot ) and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))))
     and J.IsAttacking(bot)
     and bot:GetMana() - (ForgeSpirit ~= nil and not ForgeSpirit:IsNull() and ForgeSpirit:GetManaCost() or 0) >= saveManaInLaning
 	then
