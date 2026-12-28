@@ -131,8 +131,15 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const shouldJoinCamp = campaign.active && Strategy.ShouldJoinPushCampaign(bot);
     const isCampaignLane = shouldJoinCamp && campaign.lane === lane;
 
-    // Mid-game unified Team Objective discipline: never split-push another lane unless this bot holds the single allowed deviator slot!
-    if (teamObj.active && teamObj.type === "push" && teamObj.lane != null && teamObj.lane !== lane) {
+    // Mid-game unified Team Objective discipline: never split-push another lane during a REAL (non-default)
+    // team push objective unless this bot holds the single allowed deviator slot!
+    if (
+        teamObj.active &&
+        teamObj.type === "push" &&
+        !(teamObj as any).isDefaultFocus &&
+        teamObj.lane != null &&
+        teamObj.lane !== lane
+    ) {
         if (!Strategy.CanBotDeviateFromTeamObjective(bot)) {
             setPushReason(bot, lane, "ret_team_obj_other_lane");
             return BotModeDesire.None;
@@ -170,17 +177,18 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         nMaxDesire = math.min(nMaxDesire, 0.25);
     }
 
-    // When all 5 enemies are alive: keep committed campaign push viable above FARM
+    // When all 5 enemies are alive: keep committed campaign push strong (0.78-0.92),
+    // while capping casual non-campaign pushes at 0.48 (below core farm_desire 0.60-0.74!)
     const timelineUrgent =
         (laneTier === 1 && timeline.pushT1Now) ||
         (laneTier === 2 && timeline.pushT2Now);
-    if (gameState.aliveEnemyCount >= 5 && gameState.aliveAllyCount <= gameState.aliveEnemyCount) {
+    if (gameState.aliveEnemyCount >= 5) {
         if (isHighGroundPush && isCampaignLane) {
-            nMaxDesire = math.min(nMaxDesire, 0.88);
-        } else if (isCampaignLane || (timelineUrgent && teamPower.ratio >= 0.88)) {
-            nMaxDesire = math.min(nMaxDesire, 0.74);
+            nMaxDesire = math.min(nMaxDesire, 0.92);
+        } else if (isCampaignLane) {
+            nMaxDesire = math.min(nMaxDesire, 0.84);
         } else {
-            nMaxDesire = math.min(nMaxDesire, 0.56);
+            nMaxDesire = math.min(nMaxDesire, 0.48);
         }
     }
 

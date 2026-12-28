@@ -351,18 +351,14 @@ function M.GetDesireHelper(bot, state, deps)
 	--   * When NO push/HG siege is currently viable (even with a >=6k lead or past 30m!), NEVER stop
 	--     farming completely: instead let cores squeeze the map by stripping Enemy Control-Zone jungle
 	--     camps + shoving lanes so our lead snowballs while starving enemy carries!
-	local timeline = Strategy.GetPushTimelineState()
 	local hgEval = Strategy.EvaluateHighGroundPush()
 	local activeCamp = Strategy.GetActivePushCampaign()
-	local teamPower = Strategy.EvaluateTeamCombatPower()
 	local behindMid = Strategy.IsBehindMidGame()
 	local czState = Strategy.GetControlZoneState()
 	local myPos = J.GetPosition(bot)
 	local carriesNeedFarm = Strategy.HasActiveCarryFarmers()
 
-	local bViablePushWindow = (activeCamp ~= nil and activeCamp.active)
-		or hgEval.allowed
-		or (teamPower.ratio >= 0.96 and (timeline.pushT1Now or timeline.pushT2Now) and (czState.enOuterDown < 6))
+	local bViablePushWindow = (activeCamp ~= nil and activeCamp.active) or hgEval.allowed
 
 	-- Proximity-based yield helper: check whether a camp/spot is contested by an alive allied core
 	-- (with position <= `maxCorePos`) or a human ally. Never globally lock Pos 3/4/5 out of the
@@ -458,13 +454,15 @@ function M.GetDesireHelper(bot, state, deps)
 
 	local nFarmRampStart = J.IsModeTurbo() and 6 * 60 or 10 * 60
 	local nFarmRampEnd   = J.IsModeTurbo() and 10 * 60 or 20 * 60
-	local nBaseCapHi = (myPos <= 2) and 0.70 or 0.60
-	local nBaseCapLo = (myPos <= 2) and 0.50 or 0.42
+	local nBaseCapHi = (myPos <= 2) and 0.74 or 0.64
+	local nBaseCapLo = (myPos <= 2) and 0.56 or 0.48
 	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, nBaseCapLo, nBaseCapHi)
 	local teamObj = Strategy.GetTeamObjective()
+	local bRealTeamObj = (teamObj ~= nil and teamObj.active and not teamObj.isDefaultFocus)
+	local bClampForPush = (bViablePushWindow and (hgEval.allowed or not Strategy.CanBotDeviateFromTeamObjective(bot)))
+		or (bRealTeamObj and not behindMid and not Strategy.CanBotDeviateFromTeamObjective(bot))
 
-	if bViablePushWindow
-	or (teamObj ~= nil and teamObj.active and not behindMid and not czState.hasMapControl and not Strategy.CanBotDeviateFromTeamObjective(bot)) then
+	if bClampForPush then
 		nFarmCap = math.min(nFarmCap, 0.34)
 	elseif behindMid and myPos <= 2 and Strategy.CanBotDeviateFromTeamObjective(bot) then
 		-- Behind-game split-farm doctrine: empower Pos 1 & Pos 2 to safely split-farm opposite quadrants & dodge enemy cores
@@ -475,9 +473,9 @@ function M.GetDesireHelper(bot, state, deps)
 	elseif behindMid and myPos == 3 then
 		-- Mid-game behind: Pos 3 prioritizes creating space / 3-man smoke ganks with Pos 4/5 over passive jungling
 		nFarmCap = math.min(nFarmCap, 0.42)
-	elseif czState.hasMapControl and myPos <= 2 then
-		-- Control-Zone Squeeze: no active siege right now -> aggressively clear enemy jungle & shove waves!
-		nFarmCap = math.max(nFarmCap, 0.68)
+	elseif not bViablePushWindow and (czState.hasSafeHomeControl or czState.hasInvasionControl) then
+		-- Active Control Zone (tower-protected home jungle OR exposed enemy quadrant) with no siege -> farm aggressively!
+		nFarmCap = math.max(nFarmCap, (myPos <= 2) and 0.70 or 0.60)
 	end
 
 	-- Sticky camp finish lock: once a core has already engaged a neutral camp (`FARM_STATE_FARM`),
@@ -525,10 +523,12 @@ function M.GetDesireHelper(bot, state, deps)
 		end
 	end
 
+	local nCZFarmStart = J.IsModeTurbo() and 6 * 60 or 10 * 60
+	local nCoreFarmMinTime = J.IsModeTurbo() and 5.5 * 60 or 9 * 60
 	local bCoreNeedsItems = (myPos <= 3 and (bot:GetNextItemPurchaseValue() > 0 or not bot:HasModifier("modifier_item_moon_shard_consumed")))
-	local bAllowControlZoneFarm = (not bViablePushWindow) and bCoreNeedsItems
+	local bAllowControlZoneFarm = (not bViablePushWindow) and bCoreNeedsItems and (DotaTime() > nCZFarmStart)
 	if GetGameMode() ~= GAMEMODE_MO
-	and (J.Site.IsTimeToFarm(bot) or (bAllowControlZoneFarm and myPos <= 2 and DotaTime() > 14 * 60))
+	and (J.Site.IsTimeToFarm(bot) or bAllowControlZoneFarm or (myPos <= 3 and DotaTime() > nCoreFarmMinTime and not bViablePushWindow))
 	and not J.IsDefending(bot)
 	and (bot:GetUnitName() ~= 'npc_dota_hero_lone_druid_bear' or (bot:HasScepter() and not J.IsValid(LoneDruid.hero)))
 	and (DotaTime() > 8 * 60 or bot:GetLevel() >= 8 or (bot:GetAttackRange() < 220 and bot:GetLevel() >= 6))

@@ -142,7 +142,9 @@ function CDOTA_Bot_Script:IsIllusion()
 		return nil
 	end
 
-	-- TODO: add is-teammate check.
+	if self:GetTeam() ~= GetTeam() then
+		return false
+	end
     return originalIsIllusion(self)
 end
 

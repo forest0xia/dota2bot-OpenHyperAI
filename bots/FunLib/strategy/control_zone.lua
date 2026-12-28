@@ -104,21 +104,21 @@ function M.Init(S, State, common)
 
 		local function ScoreOurQuad(t1Alive, t2Alive, mid1Alive, mid2Alive)
 			if t1Alive and t2Alive then
-				return mid1Alive and 0.90 or 0.72
-			elseif t2Alive then
-				return mid1Alive and 0.40 or 0.20
+				return 0.90
+			elseif t2Alive or t1Alive then
+				return 0.45
 			else
-				return mid2Alive and -0.25 or -0.55
+				return mid2Alive and -0.30 or -0.55
 			end
 		end
 
 		local function ScoreEnemyQuad(t1Alive, t2Alive, mid1Alive, mid2Alive)
 			if t1Alive and t2Alive then
-				return mid1Alive and -0.85 or -0.45
+				return mid1Alive and -0.85 or -0.25
 			elseif t2Alive then
-				return mid1Alive and 0.25 or 0.45
+				return mid1Alive and 0.35 or 0.55
 			else
-				return mid2Alive and 0.78 or 0.95
+				return mid2Alive and 0.85 or 0.95
 			end
 		end
 
@@ -146,9 +146,10 @@ function M.Init(S, State, common)
 		local teamPower = S.EvaluateTeamCombatPower()
 		local nwAdv = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
 		local towerLead = enOuterDown - ourOuterDown
-		local hasEnemyQuadrantOpen = (quads.enemy_safe >= 0.20) or (quads.enemy_triangle >= 0.20)
-		local hasMapControl = hasEnemyQuadrantOpen
-			and (towerLead >= 1 or enOuterDown >= 3 or nwAdv >= 2500 or teamPower.ratio >= 1.04)
+		local hasSafeHomeControl = (quads.our_safe >= 0.35) or (quads.our_triangle >= 0.35)
+		local hasEnemyQuadrantOpen = (quads.enemy_safe >= 0.25) or (quads.enemy_triangle >= 0.25)
+		local hasInvasionControl = hasEnemyQuadrantOpen and (nwAdv >= -1500 and teamPower.ratio >= 0.94)
+		local hasMapControl = hasInvasionControl
 
 		local result = {
 			quads = quads,
@@ -159,6 +160,8 @@ function M.Init(S, State, common)
 			towerLead = towerLead,
 			nwAdv = nwAdv,
 			powerRatio = teamPower.ratio,
+			hasSafeHomeControl = hasSafeHomeControl,
+			hasInvasionControl = hasInvasionControl,
 			hasMapControl = hasMapControl,
 			enMidDown = not enMid1,
 		}
@@ -179,6 +182,8 @@ function M.Init(S, State, common)
 			isEnemySide = isEnemySide,
 			control = baseControl,
 			enemiesHere = cz.enemyInQuad[relQuad] or 0,
+			hasSafeHomeControl = cz.hasSafeHomeControl,
+			hasInvasionControl = cz.hasInvasionControl,
 			hasMapControl = cz.hasMapControl,
 			aliveMissing = cz.aliveMissing,
 		}
@@ -199,7 +204,7 @@ function M.Init(S, State, common)
 		local botHp = J.GetHP(bot)
 		local enAnc = GetAncient(GetOpposingTeam())
 		local enAncLoc = (enAnc ~= nil) and enAnc:GetLocation() or nil
-		local isStrongInvasion = cz.hasMapControl and botHp >= 0.60 and botLvl >= 9
+		local isInvasionReady = cz.hasInvasionControl and botHp >= 0.55 and botLvl >= 8
 
 		local bestCamp = nil
 		local bestScore = -999999
@@ -239,12 +244,12 @@ function M.Init(S, State, common)
 							end
 
 							if info.isEnemySide then
-								if info.control >= 0.65 and isStrongInvasion then
+								if info.control >= 0.70 and isInvasionReady then
 									-- Enemy T1 & T2 down: CAPTURED CONTROL ZONE! Strip their camps first!
-									score = score + 2350
-								elseif info.control >= 0.20 and isStrongInvasion then
+									score = score + 2400
+								elseif info.control >= 0.25 and isInvasionReady then
 									-- Enemy T1 down: exposed enemy outer jungle -> steal if safe!
-									score = score + 1400
+									score = score + 1500
 								elseif info.control < 0.0 then
 									-- Deep protected enemy jungle (T1+T2 alive): avoid solo feeding
 									score = score - 3600
@@ -260,12 +265,14 @@ function M.Init(S, State, common)
 									score = score + 550
 								end
 							else
-								-- Our own half of the map
+								-- Our own half of the map: tower-protected home quadrants are valid safe Control Zones!
 								if info.control < 0.0 and info.aliveMissing >= 2 and not IsLocationVisible(loc) then
 									-- Our outer T1 & T2 fell here -> exposed quadrant, slightly penalize dark farming
 									score = score - 950
+								elseif info.control >= 0.70 then
+									score = score + 700
 								elseif info.control >= 0.40 then
-									score = score + 350
+									score = score + 450
 								end
 							end
 
@@ -302,13 +309,13 @@ function M.Init(S, State, common)
 		local bonus = 0
 
 		if info.isEnemySide then
-			if info.control >= 0.65 then
+			if info.control >= 0.70 then
 				-- Captured enemy quadrant (T1+T2 fallen): top priority choking vision!
 				bonus = bonus + 2800
-			elseif info.control >= 0.20 then
+			elseif info.control >= 0.25 then
 				-- Exposed enemy quadrant (T1 fallen): strong offensive jungle ward!
 				bonus = bonus + 1900
-			elseif cz.hasMapControl and info.control >= -0.50 then
+			elseif (cz.hasInvasionControl or info.control >= -0.30) and info.control >= -0.50 then
 				-- Mid T1 down / strong map control: river & triangle entrance vision
 				bonus = bonus + 900
 			elseif info.control < -0.50 and not J.IsRealInvisible(bot) then

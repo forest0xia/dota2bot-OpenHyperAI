@@ -1,4 +1,4 @@
-import { BotMode, BotModeDesire, Unit } from "bots/ts_libs/dota";
+import { BotMode, BotModeDesire, DamageType, Unit } from "bots/ts_libs/dota";
 import { HasItem, IsModeTurbo, IsValidCreep } from "bots/FunLib/utils";
 import { GetPosition, HasArmorReduction, IsShouldFarmHero, IsSpecialFarmer } from "./neutral_camps";
 import { ConsiderIsTimeToFarm } from "./farm_timing";
@@ -115,6 +115,47 @@ export const GetFarmLaneTarget = function (creepList: Unit[]): Unit | null {
     const bot = GetBot();
     const botName = bot.GetUnitName();
     let targetCreep: Unit | null = null;
+
+    // Prioritize immediately last-hittable creeps (ranged/siege/flagbearer first) so allied creeps
+    // don't steal 30-40% of lane CS while our bot is actively farming a wave!
+    const atkRange = bot.GetAttackRange();
+    let rawDmg = bot.GetAttackDamage();
+    const isRanged = atkRange > 310 || botName === "npc_dota_hero_templar_assassin";
+    if (HasItem(bot, "item_bfury")) {
+        rawDmg += isRanged ? 4 : 15;
+    } else if (HasItem(bot, "item_quelling_blade")) {
+        rawDmg += isRanged ? 4 : 8;
+    }
+
+    let bestLastHit: Unit | null = null;
+    let bestScore = 999999;
+    const maxLHRange = atkRange + 360;
+    for (const creep of creepList) {
+        if (IsValidCreep(creep) && !creep.HasModifier("modifier_fountain_glyph")) {
+            const dist = GetUnitToUnitDistance(bot, creep);
+            if (dist <= maxLHRange) {
+                const actDmg = creep.GetActualIncomingDamage(rawDmg, DamageType.Physical);
+                const hp = creep.GetHealth();
+                if (actDmg > 0 && hp <= actDmg * 1.15) {
+                    const cName = creep.GetUnitName();
+                    const valBonus =
+                        string.find(cName, "ranged")[0] !== null ||
+                        string.find(cName, "siege")[0] !== null ||
+                        string.find(cName, "flagbearer")[0] !== null
+                            ? 300
+                            : 0;
+                    const score = hp + dist * 0.25 - valBonus;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestLastHit = creep;
+                    }
+                }
+            }
+        }
+    }
+    if (bestLastHit !== null) {
+        return bestLastHit;
+    }
 
     const nearbyAllies = bot.GetNearbyLaneCreeps(1000, false);
 

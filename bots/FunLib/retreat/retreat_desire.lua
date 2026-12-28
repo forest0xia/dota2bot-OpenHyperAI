@@ -86,6 +86,7 @@ function M.GetDesireHelper(bot, state, deps)
     -- cache bot state
     state.botHP          = J.GetHP(bot)
     local rawBotHP       = state.botHP
+    state.rawBotHP       = rawBotHP
     state.botMP          = J.GetMP(bot)
     state.botName        = bot:GetUnitName()
     state.botHealth      = bot:GetHealth()
@@ -397,14 +398,15 @@ function M.GetDesireHelper(bot, state, deps)
             end
         end
         -- Behind-game farming core proactive dodge: peel out EARLY only when split/isolated (<=2 allies)
-        -- or severely outgunned (<0.78); NEVER force Pos 1/2 to abandon a grouped 3+/5v5 teamfight!
+        -- or severely outgunned (<0.72) / outnumbered, and never while safely inside allied tower aura!
         if not defendingAncient
             and not Strat.IsAssignedDefender(bot)
+            and not bot:HasModifier('modifier_tower_aura_bonus')
             and Strat.IsTeamBehind()
             and J.GetPosition(bot) <= 2
-            and (localFight.allyCount <= 2 or localFight.ratio < 0.78)
-            and localFight.ratio < 0.95
-            and Strat.IsLocationThreatenedByEnemyCoreOrGroup(bot, botLocation, 2100)
+            and (localFight.allyCount <= 2 or localFight.ratio < 0.72)
+            and (localFight.ratio < 0.72 or localFight.enemyCount > localFight.allyCount)
+            and Strat.IsLocationThreatenedByEnemyCoreOrGroup(bot, botLocation, 1550)
         then
             nDesire = math.max(nDesire, 0.84)
         end
@@ -543,9 +545,20 @@ function M.GetDesire(bot, state, deps)
         state.fRetreatHoldDesire = 0
     elseif bot:IsAlive() and bot:DistanceFromFountain() > 1400 and not bot:HasModifier('modifier_fountain_aura_buff') then
         if J.IsInLaningPhase() then
-            if res >= 0.68 then
-                state.fRetreatHoldUntil = now + 0.65
-                state.fRetreatHoldDesire = math.min(res, 0.74)
+            local rawBotHP = state.rawBotHP or J.GetHP(bot)
+            local hasAtkAlly = false
+            if rawBotHP >= 0.35 then
+                local atkAllies = bot:GetNearbyHeroes(900, false, BOT_MODE_ATTACK) or {}
+                for i = 1, #atkAllies do
+                    if atkAllies[i] ~= bot then hasAtkAlly = true break end
+                end
+            end
+            if hasAtkAlly then
+                state.fRetreatHoldUntil = -90
+                state.fRetreatHoldDesire = 0
+            elseif res >= 0.68 then
+                state.fRetreatHoldUntil = now + 0.35
+                state.fRetreatHoldDesire = math.min(res, 0.70)
             elseif bot:GetActiveMode() == BOT_MODE_RETREAT and now < state.fRetreatHoldUntil then
                 res = math.max(res, state.fRetreatHoldDesire * 0.95)
             end

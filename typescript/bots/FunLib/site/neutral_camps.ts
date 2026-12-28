@@ -82,37 +82,39 @@ export const IsCampDangerous = function (bot: Unit, camp: any): boolean {
 };
 
 export const IsAncientCamp = function (camp: any): boolean {
-    return camp.type === "ancient";
+    if (!camp) return false;
+    const t = camp.cattr ? camp.cattr.type : camp.type;
+    return t === "ancient";
 };
 
 export const IsSmallCamp = function (camp: any): boolean {
-    return camp.type === "small";
+    if (!camp) return false;
+    const t = camp.cattr ? camp.cattr.type : camp.type;
+    return t === "small";
 };
 
 export const IsMediumCamp = function (camp: any): boolean {
-    return camp.type === "medium";
+    if (!camp) return false;
+    const t = camp.cattr ? camp.cattr.type : camp.type;
+    return t === "medium";
 };
 
 export const IsLargeCamp = function (camp: any): boolean {
-    return camp.type === "large";
+    if (!camp) return false;
+    const t = camp.cattr ? camp.cattr.type : camp.type;
+    return t === "large";
 };
 
-export const RefreshCamp = function (bot: Unit): LuaMultiReturn<[any[], number]> {
+export const RefreshCamp = function (_bot: Unit): LuaMultiReturn<[any[], number]> {
+    // Populate ALL neutral camps in the shared team-wide table so a low-level support
+    // ticking first at :01 never strips enemy/ancient/large camps from higher-level cores!
+    // Per-bot eligibility (level, damage, Control Zone, danger) is enforced in each picker.
     const camps = GetNeutralSpawners();
     const allCampList: any[] = [];
-    const botLevel = bot.GetLevel();
 
     for (const aCamp of Object.values(camps)) {
         const camp = aCamp as any;
-        if ((botLevel <= 7 || bot.GetAttackDamage() <= 80) && !IsEnemyCamp(camp) && !IsLargeCamp(camp) && !IsAncientCamp(camp)) {
-            allCampList.push({ idx: camp.idx, cattr: camp });
-        } else if (botLevel <= 11 && !IsEnemyCamp(camp) && !IsAncientCamp(camp)) {
-            allCampList.push({ idx: camp.idx, cattr: camp });
-        } else if (botLevel <= 14 && !IsEnemyCamp(camp)) {
-            allCampList.push({ idx: camp.idx, cattr: camp });
-        } else {
-            allCampList.push({ idx: camp.idx, cattr: camp });
-        }
+        allCampList.push({ idx: camp.idx, cattr: camp });
     }
 
     return $multi(allCampList, allCampList.length);
@@ -152,12 +154,20 @@ export const HasArmorReduction = function (nUnit: Unit): boolean {
 export const GetClosestNeutralSpwan = function (bot: Unit, availableCampList: any[]): any | null {
     let minDist = 15000;
     let closestCamp: any | null = null;
+    const botLevel = bot.GetLevel();
+    const botDmg = bot.GetAttackDamage();
 
     for (const camp of availableCampList) {
-        let dist = GetUnitToLocationDistance(bot, camp.cattr.location);
-        if (IsEnemyCamp(camp)) dist *= 1.5;
+        if (!camp || !camp.cattr || !camp.cattr.location) continue;
+        if (botLevel < 10 && IsAncientCamp(camp)) continue;
+        if ((botLevel <= 6 || botDmg <= 70) && (IsLargeCamp(camp) || IsAncientCamp(camp))) continue;
+        const isEnemy = IsEnemyCamp(camp);
+        if (isEnemy && (botLevel < 8 || IsCampDangerous(bot, camp))) continue;
 
-        if (IsTheClosestOne(bot, camp.cattr.location) && dist < minDist && (bot.GetLevel() >= 10 || !IsAncientCamp(camp))) {
+        let dist = GetUnitToLocationDistance(bot, camp.cattr.location);
+        if (isEnemy) dist *= 1.5;
+
+        if (IsTheClosestOne(bot, camp.cattr.location) && dist < minDist) {
             minDist = dist;
             closestCamp = camp;
         }

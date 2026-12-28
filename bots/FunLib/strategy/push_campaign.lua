@@ -456,6 +456,9 @@ function M.Init(S, State, common)
 		if S.GetTormentorLockLevel() ~= "none"
 		or S.IsRoshanCommitted()
 		or (now <= (State.postHGRoshanPendingUntil or -100) and J.IsRoshanAlive() and not allRazed) then
+			if State.pushCampaign ~= nil and (State.pushCampaign.targetTier or 0) <= 2 then
+				State.lastOuterPushEndedAt = now
+			end
 			State.pushCampaign = nil
 			return {
 				active = false,
@@ -471,6 +474,9 @@ function M.Init(S, State, common)
 		-- Always abort push campaign if our own High Ground / Ancient is under attack
 		if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
 		or (ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2000) >= 1) then
+			if State.pushCampaign ~= nil and (State.pushCampaign.targetTier or 0) <= 2 then
+				State.lastOuterPushEndedAt = now
+			end
 			State.pushCampaign = nil
 			return {
 				active = false,
@@ -499,6 +505,9 @@ function M.Init(S, State, common)
 
 			if objectiveDone then
 				local finishedTier = camp.targetTier
+				if finishedTier <= 2 then
+					State.lastOuterPushEndedAt = now
+				end
 				State.pushCampaign = nil
 				State.stickyFocusLane = nil
 				State.stickyFocusUntil = -100
@@ -575,10 +584,13 @@ function M.Init(S, State, common)
 
 				local lowHPRespawnDisband = EvaluateEnemyRespawnDisband(camp.lane, camp.targetTier, now)
 				if lowHPRespawnDisband then
+					if camp.targetTier <= 2 then
+						State.lastOuterPushEndedAt = now
+					end
 					State.pushCampaign = nil
 					State.stickyFocusLane = nil
 					State.stickyFocusUntil = -100
-					State.pushCooldownUntil = now + 22.0
+					State.pushCooldownUntil = now + (camp.targetTier <= 2 and 35.0 or 22.0)
 					State.lowHPDisbandUntil = now + 12.0
 					common.SendTeamChatOnce(bot, "push_disband_respawn", Localization.Get('say_push_disband_respawn'), 30)
 					return {
@@ -594,10 +606,14 @@ function M.Init(S, State, common)
 
 				if wiped or timedOut or ecoCollapsed then
 					local wasCounter = camp.isCounterPush
+					local endedTier = camp.targetTier
 					State.pushCampaign = nil
 					camp = nil
-					if wiped or ecoCollapsed then
-						State.pushCooldownUntil = now + (wasCounter and 15.0 or 18.0)
+					if endedTier <= 2 then
+						State.lastOuterPushEndedAt = now
+						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + 35.0)
+					elseif wiped or ecoCollapsed then
+						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + (wasCounter and 15.0 or 18.0))
 					end
 				end
 			end
@@ -639,7 +655,7 @@ function M.Init(S, State, common)
 				local enemyDead = 5 - hgEval.aliveEnemies
 				local timelineUrgent = (tier == 1 and timeline.pushT1Now) or (tier == 2 and timeline.pushT2Now)
 				local pickoffWindow = (now >= minCampaignTime and enemyDead >= 1 and hgEval.aliveAllies > hgEval.aliveEnemies)
-					or (now >= earlyWipeTime and enemyDead >= 2 and hgEval.aliveAllies > hgEval.aliveEnemies)
+					or (now >= earlyWipeTime and enemyDead >= 2)
 
 				if tier >= 3 then
 					-- Entry for HG / Final Ancient push: strict +5000 gate (with numbers margin) & >=3 alive (or wipe)
@@ -657,11 +673,15 @@ function M.Init(S, State, common)
 						AnnouncePushCampaign(bot, lane, tier, allRazed, false)
 					end
 				else
-					-- Entry for T1 / T2 push: combat-viable team push
-					local combatViable = (teamPower.ratio >= 0.88)
-						or (hgEval.aliveAllies >= hgEval.aliveEnemies + 2)
-						or (enemyDead >= 2)
-					if combatViable and (timelineUrgent or pickoffWindow) and hgEval.aliveAllies >= 2 then
+					-- Entry for T1 / T2 push: avoid infinite 14:00 5-man deadlock; require a real pickoff,
+					-- decisive advantage, or periodic even-game tempo window (>=55s after last outer push ended)
+					local nwLead = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
+					local strongUrgentWindow = timelineUrgent
+						and (teamPower.ratio >= 1.08 or nwLead >= 2800 or hgEval.aliveAllies > hgEval.aliveEnemies)
+					local evenTempoWindow = timelineUrgent
+						and teamPower.ratio >= 0.94
+						and (now - (State.lastOuterPushEndedAt or -999)) >= 55.0
+					if (pickoffWindow or strongUrgentWindow or evenTempoWindow) and hgEval.aliveAllies >= 2 then
 						camp = {
 							active = true,
 							lane = lane,

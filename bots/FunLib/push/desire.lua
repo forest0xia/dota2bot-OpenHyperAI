@@ -112,7 +112,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local campaign = Strategy.EvaluatePushCampaign(bot, preferredLane)
     local shouldJoinCamp = campaign.active and Strategy.ShouldJoinPushCampaign(bot)
     local isCampaignLane = shouldJoinCamp and campaign.lane == lane
-    if teamObj.active and teamObj.type == "push" and teamObj.lane ~= nil and teamObj.lane ~= lane then
+    if teamObj.active and teamObj.type == "push" and not teamObj.isDefaultFocus and teamObj.lane ~= nil and teamObj.lane ~= lane then
         if not Strategy.CanBotDeviateFromTeamObjective(bot) then
             setPushReason(bot, lane, "ret_team_obj_other_lane")
             return BotModeDesire.None
@@ -145,13 +145,13 @@ function ____exports.GetPushDesireHelper(bot, lane)
         nMaxDesire = math.min(nMaxDesire, 0.25)
     end
     local timelineUrgent = laneTier == 1 and timeline.pushT1Now or laneTier == 2 and timeline.pushT2Now
-    if gameState.aliveEnemyCount >= 5 and gameState.aliveAllyCount <= gameState.aliveEnemyCount then
+    if gameState.aliveEnemyCount >= 5 then
         if isHighGroundPush and isCampaignLane then
-            nMaxDesire = math.min(nMaxDesire, 0.88)
-        elseif isCampaignLane or timelineUrgent and teamPower.ratio >= 0.88 then
-            nMaxDesire = math.min(nMaxDesire, 0.74)
+            nMaxDesire = math.min(nMaxDesire, 0.92)
+        elseif isCampaignLane then
+            nMaxDesire = math.min(nMaxDesire, 0.84)
         else
-            nMaxDesire = math.min(nMaxDesire, 0.56)
+            nMaxDesire = math.min(nMaxDesire, 0.48)
         end
     end
     local closeEnemies600 = getCachedEnemiesNearLoc(

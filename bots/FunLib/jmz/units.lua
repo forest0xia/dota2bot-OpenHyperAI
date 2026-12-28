@@ -695,7 +695,7 @@ function J.GetNearbyHeroes(bot, nRadius, bEnemy, bBotMode)
 				if J.IsValidHero(hero)
 				and not J.IsMeepoClone(hero)
 				and GetUnitToLocationDistance(hero, vLoc) <= nRadius
-				and (bBotMode == BOT_MODE_NONE or (hero:IsBot() and hero:GetActiveMode() == bBotMode))
+				and (bBotMode == BOT_MODE_NONE or (hero:IsBot() and hero:GetTeam() == GetTeam() and hero:GetActiveMode() == bBotMode))
 				then
 					table.insert(heroes, hero)
 				end

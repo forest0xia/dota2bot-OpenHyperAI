@@ -3,6 +3,7 @@ local ____exports = {}
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local BotMode = ____dota.BotMode
 local BotModeDesire = ____dota.BotModeDesire
+local DamageType = ____dota.DamageType
 local ____utils = require(GetScriptDirectory().."/FunLib/utils")
 local HasItem = ____utils.HasItem
 local IsModeTurbo = ____utils.IsModeTurbo
@@ -110,6 +111,38 @@ ____exports.GetFarmLaneTarget = function(creepList)
     local bot = GetBot()
     local botName = bot:GetUnitName()
     local targetCreep = nil
+    local atkRange = bot:GetAttackRange()
+    local rawDmg = bot:GetAttackDamage()
+    local isRanged = atkRange > 310 or botName == "npc_dota_hero_templar_assassin"
+    if HasItem(bot, "item_bfury") then
+        rawDmg = rawDmg + (isRanged and 4 or 15)
+    elseif HasItem(bot, "item_quelling_blade") then
+        rawDmg = rawDmg + (isRanged and 4 or 8)
+    end
+    local bestLastHit = nil
+    local bestScore = 999999
+    local maxLHRange = atkRange + 360
+    for ____, creep in ipairs(creepList) do
+        if IsValidCreep(creep) and not creep:HasModifier("modifier_fountain_glyph") then
+            local dist = GetUnitToUnitDistance(bot, creep)
+            if dist <= maxLHRange then
+                local actDmg = creep:GetActualIncomingDamage(rawDmg, DamageType.Physical)
+                local hp = creep:GetHealth()
+                if actDmg > 0 and hp <= actDmg * 1.15 then
+                    local cName = creep:GetUnitName()
+                    local valBonus = ((string.find(cName, "ranged")) ~= nil or (string.find(cName, "siege")) ~= nil or (string.find(cName, "flagbearer")) ~= nil) and 300 or 0
+                    local score = hp + dist * 0.25 - valBonus
+                    if score < bestScore then
+                        bestScore = score
+                        bestLastHit = creep
+                    end
+                end
+            end
+        end
+    end
+    if bestLastHit ~= nil then
+        return bestLastHit
+    end
     local nearbyAllies = bot:GetNearbyLaneCreeps(1000, false)
     if botName ~= "npc_dota_hero_medusa" and #nearbyAllies > 0 then
         targetCreep = ____exports.GetNearestCreep(creepList)

@@ -827,19 +827,27 @@ function M.GetDesire(bot, state)
 	if s.tangoDesire > 0 and J.IsInLaningPhase() then return BOT_MODE_DESIRE_HIGH end
 	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then return 1.0 end
 
-	if J.IsInLaningPhase() and HasSafeImmediateLastHit(bot, s, laningThreat) then return 0.78 end
-
-	-- Yield to Attack immediately when an active lane skirmish/kill is happening (mirrors Valve Laning_v9)
+	-- Yield to Attack BEFORE immediate-CS 0.78 burst when an active 2v2 skirmish/defense is live!
 	local nInRangeEnemy = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE) or {}
 	if #nInRangeEnemy >= 1 then
-		local e1 = nInRangeEnemy[1]
-		local e1Killable = J.IsValidHero(e1) and (J.GetHP(e1) < 0.65 or e1:IsStunned() or e1:IsRooted() or e1:IsHexed())
-		if e1Killable and #(bot:GetNearbyHeroes(800, false, BOT_MODE_ATTACK) or {}) >= 1 then return 0.15 end
-		if (bot:WasRecentlyDamagedByAnyHero(2.0) or J.IsGoingOnSomeone(bot))
-		and J.IsValidHero(e1) and GetUnitToUnitDistance(bot, e1) < 1000 and J.GetHP(e1) < 0.60 then
-			return 0.12
+		local alliesAtk = bot:GetNearbyHeroes(900, false, BOT_MODE_ATTACK) or {}
+		local hasAllyAtk = false
+		for i = 1, #alliesAtk do if alliesAtk[i] ~= bot then hasAllyAtk = true break end end
+		local recentDmg, going = bot:WasRecentlyDamagedByAnyHero(2.0), J.IsGoingOnSomeone(bot)
+		for i = 1, #nInRangeEnemy do
+			local e = nInRangeEnemy[i]
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) then
+				local eDist = GetUnitToUnitDistance(bot, e)
+				if hasAllyAtk and eDist < 1100 then return 0.15 end
+				if (recentDmg or going) and eDist < 950
+				and (J.GetHP(e) < 0.72 or e:GetAttackTarget() == bot or e:IsStunned() or e:IsRooted() or e:IsHexed()) then
+					return 0.12
+				end
+			end
 		end
 	end
+
+	if J.IsInLaningPhase() and HasSafeImmediateLastHit(bot, s, laningThreat) then return 0.78 end
 
 	local laneSafe = (#nInRangeEnemy == 0) or bot:HasModifier('modifier_tower_aura_bonus')
 	local hpScale = laneSafe and 1.0 or RemapValClamped(J.GetHP(bot), 0.15, 0.42, 0.55, 1.0)

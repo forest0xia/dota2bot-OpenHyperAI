@@ -97,7 +97,7 @@ function M.Init(S, State, common)
 					clusterSize = othersNear + 1,
 					nw = enemy.nw,
 					age = enemy.lastSeenAgo,
-					radius = isCluster and 4000 or (isCore and 3600 or 2600),
+					radius = isCluster and 2800 or (isCore and 2400 or 1800),
 				}
 			end
 		end
@@ -122,7 +122,7 @@ function M.Init(S, State, common)
 		end
 		for _, z in ipairs(zones) do
 			if z.isCore or z.isCluster then
-				local r = customRadius or (z.isCluster and 3200 or 2800)
+				local r = customRadius or (z.isCluster and 2200 or 1850)
 				if J.GetDistance(loc, z.loc) <= r then
 					return true
 				end
@@ -148,8 +148,8 @@ function M.Init(S, State, common)
 		local zones = S.GetEnemyCoreAndClusterZones(18.0)
 		for _, z in ipairs(zones) do
 			local d = J.GetDistance(loc, z.loc)
-			if (z.isCore or z.isCluster) and d < 2600 then
-				score = score - 5200 - (2600 - d)
+			if (z.isCore or z.isCluster) and d < 1900 then
+				score = score - 5200 - (1900 - d)
 				if z.age <= 12.0 then
 					isSafe = false
 				end
@@ -195,6 +195,12 @@ function M.Init(S, State, common)
 			elseif not inEnemyHalf and dOur >= 1800 and dOur <= 7400 then
 				score = score + 850
 			end
+		end
+
+		-- Home tower-protected quadrant Control-Zone safety bonus (+700)
+		local ctrlInfo = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
+		if ctrlInfo ~= nil and not ctrlInfo.isEnemySide and (ctrlInfo.control or 0) >= 0.40 then
+			score = score + 700
 		end
 
 		-- 4. Distance tie-breaker (prefer closer among equally safe opposite-quadrant options)

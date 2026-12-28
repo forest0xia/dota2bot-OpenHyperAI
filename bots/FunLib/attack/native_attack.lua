@@ -54,9 +54,9 @@ local function SafeGetLoc(u) return (u ~= nil and not u:IsNull() and (u:IsBuildi
 local function SafeDist(u1, u2) return (SafeGetLoc(u1) ~= nil and SafeGetLoc(u2) ~= nil) and GetUnitToUnitDistance(u1, u2) or 99999 end
 local function SafeDistLoc(u, loc) return (loc ~= nil and SafeGetLoc(u) ~= nil) and GetUnitToLocationDistance(u, loc) or 99999 end
 
--- Generic bot-only pcall wrapper so human players NEVER crash C++ bot-only APIs
+-- Generic bot-only same-team pcall wrapper so human players & enemy units NEVER trigger Bot-VM API warnings/crashes
 local function SafeBotCall(u, fnName, defaultVal, hasArg, arg1)
-	if u == nil or u:IsNull() or not u:IsBot() then return defaultVal end
+	if u == nil or u:IsNull() or not u:IsBot() or u:GetTeam() ~= GetTeam() then return defaultVal end
 	local fn = u[fnName]
 	if fn == nil then return defaultVal end
 	local ok, res = hasArg and pcall(fn, u, arg1) or pcall(fn, u)
@@ -103,23 +103,19 @@ end
 local function SafeEstDamage(attacker, target, dur, mask, bMagicImm, bAtkImm)
 	if attacker == nil or attacker:IsNull() or not attacker:CanBeSeen() or not attacker:IsAlive() then return 0.0 end
 	if target == nil or target:IsNull() or not target:CanBeSeen() or not target:IsAlive() then return 0.0 end
-	local rcFloor = 0.0
-	if not bAtkImm and not attacker:IsDisarmed() and attacker:GetTeam() ~= GetTeam() then
-		local rawRc = math.max(0, (attacker.GetAttackDamage and attacker:GetAttackDamage()) or 60)
-			* math.max(0.4, (attacker.GetAttackSpeed and attacker:GetAttackSpeed()) or 1.0) * dur * 0.55
-		rcFloor = target:GetActualIncomingDamage(rawRc, DAMAGE_TYPE_PHYSICAL)
+	local rcFloor, fullPhys = 0.0, 0.0
+	if not bAtkImm and not attacker:IsDisarmed() then
+		local aps = 1.0 / math.max(0.25, (attacker.GetSecondsPerAttack and attacker:GetSecondsPerAttack()) or 1.4)
+		local rawPhys = math.max(0, (attacker.GetAttackDamage and attacker:GetAttackDamage()) or 60) * aps * dur
+		fullPhys = target:GetActualIncomingDamage(rawPhys, DAMAGE_TYPE_PHYSICAL)
+		rcFloor = fullPhys * 0.60
 	end
 	if attacker:IsBot() and attacker.GetEstimatedDamageToTarget ~= nil then
 		local ok, est = pcall(attacker.GetEstimatedDamageToTarget, attacker, true, target, dur, mask)
 		if ok and type(est) == 'number' and est > 1.0 then return math.max(est, rcFloor) end
 	end
 	-- Fallback only for human players or Valve-buggy heroes whose Bot KV returns <= 1.0
-	local fallback = 0.0
-	if not bAtkImm and not attacker:IsDisarmed() then
-		local rawPhys = math.max(0, (attacker.GetAttackDamage and attacker:GetAttackDamage()) or 60)
-			* math.max(0.4, (attacker.GetAttackSpeed and attacker:GetAttackSpeed()) or 1.0) * dur
-		fallback = fallback + target:GetActualIncomingDamage(rawPhys, DAMAGE_TYPE_PHYSICAL)
-	end
+	local fallback = fullPhys
 	if not bMagicImm and not attacker:IsSilenced() then
 		local mana = (attacker.GetMana and attacker:GetMana()) or 0
 		if mana >= 90 then
@@ -156,7 +152,8 @@ local function IsDefendTowerMode(m) return m == BOT_MODE_DEFEND_TOWER_TOP or m =
 local function IsPushTowerMode(m) return m == BOT_MODE_PUSH_TOWER_TOP or m == BOT_MODE_PUSH_TOWER_MID or m == BOT_MODE_PUSH_TOWER_BOT end
 local function IsRallyMode(m) return m == BOT_MODE_ROAM or m == BOT_MODE_TEAM_ROAM or m == BOT_MODE_DEFEND_ALLY end
 local function ShouldRegisterTeamFocus(ctx)
-	return IsRallyMode(ctx.activeMode) or (not ctx.bLaning and ctx.teamFightLoc ~= nil and #ctx.alliesWithin2000 >= 3)
+	return ctx.activeMode == BOT_MODE_ATTACK or IsRallyMode(ctx.activeMode)
+		or (not ctx.bLaning and ctx.teamFightLoc ~= nil and #ctx.alliesWithin2000 >= 3)
 end
 
 local function GetFrontTower(team, lane)
@@ -235,10 +232,6 @@ local function CountTeamFocusCallers(bot, target, ctx)
 		end
 	end
 	-- Also count allies actively in ROAM / TEAM_ROAM / DEFEND_ALLY targeting this enemy (NOT BOT_MODE_ATTACK, already scored via focusing)
-	-- During laning, only rally-boost on genuinely killable (<52% HP) or disabled targets to prevent Lv1-4 chain-dives
-	if ctx.bLaning and J.GetHP(target) >= 0.52 and not (target:IsStunned() or target:IsHexed() or target:IsRooted()) then
-		return count
-	end
 	for i = 1, #ctx.alliesWithin2000 do
 		local a = ctx.alliesWithin2000[i]
 		if a ~= bot then
@@ -333,16 +326,20 @@ local function IsValidCombatEnemy(bot, enemy, ctx, skipDistGate, bBanishWait)
 	if IsUnderDangerousEnemyTower(bot, enemy, ctx) then return false end
 	if skipDistGate then return true end
 
-	-- Valve Attack_v15 distance & team-awareness gate (tight 1150u laning leash for <Lv6 healthy targets)
+	-- Valve Attack_v15 distance & team-awareness gate (1450u <Lv6 laning leash; 1700u if ally already attacking)
 	local dist = SafeDist(bot, enemy)
 	if dist > 2000 then return false end
-	if ctx.bLaning and ctx.botLevel < 6 and eHp > 0.30 and dist > 1150 then return false end
-	if dist <= (ctx.bLaning and 1500 or 2000) then return true end
-	if ctx.teamFightLoc ~= nil and SafeDistLoc(enemy, ctx.teamFightLoc) <= 1600 then return true end
+	local allyAttacking = false
 	for i = 1, #ctx.alliesWithin2000 do
 		local a = ctx.alliesWithin2000[i]
-		if a ~= bot and (SafeTarget(a) == enemy or a:GetAttackTarget() == enemy) then return true end
+		if a ~= bot and (SafeTarget(a) == enemy or a:GetAttackTarget() == enemy) then
+			allyAttacking = true
+			break
+		end
 	end
+	if ctx.bLaning and ctx.botLevel < 6 and eHp > 0.30 and dist > (allyAttacking and 1700 or 1450) then return false end
+	if dist <= (ctx.bLaning and 1500 or 2000) or allyAttacking then return true end
+	if ctx.teamFightLoc ~= nil and SafeDistLoc(enemy, ctx.teamFightLoc) <= 1600 then return true end
 	return false
 end
 
@@ -397,10 +394,10 @@ local function ComputeLocationDanger(bot, target, attackPos, ctx)
 	return cellDanger, Remap(pathDanger, 0.0, 100.0, 0.0, -1.0)
 end
 
--- Incoming enemy damage/stun/slow onto bot (Valve Attack_v16 L252-422: ALL nearby creeps @1.0x in laning!)
+-- Incoming enemy damage/stun/slow onto bot (aggroed creeps @1.0x, unaggroed laning creeps @0.55x)
 local function EvaluateIncomingThreats(bot, target, attackPos, ctx)
 	local dmg10s, eStun, eSlow = 0.0, 0.0, 0.0
-	local unaggroCreepW = ctx.bLaning and 1.0 or 0.40
+	local unaggroCreepW = ctx.bLaning and 0.55 or 0.40
 	for i = 1, #ctx.enemyLaneCreeps do
 		local c = ctx.enemyLaneCreeps[i]
 		if J.IsValid(c) then
@@ -559,26 +556,25 @@ local function ScoreTarget(bot, target, state, ctx)
 	if committed >= 1 then mult = mult + 0.4 end
 	if IsDefendTowerMode(ctx.activeMode) and ctx.frontAllyTower ~= nil and SafeDist(bot, ctx.frontAllyTower) < 1200 then mult = mult + 0.3 end
 	if ctx.bLaning and not ctx.myHasInvis then mult = mult - 0.2 end
-	-- Valve FUN_182c38b10 shared 8s team-focus rally (+1.0..+1.5, plus +0.5 in 3+/5v5 teamfight -> +1.5..+2.0)
+	-- Valve FUN_182c38b10 shared 8s team-focus rally (1.0..1.5 laning, 1.35..1.85 post-laning/teamfight)
 	local focusCallers = CountTeamFocusCallers(bot, target, ctx)
 	local tHp = J.GetHP(target)
 	if focusCallers >= 1 then
-		mult = mult + Remap(focusCallers, 1.0, 3.0, 1.0, 1.5)
-		if ctx.teamFightLoc ~= nil and allyCount >= 3 then mult = mult + 0.5 end
+		mult = mult + (ctx.bLaning and Remap(focusCallers, 1.0, 3.0, 1.0, 1.5) or Remap(focusCallers, 1.0, 3.0, 1.35, 1.85))
 	elseif not ctx.bLaning and engaged >= 1 then
 		mult = mult + Remap(engaged, 1.0, 3.0, 0.45, 0.95)
 	end
+	-- Smart self-defense trade-back bonus when jumped within engage range instead of dying with 0 DMG
+	if dist <= ctx.botRawRange + 350
+	and (target:GetAttackTarget() == bot or bot:WasRecentlyDamagedByHero(target, 2.0))
+	and ctx.botHP >= 0.30
+	and (#ctx.alliesWithin2000 >= #ctx.enemyHeroes or tHp < 0.45) then
+		mult = mult + 0.45
+	end
 	if targetStunned then mult = mult + 0.75 end
 
-	-- Valve Attack_v16 epilogue * aggroScale (1.0 on Unfair; early-lane full-HP anti-chase & low-HP taper)
-	local aggroScale = 1.0
-	if ctx.bLaning then
-		aggroScale = Remap(ctx.botHP, 0.25, 0.55, 0.45, 1.0)
-		if tHp > 0.72 and not targetStunned and not target:IsChanneling()
-		and allyCount <= #ctx.enemyHeroes and ctx.botLevel < 5 then
-			aggroScale = aggroScale * 0.70
-		end
-	end
+	-- Gentle low-HP taper below 35% HP during laning (no double aggroScale crush!)
+	local aggroScale = ctx.bLaning and Remap(ctx.botHP, 0.15, 0.35, 0.70, 1.0) or 1.0
 	return killScore * ClampNum(mult, 0.0, 3.0) * aggroScale
 end
 
@@ -621,17 +617,7 @@ local function BuildFrameContext(bot, state)
 		if tw ~= nil and not seenTw[tw] and J.IsValidBuilding(tw) then enemyTowersAll[#enemyTowersAll + 1] = tw end
 	end
 
-	local enemyLaneCreeps, bHeavyCreepAggro = bot:GetNearbyLaneCreeps(1000, true) or {}, false
-	if bLaning then
-		local dmg5s = 0.0
-		for i = 1, #enemyLaneCreeps do
-			local c = enemyLaneCreeps[i]
-			if J.IsValid(c) and c:GetAttackTarget() == bot and SafeDist(bot, c) <= 600 then
-				dmg5s = dmg5s + (bot:GetActualIncomingDamage((c:GetAttackDamage() or 22) * (c:GetAttackSpeed() or 1.0) * 5.0, DAMAGE_TYPE_PHYSICAL) - (bot:GetHealthRegen() or 0) * 5.0)
-			end
-		end
-		bHeavyCreepAggro = (dmg5s / ((bot:GetHealth() or 100) + 1.0)) >= 0.25
-	end
+	local enemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true) or {}
 
 	return {
 		now = DotaTime(), botName = bot:GetUnitName() or '', botLocation = bot:GetLocation(),
@@ -641,7 +627,7 @@ local function BuildFrameContext(bot, state)
 		botMS = math.max(220.0, bot:GetCurrentMovementSpeed() or 300),
 		activeMode = activeMode, currentTarget = SafeTarget(bot) or state.targetUnit,
 		isHardLane = (myTeam == TEAM_RADIANT and assignedLane == LANE_TOP) or (myTeam ~= TEAM_RADIANT and assignedLane == LANE_BOT),
-		bLaning = bLaning, bCore = J.IsCore(bot), bHeavyLaneCreepAggro = bHeavyCreepAggro,
+		bLaning = bLaning, bCore = J.IsCore(bot),
 		behindCarryBase = Strategy.IsTeamBehind() and J.GetPosition(bot) <= 2
 			and not Strategy.IsAssignedDefender(bot) and J.Utils.CountEnemyHeroesOnHighGround(myTeam) == 0,
 		tankiness = ComputeBotTankiness(bot),
@@ -744,7 +730,7 @@ function M.OnStart(bot, state)
 	state.chaseStartTime = now
 	if state.targetUnit ~= nil and not state.targetUnit:IsNull() and state.targetUnit:IsAlive() then
 		bot:SetTarget(state.targetUnit)
-		if state.allowRally then RegisterTeamFocus(bot, state.targetUnit, now) end
+		RegisterTeamFocus(bot, state.targetUnit, now)
 		local loc = SafeGetLoc(state.targetUnit)
 		if loc ~= nil then state.lastKnownLoc = loc end
 		local pid = state.targetUnit:GetPlayerID()
@@ -819,9 +805,6 @@ function M.GetDesire(bot, state)
 			local sc = ScoreTarget(bot, e, state, ctx)
 			if sc >= threshold and sc > bestScore then bestScore, bestTarget = sc, e end
 		end
-	end
-	if bestTarget ~= nil and ctx.bHeavyLaneCreepAggro and bestScore < 1.85 and J.GetHP(bestTarget) >= 0.22 then
-		bestTarget, bestScore = nil, 0.0
 	end
 
 	if bestTarget ~= nil then

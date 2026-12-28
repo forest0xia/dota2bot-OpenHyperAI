@@ -194,12 +194,14 @@ function M.Init(S, State, common)
 				allowDeviator = false,
 			}
 		-- 4. Committed Push Campaign:
-		--    * Offensive posture OR High Ground (T3+): ALL bots unite (allowDeviator = false — no Pos 1 wandering off to farm!)
-		--    * Defensive counter-push (behind 4-1 / 5-0): at most 1 total deviator (Pos 1 if far away and human isn't deviating!)
+		--    * HG (T3+) or enemy-dead outer push windows: ALL bots unite (allowDeviator = false)
+		--    * Outer-tower (T1/T2) campaign when all 5 enemies are alive OR defensive counter-push:
+		--      allow 1 far-away Pos 1 carry to finish nearby wave/camp instead of walking 5000u empty-handed!
 		elseif State.pushCampaign ~= nil and State.pushCampaign.active then
 			local camp = State.pushCampaign
 			State.stickyFocusLane = camp.lane
 			State.stickyFocusUntil = math.max(State.stickyFocusUntil or -100, now + 20.0)
+			local allowOuterDeviator = (camp.targetTier <= 2) and (camp.isCounterPush == true or hgEval.aliveEnemies >= 5)
 			obj = {
 				active = true,
 				posture = camp.isCounterPush and "defensive" or posture,
@@ -207,7 +209,8 @@ function M.Init(S, State, common)
 				lane = camp.lane,
 				targetTier = camp.targetTier,
 				loc = common.GetLaneObjectiveLocation(camp.lane, camp.targetTier),
-				allowDeviator = (camp.isCounterPush == true) and (camp.targetTier <= 2),
+				allowDeviator = allowOuterDeviator,
+				isDefaultFocus = false,
 			}
 		-- 5. Active Gank / Space-Push Squad (defensive 3-2 tempo plan or opportunistic hunt)
 		elseif State.gankPlan ~= nil and State.gankPlan.targetLoc ~= nil then
@@ -263,10 +266,11 @@ function M.Init(S, State, common)
 					lane = focusLane,
 					targetTier = focusTier,
 					loc = common.GetLaneObjectiveLocation(focusLane, focusTier),
-					allowDeviator = (posture == "defensive") and (focusTier <= 2),
+					allowDeviator = true,
+					isDefaultFocus = true,
 				}
 			else
-				obj = { active = false, posture = posture, type = "none", lane = nil, targetTier = 0, loc = nil, allowDeviator = true }
+				obj = { active = false, posture = posture, type = "none", lane = nil, targetTier = 0, loc = nil, allowDeviator = true, isDefaultFocus = true }
 			end
 		end
 
@@ -285,7 +289,7 @@ function M.Init(S, State, common)
 	function S.CanBotDeviateFromTeamObjective(bot)
 		if bot == nil or bot:IsNull() then return false end
 		local obj = S.GetTeamObjective()
-		if obj == nil or not obj.active then
+		if obj == nil or not obj.active or obj.isDefaultFocus then
 			return true
 		end
 		if not obj.allowDeviator then
