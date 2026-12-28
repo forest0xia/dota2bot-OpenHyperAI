@@ -23,19 +23,23 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-    {2,3,2,3,2,3,2,3,6,1,1,1,1,6,6},--pos1
+    {2,3,2,3,2,3,2,3,6,1,1,1,1,6,6},--pos1,2
     {2,1,2,3,2,6,1,2,3,3,6,3,1,1,6},--pos3
+    {2,1,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4,5
 }
 
 
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_1"
+if sRole == "pos_1" or sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
-else
+elseif sRole == "pos_3"
+then
     nAbilityBuildList   = tAllAbilityBuildList[2]
+else
+    nAbilityBuildList   = tAllAbilityBuildList[3]
 end
 
 if sRole == "pos_1" or sRole == "pos_2" or sRole == "pos_3"
@@ -281,6 +285,14 @@ GetNextSpiritMoveLocation = function(hSpirit)
 		return bestHeroLoc
 	end
 
+	-- During laning, Support (pos 4/5) yields enemy lane creeps when an allied Core is nearby
+	if J.IsLaning(bot) and J.IsInLaningPhase()
+	and not J.IsCore(bot)
+	and J.IsThereNonSelfCoreNearby(1200)
+	then
+		return nil
+	end
+
 	-- Then sweep closest untouched enemy creeps near the spirit
 	local bestCreepLoc = nil
 	local bestCreepDist = math.huge
@@ -365,6 +377,85 @@ function X.MinionThink(hMinionUnit)
 end
 
 function X.SkillsComplement()
+	-- Early-cancel wasted Echo Stomp channel if no valid enemy hero (or farming creep) remains near bot or spirit
+	if bot:IsAlive()
+	and not bot:IsStunned()
+	and not bot:IsHexed()
+	and not bot:IsSilenced()
+	and bot:IsChanneling()
+	then
+		EchoStomp = bot:GetAbilityByName('elder_titan_echo_stomp')
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'elder_titan_echo_stomp' then
+			local nRadius = (EchoStomp ~= nil and not EchoStomp:IsNull()) and EchoStomp:GetSpecialValueInt('radius') or 475
+			if nRadius == nil or nRadius <= 0 then nRadius = 475 end
+			local nCheckRadius = nRadius + 100
+			local vBotLoc = bot:GetLocation()
+			local bHasSpirit = bot.theAstralSpirit ~= nil
+				and not bot.theAstralSpirit:IsNull()
+				and bot.theAstralSpirit:IsAlive()
+			local vSpiritLoc = bHasSpirit and bot.theAstralSpirit:GetLocation() or nil
+
+			local bHasValidTarget = false
+			local nNearBotEnemies = J.GetEnemiesNearLoc(vBotLoc, nCheckRadius)
+			for _, npcEnemy in pairs(nNearBotEnemies) do
+				if J.IsValidHero(npcEnemy) and J.CanCastOnNonMagicImmune(npcEnemy) then
+					bHasValidTarget = true
+					break
+				end
+			end
+
+			if not bHasValidTarget and vSpiritLoc ~= nil then
+				local nNearSpiritEnemies = J.GetEnemiesNearLoc(vSpiritLoc, nCheckRadius)
+				for _, npcEnemy in pairs(nNearSpiritEnemies) do
+					if J.IsValidHero(npcEnemy) and J.CanCastOnNonMagicImmune(npcEnemy) then
+						bHasValidTarget = true
+						break
+					end
+				end
+			end
+
+			if not bHasValidTarget and J.IsFarming(bot) then
+				local nSearchRange = bHasSpirit and 1600 or math.min(nCheckRadius, 1600)
+				local nNeutrals = bot:GetNearbyNeutralCreeps(nSearchRange)
+				if nNeutrals ~= nil then
+					for _, creep in pairs(nNeutrals) do
+						if J.IsValid(creep) and J.CanBeAttacked(creep) then
+							local vCreepLoc = creep:GetLocation()
+							if J.Utils.GetLocationToLocationDistance(vBotLoc, vCreepLoc) <= nCheckRadius
+							or (vSpiritLoc ~= nil and J.Utils.GetLocationToLocationDistance(vSpiritLoc, vCreepLoc) <= nCheckRadius)
+							then
+								bHasValidTarget = true
+								break
+							end
+						end
+					end
+				end
+				if not bHasValidTarget then
+					local nLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
+					if nLaneCreeps ~= nil then
+						for _, creep in pairs(nLaneCreeps) do
+							if J.IsValid(creep) and J.CanBeAttacked(creep) then
+								local vCreepLoc = creep:GetLocation()
+								if J.Utils.GetLocationToLocationDistance(vBotLoc, vCreepLoc) <= nCheckRadius
+								or (vSpiritLoc ~= nil and J.Utils.GetLocationToLocationDistance(vSpiritLoc, vCreepLoc) <= nCheckRadius)
+								then
+									bHasValidTarget = true
+									break
+								end
+							end
+						end
+					end
+				end
+			end
+
+			if not bHasValidTarget then
+				bot:Action_ClearActions(true)
+				return
+			end
+		end
+	end
+
 	if J.CanNotUseAbility(bot) or bot:IsCastingAbility() or bot:IsChanneling() then return end
 
 	-- Re-fetch ability handles each tick
@@ -440,12 +531,36 @@ ConsiderAstralSpirit = function()
 		end
 	end
 
-	-- Laning: harass enemy hero (or hero + creeps) when mana > 0.35
+	-- Laning: harass enemy hero (or hero + creeps) and secure priority creeps
 	if J.IsLaning(bot) and fMana > 0.35 then
 		local locationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
 		if locationAoE.count >= 2 then
 			return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc
 		end
+
+		-- Secure killable ranged / siege / flagbearer creeps (Core, or Support when no allied Core is nearby)
+		if fMana > 0.45 and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)) then
+			local nPassDamage = AstralSpirit:GetSpecialValueInt('pass_damage') or 0
+			local nCastPoint = AstralSpirit:GetCastPoint() or 0.4
+			if nPassDamage > 0 then
+				local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
+				if nEnemyLaneCreeps ~= nil then
+					for _, creep in pairs(nEnemyLaneCreeps) do
+						if J.IsValid(creep)
+						and J.CanBeAttacked(creep)
+						and not creep:HasModifier('modifier_fountain_glyph')
+						and (J.IsKeyWordUnit('ranged', creep)
+							or J.IsKeyWordUnit('siege', creep)
+							or J.IsKeyWordUnit('flagbearer', creep))
+						and J.WillKillTarget(creep, nPassDamage, DAMAGE_TYPE_MAGICAL, nCastPoint)
+						then
+							return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+						end
+					end
+				end
+			end
+		end
+
 		for _, npcEnemy in pairs(nEnemyHeroes) do
 			if J.IsValidHero(npcEnemy)
 			and not J.IsSuspiciousIllusion(npcEnemy)
@@ -456,11 +571,41 @@ ConsiderAstralSpirit = function()
 		end
 	end
 
-	-- Farming: cast on 3+ neutral or lane creeps when mana > 0.45
-	if J.IsFarming(bot) and fMana > 0.45 then
+	-- Farming: trust Desire-layer authorization for all 5 roles (2+ neutral creeps or 3+ lane creeps)
+	if J.IsFarming(bot) and fMana > 0.40 then
 		local locationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
 		if locationAoE.count >= 3 then
 			return BOT_ACTION_DESIRE_MODERATE, locationAoE.targetloc
+		end
+
+		local nSearchRange = math.min(nCastRange, 1600)
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nSearchRange)
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 then
+			local hValidNeutrals = {}
+			for _, creep in pairs(nNeutralCreeps) do
+				if J.IsValid(creep) and J.CanBeAttacked(creep) then
+					table.insert(hValidNeutrals, creep)
+				end
+			end
+			if #hValidNeutrals >= 2 then
+				return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(hValidNeutrals)
+			end
+		end
+
+		local nLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
+		if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
+			local hValidLaneCreeps = {}
+			for _, creep in pairs(nLaneCreeps) do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				then
+					table.insert(hValidLaneCreeps, creep)
+				end
+			end
+			if #hValidLaneCreeps >= 3 then
+				return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(hValidLaneCreeps)
+			end
 		end
 	end
 
@@ -503,7 +648,7 @@ ConsiderEarthSplitter = function()
 	if crack_width == nil or crack_width <= 0 then crack_width = 315 end
 	local crack_time = EarthSplitter:GetSpecialValueFloat('crack_time')
 	if crack_time == nil or crack_time <= 0 then crack_time = 2.7182 end
-	local nDamagePct = EarthSplitter:GetSpecialValueInt('damage_pct') / 100
+	local nDamagePct = (EarthSplitter:GetSpecialValueInt('damage_pct') or 30) / 100
 
 	if J.IsInTeamFight(bot, 1600) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot) or J.IsDefending(bot)
 	then
@@ -665,18 +810,18 @@ ConsiderReturnMinion = function(hSpirit)
 	return BOT_ACTION_DESIRE_NONE
 end
 
-ConsiderEchoStomp = function(eveluator)
+ConsiderEchoStomp = function(evaluator)
 	if not J.CanCastAbility(EchoStomp) then return BOT_ACTION_DESIRE_NONE end
 
-	if eveluator == nil or eveluator:IsNull() or not eveluator:IsAlive() then
-		eveluator = bot
+	if evaluator == nil or evaluator:IsNull() or not evaluator:IsAlive() then
+		evaluator = bot
 	end
 
 	local nRadius = EchoStomp:GetSpecialValueInt('radius')
 	if nRadius == nil or nRadius <= 0 then nRadius = 475 end
 	local nEffectiveRadius = math.max(nRadius - 60, 200)
-	local vEvalLoc = eveluator:GetLocation()
-	local bIsRemote = (eveluator ~= bot)
+	local vEvalLoc = evaluator:GetLocation()
+	local bIsRemote = (evaluator ~= bot)
 
 	local nInEchoRangeEnemyHeroes = J.GetEnemiesNearLoc(vEvalLoc, nRadius)
 
@@ -761,6 +906,44 @@ ConsiderEchoStomp = function(eveluator)
 				then
 					return BOT_ACTION_DESIRE_HIGH
 				end
+			end
+		end
+	end
+
+	-- 5. Farming: trust Desire-layer authorization for all 5 roles when safe and mana > 0.50
+	if J.IsFarming(bot) and J.GetMP(bot) > 0.50 and #nInEchoRangeEnemyHeroes == 0 then
+		local nSearchRange = bIsRemote and 1600 or math.min(nRadius, 1600)
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nSearchRange)
+		if nNeutralCreeps ~= nil then
+			local nValidNeutrals = 0
+			for _, creep in pairs(nNeutralCreeps) do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and J.Utils.GetLocationToLocationDistance(vEvalLoc, creep:GetLocation()) <= nRadius
+				then
+					nValidNeutrals = nValidNeutrals + 1
+				end
+			end
+			if nValidNeutrals >= 3 then
+				return BOT_ACTION_DESIRE_MODERATE
+			end
+		end
+
+		local nLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
+		if nLaneCreeps ~= nil then
+			local nValidLaneCreeps = 0
+			for _, creep in pairs(nLaneCreeps) do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and J.Utils.GetLocationToLocationDistance(vEvalLoc, creep:GetLocation()) <= nRadius
+				then
+					nValidLaneCreeps = nValidLaneCreeps + 1
+				end
+			end
+			if nValidLaneCreeps >= 4 then
+				return BOT_ACTION_DESIRE_MODERATE
 			end
 		end
 	end
