@@ -16,7 +16,7 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos3 (Axes + Razorback + Raptors)
-						{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos1/2 (Razorback + Axes + Raptors)
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos1/2 (Axes + Razorback + Raptors)
 						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4/5 (Support: Axes + Razorback utility first)
 }
 
@@ -38,18 +38,20 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_double_branches",
 	"item_quelling_blade",
 	"item_magic_wand",
+	"item_bracer",
 	"item_phase_boots",
-	"item_ultimate_scepter",
-	"item_harpoon",--
+	"item_echo_sabre",
 	"item_black_king_bar",--
+	"item_harpoon",--
 	"item_blink",
 	"item_assault",--
 	"item_aghanims_shard",
+	"item_ultimate_scepter",
 	"item_travel_boots",
 	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
-	"item_abyssal_blade",--
 	"item_moon_shard",
+	"item_abyssal_blade",--
 	"item_travel_boots_2",--
 }
 
@@ -59,18 +61,20 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_faerie_fire",
 	"item_bottle",
 	"item_magic_wand",
+	"item_bracer",
 	"item_phase_boots",
-	"item_ultimate_scepter",
+	"item_helm_of_the_dominator",
 	"item_black_king_bar",--
 	"item_blink",
-	"item_assault",--
+	"item_ultimate_scepter",
 	"item_aghanims_shard",
+	"item_assault",--
 	"item_travel_boots",
 	"item_overwhelming_blink",--
 	"item_refresher",--
 	"item_ultimate_scepter_2",
-	"item_abyssal_blade",--
 	"item_moon_shard",
+	"item_abyssal_blade",--
 	"item_travel_boots_2",--
 }
 
@@ -79,18 +83,20 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_double_branches",
 	"item_quelling_blade",
 	"item_magic_wand",
+	"item_bracer",
 	"item_phase_boots",
-	"item_ultimate_scepter",
+	"item_helm_of_the_dominator",
 	"item_black_king_bar",--
 	"item_blink",
-	"item_ristuls_devotion",--
+	"item_ultimate_scepter",
 	"item_aghanims_shard",
+	"item_ristuls_devotion",--
 	"item_assault",--
 	"item_travel_boots",
 	"item_overwhelming_blink",--
 	"item_ultimate_scepter_2",
-	"item_refresher",--
 	"item_moon_shard",
+	"item_refresher",--
 	"item_travel_boots_2",--
 }
 
@@ -145,14 +151,32 @@ X['sSellList'] = {
 	"item_black_king_bar",
 	"item_magic_wand",
 
+	"item_blink",
+	"item_quelling_blade",
+
+	"item_blink",
+	"item_magic_wand",
+
+	"item_blink",
+	"item_bracer",
+
+	"item_ultimate_scepter",
+	"item_bracer",
+
+	"item_assault",
+	"item_bracer",
+
 	"item_assault",
 	"item_magic_wand",
 
-	"item_travel_boots",
-	"item_phase_boots",
+	"item_assault",
+	"item_helm_of_the_dominator",
+
+	"item_abyssal_blade",
+	"item_helm_of_the_dominator",
 
 	"item_travel_boots",
-	"item_power_treads",
+	"item_phase_boots",
 
 	"item_pipe",
 	"item_magic_wand",
@@ -179,7 +203,136 @@ X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalent
 X['bDeafaultAbility'] = false
 X['bDeafaultItem'] = false
 
+local function IsBoarUnit(hUnit)
+	if not J.IsValid(hUnit) then return false end
+	local sUnitName = hUnit:GetUnitName()
+	if sUnitName == nil then return false end
+	return string.find(sUnitName, 'beastmaster_boar') ~= nil
+		or string.find(sUnitName, 'beastmaster_greater_boar') ~= nil
+		or string.find(sUnitName, 'razorback') ~= nil
+end
+
+local function IsUnitTargetedByEnemyTower(hUnit)
+	for _, bldg in pairs(GetUnitList(UNIT_LIST_ENEMY_BUILDINGS)) do
+		if J.IsValid(bldg)
+		and bldg:IsTower()
+		and bldg:GetAttackTarget() == hUnit
+		then
+			return true
+		end
+	end
+	return false
+end
+
+local function IsLocationNearEnemyTower(vLoc, nRadius)
+	for _, bldg in pairs(GetUnitList(UNIT_LIST_ENEMY_BUILDINGS)) do
+		if J.IsValid(bldg)
+		and bldg:IsTower()
+		and GetUnitToLocationDistance(bldg, vLoc) <= nRadius
+		then
+			return true
+		end
+	end
+	return false
+end
+
 function X.MinionThink(hMinionUnit)
+	if not J.IsValid(hMinionUnit) then return end
+
+	if bot ~= nil and not bot:IsNull() and IsBoarUnit(hMinionUnit) then
+		if hMinionUnit._bmLastThinkTime ~= nil and DotaTime() - hMinionUnit._bmLastThinkTime < 0.25 then
+			return
+		end
+		hMinionUnit._bmLastThinkTime = DotaTime()
+
+		-- Pull Boar back when under enemy tower fire or critically low HP
+		if J.GetHP(hMinionUnit) < 0.25 or IsUnitTargetedByEnemyTower(hMinionUnit) then
+			hMinionUnit:Action_MoveToLocation(J.GetTeamFountain())
+			return
+		end
+
+		if J.IsLaning(bot) and bot:IsAlive() then
+			local bSupYieldLane = (not J.IsCore(bot)) and J.IsThereNonSelfCoreNearby(1200)
+			local nBoarDmg = hMinionUnit:GetAttackDamage()
+
+			-- Secure low-HP lane creeps when not yielding to an allied core
+			if not bSupYieldLane then
+				local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(900, true)
+				if nEnemyLaneCreeps ~= nil then
+					local bestCreep = nil
+					local lowestHP = 99999
+					for _, creep in pairs(nEnemyLaneCreeps) do
+						if J.IsValid(creep)
+						and not creep:HasModifier('modifier_fountain_glyph')
+						and not IsLocationNearEnemyTower(creep:GetLocation(), 750)
+						and creep:GetHealth() <= nBoarDmg * 1.6
+						and creep:GetHealth() < lowestHP
+						then
+							lowestHP = creep:GetHealth()
+							bestCreep = creep
+						end
+					end
+					if bestCreep ~= nil then
+						hMinionUnit:Action_AttackUnit(bestCreep, false)
+						return
+					end
+				end
+			end
+
+			-- Harass enemy laners with Boar slow when safe from enemy tower
+			local nEnemyLaneHeroes = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
+			if nEnemyLaneHeroes ~= nil then
+				for _, enemyHero in pairs(nEnemyLaneHeroes) do
+					if J.IsValidHero(enemyHero)
+					and not J.IsSuspiciousIllusion(enemyHero)
+					and not IsLocationNearEnemyTower(enemyHero:GetLocation(), 750)
+					then
+						hMinionUnit:Action_AttackUnit(enemyHero, false)
+						return
+					end
+				end
+			end
+		end
+
+		if J.IsFarming(bot) and bot:IsAlive() then
+			local hBotAttackTarget = bot:GetAttackTarget()
+			if J.IsValid(hBotAttackTarget)
+			and hBotAttackTarget:IsCreep()
+			and GetUnitToUnitDistance(hMinionUnit, hBotAttackTarget) <= 900
+			then
+				hMinionUnit:Action_AttackUnit(hBotAttackTarget, false)
+				return
+			end
+
+			local bestCreep = nil
+			local lowestHP = 99999
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps(800)
+			if nNeutralCreeps ~= nil then
+				for _, creep in pairs(nNeutralCreeps) do
+					if J.IsValid(creep) and creep:GetHealth() < lowestHP then
+						lowestHP = creep:GetHealth()
+						bestCreep = creep
+					end
+				end
+			end
+			if bestCreep == nil then
+				local nLaneCreeps = bot:GetNearbyLaneCreeps(800, true)
+				if nLaneCreeps ~= nil then
+					for _, creep in pairs(nLaneCreeps) do
+						if J.IsValid(creep) and creep:GetHealth() < lowestHP then
+							lowestHP = creep:GetHealth()
+							bestCreep = creep
+						end
+					end
+				end
+			end
+			if bestCreep ~= nil then
+				hMinionUnit:Action_AttackUnit(bestCreep, false)
+				return
+			end
+		end
+	end
+
 	Minion.MinionThink(hMinionUnit)
 end
 
@@ -211,6 +364,8 @@ local botTarget
 local botHP
 local nAllyHeroes
 local nEnemyHeroes
+
+local CanDoBlinkRoar, HasBlink, CanBKB
 
 if bot.shouldBlink == nil then bot.shouldBlink = false end
 
@@ -424,30 +579,34 @@ function X.ConsiderWildAxes()
         end
 
         local nEnemyLanecreeps = bot:GetNearbyLaneCreeps(800, true)
-		local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 800, nRadius, 0, 0)
+        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 800, nRadius, 0, 0)
 
-        if J.IsAttacking(bot)
+        if nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 2
+        and nLocationAoE ~= nil and nLocationAoE.count >= 2
         then
-            if nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 3
-            and nLocationAoE.count >= 3
+            return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(700)
+        if nNeutralCreeps ~= nil and nMana > 0.27
+        then
+            if #nNeutralCreeps >= 2 and nLocationAoE ~= nil and nLocationAoE.count >= 2
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
 
-            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(600)
-            if nNeutralCreeps ~= nil
-            and ((#nNeutralCreeps >= 3 and nLocationAoE.count >= 3)
-                or (#nNeutralCreeps >= 2 and nLocationAoE.count >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
-            and nMana > 0.27
+            if #nNeutralCreeps >= 1
+            and J.IsValid(nNeutralCreeps[1])
+            and nNeutralCreeps[1]:IsAncientCreep()
             then
-                return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+                return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[1]:GetLocation()
             end
         end
     end
 
     if J.IsLaning(bot)
-	then
-        local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
+    then
+        local bSupYieldLane = (not J.IsCore(bot)) and J.IsThereNonSelfCoreNearby(1200)
         if not bSupYieldLane
         then
             -- Mana reservation: keep mana for harassment and fights
@@ -456,18 +615,32 @@ function X.ConsiderWildAxes()
                 return BOT_ACTION_DESIRE_NONE, 0
             end
 
+            local nSearchRange = math.min(nCastRange, 1600)
             local canKill = 0
             local creepList = {}
-            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-            local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
+            local nInRangeEnemy = J.GetNearbyHeroes(bot, nSearchRange, true, BOT_MODE_NONE)
 
-            for _, creep in pairs(nEnemyLaneCreeps)
-            do
-                if J.IsValid(creep)
-                and creep:GetHealth() <= nDamage
-                then
-                    canKill = canKill + 1
-                    table.insert(creepList, creep)
+            if nEnemyLaneCreeps ~= nil then
+                for _, creep in pairs(nEnemyLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and not creep:HasModifier('modifier_fountain_glyph')
+                    then
+                        -- Secure single killable ranged or siege creep
+                        if nMana >= 0.35
+                        and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                        and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                        end
+
+                        if creep:GetHealth() <= nDamage
+                        then
+                            canKill = canKill + 1
+                            table.insert(creepList, creep)
+                        end
+                    end
                 end
             end
 
@@ -477,8 +650,29 @@ function X.ConsiderWildAxes()
             then
                 return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
             end
+
+            -- Harass enemy hero together with lane creep when mana is healthy
+            if nMana >= 0.35
+            and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+            and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 1
+            then
+                for _, enemyHero in pairs(nInRangeEnemy) do
+                    if J.IsValidHero(enemyHero)
+                    and J.CanCastOnNonMagicImmune(enemyHero)
+                    and not J.IsSuspiciousIllusion(enemyHero)
+                    then
+                        for _, creep in pairs(nEnemyLaneCreeps) do
+                            if J.IsValid(creep)
+                            and GetUnitToUnitDistance(enemyHero, creep) <= nRadius + 150
+                            then
+                                return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nCastPoint)
+                            end
+                        end
+                    end
+                end
+            end
         end
-	end
+    end
 
     if J.IsDoingRoshan(bot)
     then
@@ -519,13 +713,24 @@ function X.ConsiderCallOfTheWildBoar()
 
 		if J.IsValidTarget(botTarget)
         and J.IsInRange(bot, botTarget, 800)
-        and not J.IsInRange(bot, botTarget, nAttackRange)
         and nInRangeAlly ~= nil and nInRangeEnemy
         and #nInRangeAlly >= #nInRangeEnemy
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
+
+    if J.IsLaning(bot)
+    and J.GetMP(bot) >= 0.40
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
+        if (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 1)
+        or (nInRangeEnemy ~= nil and #nInRangeEnemy >= 1)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
 	if (J.IsPushing(bot) or J.IsDefending(bot))
 	then
@@ -548,22 +753,19 @@ function X.ConsiderCallOfTheWildBoar()
     if J.IsFarming(bot)
     and J.GetMP(bot) > 0.33
     then
-        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nAttackRange + 75)
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nAttackRange + 75, true)
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(700)
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(700, true)
 
-        if J.IsAttacking(bot)
+        if nNeutralCreeps ~= nil
+            and (#nNeutralCreeps >= 2
+                or (#nNeutralCreeps >= 1 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep()))
         then
-            if nNeutralCreeps ~= nil
-                and (#nNeutralCreeps >= 3
-                    or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
+            return BOT_ACTION_DESIRE_HIGH
+        end
 
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH
         end
     end
 
@@ -822,54 +1024,77 @@ function X.ConsiderPrimalRoar()
 	then
         local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
 
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+        if nInRangeAlly ~= nil and (botHP > 0.35 or #nInRangeAlly >= 2)
+        then
+            local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 
-        -- Prefer targets without aegis/reincarnation
-        local bestTarget = nil
-        local bestTargetHasAegis = true
+            -- Prefer targets without aegis/reincarnation
+            local bestTarget = nil
+            local bestTargetHasAegis = true
 
-        for _, enemyHero in pairs(nInRangeEnemy)
+            for _, enemyHero in pairs(nInRangeEnemy)
+            do
+                if J.IsValidTarget(enemyHero)
+                and J.CanCastOnMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                and not J.IsTaunted(enemyHero)
+                and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+                and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+                and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+                and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                and not enemyHero:HasModifier('modifier_legion_commander_duel')
+                and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+                and not enemyHero:HasModifier("modifier_stunned")
+                then
+                    local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 800, false, BOT_MODE_NONE)
+
+                    if nTargetInRangeAlly ~= nil
+                    and #nInRangeAlly >= #nTargetInRangeAlly
+                    and ((J.GetHP(enemyHero) < 0.5 and #nInRangeAlly == 1) or (J.GetHP(enemyHero) > 0.5 and #nInRangeAlly > #nTargetInRangeAlly))
+                    then
+                        local thisHasAegis = HasAegisOrReincarnation(enemyHero)
+                        -- Pick non-aegis target over aegis target; otherwise pick first valid
+                        if bestTarget == nil or (bestTargetHasAegis and not thisHasAegis) then
+                            bestTarget = enemyHero
+                            bestTargetHasAegis = thisHasAegis
+                        end
+                    end
+                end
+            end
+
+            if bestTarget ~= nil then
+                return BOT_ACTION_DESIRE_HIGH, bestTarget
+            end
+        end
+	end
+
+    -- Defensive peel when retreating at low HP with a chasing enemy in range
+    if J.IsRetreating(bot)
+    and botHP < 0.35
+    then
+        for _, enemyHero in pairs(nEnemyHeroesLocal)
         do
-            if J.IsValidTarget(enemyHero)
+            if J.IsValidHero(enemyHero)
             and J.CanCastOnMagicImmune(enemyHero)
             and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
-            and not J.IsTaunted(enemyHero)
-            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
-            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-            and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
-            and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
-            and not enemyHero:HasModifier('modifier_legion_commander_duel')
-            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             and not enemyHero:HasModifier("modifier_stunned")
+            and (enemyHero:IsFacingLocation(bot:GetLocation(), 45) or J.IsChasingTarget(enemyHero, bot))
             then
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 800, false, BOT_MODE_NONE)
-
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and #nInRangeAlly >= #nTargetInRangeAlly
-                and ((J.GetHP(enemyHero) < 0.5 and #nInRangeAlly == 1) or (J.GetHP(enemyHero) > 0.5 and #nInRangeAlly > #nTargetInRangeAlly))
-                then
-                    local thisHasAegis = HasAegisOrReincarnation(enemyHero)
-                    -- Pick non-aegis target over aegis target; otherwise pick first valid
-                    if bestTarget == nil or (bestTargetHasAegis and not thisHasAegis) then
-                        bestTarget = enemyHero
-                        bestTargetHasAegis = thisHasAegis
-                    end
-                end
+                return BOT_ACTION_DESIRE_HIGH, enemyHero
             end
         end
-
-        if bestTarget ~= nil then
-            return BOT_ACTION_DESIRE_HIGH, bestTarget
-        end
-	end
+    end
 
 	return BOT_ACTION_DESIRE_NONE, nil
 end
 
 function X.ConsiderBlinkRoar()
     if CanDoBlinkRoar()
+    and (botHP > 0.45 or CanBKB() or bot:IsMagicImmune())
     then
         local nDuration = (PrimalRoar ~= nil and not PrimalRoar:IsNull() and PrimalRoar:GetSpecialValueInt('duration') or 0)
 
@@ -900,6 +1125,17 @@ function X.ConsiderBlinkRoar()
             and not strongestTarget:HasModifier("modifier_stunned")
             then
                 local nTargetInRangeAlly = J.GetNearbyHeroes(strongestTarget, 1200, false, BOT_MODE_NONE)
+                local nInRangeEnemy = J.GetEnemiesNearLoc(strongestTarget:GetLocation(), 1200)
+
+                local bUnderEnemyTower = IsLocationNearEnemyTower(strongestTarget:GetLocation(), 800)
+                if bUnderEnemyTower
+                and botHP < 0.70
+                and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+                and #nInRangeAlly + 1 < #nInRangeEnemy
+                then
+                    bot.shouldBlink = false
+                    return BOT_ACTION_DESIRE_NONE, nil
+                end
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
                 and #nInRangeAlly >= #nTargetInRangeAlly
@@ -916,7 +1152,7 @@ function X.ConsiderBlinkRoar()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
-function CanDoBlinkRoar()
+CanDoBlinkRoar = function()
     if J.CanCastAbility(PrimalRoar)
     and HasBlink()
     then
@@ -931,7 +1167,7 @@ function CanDoBlinkRoar()
     return false
 end
 
-function HasBlink()
+HasBlink = function()
     local blink = nil
 
     for i = 0, 5
@@ -956,7 +1192,7 @@ function HasBlink()
     return false
 end
 
-function CanBKB()
+CanBKB = function()
     local bkb = nil
 
     for i = 0, 5
