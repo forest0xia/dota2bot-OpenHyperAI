@@ -200,14 +200,14 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
-	-- Early-cancel safety controller for Epicenter (R) channel:
-	-- Only act when actively channeling sandking_epicenter (never cancel TP scrolls or Meteor Hammer).
-	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and bot:IsChanneling() then
+	-- Early-cancel safety controller for Epicenter (R) 2.0s cast-point windup / channel:
+	-- Only act when actively casting/channeling sandking_epicenter (never cancel TP scrolls, Meteor Hammer, or Q/W/E).
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and ( bot:IsChanneling() or bot:IsCastingAbility() or bot:IsUsingAbility() ) then
 		local activeAb = bot:GetCurrentActiveAbility()
 		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'sandking_epicenter' then
 			local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
 			local bLethalFocus = curHP < 0.20 and bot:WasRecentlyDamagedByAnyHero( 1.0 )
-			local nNearbyEnemies = J.GetNearbyHeroes( bot, 1200, true, BOT_MODE_NONE )
+			local nNearbyEnemies = J.GetNearbyHeroes( bot, 1400, true, BOT_MODE_NONE )
 			local bHasValidEnemy = false
 			for _, npcEnemy in pairs( nNearbyEnemies or {} )
 			do
