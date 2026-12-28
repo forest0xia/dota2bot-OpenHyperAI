@@ -139,7 +139,6 @@ X['sSellList'] = {
 	"item_refresher", "item_hand_of_midas",
 	"item_travel_boots", "item_arcane_boots",
 	"item_travel_boots", "item_tranquil_boots",
-	"item_heart", "item_glimmer_cape",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -168,6 +167,7 @@ local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
 local aetherRange = 0
 
 local abilityRef = nil
+local upheavalFarmLoc, upheavalFarmTime = nil, -100
 
 
 function X.MinionThink(hMinionUnit)
@@ -296,16 +296,68 @@ function X.SkillsComplement()
 end
 
 function X.WarlockShouldMove()
-	if bot:IsAlive()
-	and bot:IsChanneling()
-	and not bot:HasModifier( "modifier_teleporting" )
-	and #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE ) >= 1
-	and bot:WasRecentlyDamagedByAnyHero(3)
-	and J.GetHP(bot) < 0.5
-	then
-		bot:Action_ClearActions( true )
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+	if not bot:IsChanneling() then
+		if upheavalFarmLoc ~= nil and DotaTime() - upheavalFarmTime >= 1.5 then
+			upheavalFarmLoc = nil
+		end
 		return
+	end
+
+	if bot:IsAlive()
+	and not bot:HasModifier( "modifier_teleporting" )
+	then
+		if #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE ) >= 1
+		and bot:WasRecentlyDamagedByAnyHero(3)
+		and J.GetHP(bot) < 0.5
+		then
+			upheavalFarmLoc = nil
+			bot:Action_ClearActions( true )
+			bot:Action_MoveToLocation(J.GetTeamFountain())
+			return
+		end
+
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil
+		and not activeAb:IsNull()
+		and activeAb:GetName() == "warlock_upheaval"
+		and upheavalFarmLoc ~= nil
+		and DotaTime() - upheavalFarmTime >= 1.0
+		then
+			if #J.GetNearbyHeroes( bot, 1100, true, BOT_MODE_NONE ) >= 1 then
+				upheavalFarmLoc = nil
+				bot:Action_ClearActions( true )
+				return
+			end
+
+			local nRadius = ( abilityE ~= nil and not abilityE:IsNull() and abilityE:GetSpecialValueInt( "aoe" ) or 500 )
+			if nRadius <= 0 then nRadius = 500 end
+			local bHasAliveCreep = false
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( 1600, true )
+			if nLaneCreeps ~= nil then
+				for _, creep in pairs( nLaneCreeps ) do
+					if J.IsValid( creep ) and GetUnitToLocationDistance( creep, upheavalFarmLoc ) <= nRadius + 100 then
+						bHasAliveCreep = true
+						break
+					end
+				end
+			end
+			if not bHasAliveCreep then
+				local nNeutralCreeps = bot:GetNearbyNeutralCreeps( 1600 )
+				if nNeutralCreeps ~= nil then
+					for _, creep in pairs( nNeutralCreeps ) do
+						if J.IsValid( creep ) and GetUnitToLocationDistance( creep, upheavalFarmLoc ) <= nRadius + 100 then
+							bHasAliveCreep = true
+							break
+						end
+					end
+				end
+			end
+			if not bHasAliveCreep then
+				upheavalFarmLoc = nil
+				bot:Action_ClearActions( true )
+				return
+			end
+		end
 	end
 end
 
@@ -400,6 +452,7 @@ function X.ConsiderE()
 		local locationAoE = bot:FindAoELocation( true, true, bot:GetLocation(), nCastRange, nRadius/2, 0, 0 )
 		if ( locationAoE.count >= 2 )
 		then
+			upheavalFarmLoc = nil
 			return BOT_ACTION_DESIRE_LOW, locationAoE.targetloc
 		end
 	end
@@ -413,6 +466,7 @@ function X.ConsiderE()
 		then
 			local enemies = J.GetNearbyHeroes(npcTarget, nRadius, false, BOT_MODE_NONE )
 			if #enemies >= 2 then
+				upheavalFarmLoc = nil
 				return BOT_ACTION_DESIRE_HIGH, npcTarget:GetExtrapolatedLocation( nCastPoint )
 			end
 		end
@@ -429,7 +483,10 @@ function X.ConsiderE()
 			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
 			if nLaneCreeps ~= nil and #nLaneCreeps >= 3
 			then
-				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( nLaneCreeps )
+				local loc = J.GetCenterOfUnits( nLaneCreeps )
+				upheavalFarmLoc = loc
+				upheavalFarmTime = DotaTime()
+				return BOT_ACTION_DESIRE_HIGH, loc
 			end
 
 			local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
@@ -445,7 +502,10 @@ function X.ConsiderE()
 			end
 			if #hValidNeutrals >= 2
 			then
-				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( hValidNeutrals )
+				local loc = J.GetCenterOfUnits( hValidNeutrals )
+				upheavalFarmLoc = loc
+				upheavalFarmTime = DotaTime()
+				return BOT_ACTION_DESIRE_HIGH, loc
 			end
 		elseif J.IsLaning( bot )
 			and not bSupYieldLane
@@ -456,7 +516,10 @@ function X.ConsiderE()
 			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
 			if nLaneCreeps ~= nil and #nLaneCreeps >= 4
 			then
-				return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits( nLaneCreeps )
+				local loc = J.GetCenterOfUnits( nLaneCreeps )
+				upheavalFarmLoc = loc
+				upheavalFarmTime = DotaTime()
+				return BOT_ACTION_DESIRE_MODERATE, loc
 			end
 		end
 	end

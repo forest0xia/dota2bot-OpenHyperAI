@@ -156,11 +156,26 @@ local botTarget
 local botHP
 
 function X.SkillsComplement()
-    if J.CanNotUseAbility(bot) then return end
-
-    -- Re-fetch ability handles each tick for safety
     Illuminate    = bot:GetAbilityByName('keeper_of_the_light_illuminate')
     IlluminateEnd = bot:GetAbilityByName('keeper_of_the_light_illuminate_end')
+    if bot:IsAlive()
+    and not bot:IsStunned()
+    and not bot:IsHexed()
+    and not bot:IsSilenced()
+    and not bot:IsNightmared()
+    and not J.IsCommandRestricted(bot)
+    then
+        IlluminateEndDesire = X.ConsiderIlluminateEnd()
+        if IlluminateEndDesire > 0 then
+            bot:Action_UseAbility(IlluminateEnd)
+            bot.illuminate_status = nil
+            return
+        end
+    end
+
+    if J.CanNotUseAbility(bot) then return end
+
+    -- Re-fetch remaining ability handles each tick for safety
     BlindingLight = bot:GetAbilityByName('keeper_of_the_light_blinding_light')
     ChakraMagic   = bot:GetAbilityByName('keeper_of_the_light_chakra_magic')
     SolarBind     = bot:GetAbilityByName('keeper_of_the_light_radiant_bind')
@@ -198,16 +213,6 @@ function X.SkillsComplement()
     if BlindingLightDesire > 0
     then
         bot:Action_UseAbilityOnLocation(BlindingLight, BlindingLightLocation)
-        return
-    end
-
-    -- Check IlluminateEnd BEFORE Illuminate so we release a channel for a kill/optimal damage
-    -- before considering whether to start a new one
-    IlluminateEndDesire = X.ConsiderIlluminateEnd()
-    if IlluminateEndDesire > 0
-    then
-        bot:Action_UseAbility(IlluminateEnd)
-        bot.illuminate_status = nil
         return
     end
 
@@ -392,6 +397,7 @@ function X.ConsiderIlluminateEnd()
     end
 
     local nChannelTime = (Illuminate ~= nil and not Illuminate:IsNull() and Illuminate:GetSpecialValueInt('max_channel_time') or 0)
+    if nChannelTime <= 0 then nChannelTime = 3 end
     local nMaxDamage = (Illuminate ~= nil and not Illuminate:IsNull() and Illuminate:GetSpecialValueInt('total_damage') or 0)
     local nDamage = RemapValClamped(DotaTime(), IlluminateCastedTime, IlluminateCastedTime + nChannelTime, 0, nMaxDamage)
 

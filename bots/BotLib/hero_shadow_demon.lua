@@ -167,17 +167,17 @@ function X.SkillsComplement()
         return
     end
 
-    ShadowPoisonDesire, ShadowPoisonLocation = X.ConsiderShadowPoison()
-    if ShadowPoisonDesire > 0
-    then
-        bot:Action_UseAbilityOnLocation(ShadowPoison, ShadowPoisonLocation)
-        return
-    end
-
     ShadowPoisonReleaseDesire = X.ConsiderShadowPoisonRelease()
     if ShadowPoisonReleaseDesire > 0
     then
         bot:Action_UseAbility(ShadowPoisonRelease)
+        return
+    end
+
+    ShadowPoisonDesire, ShadowPoisonLocation = X.ConsiderShadowPoison()
+    if ShadowPoisonDesire > 0
+    then
+        bot:Action_UseAbilityOnLocation(ShadowPoison, ShadowPoisonLocation)
         return
     end
 end
