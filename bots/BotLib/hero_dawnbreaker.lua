@@ -15,10 +15,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-                        {2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos3
+                        {2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--core (pos1/2/3)
+                        {1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--support (pos4/5)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
+local nAbilityBuildList = (sRole == 'pos_4' or sRole == 'pos_5') and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
 
@@ -100,6 +101,10 @@ X['sSellList'] = {
     "item_magic_wand",
     "item_abyssal_blade",
     "item_magic_wand",
+    "item_guardian_greaves",
+    "item_blood_grenade",
+    "item_glimmer_cape",
+    "item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -282,7 +287,9 @@ function X.ConsiderStarBreaker()
         end
     end
 
+    local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
     if J.IsLaning(bot)
+	and not bSupYieldLane
 	and nMana > 0.4
 	then
         local creepCount = 0
@@ -408,7 +415,9 @@ function X.ConsiderCelestialHammer()
 		end
 	end
 
+    local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
     if J.IsLaning(bot)
+    and not bSupYieldLane
     and nMana > 0.75
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
