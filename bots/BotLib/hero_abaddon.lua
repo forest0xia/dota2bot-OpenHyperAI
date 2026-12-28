@@ -60,6 +60,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_skadi",--
     "item_ultimate_scepter_2",
     "item_bloodthorn",--
+    "item_travel_boots",
     "item_travel_boots_2",--
     "item_aghanims_shard",
     "item_moon_shard",
@@ -187,6 +188,18 @@ X['sSellList'] = {
 
     "item_pipe",
     "item_magic_wand",
+
+    "item_travel_boots",
+    "item_phase_boots",
+
+    "item_travel_boots_2",
+    "item_phase_boots",
+
+    "item_travel_boots",
+    "item_arcane_boots",
+
+    "item_travel_boots_2",
+    "item_arcane_boots",
 }
 
 
@@ -441,6 +454,68 @@ function X.ConsiderMistCoil()
         end
 	end
 
+    local bCore = J.IsCore(bot)
+    local bFarmingMode = J.IsFarming(bot)
+
+    if bSafeToCast and J.IsLaning(bot)
+    then
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane
+        and ((bCore and J.GetMP(bot) > 0.30) or (not bCore and J.GetMP(bot) > 0.50))
+        and (bot:HasModifier('modifier_abaddon_aphotic_shield') or J.GetHP(bot) > 0.60)
+        then
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            for _, creep in pairs(nEnemyLaneCreeps or {})
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                and J.CanKillTarget(creep, nDamage, nDamageType)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
+            end
+        end
+    end
+
+    if bSafeToCast and (bFarmingMode or J.IsPushing(bot))
+    and J.GetMP(bot) > ((bCore or bFarmingMode) and 0.30 or 0.45)
+    and (bot:HasModifier('modifier_abaddon_aphotic_shield') or J.GetHP(bot) > 0.68)
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        for _, creep in pairs(nEnemyLaneCreeps or {})
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
+            and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+            and J.CanKillTarget(creep, nDamage, nDamageType)
+            then
+                return BOT_ACTION_DESIRE_MODERATE, creep
+            end
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        local strongestCreep = nil
+        local maxHP = 0
+        for _, creep in pairs(nNeutralCreeps or {})
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not J.IsRoshan(creep)
+            and creep:GetHealth() > maxHP
+            then
+                maxHP = creep:GetHealth()
+                strongestCreep = creep
+            end
+        end
+        if strongestCreep ~= nil and maxHP >= 200
+        then
+            return BOT_ACTION_DESIRE_MODERATE, strongestCreep
+        end
+    end
+
     if bSafeToCast and J.IsDoingRoshan(bot)
     then
         if J.IsRoshan(botTarget)
@@ -627,6 +702,43 @@ function X.ConsiderAphoticShield()
             then
                 return BOT_ACTION_DESIRE_HIGH, bot
             end
+        end
+    end
+
+    local bCore = J.IsCore(bot)
+    local bFarmingMode = J.IsFarming(bot)
+
+    if J.IsLaning(bot)
+    and not bot:HasModifier('modifier_abaddon_aphotic_shield')
+    and not bot:HasModifier('modifier_abaddon_borrowed_time')
+    then
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane and bCore and J.GetMP(bot) > 0.35
+        then
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(500, true)
+            if (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3 and J.IsAttacking(bot))
+            or bot:WasRecentlyDamagedByAnyHero(1.5)
+            then
+                return BOT_ACTION_DESIRE_MODERATE, bot
+            end
+        end
+    end
+
+    if (bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot))
+    and not bot:HasModifier('modifier_abaddon_aphotic_shield')
+    and not bot:HasModifier('modifier_abaddon_borrowed_time')
+    and J.GetMP(bot) > ((bCore or bFarmingMode) and 0.28 or 0.45)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(600)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 and J.IsAttacking(bot)
+        then
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(600, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2 and J.IsAttacking(bot)
+        then
+            return BOT_ACTION_DESIRE_MODERATE, bot
         end
     end
 

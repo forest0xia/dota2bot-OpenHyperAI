@@ -11,12 +11,13 @@ const minion = dofile("bots/FunLib/aba_minion");
 const role: BotRole = jmz.Item.GetRoleItemsBuyList(bot);
 
 // Construct for normal ability skills.
-const defaultAbilityBuild = [1, 3, 1, 3, 1, 6, 1, 3, 3, 2, 6, 2, 2, 2, 6]; // Pos 5 Build
+const coreAbilityBuild = [1, 2, 2, 3, 2, 6, 2, 3, 3, 3, 6, 1, 1, 1, 6]; // Core (pos 1/2/3): max Spirits -> Overcharge -> Tether
+const defaultAbilityBuild = [1, 3, 1, 3, 1, 6, 1, 3, 3, 2, 6, 2, 2, 2, 6]; // Pos 4/5 Support Build
 const allAbilitiesList: string[] = jmz.Skill.GetAbilityList(bot);
 const roleSkillBuildList: SkillBuilds = {
-    pos_1: defaultAbilityBuild,
-    pos_2: defaultAbilityBuild,
-    pos_3: defaultAbilityBuild,
+    pos_1: coreAbilityBuild,
+    pos_2: coreAbilityBuild,
+    pos_3: coreAbilityBuild,
     pos_4: defaultAbilityBuild,
     pos_5: defaultAbilityBuild,
 };
@@ -43,10 +44,12 @@ const talentBuildList = jmz.Skill.GetTalentBuild(roleTalentBuildList[role]);
 const defaultBuild = [
     "item_tango",
     "item_faerie_fire",
+    "item_double_branches",
     "item_gauntlets",
-    "item_gauntlets",
-    "item_gauntlets",
+    "item_circlet",
     //
+    "item_bracer",
+    "item_magic_wand",
     "item_boots",
     "item_armlet",
     "item_black_king_bar",
@@ -94,7 +97,20 @@ const roleItemBuyList: ItemBuilds = {
     ],
 };
 
-const defaultSellList: string[] = ["item_armlet", "item_gauntlets"];
+const defaultSellList: string[] = [
+    "item_armlet",
+    "item_gauntlets",
+    "item_black_king_bar",
+    "item_bracer",
+    "item_heavens_halberd",
+    "item_magic_wand",
+    "item_pipe",
+    "item_null_talisman",
+    "item_shivas_guard",
+    "item_magic_wand",
+    "item_glimmer_cape",
+    "item_urn_of_shadows",
+];
 
 const [finalSkillBuildList, finalTalentBuildList, itemBuildList, sellList] = jmz.SetUserHeroInit(
     skillBuildList,
@@ -176,6 +192,28 @@ function considerOvercharge(): number {
     if (ShouldUseOvercharge(bot) || jmz.GetHP(bot) < 0.6) {
         return BotActionDesire.High;
     }
+
+    const bCore = jmz.IsCore(bot);
+    const bFarmingMode = jmz.IsFarming(bot);
+
+    if ((bFarmingMode || jmz.IsPushing(bot)) && jmz.GetMP(bot) > (bCore || bFarmingMode ? 0.25 : 0.4)) {
+        const neutralCreeps = bot.GetNearbyNeutralCreeps(650);
+        if (neutralCreeps && neutralCreeps.length >= 1) {
+            return BotActionDesire.Moderate;
+        }
+        const laneCreeps = bot.GetNearbyLaneCreeps(650, true);
+        if (laneCreeps && laneCreeps.length >= 2) {
+            return BotActionDesire.Moderate;
+        }
+    }
+
+    if (jmz.IsLaning(bot) && bCore && jmz.GetMP(bot) > 0.35) {
+        const laneCreeps = bot.GetNearbyLaneCreeps(650, true);
+        if (laneCreeps && laneCreeps.length >= 2) {
+            return BotActionDesire.Moderate;
+        }
+    }
+
     return BotActionDesire.None;
 }
 
@@ -187,6 +225,32 @@ function considerSpirits(): number {
     if (spiritsEnemies && spiritsEnemies.length >= 1) {
         return BotActionDesire.High;
     }
+
+    const bCore = jmz.IsCore(bot);
+    const bFarmingMode = jmz.IsFarming(bot);
+
+    if (jmz.IsLaning(bot)) {
+        const bSupYieldLane = !bCore && jmz.IsThereNonSelfCoreNearby(1200);
+        if (!bSupYieldLane && ((bCore && jmz.GetMP(bot) > 0.35) || (!bCore && jmz.GetMP(bot) > 0.5))) {
+            const laneCreeps = bot.GetNearbyLaneCreeps(700, true);
+            if (laneCreeps && laneCreeps.length >= 3) {
+                return BotActionDesire.High;
+            }
+        }
+    }
+
+    if ((bFarmingMode || jmz.IsPushing(bot) || jmz.IsDefending(bot)) && jmz.GetMP(bot) > (bCore || bFarmingMode ? 0.28 : 0.45)) {
+        const neutralCreeps = bot.GetNearbyNeutralCreeps(700);
+        if (neutralCreeps && neutralCreeps.length >= 2) {
+            return BotActionDesire.High;
+        }
+
+        const laneCreeps = bot.GetNearbyLaneCreeps(700, true);
+        if (laneCreeps && laneCreeps.length >= 3) {
+            return BotActionDesire.High;
+        }
+    }
+
     return BotActionDesire.None;
 }
 

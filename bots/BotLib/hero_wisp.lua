@@ -13,6 +13,23 @@ local IsValidHero = ____utils.IsValidHero
 local bot = GetBot()
 local minion = dofile(GetScriptDirectory().."/FunLib/aba_minion")
 local role = jmz.Item.GetRoleItemsBuyList(bot)
+local coreAbilityBuild = {
+    1,
+    2,
+    2,
+    3,
+    2,
+    6,
+    2,
+    3,
+    3,
+    3,
+    6,
+    1,
+    1,
+    1,
+    6
+}
 local defaultAbilityBuild = {
     1,
     3,
@@ -32,9 +49,9 @@ local defaultAbilityBuild = {
 }
 local allAbilitiesList = jmz.Skill.GetAbilityList(bot)
 local roleSkillBuildList = {
-    pos_1 = defaultAbilityBuild,
-    pos_2 = defaultAbilityBuild,
-    pos_3 = defaultAbilityBuild,
+    pos_1 = coreAbilityBuild,
+    pos_2 = coreAbilityBuild,
+    pos_3 = coreAbilityBuild,
     pos_4 = defaultAbilityBuild,
     pos_5 = defaultAbilityBuild
 }
@@ -52,9 +69,11 @@ local talentBuildList = jmz.Skill.GetTalentBuild(roleTalentBuildList[role])
 local defaultBuild = {
     "item_tango",
     "item_faerie_fire",
+    "item_double_branches",
     "item_gauntlets",
-    "item_gauntlets",
-    "item_gauntlets",
+    "item_circlet",
+    "item_bracer",
+    "item_magic_wand",
     "item_boots",
     "item_armlet",
     "item_black_king_bar",
@@ -101,7 +120,20 @@ local roleItemBuyList = {
         "item_ultimate_scepter_2"
     }
 }
-local defaultSellList = {"item_armlet", "item_gauntlets"}
+local defaultSellList = {
+    "item_armlet",
+    "item_gauntlets",
+    "item_black_king_bar",
+    "item_bracer",
+    "item_heavens_halberd",
+    "item_magic_wand",
+    "item_pipe",
+    "item_null_talisman",
+    "item_shivas_guard",
+    "item_magic_wand",
+    "item_glimmer_cape",
+    "item_urn_of_shadows"
+}
 local finalSkillBuildList, finalTalentBuildList, itemBuildList, sellList = jmz.SetUserHeroInit(skillBuildList, talentBuildList, roleItemBuyList[role], defaultSellList)
 local fullSkillBuildList = jmz.Skill.GetSkillList(allAbilitiesList, finalSkillBuildList, allTalentsList, finalTalentBuildList)
 local abilityTether = bot:GetAbilityByName(allAbilitiesList[1])
@@ -180,6 +212,24 @@ local function considerOvercharge()
     if ShouldUseOvercharge(bot) or jmz.GetHP(bot) < 0.6 then
         return BotActionDesire.High
     end
+    local bCore = jmz.IsCore(bot)
+    local bFarmingMode = jmz.IsFarming(bot)
+    if (bFarmingMode or jmz.IsPushing(bot)) and jmz.GetMP(bot) > ((bCore or bFarmingMode) and 0.25 or 0.4) then
+        local neutralCreeps = bot:GetNearbyNeutralCreeps(650)
+        if neutralCreeps and #neutralCreeps >= 1 then
+            return BotActionDesire.Moderate
+        end
+        local laneCreeps = bot:GetNearbyLaneCreeps(650, true)
+        if laneCreeps and #laneCreeps >= 2 then
+            return BotActionDesire.Moderate
+        end
+    end
+    if jmz.IsLaning(bot) and bCore and jmz.GetMP(bot) > 0.35 then
+        local laneCreeps = bot:GetNearbyLaneCreeps(650, true)
+        if laneCreeps and #laneCreeps >= 2 then
+            return BotActionDesire.Moderate
+        end
+    end
     return BotActionDesire.None
 end
 local function considerSpirits()
@@ -189,6 +239,27 @@ local function considerSpirits()
     local spiritsEnemies = bot:GetNearbyHeroes(650, true, BotMode.None)
     if spiritsEnemies and #spiritsEnemies >= 1 then
         return BotActionDesire.High
+    end
+    local bCore = jmz.IsCore(bot)
+    local bFarmingMode = jmz.IsFarming(bot)
+    if jmz.IsLaning(bot) then
+        local bSupYieldLane = not bCore and jmz.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane and (bCore and jmz.GetMP(bot) > 0.35 or not bCore and jmz.GetMP(bot) > 0.5) then
+            local laneCreeps = bot:GetNearbyLaneCreeps(700, true)
+            if laneCreeps and #laneCreeps >= 3 then
+                return BotActionDesire.High
+            end
+        end
+    end
+    if (bFarmingMode or jmz.IsPushing(bot) or jmz.IsDefending(bot)) and jmz.GetMP(bot) > ((bCore or bFarmingMode) and 0.28 or 0.45) then
+        local neutralCreeps = bot:GetNearbyNeutralCreeps(700)
+        if neutralCreeps and #neutralCreeps >= 2 then
+            return BotActionDesire.High
+        end
+        local laneCreeps = bot:GetNearbyLaneCreeps(700, true)
+        if laneCreeps and #laneCreeps >= 3 then
+            return BotActionDesire.High
+        end
     end
     return BotActionDesire.None
 end

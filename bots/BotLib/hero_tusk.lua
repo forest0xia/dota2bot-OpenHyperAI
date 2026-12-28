@@ -31,7 +31,7 @@ sRoleItemsBuyList['pos_4'] = {
 
     "item_magic_wand",
     "item_arcane_boots",
-    "item_blink",
+    "item_blink",--
     "item_guardian_greaves",--
     "item_cyclone",
     "item_ultimate_scepter",
@@ -41,7 +41,6 @@ sRoleItemsBuyList['pos_4'] = {
     "item_ultimate_scepter_2",
     "item_solar_crest",--
     "item_wind_waker",--
-    "item_overwhelming_blink",--
     "item_moon_shard",
 }
 
@@ -57,12 +56,11 @@ sRoleItemsBuyList['pos_5'] = {
     "item_ultimate_scepter",
     "item_aghanims_shard",
     "item_pavise",
-    "item_blink",
+    "item_blink",--
     "item_solar_crest",--
 	"item_heavens_halberd",--
     "item_ultimate_scepter_2",
     "item_lotus_orb",--
-    "item_overwhelming_blink",--
     "item_moon_shard",
 }
 
@@ -90,13 +88,23 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-
 	"item_desolator",
 	"item_quelling_blade",
 
 	"item_black_king_bar",
 	"item_magic_wand",
 
+	"item_harpoon",
+	"item_bracer",
+
+	"item_pipe",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_power_treads",
+
+	"item_travel_boots_2",
+	"item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -323,36 +331,52 @@ function X.ConsiderIceShards()
         end
     end
 
-    if (J.IsLaning(bot) or J.IsPushing(bot))
-    and not J.IsThereNonSelfCoreNearby(1200)
+    local bCore = J.IsCore(bot)
+    local bFarmingMode = J.IsFarming(bot)
+
+    if J.IsLaning(bot)
 	then
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-
-        if not J.IsInLaningPhase()
-        then
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane then
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            if nEnemyLaneCreeps ~= nil and ((bCore and J.GetMP(bot) > 0.35) or (not bCore and J.GetMP(bot) > 0.55))
             then
-                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
-            end
-        elseif J.GetMP(bot) > 0.55 and nEnemyLaneCreeps ~= nil
-        then
-            for _, creep in pairs(nEnemyLaneCreeps)
-            do
-                if J.IsValid(creep)
-                and J.CanBeAttacked(creep)
-                and J.IsKeyWordUnit('ranged', creep)
-                and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
-                then
-                    return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                for _, creep in pairs(nEnemyLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and not creep:HasModifier('modifier_fountain_glyph')
+                    and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                    and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                    end
                 end
-            end
 
-            if #nEnemyLaneCreeps >= 3
-            then
-                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+                if #nEnemyLaneCreeps >= 3 and ((bCore and J.GetMP(bot) > 0.42) or (not J.IsInLaningPhase() and J.GetMP(bot) > 0.55))
+                then
+                    return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+                end
             end
         end
 	end
+
+    if (bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot))
+    and J.GetMP(bot) > ((bCore or bFarmingMode) and 0.30 or 0.45)
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+        end
+    end
 
     return BOT_ACTION_DESIRE_NONE, 0
 end
@@ -740,6 +764,23 @@ function X.ConsiderTagTeam()
         end
     end
 
+    if (J.IsFarming(bot) or J.IsPushing(bot))
+    and J.GetMP(bot) > 0.30
+    and J.IsAttacking(bot)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius + 150)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(nRadius + 150, true)
+        if nLaneCreeps ~= nil and #nLaneCreeps >= 3
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
     if J.IsDoingTormentor(bot)
     then
         if J.IsTormentor(botTarget)
@@ -876,6 +917,31 @@ function X.ConsiderWalrusPunch()
         and J.IsAttacking(nInRangeAlly[2])
         then
             return BOT_ACTION_DESIRE_HIGH, botTarget
+        end
+    end
+
+    if J.IsFarming(bot)
+    and J.GetMP(bot) > 0.35
+    and J.IsAttacking(bot)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nSearchRange)
+        local strongestCreep = nil
+        local maxHP = 0
+        for _, creep in pairs(nNeutralCreeps or {})
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not J.IsRoshan(creep)
+            and creep:GetHealth() >= 550
+            and creep:GetHealth() > maxHP
+            then
+                maxHP = creep:GetHealth()
+                strongestCreep = creep
+            end
+        end
+        if strongestCreep ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, strongestCreep
         end
     end
 

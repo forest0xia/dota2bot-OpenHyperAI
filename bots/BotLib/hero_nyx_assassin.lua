@@ -67,35 +67,95 @@ sRoleItemsBuyList['pos_5'] = {
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_3'] = {
+sRoleItemsBuyList['pos_1'] = {
     "item_double_tango",
     "item_double_branches",
+    "item_quelling_blade",
 
     "item_magic_wand",
-    "item_tranquil_boots",
-    "item_essence_distiller",--
-    "item_consecrated_wraps",--
-    "item_aghanims_shard",
+    "item_power_treads",
+    "item_dagon",
+    "item_dagon_2",
+    "item_dagon_3",
+    "item_dagon_4",
+    "item_dagon_5",--
     "item_blink",
+    "item_aghanims_shard",
+    "item_kaya_and_sange",--
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_octarine_core",--
+    "item_ethereal_blade",--
+    "item_arcane_blink",--
+    "item_travel_boots",
+    "item_travel_boots_2",--
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+
+    "item_bottle",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_dagon",
+    "item_dagon_2",
+    "item_dagon_3",
+    "item_dagon_4",
+    "item_dagon_5",--
+    "item_blink",
+    "item_aghanims_shard",
+    "item_kaya_and_sange",--
     "item_cyclone",
-    "item_boots_of_bearing",--
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_octarine_core",--
     "item_arcane_blink",--
     "item_wind_waker",--
+    "item_travel_boots",
+    "item_travel_boots_2",--
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_3'] = {
+    "item_double_tango",
+    "item_double_branches",
+    "item_quelling_blade",
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_dagon",
+    "item_dagon_2",
+    "item_dagon_3",
+    "item_dagon_4",
+    "item_dagon_5",--
+    "item_aghanims_shard",
+    "item_blink",
+    "item_cyclone",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_shivas_guard",--
+    "item_octarine_core",--
+    "item_arcane_blink",--
+    "item_wind_waker",--
+    "item_travel_boots",
+    "item_travel_boots_2",--
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_dagon", "item_quelling_blade",
     "item_blink", "item_magic_wand",
+    "item_blink", "item_bottle",
     "item_octarine_core", "item_essence_distiller",
+    "item_travel_boots", "item_power_treads",
+    "item_travel_boots_2", "item_power_treads",
+    "item_travel_boots", "item_arcane_boots",
+    "item_travel_boots_2", "item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -304,44 +364,67 @@ function X.ConsiderImpale()
         end
     end
 
+    local bCore = J.IsCore(bot)
+    local bFarmingMode = J.IsFarming(bot)
+
     if J.IsLaning(bot)
-    and not J.IsThereNonSelfCoreNearby(1200)
 	then
-        local canKill = 0
-        local creepList = {}
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane then
+            local canKill = 0
+            local creepList = {}
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			-- if J.IsValid(creep)
-			-- and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-			-- and creep:GetHealth() <= nDamage
-			-- then
-			-- 	local nCreepInRangeHero = creep:GetNearbyHeroes(500, false, BOT_MODE_NONE)
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+                then
+                    if (bCore and J.GetMP(bot) > 0.30) or (not bCore and J.GetMP(bot) > 0.45)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                    end
+                end
 
-			-- 	if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
-            --     and J.GetMP(bot) > 0.41
-			-- 	then
-			-- 		return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
-			-- 	end
-			-- end
-
-            if J.IsValid(creep)
-            and creep:GetHealth() <= nDamage
-            then
-                canKill = canKill + 1
-                table.insert(creepList, creep)
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and creep:GetHealth() <= nDamage
+                then
+                    canKill = canKill + 1
+                    table.insert(creepList, creep)
+                end
             end
-		end
 
-        if canKill >= 2
-        and J.GetMP(bot) > 0.25
-        and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-        then
-            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
+            if canKill >= 2
+            and J.GetMP(bot) > (bCore and 0.25 or 0.40)
+            and (bCore or (nInRangeEnemy ~= nil and #nInRangeEnemy >= 1))
+            then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
+            end
         end
 	end
+
+    if (bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot))
+    and J.GetMP(bot) > ((bCore or bFarmingMode) and 0.30 or 0.45)
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+        end
+    end
 
     if J.IsDoingRoshan(bot)
     then
@@ -431,6 +514,92 @@ function X.ConsiderMindflare()
             end
         end
 	end
+
+    local bCore = J.IsCore(bot)
+    local bFarmingMode = J.IsFarming(bot)
+
+    if J.IsLaning(bot)
+    then
+        if nEnemyHeroes ~= nil and J.GetMP(bot) > (bCore and 0.40 or 0.55)
+        then
+            local bestHero = nil
+            local maxMana = 0
+            for _, enemyHero in pairs(nEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and enemyHero:GetMaxMana() > maxMana
+                then
+                    maxMana = enemyHero:GetMaxMana()
+                    bestHero = enemyHero
+                end
+            end
+            if bestHero ~= nil and maxMana >= 300
+            then
+                return BOT_ACTION_DESIRE_MODERATE, bestHero
+            end
+        end
+
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane and ((bCore and J.GetMP(bot) > 0.35) or (not bCore and J.GetMP(bot) > 0.50))
+        then
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            for _, creep in pairs(nEnemyLaneCreeps or {})
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and creep:GetMaxMana() > 0
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                and J.CanKillTarget(creep, creep:GetMaxMana() * (nDmgPct / 100), DAMAGE_TYPE_MAGICAL)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
+            end
+        end
+    end
+
+    if (bFarmingMode or J.IsPushing(bot))
+    and J.GetMP(bot) > ((bCore or bFarmingMode) and 0.32 or 0.48)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        local bestNeutral = nil
+        local bestScore = 0
+        for _, creep in pairs(nNeutralCreeps or {})
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not J.IsRoshan(creep)
+            and creep:GetMaxMana() > 0
+            then
+                local score = creep:GetMaxMana()
+                if score > bestScore
+                then
+                    bestScore = score
+                    bestNeutral = creep
+                end
+            end
+        end
+        if bestNeutral ~= nil
+        then
+            return BOT_ACTION_DESIRE_MODERATE, bestNeutral
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        for _, creep in pairs(nEnemyLaneCreeps or {})
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
+            and creep:GetMaxMana() > 0
+            and J.IsKeyWordUnit('ranged', creep)
+            then
+                return BOT_ACTION_DESIRE_MODERATE, creep
+            end
+        end
+    end
 
     return BOT_ACTION_DESIRE_NONE, nil
 end

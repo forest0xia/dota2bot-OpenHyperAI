@@ -139,6 +139,8 @@ X['sSellList'] = {
     "item_black_king_bar", "item_bottle",
     "item_shivas_guard", "item_spirit_vessel",
     "item_heart", "item_blade_mail",
+    "item_travel_boots", "item_power_treads",
+    "item_travel_boots_2", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -376,28 +378,54 @@ function X.ConsiderBoulderSmash()
 		end
 	end
 
+	local bCore = J.IsCore(bot)
+	local bFarmingMode = J.IsFarming(bot)
+
 	if J.IsLaning(bot)
 	then
-		if nStone >= 1
-		and nMana > 0.33
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+		if not bSupYieldLane
+		and nStone >= 1
+		and nMana > (bCore and 0.28 or 0.42)
 		then
 			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps((StoneRemnant ~= nil and not StoneRemnant:IsNull() and StoneRemnant:GetCastRange() or 0), true)
 
 			for _, creep in pairs(nEnemyLaneCreeps)
 			do
 				if J.IsValid(creep)
-				and J.IsKeyWordUnit('ranged', creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
 				and creep:GetHealth() <= nDamage
 				then
-					local nEnemyHeroes = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+					local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 
-					if nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
-					and GetUnitToUnitDistance(creep, nEnemyHeroes[1]) <= 600
+					if bCore
+					or (nEnemyHeroes ~= nil and #nEnemyHeroes >= 1 and GetUnitToUnitDistance(creep, nEnemyHeroes[1]) <= 600)
 					then
 						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation(), true, false
 					end
 				end
 			end
+		end
+	end
+
+	if (bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot))
+	and nStone >= 1
+	and nMana > ((bCore or bFarmingMode) and 0.32 or 0.45)
+	then
+		local nSearchRange = math.min((StoneRemnant ~= nil and not StoneRemnant:IsNull() and StoneRemnant:GetCastRange() or 800), 800)
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+		and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+		then
+			return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nEnemyLaneCreeps), true, false
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nSearchRange)
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+		then
+			return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nNeutralCreeps), true, false
 		end
 	end
 
@@ -544,6 +572,24 @@ function X.ConsiderRollingBoulder()
 		end
 	end
 
+	if J.IsFarming(bot)
+	and nMana > 0.32
+	and (nEnemyHeroes == nil or #nEnemyHeroes == 0)
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nDistance)
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+		then
+			return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nNeutralCreeps), false
+		end
+
+		local nLaneCreeps = bot:GetNearbyLaneCreeps(nDistance, true)
+		if nLaneCreeps ~= nil and #nLaneCreeps >= 3
+		and not nLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+		then
+			return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nLaneCreeps), false
+		end
+	end
+
 	if nMana > 0.88
 	and bot:DistanceFromFountain() > 100
 	and bot:DistanceFromFountain() < 6000
@@ -672,27 +718,61 @@ function X.ConsiderGeomagneticGrip()
 		end
 	end
 
+	local bCore = J.IsCore(bot)
+	local bFarmingMode = J.IsFarming(bot)
+
 	if J.IsLaning(bot)
 	then
-		if nStone >= 1
-		and nMana > 0.33
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+		if not bSupYieldLane
+		and nStone >= 1
+		and nMana > (bCore and 0.28 or 0.42)
 		then
 			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps((StoneRemnant ~= nil and not StoneRemnant:IsNull() and StoneRemnant:GetCastRange() or 0), true)
 
 			for _, creep in pairs(nEnemyLaneCreeps)
 			do
 				if J.IsValid(creep)
-				and J.IsKeyWordUnit('ranged', creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
 				and creep:GetHealth() <= nDamage
 				then
-					local nEnemyHeroesL = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+					local nEnemyHeroesL = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 
-					if nEnemyHeroesL ~= nil and #nEnemyHeroesL >= 1
-					and GetUnitToUnitDistance(creep, nEnemyHeroesL[1]) <= 600
+					if bCore
+					or (nEnemyHeroesL ~= nil and #nEnemyHeroesL >= 1 and GetUnitToUnitDistance(creep, nEnemyHeroesL[1]) <= 600)
 					then
 						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation(), true, false
 					end
 				end
+			end
+		end
+	end
+
+	if (bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot))
+	and nMana > ((bCore or bFarmingMode) and 0.32 or 0.45)
+	then
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+		and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+		then
+			local loc = J.GetCenterOfUnits(nEnemyLaneCreeps)
+			if IsStoneNearTarget(nEnemyLaneCreeps[1]) then
+				return BOT_ACTION_DESIRE_MODERATE, loc, false, false
+			elseif nStone >= 1 then
+				return BOT_ACTION_DESIRE_MODERATE, loc, true, false
+			end
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+		then
+			local loc = J.GetCenterOfUnits(nNeutralCreeps)
+			if IsStoneNearTarget(nNeutralCreeps[1]) then
+				return BOT_ACTION_DESIRE_MODERATE, loc, false, false
+			elseif nStone >= 1 then
+				return BOT_ACTION_DESIRE_MODERATE, loc, true, false
 			end
 		end
 	end

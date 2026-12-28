@@ -50,8 +50,9 @@ sRoleItemsBuyList['pos_3'] = {
     "item_shivas_guard",
     "item_lotus_orb",
     "item_ultimate_scepter_2",
-    "item_guardian_greaves",
     "item_octarine_core",
+    "item_travel_boots",
+    "item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -109,8 +110,12 @@ X['sSellList'] = {
     "item_pipe", "item_bracer",
     "item_black_king_bar", "item_bracer",
     "item_shivas_guard", "item_blade_mail",
+    "item_shivas_guard", "item_magic_wand",
     "item_lotus_orb", "item_urn_of_shadows",
+    "item_lotus_orb", "item_magic_wand",
     "item_solar_crest", "item_magic_wand",
+    "item_travel_boots", "item_arcane_boots",
+    "item_travel_boots_2", "item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {} end
@@ -284,10 +289,15 @@ function X.ConsiderDecay()
         end
     end
 
-    -- 4. Laning phase pressure: bully with Lv1+ Decay (2+ heroes, hero + ranged/low creep, or 1v1 hero harass when MP > 45%)
+    local bCore = J.IsCore(bot)
+    local bFarmingMode = J.IsFarming(bot)
+
+    -- 4. Laning phase pressure & core CS: bully with Lv1+ Decay; Pos 4/5 supports yield lane CS when core is nearby
     if J.IsLaning(bot) then
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
         local laneEnemies = J.GetNearbyHeroes(bot, nCastRange + nRadius * 0.75, true, BOT_MODE_NONE)
         local laneCreeps = bot:GetNearbyLaneCreeps(nCastRange + nRadius, true)
+        local creepDmg = nDamage * 2.0
 
         if laneEnemies ~= nil and #laneEnemies >= 1 then
             local bestHero = nil
@@ -298,35 +308,60 @@ function X.ConsiderDecay()
                 end
             end
             if bestHero ~= nil then
-                -- Check if we can clip a low-HP creep (2x creep damage!) along with the enemy hero
-                local creepDmg = nDamage * 2.0
-                for _, c in ipairs(laneCreeps or {}) do
-                    if J.IsValid(c) and c:GetHealth() <= creepDmg and GetUnitToUnitDistance(c, bestHero) <= nRadius * 1.45 then
-                        local midPt = (bestHero:GetLocation() + c:GetLocation()) / 2
-                        return BOT_ACTION_DESIRE_HIGH, ClampCastLoc(midPt, nCastRange)
+                -- Check if we can clip a low-HP creep (2x creep damage!) along with the enemy hero (only when not yielding lane CS)
+                if not bSupYieldLane then
+                    for _, c in ipairs(laneCreeps or {}) do
+                        if J.IsValid(c) and not c:HasModifier('modifier_fountain_glyph')
+                        and c:GetHealth() <= creepDmg and GetUnitToUnitDistance(c, bestHero) <= nRadius * 1.45 then
+                            local midPt = (bestHero:GetLocation() + c:GetLocation()) / 2
+                            return BOT_ACTION_DESIRE_HIGH, ClampCastLoc(midPt, nCastRange)
+                        end
                     end
                 end
-                if nMP > 0.45 then
+                if nMP > (bCore and 0.38 or 0.45) then
                     return BOT_ACTION_DESIRE_MODERATE, ClampCastLoc(bestHero:GetLocation(), nCastRange)
                 end
             end
-        elseif laneCreeps ~= nil and #laneCreeps >= 3 and nAbilityLevel >= 3 and nMP > 0.50 and not J.IsThereNonSelfCoreNearby(1200) then
-            -- 7.42 Decay deals 2.0x damage to creeps (200-280 AoE) -> fast wave shove!
+        end
+
+        if not bSupYieldLane and laneCreeps ~= nil then
+            -- Secure ranged/siege creep with 2.0x creep damage
+            if (bCore and nMP > 0.35) or (not bCore and nMP > 0.50) then
+                for _, c in ipairs(laneCreeps) do
+                    if J.IsValid(c) and J.CanBeAttacked(c)
+                    and not c:HasModifier('modifier_fountain_glyph')
+                    and (J.IsKeyWordUnit('ranged', c) or J.IsKeyWordUnit('siege', c))
+                    and J.CanKillTarget(c, creepDmg, DAMAGE_TYPE_MAGICAL) then
+                        return BOT_ACTION_DESIRE_HIGH, ClampCastLoc(c:GetLocation(), nCastRange)
+                    end
+                end
+            end
+
+            -- 7.42 Decay deals 2.0x damage to creeps -> fast wave shove!
+            if #laneCreeps >= 3
+            and ((bCore and nAbilityLevel >= 2 and nMP > 0.38) or (nAbilityLevel >= 3 and nMP > 0.50)) then
+                local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+                if nLocationAoE ~= nil and nLocationAoE.count >= 3 then
+                    return BOT_ACTION_DESIRE_MODERATE, ClampCastLoc(nLocationAoE.targetloc, nCastRange)
+                end
+            end
+        end
+    end
+
+    -- 5. Wave-clear & neutral-camp farming (leverages 2.0x creep_damage_multiplier; trusts Desire-layer IsFarming)
+    if (bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot))
+    and (( (bCore or bFarmingMode) and nAbilityLevel >= 2 and nMP > 0.30 ) or ( nAbilityLevel >= 3 and nMP > 0.45 )) then
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange + nRadius, true)
+        if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
             local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
             if nLocationAoE ~= nil and nLocationAoE.count >= 3 then
                 return BOT_ACTION_DESIRE_MODERATE, ClampCastLoc(nLocationAoE.targetloc, nCastRange)
             end
         end
-    end
 
-    -- 5. Wave-clear & fast farming (leverages 2.0x creep_damage_multiplier when MP is healthy)
-    if (J.IsPushing(bot) or J.IsDefending(bot) or J.IsFarming(bot)) and nAbilityLevel >= 3 and nMP > 0.48 then
-        local nCreeps = bot:GetNearbyCreeps(nCastRange + nRadius, true)
-        if nCreeps ~= nil and #nCreeps >= 3 then
-            local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
-            if nLocationAoE ~= nil and nLocationAoE.count >= 3 then
-                return BOT_ACTION_DESIRE_MODERATE, ClampCastLoc(nLocationAoE.targetloc, nCastRange)
-            end
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange + nRadius)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 then
+            return BOT_ACTION_DESIRE_MODERATE, ClampCastLoc(J.GetCenterOfUnits(nNeutralCreeps), nCastRange)
         end
     end
 
@@ -445,6 +480,46 @@ function X.ConsiderSoulRip(bUrgentOnly)
             local unitCnt = CountSoulRipUnitsNear(botTarget, nRadius, nMaxUnits)
             if unitCnt >= 7 then
                 return BOT_ACTION_DESIRE_MODERATE, botTarget
+            end
+        end
+    end
+
+    -- 5. Laning ranged/siege CS (cores & solo supports; Pos 4/5 yield when allied core is nearby)
+    local bCore = J.IsCore(bot)
+    if J.IsLaning(bot) and J.GetHP(bot) > 0.65 then
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane and ((bCore and J.GetMP(bot) > 0.35) or (not bCore and J.GetMP(bot) > 0.50)) then
+            local laneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            for _, creep in ipairs(laneCreeps or {}) do
+                if J.IsValid(creep) and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep)) then
+                    local unitCnt = CountSoulRipUnitsNear(creep, nRadius, nMaxUnits)
+                    local totalDmg = unitCnt * nDmgPerUnit
+                    if unitCnt >= 3 and J.CanKillTarget(creep, totalDmg, DAMAGE_TYPE_MAGICAL) then
+                        return BOT_ACTION_DESIRE_MODERATE, creep
+                    end
+                end
+            end
+        end
+    end
+
+    -- 6. Neutral-camp burst farming (trust Desire-layer IsFarming across roles)
+    if J.IsFarming(bot) and J.GetHP(bot) > 0.65 and J.GetMP(bot) > 0.35 then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        local bestNeutral = nil
+        local maxHP = 0
+        for _, creep in ipairs(nNeutralCreeps or {}) do
+            if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep)
+            and creep:GetHealth() > maxHP then
+                maxHP = creep:GetHealth()
+                bestNeutral = creep
+            end
+        end
+        if bestNeutral ~= nil and maxHP >= 300 then
+            local unitCnt = CountSoulRipUnitsNear(bestNeutral, nRadius, nMaxUnits)
+            if unitCnt >= 3 then
+                return BOT_ACTION_DESIRE_MODERATE, bestNeutral
             end
         end
     end

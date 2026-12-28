@@ -76,20 +76,22 @@ sRoleItemsBuyList['pos_3'] = {
     "item_double_branches",
     "item_circlet",
 
-    "item_boots",
     "item_magic_wand",
-    "item_tranquil_boots",
-    "item_blink",
+    "item_power_treads",
+    "item_witch_blade",
+    "item_ultimate_scepter",
     "item_force_staff",
-    "item_aether_lens",--
-    "item_boots_of_bearing",--
-    nUtility,--
-    "item_aghanims_shard",
-    "item_refresher",--
-    "item_arcane_blink",--
     "item_hurricane_pike",--
-    "item_moon_shard",
+    "item_orchid",
+    nUtility,--
+    "item_black_king_bar",--
+    "item_bloodthorn",--
+    "item_aghanims_shard",
     "item_ultimate_scepter_2",
+    "item_skadi",--
+    "item_moon_shard",
+    "item_travel_boots",
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -108,6 +110,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_ultimate_scepter_2",
     "item_skadi",--
     "item_moon_shard",
+    "item_travel_boots",
     "item_travel_boots_2",--
 }
 
@@ -116,8 +119,14 @@ sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_glimmer_cape", "item_circlet",
 	"item_aether_lens", "item_magic_wand",
+	"item_hurricane_pike", "item_circlet",
+	"item_orchid", "item_wraith_band",
+	"item_orchid", "item_magic_wand",
 	"item_skadi", "item_witch_blade",
+	"item_travel_boots", "item_power_treads",
+	"item_travel_boots_2", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -251,6 +260,16 @@ function X.ConsiderArcticBurn()
                 end
             end
         end
+        if J.IsFarming(bot)
+        and J.GetManaAfter(ArcticBurn:GetManaCost()) > 0.35
+        then
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nNewAttackRange)
+            if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+            and J.IsAttacking(bot)
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
 	else
 		if J.IsStuck(bot)
         and ArcticBurn:GetToggleState() == false
@@ -280,6 +299,23 @@ function X.ConsiderArcticBurn()
         then
             local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), nNewAttackRange)
             if realEnemyCount ~= nil and #realEnemyCount >= 1
+            then
+                if ArcticBurn:GetToggleState() == false
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                else
+                    return BOT_ACTION_DESIRE_NONE
+                end
+            end
+        end
+
+        if J.IsFarming(bot) or J.IsPushing(bot)
+        then
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nNewAttackRange)
+            local nLaneCreeps = bot:GetNearbyLaneCreeps(nNewAttackRange, true)
+            local hasFarmTargets = (nNeutralCreeps ~= nil and #nNeutralCreeps >= 2)
+                or (nLaneCreeps ~= nil and #nLaneCreeps >= 3)
+            if hasFarmTargets and J.GetMP(bot) > 0.35 and J.IsAttacking(bot)
             then
                 if ArcticBurn:GetToggleState() == false
                 then
@@ -485,15 +521,19 @@ function X.ConsiderSplinterBlast()
         end
     end
 
-	if J.IsPushing(bot) or J.IsDefending(bot)
+	local bCore = J.IsCore(bot)
+	local bFarmingMode = J.IsFarming(bot)
+
+	if bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot)
 	then
         local creepList = {}
         local creepTarget = nil
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
         for _, creep in pairs(nEnemyLaneCreeps)
         do
             if J.IsValid(creep)
             and J.CanBeAttacked(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
             then
                 if creep:GetHealth() <= nDamage
                 then
@@ -507,26 +547,61 @@ function X.ConsiderSplinterBlast()
             end
         end
 
+        local nManaThreshold = (bCore or bFarmingMode) and 0.25 or 0.4
+        local bCanClearWave = bCore or bFarmingMode or not J.IsThereNonSelfCoreNearby(1200)
+
         if creepTarget ~= nil
-        and #creepList >= 3
-        and J.GetManaAfter(nManaCost) > 0.4
-        and not J.IsThereNonSelfCoreNearby(1200)
+        and #creepList >= ((bCore or bFarmingMode) and 2 or 3)
+        and J.GetManaAfter(nManaCost) > nManaThreshold
+        and bCanClearWave
         then
             return BOT_ACTION_DESIRE_HIGH, creepTarget
         end
 
         if creepTarget == nil
-        and #creepList >= 4
-        and J.GetManaAfter(nManaCost) > 0.4
-        and not J.IsThereNonSelfCoreNearby(1200)
+        and #creepList >= ((bCore or bFarmingMode) and 3 or 4)
+        and J.GetManaAfter(nManaCost) > nManaThreshold
+        and bCanClearWave
         then
             return BOT_ACTION_DESIRE_HIGH, creepList[1]
         end
 
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
-        and J.GetManaAfter(nManaCost) > 0.4
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= ((bCore or bFarmingMode) and 3 or 4)
+        and J.GetManaAfter(nManaCost) > nManaThreshold
+        and bCanClearWave
         then
-            return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]
+            return BOT_ACTION_DESIRE_HIGH, creepTarget or nEnemyLaneCreeps[1]
+        end
+
+        -- Neutral camp farming (target highest-HP creep so secondary splinters damage the rest)
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(math.min(nCastRange, 1600))
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        and J.GetManaAfter(nManaCost) > nManaThreshold
+        then
+            local bestCreep = nil
+            local bestScore = 0
+            for _, creep in pairs(nNeutralCreeps)
+            do
+                if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
+                    local secondaryHits = 0
+                    for _, other in pairs(nNeutralCreeps)
+                    do
+                        if other ~= creep and J.IsValid(other) and GetUnitToUnitDistance(creep, other) <= nRadius then
+                            secondaryHits = secondaryHits + 1
+                        end
+                    end
+                    if secondaryHits >= 1 then
+                        local score = secondaryHits * 1000 + creep:GetHealth()
+                        if score > bestScore then
+                            bestScore = score
+                            bestCreep = creep
+                        end
+                    end
+                end
+            end
+            if bestCreep ~= nil then
+                return BOT_ACTION_DESIRE_HIGH, bestCreep
+            end
         end
 
         local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), 1600, nRadius, 0, 0)
@@ -541,40 +616,59 @@ function X.ConsiderSplinterBlast()
 
     if J.IsLaning(bot)
     then
-        local creepList = {}
-        local creepTarget = nil
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
-        for _, creep in pairs(nEnemyLaneCreeps)
-        do
-            if J.IsValid(creep)
-            and J.CanBeAttacked(creep)
-            then
-                if creep:GetHealth() <= nDamage
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane then
+            local creepList = {}
+            local creepTarget = nil
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
                 then
-                    table.insert(creepList, creep)
-                end
+                    if creep:GetHealth() <= nDamage
+                    then
+                        table.insert(creepList, creep)
+                    end
 
-                if creep:GetHealth() > nDamage
-                then
-                    creepTarget = creep
+                    if creep:GetHealth() > nDamage
+                    then
+                        creepTarget = creep
+                    end
                 end
             end
-        end
 
-        if creepTarget ~= nil
-        and #creepList >= 3
-        and J.GetManaAfter(nManaCost) > 0.5
-        and not J.IsThereNonSelfCoreNearby(1200)
-        then
-            return BOT_ACTION_DESIRE_HIGH, creepTarget
-        end
+            -- Secure ranged/siege creep by blasting an adjacent creep within split_radius
+            if (bCore and J.GetManaAfter(nManaCost) > 0.30) or (not bCore and J.GetManaAfter(nManaCost) > 0.45) then
+                for _, creep in pairs(creepList)
+                do
+                    if J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) then
+                        for _, anchor in pairs(nEnemyLaneCreeps)
+                        do
+                            if anchor ~= creep and J.IsValid(anchor) and J.CanBeAttacked(anchor)
+                            and GetUnitToUnitDistance(anchor, creep) <= nRadius
+                            then
+                                return BOT_ACTION_DESIRE_HIGH, anchor
+                            end
+                        end
+                    end
+                end
+            end
 
-        if creepTarget == nil
-        and #creepList >= 4
-        and J.GetManaAfter(nManaCost) > 0.5
-        and not J.IsThereNonSelfCoreNearby(1200)
-        then
-            return BOT_ACTION_DESIRE_HIGH, creepList[1]
+            if creepTarget ~= nil
+            and #creepList >= (bCore and 2 or 3)
+            and J.GetManaAfter(nManaCost) > (bCore and 0.32 or 0.5)
+            then
+                return BOT_ACTION_DESIRE_HIGH, creepTarget
+            end
+
+            if creepTarget == nil
+            and #creepList >= (bCore and 3 or 4)
+            and J.GetManaAfter(nManaCost) > (bCore and 0.32 or 0.5)
+            then
+                return BOT_ACTION_DESIRE_HIGH, creepList[1]
+            end
         end
 
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nCastRange)
