@@ -10,19 +10,36 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+	{--pos1,2,3 (Core)
+		['t25'] = {0, 10},
+		['t20'] = {0, 10},
+		['t15'] = {0, 10},
+		['t10'] = {10, 0},
+	},
+	{--pos4,5 (Support)
+		['t25'] = {10, 0},
+		['t20'] = {0, 10},
+		['t15'] = {10, 0},
+		['t10'] = {10, 0},
+	},
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,6,1,3,3,3,2,6,2,2,6},--pos1,2
+	{1,2,1,3,1,6,1,3,3,3,2,6,2,2,6},--pos1,2,3 (Core: max Q -> E -> W)
+	{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4,5 (Support: max Q -> W -> E)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList
+local nTalentBuildList
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+if sRole == 'pos_4' or sRole == 'pos_5'
+then
+	nAbilityBuildList = tAllAbilityBuildList[2]
+	nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
+else
+	nAbilityBuildList = tAllAbilityBuildList[1]
+	nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[1] )
+end
 
 local sRoleItemsBuyList = {}
 
@@ -49,9 +66,50 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_null_talisman",
+	"item_power_treads",
+	"item_maelstrom",
+	"item_dragon_lance",
+	"item_black_king_bar",--
+	"item_hurricane_pike",--
+	"item_mjollnir",--
+	"item_lesser_crit",
+	"item_greater_crit",--
+	"item_aghanims_shard",
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_sheepstick",--
+	"item_travel_boots_2",--
+}
+
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_power_treads",
+	"item_dragon_lance",
+	"item_maelstrom",
+	"item_black_king_bar",--
+	"item_hurricane_pike",--
+	"item_aghanims_shard",
+	"item_shivas_guard",--
+	"item_mjollnir",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_sheepstick",--
+	"item_travel_boots_2",--
+}
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
@@ -73,15 +131,36 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+	"item_faerie_fire",
+
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_solar_crest",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_aeon_disk",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_black_king_bar", "item_magic_wand",
+	"item_hurricane_pike", "item_bracer",
+	"item_hurricane_pike", "item_null_talisman",
 	"item_lesser_crit", "item_falcon_blade",
 	"item_travel_boots", "item_power_treads",
+	"item_aeon_disk", "item_magic_wand",
 	"item_sheepstick", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -210,14 +289,12 @@ function X.ConsiderQ()
 	if not J.CanCastAbility(abilityQ) then return 0 end
 
 	local nCastRange = J.GetProperCastRange(false, bot, abilityQ:GetCastRange())
-    local nDamage = abilityQ:GetSpecialValueInt('damage')
-	
-	-- local nCastPoint = abilityQ:GetCastPoint()
-	-- local nRadius = abilityQ:GetSpecialValueInt('bounce_range')
-    -- local nSpeed = abilityQ:GetSpecialValueInt('projectile_speed')
-    -- local nAbilityLevel = abilityQ:GetLevel()
+	local nDamage = abilityQ:GetSpecialValueInt('damage')
+	if nDamage == nil or nDamage <= 0 then nDamage = abilityQ:GetAbilityDamage() end
+	local nCastPoint = abilityQ:GetCastPoint()
+	local nManaCost = abilityQ:GetManaCost()
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
 
 	-- Interrupt channeling enemies (high priority)
 	for _, enemyHero in pairs(nEnemyHeroes)
@@ -234,18 +311,45 @@ function X.ConsiderQ()
 	end
 
 	-- get the kill
-    for _, enemyHero in pairs(nEnemyHeroes)
-    do
+	for _, enemyHero in pairs(nEnemyHeroes)
+	do
 		if J.IsValidHero( enemyHero )
 		and J.IsInRange( bot, enemyHero, nCastRange )
 		and J.CanCastOnNonMagicImmune( enemyHero )
 		and J.CanCastOnTargetAdvanced( enemyHero )
-        and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
-        and not J.IsSuspiciousIllusion(enemyHero)
+		and J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
+		and not J.IsSuspiciousIllusion(enemyHero)
 		then
 			return BOT_ACTION_DESIRE_HIGH, enemyHero, 'Q-Kill'
 		end
-    end
+	end
+
+	-- Ally-peel: fear enemy hero attacking or chasing a low-HP nearby ally
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	for _, ally in pairs( nAllyHeroes )
+	do
+		if J.IsValidHero( ally )
+			and ally ~= bot
+			and not ally:IsIllusion()
+			and ( J.GetHP( ally ) < 0.45 or ( J.IsRetreating( ally ) and J.GetHP( ally ) < 0.60 ) )
+		then
+			for _, npcEnemy in pairs( nEnemyHeroes )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsDisabled( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and ( ally:WasRecentlyDamagedByHero( npcEnemy, 2.0 )
+						or npcEnemy:GetAttackTarget() == ally
+						or ( J.IsInRange( npcEnemy, ally, 550 ) and npcEnemy:IsFacingLocation( ally:GetLocation(), 35 ) ) )
+				then
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'Q-PeelAlly'
+				end
+			end
+		end
+	end
 
 	--进攻
 	if J.IsGoingOnSomeone( bot )
@@ -274,25 +378,112 @@ function X.ConsiderQ()
 		end
 	end
 
-	if J.IsDoingRoshan(bot)
-    then
-        if J.IsRoshan(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
-        then
-            return BOT_ACTION_DESIRE_HIGH, botTarget
-        end
-    end
+	--对线补刀远程/攻城兵 (Supports yield when an allied core is nearby)
+	if J.IsLaning( bot )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
+		and J.GetMP( bot ) > 0.35
+		and bot:GetMana() - nManaCost >= 100
+	then
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( math.min( nCastRange, 1600 ), true )
+		for _, creep in pairs( nLaneCreeps )
+		do
+			if J.IsValid( creep )
+				and J.CanCastOnNonMagicImmune( creep )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+				and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+			then
+				return BOT_ACTION_DESIRE_HIGH, creep, 'Q-LaneLastHit'
+			end
+		end
+	end
 
-    if J.IsDoingTormentor(bot)
-    then
-        if J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and J.IsAttacking(bot)
-        then
-            return BOT_ACTION_DESIRE_HIGH, botTarget
-        end
-    end
+	--打野 / 推进 / 防守 (Trust Desire layer: pos 1-5 cast freely when mana exceeds reserve)
+	if ( J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ) )
+		and J.GetMP( bot ) > 0.30
+		and bot:GetMana() - nManaCost >= 150
+	then
+		local nCreepRange = math.min( nCastRange, 1600 )
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCreepRange, true )
+		for _, creep in pairs( nLaneCreeps )
+		do
+			if J.IsValid( creep )
+				and J.CanCastOnNonMagicImmune( creep )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+				and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+			then
+				return BOT_ACTION_DESIRE_HIGH, creep, 'Q-WaveLastHit'
+			end
+		end
+
+		if #nLaneCreeps >= 2
+		then
+			local bestLaneCreep = nil
+			local bestLaneHP = 0
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and J.CanCastOnNonMagicImmune( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and creep:GetHealth() > bestLaneHP
+				then
+					bestLaneHP = creep:GetHealth()
+					bestLaneCreep = creep
+				end
+			end
+			if bestLaneCreep ~= nil
+			then
+				return BOT_ACTION_DESIRE_HIGH, bestLaneCreep, 'Q-WaveClear'
+			end
+		end
+
+		if J.IsFarming( bot )
+		then
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCreepRange )
+			local nValidNeutrals = 0
+			local bHasAncient = false
+			local bestNeutral = nil
+			local bestNeutralHP = 0
+			for _, creep in pairs( nNeutralCreeps )
+			do
+				if J.IsValid( creep ) and J.CanCastOnNonMagicImmune( creep )
+				then
+					nValidNeutrals = nValidNeutrals + 1
+					if creep:IsAncientCreep() then bHasAncient = true end
+					if creep:GetHealth() > bestNeutralHP
+					then
+						bestNeutralHP = creep:GetHealth()
+						bestNeutral = creep
+					end
+				end
+			end
+			if bestNeutral ~= nil and ( nValidNeutrals >= 2 or bHasAncient )
+			then
+				return BOT_ACTION_DESIRE_HIGH, bestNeutral, 'Q-FarmNeutral'
+			end
+		end
+	end
+
+	if J.IsDoingRoshan(bot)
+	then
+		if J.IsRoshan(botTarget)
+		and J.IsInRange(bot, botTarget, nCastRange)
+		and J.IsAttacking(bot)
+		then
+			return BOT_ACTION_DESIRE_HIGH, botTarget
+		end
+	end
+
+	if J.IsDoingTormentor(bot)
+	then
+		if J.IsTormentor(botTarget)
+		and J.IsInRange(bot, botTarget, nCastRange)
+		and J.IsAttacking(bot)
+		then
+			return BOT_ACTION_DESIRE_HIGH, botTarget
+		end
+	end
 
 	return BOT_ACTION_DESIRE_NONE
 end
@@ -331,6 +522,35 @@ function X.ConsiderW()
 		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or ( bot:GetActiveMode() == BOT_MODE_RETREAT and bot:GetActiveModeDesire() < 0.6 ) )
 	then
 		return BOT_ACTION_DESIRE_HIGH, nCanHurtHeroLocationAoE.targetloc
+	end
+
+	-- Ally-peel: place The Calling on enemies pressuring a low-HP nearby ally
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	for _, ally in pairs( nAllyHeroes )
+	do
+		if J.IsValidHero( ally )
+			and ally ~= bot
+			and not ally:IsIllusion()
+			and ( J.GetHP( ally ) < 0.45 or ( J.IsRetreating( ally ) and J.GetHP( ally ) < 0.60 ) )
+		then
+			for _, npcEnemy in pairs( nEnemysHeroesInSkillRange )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and ( ally:WasRecentlyDamagedByHero( npcEnemy, 2.0 )
+						or npcEnemy:GetAttackTarget() == ally
+						or ( J.IsInRange( npcEnemy, ally, 550 ) and npcEnemy:IsFacingLocation( ally:GetLocation(), 35 ) ) )
+				then
+					local nCastLocation = ( ally:GetLocation() + npcEnemy:GetLocation() ) / 2
+					if GetUnitToLocationDistance( bot, nCastLocation ) > nCastRange
+					then
+						nCastLocation = npcEnemy:GetLocation()
+					end
+					return BOT_ACTION_DESIRE_HIGH, nCastLocation
+				end
+			end
+		end
 	end
 
 	--对当前目标英雄使用
@@ -422,15 +642,36 @@ function X.ConsiderW()
 		end
 	end
 
-	if J.IsFarming( bot ) and bot:GetMana() >= nKeepMana
+	--打野 / 清线 (Trust Desire layer: pos 1-5 cast on 3+ neutral/lane creeps or 2+ ancients)
+	if J.IsFarming( bot )
+		and J.GetMP( bot ) > 0.35
+		and bot:GetMana() >= nKeepMana
 	then
-		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( 800 )
-		if #nNeutralCreeps >= 4
-			and J.IsValid( botTarget )
-			and not J.CanKillTarget( botTarget, bot:GetAttackDamage() * 3.88 , DAMAGE_TYPE_PHYSICAL )
+		local nFarmRange = math.min( nCastRange, 1000 )
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nFarmRange )
+		local nAncientCount = 0
+		for _, creep in pairs( nNeutralCreeps )
+		do
+			if J.IsValid( creep ) and creep:IsAncientCreep()
+			then
+				nAncientCount = nAncientCount + 1
+			end
+		end
+
+		if #nNeutralCreeps >= 3 or nAncientCount >= 2
 		then
-			local nAoE = bot:FindAoELocation( true, false, botLocation, nCastRange, nRadius, 0.8, 0 )
-			if nAoE.count >= 5
+			local nAoE = bot:FindAoELocation( true, false, botLocation, nCastRange, nRadius, 0.5, 0 )
+			if nAoE.count >= 3 or ( nAncientCount >= 2 and nAoE.count >= 2 )
+			then
+				return BOT_ACTION_DESIRE_HIGH, nAoE.targetloc
+			end
+		end
+
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nFarmRange, true )
+		if #nLaneCreeps >= 3
+		then
+			local nAoE = bot:FindAoELocation( true, false, botLocation, nCastRange, nRadius, 0.5, 0 )
+			if nAoE.count >= 3
 			then
 				return BOT_ACTION_DESIRE_HIGH, nAoE.targetloc
 			end
@@ -555,9 +796,49 @@ function X.ConsiderAS()
 				and J.IsInRange( bot, npcEnemy, nCastRange )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
+				and not npcEnemy:IsDisarmed()
 				and not J.IsDisabled( npcEnemy )
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'AS-Retreat'
+			end
+		end
+	end
+
+	-- Ally-peel: ethereal-disarm physical attackers targeting a low-HP nearby ally
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	for _, ally in pairs( nAllyHeroes )
+	do
+		if J.IsValidHero( ally )
+			and ally ~= bot
+			and not ally:IsIllusion()
+			and ( J.GetHP( ally ) < 0.45 or ( J.IsRetreating( ally ) and J.GetHP( ally ) < 0.60 ) )
+		then
+			local npcBestPeel = nil
+			local nBestPhysicalPower = 0
+			for _, npcEnemy in pairs( nEnemyHeroes )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not npcEnemy:IsDisarmed()
+					and not J.IsDisabled( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and ( ally:WasRecentlyDamagedByHero( npcEnemy, 2.0 )
+						or npcEnemy:GetAttackTarget() == ally
+						or ( J.IsInRange( npcEnemy, ally, 500 ) and npcEnemy:IsFacingLocation( ally:GetLocation(), 35 ) ) )
+				then
+					local nPhysicalPower = npcEnemy:GetEstimatedDamageToTarget( true, ally, 4.0, DAMAGE_TYPE_PHYSICAL )
+					if nPhysicalPower > nBestPhysicalPower
+					then
+						nBestPhysicalPower = nPhysicalPower
+						npcBestPeel = npcEnemy
+					end
+				end
+			end
+			if npcBestPeel ~= nil
+			then
+				return BOT_ACTION_DESIRE_HIGH, npcBestPeel, 'AS-PeelAlly'
 			end
 		end
 	end
