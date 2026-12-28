@@ -8,13 +8,13 @@ local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-                        {--pos3
+                        {--core (pos_1, pos_2, pos_3)
                             ['t25'] = {10, 0},
                             ['t20'] = {10, 0},
                             ['t15'] = {0, 10},
                             ['t10'] = {0, 10},
                         },
-                        {--pos4,5
+                        {--support (pos_4, pos_5)
                             ['t25'] = {10, 0},
                             ['t20'] = {10, 0},
                             ['t15'] = {0, 10},
@@ -23,19 +23,13 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,1,2,1,2,6,2,1,1,3,6,3,3,3,6},--pos3
-                        {2,1,2,1,2,6,2,1,1,3,6,3,3,3,6},--pos4,5
+                        {2,1,2,1,2,6,2,1,1,3,6,3,3,3,6},--core (pos_1, pos_2, pos_3)
+                        {1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--support (pos_4, pos_5)
 }
 
-local nAbilityBuildList = tAllAbilityBuildList[1]
-if sRole == 'pos_3' then nAbilityBuildList = tAllAbilityBuildList[1] end
-if sRole == 'pos_4' then nAbilityBuildList = tAllAbilityBuildList[2] end
-if sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[2] end
-
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
-if sRole == 'pos_3' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
-if sRole == 'pos_4' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
-if sRole == 'pos_5' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
+local bIsSupportRole = (sRole == 'pos_4' or sRole == 'pos_5')
+local nAbilityBuildList = bIsSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
+local nTalentBuildList = J.Skill.GetTalentBuild(bIsSupportRole and tTalentTreeList[2] or tTalentTreeList[1])
 
 local sRoleItemsBuyList = {}
 
@@ -150,28 +144,53 @@ local Blink
 local BlackKingBar
 
 local botTarget
+local fBlackHoleChannelStartTime = nil
 
 function X.SkillsComplement()
-	if J.CanNotUseAbility(bot) then return end
-
 	Malefice = bot:GetAbilityByName('enigma_malefice')
 	DemonicSummoning = bot:GetAbilityByName('enigma_demonic_conversion')
 	MidnightPulse = bot:GetAbilityByName('enigma_midnight_pulse')
 	BlackHole = bot:GetAbilityByName('enigma_black_hole')
 
-    botTarget = J.GetProperTarget(bot)
+	if bot:IsChanneling() then
+		local activeAb = bot:GetCurrentActiveAbility()
+		if BlackHole ~= nil and not BlackHole:IsNull() and activeAb == BlackHole then
+			if fBlackHoleChannelStartTime == nil then
+				fBlackHoleChannelStartTime = DotaTime()
+			end
+			if DotaTime() - fBlackHoleChannelStartTime > 0.3 then
+				local bAnyEnemyPulled = false
+				local nEnemyHeroes = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
+				if nEnemyHeroes ~= nil then
+					for _, enemyHero in pairs(nEnemyHeroes)
+					do
+						if J.IsValidHero(enemyHero)
+						and (enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+						or enemyHero:HasModifier('modifier_enigma_black_hole_pull_scepter'))
+						then
+							bAnyEnemyPulled = true
+							break
+						end
+					end
+				end
+				if not bAnyEnemyPulled then
+					fBlackHoleChannelStartTime = nil
+					bot:Action_ClearActions(true)
+					return
+				end
+			end
+		else
+			fBlackHoleChannelStartTime = nil
+		end
+		return
+	else
+		fBlackHoleChannelStartTime = nil
+	end
 
-    -- if near by enemy hero is pulled by black hole, don't do anything
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
-    for _, enemyHero in pairs(nEnemyHeroes)
-    do
-        if J.IsValidHero(enemyHero)
-        and (enemyHero:HasModifier('modifier_enigma_black_hole_pull')
-        or enemyHero:HasModifier('modifier_enigma_black_hole_pull_scepter'))
-        then
-            return
-        end
-    end
+	if bot:NumQueuedActions() > 0 then return end
+	if J.CanNotUseAbility(bot) then return end
+
+	botTarget = J.GetProperTarget(bot)
     
     BlinkPulseHoleDesire, BlinkPulseHoleLocation = X.ConsiderBlinkPulseHole()
     if BlinkPulseHoleDesire > 0
@@ -391,6 +410,47 @@ function X.ConsiderMalefice()
         end
 	end
 
+    if J.IsLaning(bot)
+    and J.IsInLaningPhase()
+    and J.GetManaAfter(Malefice:GetManaCost()) > 0.45
+    then
+        if J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)
+        then
+            local nTickDamage = Malefice:GetSpecialValueInt('damage')
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            if nEnemyLaneCreeps ~= nil then
+                for _, creep in pairs(nEnemyLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and J.CanCastOnNonMagicImmune(creep)
+                    and (J.IsKeyWordUnit('ranged', creep)
+                        or J.IsKeyWordUnit('siege', creep)
+                        or J.IsKeyWordUnit('flagbearer', creep))
+                    and J.WillKillTarget(creep, nTickDamage, DAMAGE_TYPE_MAGICAL, 0.3)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
+                end
+            end
+        end
+
+        local nLaneEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+        if nLaneEnemyHeroes ~= nil then
+            for _, enemyHero in pairs(nLaneEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                end
+            end
+        end
+    end
+
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
@@ -421,26 +481,35 @@ function X.ConsiderDemonicSummoning()
             then
                 if DotaTime() < 10 * 60
                 then
-                    local nEnemyTowers = botTarget:GetNearbyTowers(800, false)
-                    if nEnemyTowers ~= nil
+                    local bTargetNearEnemyTower = false
+                    local nEnemyTowers = bot:GetNearbyTowers(1600, true)
+                    if nEnemyTowers ~= nil then
+                        for _, tower in pairs(nEnemyTowers)
+                        do
+                            if J.IsValidBuilding(tower)
+                            and GetUnitToUnitDistance(tower, botTarget) <= 800
+                            then
+                                bTargetNearEnemyTower = true
+                                break
+                            end
+                        end
+                    end
+
+                    if J.IsChasingTarget(bot, botTarget)
                     then
-                        if J.IsChasingTarget(bot, botTarget)
+                        if not bTargetNearEnemyTower
                         then
                             if J.IsInRange(bot, botTarget, nCastRange)
-                            and #nEnemyTowers == 0
                             then
                                 return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
                             else
-                                if #nEnemyTowers == 0
-                                then
-                                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
-                                end
+                                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
                             end
-                        else
-                            if J.IsInRange(bot, botTarget, nCastRange)
-                            then
-                                return BOT_ACTION_DESIRE_HIGH, (bot:GetLocation() + botTarget:GetLocation()) / 2
-                            end
+                        end
+                    else
+                        if J.IsInRange(bot, botTarget, nCastRange)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, (bot:GetLocation() + botTarget:GetLocation()) / 2
                         end
                     end
                 else
@@ -506,6 +575,7 @@ function X.ConsiderDemonicSummoning()
     end
 
     if J.IsLaning(bot)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
     and J.GetHealthAfter(nHPCost) > 0.61
     and J.GetManaAfter(DemonicSummoning:GetManaCost()) > 0.5
     then
