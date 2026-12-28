@@ -7,20 +7,31 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
+local isSupportRole = (sRole == 'pos_4' or sRole == 'pos_5')
+
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {10, 0},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+						{--pos1,2,3
+							['t25'] = {10, 0},
+							['t20'] = {10, 0},
+							['t15'] = {0, 10},
+							['t10'] = {10, 0},
+						},
+						{--pos4,5
+							['t25'] = {10, 0},
+							['t20'] = {10, 0},
+							['t15'] = {0, 10},
+							['t10'] = {10, 0},
+						},
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--pos3
+						{1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = isSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild(isSupportRole and tTalentTreeList[2] or tTalentTreeList[1])
 
 local sUtility = {"item_pipe", "item_lotus_orb", "item_heavens_halberd", "item_crimson_guard"}
 local nUtility = sUtility[RandomInt(1, #sUtility)]
@@ -87,8 +98,20 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_basher",
+	"item_blink",
+	"item_quelling_blade",
+
+	"item_black_king_bar",
 	"item_magic_wand",
+
+	"item_harpoon",
+	"item_bracer",
+
+	"item_overwhelming_blink",
+	"item_phase_boots",
+
+	"item_pipe",
+	"item_null_talisman",
 
 	"item_lotus_orb",
 	"item_magic_wand",
@@ -326,26 +349,130 @@ function X.ConsiderVoid()
         end
     end
 
-    -- if J.IsLaning(bot)
-	-- then
-	-- 	local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+    if J.IsLaning(bot)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    and J.GetMP(bot) > 0.33
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, math.min(nCastRange + 500, 1600), true, BOT_MODE_NONE)
 
-	-- 	for _, creep in pairs(nEnemyLaneCreeps)
-	-- 	do
-	-- 		if J.IsValid(creep)
-	-- 		and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-	-- 		and creep:GetHealth() <= nDamage
-	-- 		then
-	-- 			local nCreepInRangeHero = creep:GetNearbyHeroes(500, false, BOT_MODE_NONE)
+        if nEnemyLaneCreeps ~= nil
+        then
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanCastOnNonMagicImmune(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                and J.WillMagicKillTarget(bot, creep, nDamage, nCastPoint)
+                then
+                    local bContestedOrOutOfReach = not J.IsInRange(bot, creep, bot:GetAttackRange() + 100)
+                    if not bContestedOrOutOfReach and nInRangeEnemy ~= nil
+                    then
+                        for _, enemyHero in pairs(nInRangeEnemy)
+                        do
+                            if J.IsValidHero(enemyHero)
+                            and GetUnitToUnitDistance(enemyHero, creep) <= 500
+                            then
+                                bContestedOrOutOfReach = true
+                                break
+                            end
+                        end
+                    end
 
-	-- 			if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
-    --             and J.GetMP(bot) > 0.33
-	-- 			then
-	-- 				return BOT_ACTION_DESIRE_HIGH, creep
-	-- 			end
-	-- 		end
-	-- 	end
-	-- end
+                    if bContestedOrOutOfReach
+                    then
+                        if bIsPointVoid
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                        else
+                            return BOT_ACTION_DESIRE_HIGH, creep
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if J.IsFarming(bot)
+    and J.GetMP(bot) > 0.30
+    then
+        if J.IsAttacking(bot)
+        then
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+            if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
+            then
+                if bIsPointVoid
+                then
+                    local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
+                    if nLocationAoE ~= nil and nLocationAoE.count >= 2
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+                    end
+                end
+
+                local hTargetCreep = J.GetMostHpUnit(nNeutralCreeps)
+                if J.IsValid(hTargetCreep)
+                and J.CanCastOnNonMagicImmune(hTargetCreep)
+                and (not J.CanKillTarget(hTargetCreep, bot:GetAttackDamage() * 2, DAMAGE_TYPE_PHYSICAL)
+                    or hTargetCreep:IsAncientCreep())
+                then
+                    if bIsPointVoid
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, hTargetCreep:GetLocation()
+                    else
+                        return BOT_ACTION_DESIRE_HIGH, hTargetCreep
+                    end
+                end
+            end
+
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 1
+            then
+                if bIsPointVoid
+                then
+                    local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
+                    if nLocationAoE ~= nil and nLocationAoE.count >= 2
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+                    end
+                end
+
+                for _, creep in pairs(nEnemyLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and J.CanCastOnNonMagicImmune(creep)
+                    and not creep:HasModifier('modifier_fountain_glyph')
+                    and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep) or #nEnemyLaneCreeps >= 3)
+                    and J.WillMagicKillTarget(bot, creep, nDamage, nCastPoint)
+                    then
+                        if bIsPointVoid
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                        else
+                            return BOT_ACTION_DESIRE_HIGH, creep
+                        end
+                    end
+                end
+
+                if #nEnemyLaneCreeps >= 3
+                then
+                    local hTargetCreep = J.GetMostHpUnit(nEnemyLaneCreeps)
+                    if J.IsValid(hTargetCreep)
+                    and J.CanCastOnNonMagicImmune(hTargetCreep)
+                    and not hTargetCreep:HasModifier('modifier_fountain_glyph')
+                    then
+                        if bIsPointVoid
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, hTargetCreep:GetLocation()
+                        else
+                            return BOT_ACTION_DESIRE_HIGH, hTargetCreep
+                        end
+                    end
+                end
+            end
+        end
+    end
 
     if J.IsDoingRoshan(bot)
     then
@@ -421,6 +548,10 @@ function X.ConsiderCripplingFear()
     end
 
     local nRadius = CripplingFear:GetSpecialValueInt('radius')
+    if nRadius == nil or nRadius <= 0
+    then
+        nRadius = 375
+    end
     local botTarget = J.GetProperTarget(bot)
 
     if J.IsInTeamFight(bot, 1200)
@@ -454,6 +585,59 @@ function X.ConsiderCripplingFear()
         end
 	end
 
+    if J.IsRetreating(bot)
+    and not J.IsRealInvisible(bot)
+    then
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
+        if nInRangeEnemy ~= nil
+        then
+            for _, enemyHero in pairs(nInRangeEnemy)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                and not enemyHero:IsSilenced()
+                and (bot:WasRecentlyDamagedByHero(enemyHero, 2.5)
+                    or enemyHero:IsFacingLocation(bot:GetLocation(), 45))
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+    end
+
+    local nAllyHeroes = J.GetNearbyHeroes(bot, nRadius + 400, false, BOT_MODE_NONE)
+    if nAllyHeroes ~= nil
+    then
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
+        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        then
+            for _, allyHero in pairs(nAllyHeroes)
+            do
+                if allyHero ~= bot
+                and J.IsValidHero(allyHero)
+                and not allyHero:IsIllusion()
+                and J.IsRetreating(allyHero)
+                and allyHero:WasRecentlyDamagedByAnyHero(2.5)
+                then
+                    for _, enemyHero in pairs(nInRangeEnemy)
+                    do
+                        if J.IsValidHero(enemyHero)
+                        and J.CanCastOnNonMagicImmune(enemyHero)
+                        and not J.IsSuspiciousIllusion(enemyHero)
+                        and not J.IsDisabled(enemyHero)
+                        and not enemyHero:IsSilenced()
+                        and J.IsInRange(allyHero, enemyHero, 500)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     if (J.IsPushing(bot) or J.IsDefending(bot))
     then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
@@ -473,7 +657,7 @@ function X.ConsiderCripplingFear()
             local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
             if nNeutralCreeps ~= nil
             and ((#nNeutralCreeps >= 3)
-                or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
+                or (#nNeutralCreeps >= 2 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep()))
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -538,6 +722,43 @@ function X.ConsiderMidnightFeast()
         if nCreeps ~= nil
         then
             for _, creep in pairs(nCreeps)
+            do
+                if J.IsValid(creep)
+                and not creep:IsAncientCreep()
+                and not J.IsRoshan(creep)
+                and not J.IsTormentor(creep)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
+            end
+        end
+    end
+
+    if J.IsLaning(bot)
+    and (J.GetHP(bot) < 0.70 or J.GetMP(bot) < 0.55)
+    then
+        if J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)
+        then
+            local nLaneCreeps = bot:GetNearbyLaneCreeps(nSearchRange, true)
+            if nLaneCreeps ~= nil
+            then
+                for _, creep in pairs(nLaneCreeps)
+                do
+                    if J.IsValid(creep)
+                    and not creep:IsAncientCreep()
+                    and not J.IsRoshan(creep)
+                    and not J.IsTormentor(creep)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
+                end
+            end
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nSearchRange)
+        if nNeutralCreeps ~= nil
+        then
+            for _, creep in pairs(nNeutralCreeps)
             do
                 if J.IsValid(creep)
                 and not creep:IsAncientCreep()
