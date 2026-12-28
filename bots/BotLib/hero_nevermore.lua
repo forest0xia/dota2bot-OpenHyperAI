@@ -16,7 +16,7 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-                        {--pos1
+                        {--pos1, pos3
                             ['t25'] = {10, 0},
                             ['t20'] = {0, 10},
                             ['t15'] = {0, 10},
@@ -28,19 +28,31 @@ local tTalentTreeList = {
                             ['t15'] = {10, 0},
                             ['t10'] = {0, 10},
                         },
+                        {--pos4, pos5
+                            ['t25'] = {10, 0},
+                            ['t20'] = {0, 10},
+                            ['t15'] = {0, 10},
+                            ['t10'] = {0, 10},
+                        },
 }
 
 local tAllAbilityBuildList = {
-						{1, 5, 1, 4, 1, 6, 1, 4, 4, 4, 6, 5, 5, 5, 6}, -- max Shadowraze, learn Feast of Souls at lvl 4 and Requiem at lvl 6
+						{1, 5, 1, 4, 1, 6, 1, 4, 4, 4, 6, 5, 5, 5, 6}, -- Core (pos1/2/3): max Shadowraze -> Feast of Souls, value Presence at lvl 2
+						{1, 5, 1, 5, 1, 6, 1, 5, 5, 4, 6, 4, 4, 4, 6}, -- Support (pos4/5): max Shadowraze -> Presence of the Dark Lord utility
 }
 
-local nAbilityBuildList = tAllAbilityBuildList[1]
+local nAbilityBuildList
 local nTalentBuildList
 
 if sRole == "pos_1" or sRole == "pos_3" then
+    nAbilityBuildList = tAllAbilityBuildList[1]
     nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
-else
+elseif sRole == "pos_2" then
+    nAbilityBuildList = tAllAbilityBuildList[1]
     nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2])
+else
+    nAbilityBuildList = tAllAbilityBuildList[2]
+    nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[3])
 end
 
 local sRoleItemsBuyList = {}
@@ -137,9 +149,13 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_black_king_bar", "item_magic_wand",
-	"item_lesser_crit", "item_falcon_blade",
-	"item_orchid", "item_bottle",
+	"item_hurricane_pike", "item_falcon_blade",
+	"item_hurricane_pike", "item_bottle",
 	"item_travel_boots", "item_power_treads",
+	"item_travel_boots_2", "item_power_treads",
+	"item_guardian_greaves", "item_null_talisman",
+	"item_pipe", "item_null_talisman",
+	"item_octarine_core", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -199,6 +215,15 @@ local FeastOfSoulsDesire
 local castRDesire
 
 local nKeepMana, nMP, nHP, nLV, nInRangeEnemy, botTarget
+
+local function GetSoulCount()
+	local nModIdx = bot:GetModifierByName( 'modifier_nevermore_necromastery' )
+	if nModIdx ~= nil and nModIdx >= 0
+	then
+		return bot:GetModifierStackCount( nModIdx ) or 0
+	end
+	return 0
+end
 
 function X.SkillsComplement()
 	abilityZ = bot:GetAbilityByName( sAbilityList[1] )
@@ -284,8 +309,8 @@ function X.ConsiderR()
 	end
 
 	-- less souls = no fear
-	local nSoulCount = bot:GetModifierStackCount(bot:GetModifierByName('modifier_nevermore_necromastery'))
-	-- if less sours and have sufficient hp, dont use ult yet. may collect more souls or use ult for retreating.
+	local nSoulCount = GetSoulCount()
+	-- if less souls and have sufficient hp, dont use ult yet. may collect more souls or use ult for retreating.
 	if nSoulCount < 10 and nHP > 0.5 then return 0 end
 
 	local nEnemysHerosInLong	 = J.GetEnemyList( bot, 1200 )
@@ -304,6 +329,66 @@ function X.ConsiderR()
 		and enemy:GetHealth() > 700
 		then
 			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	-- Defensive retreat fear when enemies close in
+	if J.IsRetreating( bot )
+		and nSoulCount >= 10
+		and not J.Utils.IsTruelyInvisible( bot )
+	then
+		local nCloseThreat = 0
+		local nMidThreat = 0
+		for _, enemy in pairs( nEnemysHerosInSkillRange )
+		do
+			if J.IsValidHero( enemy )
+				and not J.IsSuspiciousIllusion( enemy )
+				and J.CanCastOnNonMagicImmune( enemy )
+				and not J.IsDisabled( enemy )
+			then
+				local nDist = GetUnitToUnitDistance( bot, enemy )
+				if nDist <= 450 then
+					nCloseThreat = nCloseThreat + 1
+				end
+				if nDist <= 600 then
+					nMidThreat = nMidThreat + 1
+				end
+			end
+		end
+		if ( nCloseThreat >= 1 and nHP < 0.45 and bot:WasRecentlyDamagedByAnyHero( 2.0 ) )
+			or ( nMidThreat >= 2 and nHP < 0.65 )
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	-- Ally-peel fear when an enemy dives a low-HP ally nearby
+	if nSoulCount >= 10
+		and not J.Utils.IsTruelyInvisible( bot )
+		and #nEnemysHerosInSkillRange >= 1
+	then
+		local nAllies = J.GetNearbyHeroes( bot, 600, false, BOT_MODE_NONE )
+		for _, ally in pairs( nAllies )
+		do
+			if ally ~= bot
+				and J.IsValidHero( ally )
+				and not ally:IsIllusion()
+				and J.GetHP( ally ) < 0.45
+				and ( J.IsRetreating( ally ) or ally:WasRecentlyDamagedByAnyHero( 2.0 ) )
+			then
+				for _, enemy in pairs( nEnemysHerosInSkillRange )
+				do
+					if J.IsValidHero( enemy )
+						and not J.IsSuspiciousIllusion( enemy )
+						and J.CanCastOnNonMagicImmune( enemy )
+						and not J.IsDisabled( enemy )
+						and GetUnitToUnitDistance( bot, enemy ) <= 600
+						and GetUnitToUnitDistance( ally, enemy ) <= 500
+					then
+						return BOT_ACTION_DESIRE_HIGH
+					end
+				end
+			end
 		end
 	end
 
@@ -350,7 +435,7 @@ function X.Consider( nAbility, nDistance )
 	local nCastPoint = nAbility:GetCastPoint()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nSkillLV	 = nAbility:GetLevel()
-	local nSoulCount = bot:GetModifierStackCount( bot:GetModifierByName( 'modifier_nevermore_necromastery' ) ) or 0
+	local nSoulCount = GetSoulCount()
 	local nDamage	 = nAbility:GetSpecialValueInt( 'shadowraze_damage' ) + nAbility:GetSpecialValueInt( 'damage_per_soul' ) * nSoulCount
 	local nBonus	 = nAbility:GetSpecialValueInt( 'stack_bonus_damage' )
 	local keyWord	 = "ranged"
@@ -380,24 +465,87 @@ function X.Consider( nAbility, nDistance )
 		end
 	end
 
-	if nLV <= 12
+	-- Laning phase: Core secures single ranged/siege/flagbearer CS; pos 4/5 yields when an allied core is within 1200
+	if J.IsLaning( bot )
 	then
-		local nLaneCreeps = bot:GetNearbyLaneCreeps( 1000, true )
-		local keyCount = 0
-		for _, creep in pairs( nLaneCreeps )
+		local bCore = J.IsCore( bot )
+		if bCore or not J.IsThereNonSelfCoreNearby( 1200 )
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( 1000, true )
+			local keyCount = 0
+			local nKillCount = 0
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and X.IsUnitNearLoc( creep, nCastLocation, nRadius, nCastPoint )
+					and X.IsUnitCanBeKill( creep, nDamage, nBonus, nCastPoint )
+				then
+					nKillCount = nKillCount + 1
+					if J.IsKeyWordUnit( keyWord, creep )
+						or J.IsKeyWordUnit( "siege", creep )
+						or J.IsKeyWordUnit( "flagbearer", creep )
+					then
+						keyCount = keyCount + 1
+					end
+				end
+			end
+			if keyCount >= 1 and ( ( bCore and nMP > 0.25 ) or nMP > 0.40 )
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+			if nKillCount >= 2 and ( ( bCore and nMP > 0.25 ) or nMP > 0.45 )
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+		end
+		return 0
+	end
+
+	-- Desire-authorized farming: trust Desire layer so pos 1-5 clear neutral camps and lane waves freely
+	if J.IsFarming( bot )
+		and nMP > 0.25
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( 1000 )
+		local nNeutralHurt = 0
+		local nNeutralKill = 0
+		for _, creep in pairs( nNeutralCreeps )
+		do
+			if J.IsValid( creep )
+				and not creep:IsMagicImmune()
+				and ( creep:GetMagicResist() < 0.7 or nMP > 0.6 )
+				and X.IsUnitNearLoc( creep, nCastLocation, nRadius, nCastPoint )
+			then
+				nNeutralHurt = nNeutralHurt + 1
+				if X.IsUnitCanBeKill( creep, nDamage, nBonus, nCastPoint )
+				then
+					nNeutralKill = nNeutralKill + 1
+				end
+			end
+		end
+		if nNeutralHurt >= 2 or nNeutralKill >= 1 or ( nNeutralHurt >= 1 and nMP > 0.35 )
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+
+		local nFarmLaneCreeps = bot:GetNearbyLaneCreeps( 1000, true )
+		local nLaneHurt = 0
+		local nLaneKill = 0
+		for _, creep in pairs( nFarmLaneCreeps )
 		do
 			if J.IsValid( creep )
 				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and J.IsKeyWordUnit( keyWord, creep )
 				and X.IsUnitNearLoc( creep, nCastLocation, nRadius, nCastPoint )
-				and X.IsUnitCanBeKill( creep, nDamage, nBonus, nCastPoint )
 			then
-				keyCount = keyCount + 1
+				nLaneHurt = nLaneHurt + 1
+				if X.IsUnitCanBeKill( creep, nDamage, nBonus, nCastPoint )
+				then
+					nLaneKill = nLaneKill + 1
+				end
 			end
 		end
-		if keyCount >= 2
+		if nLaneKill >= 1 or nLaneHurt >= 2
 		then
-			--十二级下可击杀二远程
 			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
@@ -423,25 +571,21 @@ function X.Consider( nAbility, nDistance )
 			end
 		end
 
-		if nLV >= 8 and nEnemyHeroes[1] == nil
+		if nEnemyHeroes[1] == nil
 		then
-			if ( nCanHurtCount >= 4 and nMP > 0.6 )
-				or ( nCanHurtCount >= 3 and bot:GetActiveMode() ~= BOT_MODE_LANING and nMP > 0.78 )
+			if ( nCanHurtCount >= 4 and nMP > 0.45 )
+				or ( nCanHurtCount >= 3 and nMP > 0.55 )
 				or ( nCanKillCount >= 2 and nCanHurtCount == #tableLaneCreeps )
-				or ( nCanHurtCount >= 2 and nMP > 0.8 and nLV > 10 and #nEnemysCreeps == 2 )
+				or ( nCanHurtCount >= 2 and nMP > 0.7 and #nEnemysCreeps == 2 )
 				or ( nCanHurtCount >= 2 and nLV > 24 and #nEnemysCreeps == 2 and J.IsAllowedToSpam( bot, 180 ) )
 			then
 				return BOT_ACTION_DESIRE_HIGH
 			end
 		end
 
-		if nLV <= 10
+		if nCanKillCount >= 2 and ( nCanHurtCount == #tableLaneCreeps or nMP > 0.65 )
 		then
-			if nCanKillCount >= 2 and ( nCanHurtCount == #tableLaneCreeps or nMP > 0.8 )
-			then
-				--十级下可击杀二小兵
-				return BOT_ACTION_DESIRE_HIGH
-			end
+			return BOT_ACTION_DESIRE_HIGH
 		end
 
 		if nCanKillCount >= 3
@@ -492,7 +636,7 @@ function X.ConsiderFeastOfSouls()
             local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1000)
             if nNeutralCreeps ~= nil
             and (#nNeutralCreeps >= 3
-                or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
+                or (#nNeutralCreeps >= 2 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep()))
             then
 				return BOT_ACTION_DESIRE_HIGH
             end
