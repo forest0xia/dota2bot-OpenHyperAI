@@ -37,16 +37,16 @@ sRoleItemsBuyList['pos_1'] = {
 
     "item_phase_boots",
     "item_blade_mail",
-    "item_blink",
     "item_radiance",--
+    "item_blink",
     "item_black_king_bar",--
     "item_aghanims_shard",
     "item_heart",--
     "item_overwhelming_blink",--
-    "item_assault",--
     "item_travel_boots",
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_assault",--
     "item_travel_boots_2",--
 }
 
@@ -65,10 +65,10 @@ sRoleItemsBuyList['pos_2'] = {
     "item_aghanims_shard",
     "item_heart",--
     "item_overwhelming_blink",--
-    "item_shivas_guard",--
     "item_travel_boots",
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_shivas_guard",--
     "item_travel_boots_2",--
 }
 
@@ -86,11 +86,11 @@ sRoleItemsBuyList['pos_3'] = {
     "item_black_king_bar",--
     "item_aghanims_shard",
     "item_heart",--
-    "item_shivas_guard",--
     "item_overwhelming_blink",--
     "item_travel_boots",
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_shivas_guard",--
     "item_travel_boots_2",--
 }
 
@@ -109,9 +109,9 @@ sRoleItemsBuyList['pos_4'] = {
     "item_boots_of_bearing",--
     "item_pipe",--
     "item_lotus_orb",--
-    "item_sheepstick",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -129,31 +129,31 @@ sRoleItemsBuyList['pos_5'] = {
     "item_guardian_greaves",--
     "item_pipe",--
     "item_lotus_orb",--
-    "item_sheepstick",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_sheepstick",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_blade_mail",
+    "item_tango",
+
     "item_radiance",
     "item_quelling_blade",
 
+    "item_blink",
+    "item_quelling_blade",
+
     "item_sange_and_yasha",
-    "item_quelling_blade",
-
-    "item_crimson_guard",
-    "item_quelling_blade",
-
-    "item_pipe",
-    "item_quelling_blade",
-
-    "item_lotus_orb",
-    "item_quelling_blade",
+    "item_bracer",
 
     "item_black_king_bar",
     "item_bracer",
+
+    "item_black_king_bar",
+    "item_magic_wand",
 
     "item_heart",
     "item_magic_wand",
@@ -161,13 +161,7 @@ X['sSellList'] = {
     "item_heart",
     "item_vanguard",
 
-    "item_shivas_guard",
-    "item_vanguard",
-
-    "item_assault",
-    "item_blade_mail",
-
-    "item_shivas_guard",
+    "item_overwhelming_blink",
     "item_blade_mail",
 
     "item_travel_boots",
