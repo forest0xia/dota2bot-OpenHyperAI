@@ -14,7 +14,13 @@ local tTalentTreeList = {
 						['t15'] = {0, 10},
 						['t10'] = {10, 0},
                     },
-                    {--pos2
+                    {--pos2, pos3
+                        ['t25'] = {10, 0},
+                        ['t20'] = {0, 10},
+                        ['t15'] = {10, 0},
+                        ['t10'] = {10, 0},
+                    },
+                    {--pos4, pos5
                         ['t25'] = {10, 0},
                         ['t20'] = {0, 10},
                         ['t15'] = {10, 0},
@@ -24,7 +30,8 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{3,1,3,2,3,6,3,1,1,1,6,2,2,2,6},--pos1
-                        {3,1,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos2
+                        {3,1,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos2, pos3
+                        {1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4, pos5
 }
 
 local nAbilityBuildList
@@ -34,6 +41,10 @@ if sRole == "pos_1"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[3])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -124,7 +135,24 @@ sRoleItemsBuyList['pos_4'] = {
     "item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_glimmer_cape",--
+    "item_ancient_janggo",
+    "item_force_staff",--
+    "item_boots_of_bearing",--
+    "item_aghanims_shard",
+    "item_solar_crest",--
+    "item_blink",
+    "item_lotus_orb",--
+    "item_overwhelming_blink",--
+    "item_ultimate_scepter_2",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -187,16 +215,86 @@ local BlinkTossDesire, BlinkTossTarget
 
 local Blink
 local BlinkLocation
+local treeVolleyLoc = nil
+local treeVolleyStartTime = 0
+
+local function HasBlink()
+    local blink = nil
+
+    for i = 0, 5
+    do
+		local item = bot:GetItemInSlot(i)
+
+		if item ~= nil
+        and (item:GetName() == "item_blink" or item:GetName() == "item_overwhelming_blink" or item:GetName() == "item_arcane_blink" or item:GetName() == "item_swift_blink")
+        then
+			blink = item
+			break
+		end
+	end
+
+    if blink ~= nil
+    and blink:IsFullyCastable()
+	then
+        Blink = blink
+        return true
+	end
+
+    return false
+end
+
+local function CanDoBlinkToss()
+    if J.CanCastAbility(Toss)
+    and not bot:IsRooted()
+    and HasBlink()
+    and Blink ~= nil and Blink:IsFullyCastable()
+    then
+        local manaCost = Toss:GetManaCost()
+
+        if bot:GetMana() >= manaCost
+        then
+            return true
+        end
+    end
+
+    return false
+end
 
 function X.SkillsComplement()
-	if J.CanNotUseAbility(bot) then return end
-
 	Avalanche = bot:GetAbilityByName("tiny_avalanche")
 	Toss = bot:GetAbilityByName("tiny_toss")
 	TreeGrab = bot:GetAbilityByName("tiny_tree_grab")
 	TreeThrow = bot:GetAbilityByName("tiny_toss_tree")
 	TreeVolley = bot:GetAbilityByName("tiny_tree_channel")
 	Grow = bot:GetAbilityByName("tiny_grow")
+
+	-- Early-cancel controller for Tree Volley (tiny_tree_channel):
+	-- Cancel channel when facing lethal damage or when no enemy heroes remain near the target area.
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsSilenced() and bot:IsChanneling() then
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == "tiny_tree_channel" then
+			local elapsed = DotaTime() - treeVolleyStartTime
+			if J.GetHP(bot) < 0.25 and bot:WasRecentlyDamagedByAnyHero(1.0) then
+				treeVolleyLoc = nil
+				bot:Action_ClearActions(true)
+				return
+			end
+			if elapsed >= 0.30 and treeVolleyLoc ~= nil then
+				local nSplashRadius = (TreeVolley ~= nil and not TreeVolley:IsNull()) and TreeVolley:GetSpecialValueInt('splash_radius') or 400
+				local nEnemiesAtLoc = J.GetEnemiesNearLoc(treeVolleyLoc, math.max(nSplashRadius + 200, 550))
+				if nEnemiesAtLoc == nil or #nEnemiesAtLoc == 0 then
+					treeVolleyLoc = nil
+					bot:Action_ClearActions(true)
+					return
+				end
+			end
+			return
+		end
+	else
+		treeVolleyLoc = nil
+	end
+
+	if J.CanNotUseAbility(bot) then return end
 
 	-- Not sure why not tossing to ally..?
 	BlinkTossDesire, BlinkTossTarget = X.ConsiderBlinkToss()
@@ -240,6 +338,8 @@ function X.SkillsComplement()
 	TreeVolleyDesire, TreeVolleyTarget = X.ConsiderTreeVolley()
 	if TreeVolleyDesire > 0
 	then
+		treeVolleyLoc = TreeVolleyTarget
+		treeVolleyStartTime = DotaTime()
 		bot:Action_UseAbilityOnLocation(TreeVolley, TreeVolleyTarget)
 		return
 	end
@@ -320,6 +420,29 @@ function X.ConsiderAvalanche()
 		end
 	end
 
+	-- Ally peel: stun enemy heroes threatening a low-HP or retreating ally
+	local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange + 300, false, BOT_MODE_NONE)
+	if nAllyHeroes ~= nil and nEnemyHeroes ~= nil and #nEnemyHeroes > 0 then
+		for _, allyHero in pairs(nAllyHeroes) do
+			if allyHero ~= bot
+			and J.IsValidHero(allyHero)
+			and not allyHero:IsIllusion()
+			and (J.IsRetreating(allyHero) or (J.GetHP(allyHero) < 0.45 and allyHero:WasRecentlyDamagedByAnyHero(2.0)))
+			then
+				for _, enemyHero in pairs(nEnemyHeroes) do
+					if J.IsValidHero(enemyHero)
+					and J.CanCastOnNonMagicImmune(enemyHero)
+					and not J.IsSuspiciousIllusion(enemyHero)
+					and not J.IsDisabled(enemyHero)
+					and GetUnitToUnitDistance(enemyHero, allyHero) <= 500
+					then
+						return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
+					end
+				end
+			end
+		end
+	end
+
 	if (J.IsPushing(bot) or J.IsDefending(bot))
 	and J.CanSpamSpell(bot, nManaCost)
 	then
@@ -334,34 +457,47 @@ function X.ConsiderAvalanche()
 	end
 
 	if J.IsFarming(bot)
+	and J.GetManaAfter(nManaCost) > 0.30
 	then
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
 		local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
 
-		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 3
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
 		and nLocationAoE.count >= 3
 		then
 			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+		end
+
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 then
+			if (#nNeutralCreeps >= 2 and nLocationAoE.count >= 2)
+			or (J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep())
+			then
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.count >= 1 and nLocationAoE.targetloc or nNeutralCreeps[1]:GetLocation()
+			end
 		end
 	end
 
 	if J.IsLaning(bot)
 	and J.IsAllowedToSpam(bot, nManaCost)
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
-			and creep:GetHealth() <= nDamage
-			then
-				local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
-
-				if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-				and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 600
+		if nEnemyLaneCreeps ~= nil then
+			for _, creep in pairs(nEnemyLaneCreeps)
+			do
+				if J.IsValid(creep)
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+				and creep:GetHealth() <= nDamage
 				then
-					return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+					local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+
+					if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+					and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 600
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+					end
 				end
 			end
 		end
@@ -401,6 +537,7 @@ function X.ConsiderToss()
 	local nGrowBonus = (Grow ~= nil and not Grow:IsNull() and Grow:IsTrained()) and Grow:GetSpecialValueInt('toss_bonus_damage') or 0
 	local nDamage = (Toss:GetSpecialValueInt('toss_damage') + nGrowBonus) * (1 + bot:GetSpellAmp())
 	local nRadius = Toss:GetSpecialValueInt('grab_radius')
+	local nManaCost = Toss:GetManaCost()
 	local botTarget = J.GetProperTarget(bot)
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
@@ -491,10 +628,28 @@ function X.ConsiderToss()
 					if nTargetAllies ~= nil and #nTargetAllies <= 1
 					then
 						local nInRangeAllyToToss = J.GetNearbyHeroes(bot,nRadius, false, BOT_MODE_NONE)
-						if nInRangeAllyToToss ~= nil and #nInRangeAllyToToss >= 1
+						if nInRangeAllyToToss ~= nil
 						and GetUnitToUnitDistance(bot, botTarget) > nRadius + 75
 						then
-							return BOT_ACTION_DESIRE_HIGH, botTarget
+							local closestAlly = nil
+							local closestDist = nRadius + 1
+							for _, ally in pairs(nInRangeAllyToToss) do
+								if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() then
+									local d = GetUnitToUnitDistance(bot, ally)
+									if d < closestDist then
+										closestDist = d
+										closestAlly = ally
+									end
+								end
+							end
+							-- Never toss a fragile, low-HP, or retreating ally onto the enemy
+							if closestAlly ~= nil
+							and not J.IsRetreating(closestAlly)
+							and J.GetHP(closestAlly) >= 0.65
+							and (closestAlly:GetAttackRange() <= 350 or J.GetHP(closestAlly) >= 0.75)
+							then
+								return BOT_ACTION_DESIRE_HIGH, botTarget
+							end
 						end
 					end
 				end
@@ -541,6 +696,128 @@ function X.ConsiderToss()
 		end
 	end
 
+	-- Ally peel: toss a pursuing enemy away from an endangered ally, or toss an endangered ally to safety
+	local nPeelAllies = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+	if nPeelAllies ~= nil then
+		local closestGrabUnit = J.GetClosestUnitToLocationFrommAll2(bot, nRadius, bot:GetLocation())
+		if closestGrabUnit ~= nil and J.IsValid(closestGrabUnit) then
+			for _, allyHero in pairs(nPeelAllies) do
+				if allyHero ~= bot
+				and J.IsValidHero(allyHero)
+				and not allyHero:IsIllusion()
+				and (J.IsRetreating(allyHero) or (J.GetHP(allyHero) < 0.45 and allyHero:WasRecentlyDamagedByAnyHero(2.0)))
+				then
+					-- Case 1: Closest unit in grab radius is a pursuing enemy hero -> toss them away from the endangered ally
+					if closestGrabUnit:GetTeam() ~= bot:GetTeam()
+					and closestGrabUnit:IsHero()
+					and J.CanCastOnNonMagicImmune(closestGrabUnit)
+					and not J.IsSuspiciousIllusion(closestGrabUnit)
+					and GetUnitToUnitDistance(closestGrabUnit, allyHero) <= 500
+					then
+						local furthestUnit = J.GetFurthestUnitToLocationFrommAll(bot, nCastRange, allyHero:GetLocation())
+						if furthestUnit ~= nil
+						and furthestUnit ~= closestGrabUnit
+						and GetUnitToUnitDistance(furthestUnit, allyHero) > GetUnitToUnitDistance(closestGrabUnit, allyHero) + 300
+						then
+							return BOT_ACTION_DESIRE_HIGH, furthestUnit
+						end
+					-- Case 2: Closest unit in grab radius is the endangered ally -> toss them toward a safe backline ally closer to fountain
+					elseif closestGrabUnit == allyHero then
+						local fountainLoc = J.GetTeamFountain()
+						local allyFountainDist = GetUnitToLocationDistance(allyHero, fountainLoc)
+						for _, safeAlly in pairs(nPeelAllies) do
+							if safeAlly ~= bot and safeAlly ~= allyHero
+							and J.IsValidHero(safeAlly)
+							and not safeAlly:IsIllusion()
+							and GetUnitToLocationDistance(safeAlly, fountainLoc) + 300 < allyFountainDist
+							then
+								local enemiesNearSafe = J.GetEnemiesNearLoc(safeAlly:GetLocation(), 500)
+								if enemiesNearSafe == nil or #enemiesNearSafe == 0 then
+									return BOT_ACTION_DESIRE_HIGH, safeAlly
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- Helper guard: ensure no allied hero is inside grab_radius before tossing creeps for waveclear/farming
+	local bAllyHeroInGrabRadius = false
+	local nGrabAllies = J.GetNearbyHeroes(bot, nRadius, false, BOT_MODE_NONE)
+	if nGrabAllies ~= nil then
+		for _, ally in pairs(nGrabAllies) do
+			if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() then
+				bAllyHeroInGrabRadius = true
+				break
+			end
+		end
+	end
+
+	if not bAllyHeroInGrabRadius then
+		if (J.IsPushing(bot) or J.IsDefending(bot))
+		and J.CanSpamSpell(bot, nManaCost)
+		then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			local nGrabEnemyCreeps = bot:GetNearbyCreeps(nRadius, true)
+			local nGrabAllyCreeps = bot:GetNearbyLaneCreeps(nRadius, false)
+			if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+			and ((nGrabEnemyCreeps ~= nil and #nGrabEnemyCreeps >= 1)
+				or (nGrabAllyCreeps ~= nil and #nGrabAllyCreeps >= 1))
+			then
+				local targetCreep = nEnemyLaneCreeps[1]
+				for _, creep in pairs(nEnemyLaneCreeps) do
+					if J.IsValid(creep) and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep)) then
+						targetCreep = creep
+						break
+					end
+				end
+				if J.IsValid(targetCreep) then
+					return BOT_ACTION_DESIRE_MODERATE, targetCreep
+				end
+			end
+		end
+
+		if J.IsFarming(bot)
+		and J.GetManaAfter(nManaCost) > 0.35
+		then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			local nGrabEnemyCreeps = bot:GetNearbyCreeps(nRadius, true)
+			local nGrabAllyCreeps = bot:GetNearbyLaneCreeps(nRadius, false)
+			if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+			and ((nGrabEnemyCreeps ~= nil and #nGrabEnemyCreeps >= 1)
+				or (nGrabAllyCreeps ~= nil and #nGrabAllyCreeps >= 1))
+			then
+				local bestCreep = nEnemyLaneCreeps[1]
+				for _, creep in pairs(nEnemyLaneCreeps) do
+					if J.IsValid(creep) and creep:GetHealth() > (J.IsValid(bestCreep) and bestCreep:GetHealth() or 0) then
+						bestCreep = creep
+					end
+				end
+				if J.IsValid(bestCreep) then
+					return BOT_ACTION_DESIRE_MODERATE, bestCreep
+				end
+			end
+
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+			local nGrabNeutrals = bot:GetNearbyNeutralCreeps(nRadius)
+			if nNeutralCreeps ~= nil and nGrabNeutrals ~= nil and #nGrabNeutrals >= 1
+			and (#nNeutralCreeps >= 2 or (J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep()))
+			then
+				local bestNeutral = nNeutralCreeps[1]
+				for _, creep in pairs(nNeutralCreeps) do
+					if J.IsValid(creep) and creep:GetHealth() > (J.IsValid(bestNeutral) and bestNeutral:GetHealth() or 0) then
+						bestNeutral = creep
+					end
+				end
+				if J.IsValid(bestNeutral) then
+					return BOT_ACTION_DESIRE_MODERATE, bestNeutral
+				end
+			end
+		end
+	end
+
 	return BOT_ACTION_DESIRE_NONE, nil
 end
 
@@ -551,20 +828,39 @@ function X.ConsiderTreeGrab()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
-	local nEnemyHeroes = J.GetNearbyHeroes(bot,700, true, BOT_MODE_NONE)
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, 700, true, BOT_MODE_NONE)
 
 	if not J.IsRetreating(bot)
 	and J.GetHP(bot) > 0.15
 	and bot:DistanceFromFountain() > 800
-	and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
 	then
-		local nTrees = bot:GetNearbyTrees(1200)
+		if nEnemyHeroes == nil or #nEnemyHeroes == 0 then
+			local nTrees = bot:GetNearbyTrees(1200)
 
-		if nTrees ~= nil and #nTrees > 0
-		and (IsLocationVisible(GetTreeLocation(nTrees[1]))
-			or IsLocationPassable(GetTreeLocation(nTrees[1])))
+			if nTrees ~= nil and #nTrees > 0
+			and (IsLocationVisible(GetTreeLocation(nTrees[1]))
+				or IsLocationPassable(GetTreeLocation(nTrees[1])))
+			then
+				return BOT_ACTION_DESIRE_HIGH, nTrees[1]
+			end
+		elseif J.IsCore(bot)
+		and J.GetHP(bot) > 0.40
+		and not J.IsDisabled(bot)
+		and not (bot:WasRecentlyDamagedByAnyHero(0.8) and J.GetHP(bot) < 0.60)
 		then
-			return BOT_ACTION_DESIRE_HIGH, nTrees[1]
+			-- Safe combat re-grab: grab an immediately adjacent tree during skirmishes if not outnumbered
+			local nInRangeAlly = J.GetNearbyHeroes(bot, 900, false, BOT_MODE_NONE)
+			if nInRangeAlly ~= nil and #nInRangeAlly >= #nEnemyHeroes then
+				local nGrabSearchRadius = math.max(TreeGrab:GetCastRange() + 150, 350)
+				local nTrees = bot:GetNearbyTrees(nGrabSearchRadius)
+
+				if nTrees ~= nil and #nTrees > 0
+				and (IsLocationVisible(GetTreeLocation(nTrees[1]))
+					or IsLocationPassable(GetTreeLocation(nTrees[1])))
+				then
+					return BOT_ACTION_DESIRE_HIGH, nTrees[1]
+				end
+			end
 		end
 	end
 
@@ -647,21 +943,24 @@ function X.ConsiderTreeThrow()
 	end
 
 	if J.IsLaning(bot)
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
-			and creep:GetHealth() <= nDamage
-			then
-				local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
-
-				if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-				and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 600
+		if nEnemyLaneCreeps ~= nil then
+			for _, creep in pairs(nEnemyLaneCreeps)
+			do
+				if J.IsValid(creep)
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+				and creep:GetHealth() <= nDamage
 				then
-					return BOT_ACTION_DESIRE_HIGH, creep
+					local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+
+					if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+					and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 600
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep
+					end
 				end
 			end
 		end
@@ -776,48 +1075,6 @@ function X.ConsiderBlinkToss()
     end
 
     return BOT_ACTION_DESIRE_NONE, nil
-end
-
-function CanDoBlinkToss()
-    if J.CanCastAbility(Toss)
-    and not bot:IsRooted()
-    and HasBlink()
-    and Blink ~= nil and Blink:IsFullyCastable()
-    then
-        local manaCost = Toss:GetManaCost()
-
-        if bot:GetMana() >= manaCost
-        then
-            return true
-        end
-    end
-
-    return false
-end
-
-function HasBlink()
-    local blink = nil
-
-    for i = 0, 5
-    do
-		local item = bot:GetItemInSlot(i)
-
-		if item ~= nil
-        and (item:GetName() == "item_blink" or item:GetName() == "item_overwhelming_blink" or item:GetName() == "item_arcane_blink" or item:GetName() == "item_swift_blink")
-        then
-			blink = item
-			break
-		end
-	end
-
-    if blink ~= nil
-    and blink:IsFullyCastable()
-	then
-        Blink = blink
-        return true
-	end
-
-    return false
 end
 
 return X
