@@ -9,26 +9,31 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+	{--pos1,2,3 (Core)
+		['t25'] = {0, 10},
+		['t20'] = {0, 10},
+		['t15'] = {0, 10},
+		['t10'] = {10, 0},
+	},
+	{--pos4,5 (Support)
+		['t25'] = {0, 10},
+		['t20'] = {10, 0},
+		['t15'] = {10, 0},
+		['t10'] = {0, 10},
+	},
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos2
-						{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos4,5
+	{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos1,2,3 (Core)
+	{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos4,5 (Support)
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[1]
-if sRole == 'pos_2' then nAbilityBuildList = tAllAbilityBuildList[1] end
-if sRole == 'pos_4' then nAbilityBuildList = tAllAbilityBuildList[2] end
-if sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[2] end
-
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
-if sRole == 'pos_2' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList) end
-if sRole == 'pos_4' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList) end
-if sRole == 'pos_5' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList) end
+local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[1] )
+if sRole == 'pos_4' or sRole == 'pos_5' then
+	nAbilityBuildList = tAllAbilityBuildList[2]
+	nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
+end
 
 local sRoleItemsBuyList = {}
 
@@ -57,17 +62,17 @@ sRoleItemsBuyList['pos_2'] = {
 sRoleItemsBuyList['pos_3'] = {
 	"item_mage_outfit",
 	"item_soul_ring",
-	"item_glimmer_cape",--
 	"item_aghanims_shard",
 	"item_kaya_and_sange",--
+	"item_black_king_bar",--
 	"item_shivas_guard",--
-	"item_cyclone",
+	"item_travel_boots",
 	"item_ultimate_scepter",
-	"item_wind_waker",--
+	"item_octarine_core",--
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
-	"item_octarine_core",--
+	"item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -127,10 +132,35 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_travel_boots",
+	"item_arcane_boots",
 
-	"item_octarine_core",
+	"item_travel_boots",
 	"item_tranquil_boots",
 
+	"item_travel_boots",
+	"item_magic_wand",
+
+	"item_ultimate_scepter",
+	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_soul_ring",
+
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_black_king_bar",
+	"item_null_talisman",
+
+	"item_pipe",
+	"item_null_talisman",
+
+	"item_octarine_core",
+	"item_phylactery",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -140,7 +170,7 @@ nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] = J.SetUserHe
 X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
 
 X['bDeafaultAbility'] = false
-X['bDeafaultItem'] = true
+X['bDeafaultItem'] = false
 
 function X.MinionThink(hMinionUnit)
 
@@ -294,7 +324,8 @@ function X.ConsiderQ()
 
 
 	--对线期的使用
-	if bot:GetActiveMode() == BOT_MODE_LANING
+	if J.IsLaning( bot )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local hLaneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 50, true )
 		for _, creep in pairs( hLaneCreepList )
@@ -416,11 +447,16 @@ function X.ConsiderW()
 		end
 	end
 
-	local targetRanged = X.GetRanged( bot, nCastRange )
-	if targetRanged ~= nil
-		and targetRanged:GetHealth() < targetRanged:GetActualIncomingDamage( nDamage + targetRanged:GetHealth() * abilityASBonus , DAMAGE_TYPE_MAGICAL )
+	if not J.IsLaning( bot )
+		or J.IsCore( bot )
+		or not J.IsThereNonSelfCoreNearby( 1200 )
 	then
-		return BOT_ACTION_DESIRE_HIGH, targetRanged
+		local targetRanged = X.GetRanged( bot, nCastRange )
+		if targetRanged ~= nil
+			and targetRanged:GetHealth() < targetRanged:GetActualIncomingDamage( nDamage + targetRanged:GetHealth() * abilityASBonus , DAMAGE_TYPE_MAGICAL )
+		then
+			return BOT_ACTION_DESIRE_HIGH, targetRanged
+		end
 	end
 
 	return BOT_ACTION_DESIRE_NONE, nil
@@ -467,6 +503,46 @@ function X.ConsiderW2()
 			if nTargetLocation ~= nil
 			then
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation
+			end
+		end
+	end
+
+	-- Reveal invisible or recently vanished enemies using Lightning Bolt True Sight
+	for _, npcEnemy in pairs( nEnemyHeroesInSkillRange )
+	do
+		if J.IsValidHero( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and ( npcEnemy:IsInvisible()
+				or npcEnemy:HasModifier( 'modifier_invisible' )
+				or ( J.HasInvisibilityOrItem( npcEnemy ) and not J.Site.IsLocationHaveTrueSight( npcEnemy:GetLocation() ) ) )
+			and not npcEnemy:HasModifier( 'modifier_item_dustofappearance' )
+			and not npcEnemy:HasModifier( 'modifier_slardar_amplify_damage' )
+		then
+			local nTargetLocation = J.GetCastLocation( bot, npcEnemy, nCastRange, nRadius )
+			if nTargetLocation ~= nil
+			then
+				return BOT_ACTION_DESIRE_HIGH, nTargetLocation
+			end
+		end
+	end
+
+	local enemyPids = GetTeamPlayers( GetOpposingTeam() )
+	for _, id in pairs( enemyPids )
+	do
+		if IsHeroAlive( id )
+		then
+			local info = GetHeroLastSeenInfo( id )
+			if info ~= nil and info[1] ~= nil
+			then
+				local dInfo = info[1]
+				if dInfo.time_since_seen > 0.1
+					and dInfo.time_since_seen < 1.5
+					and GetUnitToLocationDistance( bot, dInfo.location ) <= nCastRange
+					and IsLocationVisible( dInfo.location )
+					and not J.Site.IsLocationHaveTrueSight( dInfo.location )
+				then
+					return BOT_ACTION_DESIRE_HIGH, dInfo.location
+				end
 			end
 		end
 	end
@@ -533,6 +609,19 @@ function X.ConsiderD()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
+	-- Global channel-interrupt via Nimbus instant Lightning Bolt ministun
+	local gEnemies = GetUnitList( UNIT_LIST_ENEMY_HEROES )
+	for _, npcEnemy in pairs( gEnemies )
+	do
+		if J.IsValidHero( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and npcEnemy:IsChanneling()
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation()
+		end
+	end
+
 	local numPlayer =  GetTeamPlayers( GetTeam() )
 	for i = 1, #numPlayer
 	do
@@ -542,6 +631,7 @@ function X.ConsiderD()
 		then
 			local target = J.GetProperTarget( member )
 			if J.IsValidHero( target )
+				and not J.IsSuspiciousIllusion( target )
 				and J.IsInRange( member, target, 1200 )
 				and J.CanCastOnNonMagicImmune( target )
 			then
@@ -605,7 +695,8 @@ function X.ConsiderR()
 	local gEnemies = GetUnitList( UNIT_LIST_ENEMY_HEROES )
 	for _, e in pairs ( gEnemies )
 	do
-		if e ~= nil
+		if J.IsValidHero( e )
+			and not J.IsSuspiciousIllusion( e )
 			and J.CanCastOnNonMagicImmune( e )
 		then
 			local nEstDamage = nDamage + e:GetHealth() * abilityASBonus
@@ -647,6 +738,7 @@ function X.GetRanged( bot, nRadius )
 		or #allies >= 3
 		or nManaPercentage <= 0.15
 		or bot:WasRecentlyDamagedByAnyHero( 2.0 )
+		or ( mode == BOT_MODE_LANING and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		return nil
 	end
