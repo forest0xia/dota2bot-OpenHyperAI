@@ -30,10 +30,10 @@ local tTalentTreeList = {
 							['t10'] = {0, 10},
 						},
 						{--pos4,5
-							['t25'] = {10, 0},
-							['t20'] = {10, 0},
-							['t15'] = {10, 0},
-							['t10'] = {10, 0},
+							['t25'] = {0, 10}, -- [7] +75 Spell Area of Effect
+							['t20'] = {0, 10}, -- [5] -4s Torrent Cooldown
+							['t15'] = {0, 10}, -- [3] +25% Torrent Damage/Knock Up Duration
+							['t10'] = {0, 10}, -- [1] +1s Admiral's Rum Buff Duration
 						},
 }
 
