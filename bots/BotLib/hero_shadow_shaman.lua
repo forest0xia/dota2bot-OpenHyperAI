@@ -254,26 +254,35 @@ function X.SkillsComplement()
 			local elapsed = DotaTime() - eChannelStartTime
 			local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
 
-			-- Immediate safety abort if taking lethal hero damage below 25% HP
-			if curHP < 0.25 and bot:WasRecentlyDamagedByAnyHero( 1.0 ) then
-				bWasChannelingE = false
-				eChannelStartTime = 0
-				eChannelTarget = nil
-				bot:Action_MoveToLocation( bot:GetLocation() )
-				return
-			end
-
-			-- Avoid canceling during the first 0.25s unless HP is critical to prevent instant self-interrupt loops
+			-- Hold channel for at least 0.25s to prevent instant tick-1 self-interrupt loops
 			if elapsed >= 0.25 then
-				-- Cancel if the shackled target becomes invalid, dead, or invulnerable
+				-- Cancel if the shackled target becomes null, dead, or invulnerable (avoid CanBeSeen() so Glimmered targets stay shackled)
 				if eChannelTarget ~= nil
-					and ( not J.IsValid( eChannelTarget ) or not eChannelTarget:IsAlive() or eChannelTarget:IsInvulnerable() )
+					and ( eChannelTarget:IsNull() or not eChannelTarget:IsAlive() or eChannelTarget:IsInvulnerable() )
 				then
 					bWasChannelingE = false
 					eChannelStartTime = 0
 					eChannelTarget = nil
 					bot:Action_MoveToLocation( bot:GetLocation() )
 					return
+				end
+
+				-- Safety abort below 25% HP only when a different non-disabled enemy hero is actively damaging Shadow Shaman
+				if curHP < 0.25 then
+					local nThreatEnemies = J.GetNearbyHeroes( bot, 1000, true, BOT_MODE_NONE )
+					for _, otherEnemy in pairs( nThreatEnemies ) do
+						if J.IsValidHero( otherEnemy )
+							and otherEnemy ~= eChannelTarget
+							and not J.IsDisabled( otherEnemy )
+							and bot:WasRecentlyDamagedByHero( otherEnemy, 1.0 )
+						then
+							bWasChannelingE = false
+							eChannelStartTime = 0
+							eChannelTarget = nil
+							bot:Action_MoveToLocation( bot:GetLocation() )
+							return
+						end
+					end
 				end
 
 				if not bot:IsSilenced() then
