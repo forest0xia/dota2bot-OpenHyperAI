@@ -169,6 +169,9 @@ X['sSellList'] = {
 	"item_assault",
 	"item_magic_wand",
 
+	"item_ristuls_devotion",
+	"item_helm_of_the_dominator",
+
 	"item_assault",
 	"item_helm_of_the_dominator",
 
@@ -213,7 +216,7 @@ local function IsBoarUnit(hUnit)
 end
 
 local function IsUnitTargetedByEnemyTower(hUnit)
-	for _, bldg in pairs(GetUnitList(UNIT_LIST_ENEMY_BUILDINGS)) do
+	for _, bldg in pairs(GetUnitList(UNIT_LIST_ENEMY_BUILDINGS) or {}) do
 		if J.IsValid(bldg)
 		and bldg:IsTower()
 		and bldg:GetAttackTarget() == hUnit
@@ -225,7 +228,7 @@ local function IsUnitTargetedByEnemyTower(hUnit)
 end
 
 local function IsLocationNearEnemyTower(vLoc, nRadius)
-	for _, bldg in pairs(GetUnitList(UNIT_LIST_ENEMY_BUILDINGS)) do
+	for _, bldg in pairs(GetUnitList(UNIT_LIST_ENEMY_BUILDINGS) or {}) do
 		if J.IsValid(bldg)
 		and bldg:IsTower()
 		and GetUnitToLocationDistance(bldg, vLoc) <= nRadius
