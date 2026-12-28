@@ -28,12 +28,19 @@ local tTalentTreeList = {
 							['t20'] = {0, 10},
 							['t15'] = {10, 0},
 							['t10'] = {10, 0},
+						},
+						{--pos4/pos5
+							['t25'] = {10, 0},
+							['t20'] = {0, 10},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
 						}
 }
 
 local tAllAbilityBuildList = {
 						{1,3,1,3,1,6,1,2,3,3,6,2,2,2,6},--pos2
-						{1,3,3,1,3,6,3,2,1,1,6,2,2,2,6},--pos3
+						{1,3,3,1,3,6,3,2,1,1,6,2,2,2,6},--pos1/pos3
+						{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos4/pos5
 }
 
 local nAbilityBuildList
@@ -43,6 +50,10 @@ if sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[3])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -144,13 +155,17 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_black_king_bar", "item_bottle",
-	"item_black_king_bar", "item_null_talisman",
-	"item_shivas_guard",   "item_null_talisman",
-	"item_shivas_guard",   "item_magic_wand",
-	"item_black_king_bar", "item_magic_wand",
-	"item_blink",          "item_magic_wand",
-	"item_travel_boots",   "item_phase_boots",
+	"item_pipe",             "item_blood_grenade",
+	"item_guardian_greaves", "item_blood_grenade",
+	"item_shivas_guard",     "item_blood_grenade",
+	"item_black_king_bar",   "item_blood_grenade",
+	"item_black_king_bar",   "item_bottle",
+	"item_black_king_bar",   "item_null_talisman",
+	"item_shivas_guard",     "item_null_talisman",
+	"item_shivas_guard",     "item_magic_wand",
+	"item_black_king_bar",   "item_magic_wand",
+	"item_blink",            "item_magic_wand",
+	"item_travel_boots",     "item_phase_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -341,14 +356,34 @@ function X.ConsiderQ()
 			return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q对线消耗'
 		end
 
-		--对线补刀
-		if #hAllyList == 1 and nMP > 0.38
+		--对线补刀 (Core pos 1/2/3 与单人辅助补远程/攻城/旗手兵及多兵; 辅助身边有核心时让刀)
+		local bSupYieldLane = J.IsLaning( bot ) and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
 		then
-			local locationAoEKill = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 50, 0, nDamage )
-			if locationAoEKill.count >= 3
+			if nMP > 0.30
 			then
-				nTargetLocation = locationAoEKill.targetloc
-				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q对线补刀"..locationAoEKill.count
+				local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+				for _, creep in pairs( nLaneCreeps )
+				do
+					if J.IsValid( creep )
+						and not creep:HasModifier( "modifier_fountain_glyph" )
+						and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) or J.IsKeyWordUnit( 'flagbearer', creep ) )
+						and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation(), "Q对线补远程兵"
+					end
+				end
+			end
+
+			if nMP > 0.38
+			then
+				local nMinKillCount = J.IsCore( bot ) and 2 or 3
+				local locationAoEKill = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 50, 0, nDamage )
+				if locationAoEKill.count >= nMinKillCount
+				then
+					nTargetLocation = locationAoEKill.targetloc
+					return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q对线补刀"..locationAoEKill.count
+				end
 			end
 		end
 	end
@@ -402,24 +437,45 @@ function X.ConsiderQ()
 	end
 
 
-	--打钱
+	--打钱 (信任 Desire 层授权: 进入 J.IsFarming 时 pos 1-5 均可用技能高效清野)
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
+		and nSkillLV >= 2
+		and nMP > 0.25
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
-		if J.IsValid( botTarget )
-			and botTarget:GetTeam() == TEAM_NEUTRAL
-			and J.IsInRange( bot, botTarget, 1000 )
-			and bot:IsFacingLocation( botTarget:GetLocation(), 45 )
-			and ( botTarget:GetMagicResist() < 0.4 or nMP > 0.9 )
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+		local hValidNeutrals = {}
+		local bHasAncient = false
+		for _, creep in pairs( nNeutralCreeps )
+		do
+			if J.IsValid( creep )
+				and J.CanCastOnNonMagicImmune( creep )
+				and not J.IsRoshan( creep )
+			then
+				table.insert( hValidNeutrals, creep )
+				if creep:IsAncientCreep()
+				then
+					bHasAncient = true
+				end
+			end
+		end
+
+		if #hValidNeutrals >= 2 or ( #hValidNeutrals >= 1 and bHasAncient )
 		then
-			local nShouldHurtCount = nMP > 0.6 and 2 or 3
 			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
-			if ( locationAoE.count >= nShouldHurtCount )
+			if #hValidNeutrals >= 2 and locationAoE.count >= 2
 			then
 				nTargetLocation = locationAoE.targetloc
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q打钱"..locationAoE.count
 			end
+
+			local nNeutralLoc = J.GetCenterOfUnits( hValidNeutrals )
+			if nNeutralLoc ~= nil and GetUnitToLocationDistance( bot, nNeutralLoc ) <= nCastRange
+			then
+				return BOT_ACTION_DESIRE_HIGH, nNeutralLoc, "Q打钱"..#hValidNeutrals
+			end
+
+			return BOT_ACTION_DESIRE_HIGH, hValidNeutrals[1]:GetLocation(), "Q打钱"..#hValidNeutrals
 		end
 	end
 
