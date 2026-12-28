@@ -38,8 +38,8 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,1,2,6,2,1,1,1,6,3,3,3,6},--pos2
-						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos3
+						{2,3,1,1,1,6,1,2,2,2,6,3,3,3,6},--pos2
+						{2,3,1,2,1,6,1,1,2,2,6,3,3,3,6},--pos1,3
 						{2,3,1,1,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
@@ -70,17 +70,17 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_faerie_fire",
 	"item_magic_wand",
 
+	"item_bracer",
 	"item_phase_boots",
-	"item_phylactery",
-	"item_ultimate_scepter",
+	"item_maelstrom",
+	"item_sange_and_yasha",--
 	"item_black_king_bar",--
-	"item_assault",--
-	"item_caduceus",--
-	"item_octarine_core",--
-	"item_ultimate_scepter_2",
+	"item_mjollnir",--
+	"item_abyssal_blade",--
 	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_monkey_king_bar",--
+	"item_butterfly",--
 	"item_travel_boots_2",--
 	"item_aghanims_shard",
 }
@@ -92,18 +92,18 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_faerie_fire",
 
 	"item_bottle",
+	"item_bracer",
 	"item_phase_boots",
 	"item_magic_wand",
-	"item_phylactery",
-	"item_ultimate_scepter",
+	"item_echo_sabre",
+	"item_desolator",--
 	"item_black_king_bar",--
+	"item_harpoon",--
 	"item_assault",--
-	"item_caduceus",--
-	"item_octarine_core",--
-	"item_ultimate_scepter_2",
 	"item_travel_boots",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_monkey_king_bar",--
+	"item_abyssal_blade",--
 	"item_travel_boots_2",--
 	"item_aghanims_shard",
 }
@@ -115,12 +115,13 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_faerie_fire",
 	"item_magic_wand",
 
+	"item_bracer",
 	"item_phase_boots",
-	"item_phylactery",
+	"item_echo_sabre",
 	"item_pipe",--
 	"item_black_king_bar",--
 	sUtilityItem,--
-	"item_caduceus",--
+	"item_harpoon",--
 	"item_travel_boots",
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
@@ -173,19 +174,28 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_caduceus",
+	"item_sange_and_yasha",
 	"item_quelling_blade",
 
-	"item_caduceus",
+	"item_sange_and_yasha",
+	"item_bracer",
+
+	"item_desolator",
+	"item_quelling_blade",
+
+	"item_desolator",
 	"item_bottle",
 
-	"item_caduceus",
-	"item_magic_wand",
+	"item_desolator",
+	"item_bracer",
 
 	"item_pipe",
 	"item_quelling_blade",
 
 	"item_pipe",
+	"item_bracer",
+
+	"item_pipe",
 	"item_magic_wand",
 
 	"item_black_king_bar",
@@ -195,6 +205,24 @@ X['sSellList'] = {
 	"item_bottle",
 
 	"item_black_king_bar",
+	"item_bracer",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_mjollnir",
+	"item_bracer",
+
+	"item_mjollnir",
+	"item_magic_wand",
+
+	"item_harpoon",
+	"item_bottle",
+
+	"item_harpoon",
+	"item_bracer",
+
+	"item_harpoon",
 	"item_magic_wand",
 
 	"item_solar_crest",
@@ -376,6 +404,8 @@ function X.ConsiderQ()
 	local nRadius = abilityQ:GetSpecialValueInt( "bounce_aoe" )
 	local nEnemyUnitList = J.GetAroundBotUnitList( bot, nCastRange + 100, true )
 	local nTrackEnemyList = {}
+	local bInvis = bot:HasModifier( "modifier_bounty_hunter_wind_walk" ) or bot:IsInvisible()
+	local bHoldInvisOpener = bInvis and ( ( J.IsValidHero( botTarget ) and J.IsInRange( bot, botTarget, 600 ) ) or #J.GetAroundEnemyHeroList( 600 ) > 0 )
 
 	
 	--击杀
@@ -387,8 +417,9 @@ function X.ConsiderQ()
 			nTrackEnemyList[#nTrackEnemyList + 1] = npcEnemy
 		end
 
-		--击杀
-		if J.CanCastOnNonMagicImmune( npcEnemy )
+		--击杀 (隐身贴近时保留暗影步晕眩+忍术先手，仅对逃离近战范围的目标远程收割)
+		if ( not bInvis or not J.IsInRange( bot, npcEnemy, 550 ) )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
 			and J.WillMagicKillTarget( bot, npcEnemy, nDamage, nCastPoint + GetUnitToUnitDistance( bot, npcEnemy )/1000 )
 		then
 			if npcEnemy:HasModifier( "modifier_bounty_hunter_track" )
@@ -417,7 +448,7 @@ function X.ConsiderQ()
 
 
 	--可弹射两人以上时
-	if #nTrackEnemyList >= 2
+	if #nTrackEnemyList >= 2 and not bHoldInvisOpener
 	then
 		local nBestUnit = nil
 		local nMaxBounceCount = 1.2
@@ -463,8 +494,8 @@ function X.ConsiderQ()
 	end
 
 
-	--进攻时尽量弹小兵
-	if J.IsGoingOnSomeone( bot )
+	--进攻时尽量弹小兵 (隐身贴近目标时先打出暗影步晕眩+忍术)
+	if J.IsGoingOnSomeone( bot ) and not bHoldInvisOpener
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( bot, botTarget, nCastRange + nRadius + 100 )
@@ -499,7 +530,7 @@ function X.ConsiderQ()
 	local bSupYieldLane = J.IsLaning( bot ) and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 )
 	if ( J.IsLaning( bot ) or ( nLV <= 7 and #hAllyList <= 2 and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) ) ) )
 		and not bSupYieldLane
-		and not bot:IsInvisible()
+		and not bInvis
 		and bot:GetMana() >= 150
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 300, true )
@@ -511,7 +542,6 @@ function X.ConsiderQ()
 					or J.IsKeyWordUnit( "siege", creep )
 					or J.IsKeyWordUnit( "flagbearer", creep ) )
 				and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint + GetUnitToUnitDistance( bot, creep )/1100 )
-				and GetUnitToUnitDistance( creep, bot ) > 300
 			then
 				nCastTarget = creep
 				return BOT_ACTION_DESIRE_HIGH, nCastTarget, 'Q-补远程兵'
@@ -522,7 +552,7 @@ function X.ConsiderQ()
 
 	--带线期间补刀远程兵
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
-		and not bot:IsInvisible()
+		and not bInvis
 		and J.IsAllowedToSpam( bot, nManaCost * 0.52 )
 		and ( bot:GetAttackDamage() < 300 or nMP > 0.7 )
 		and nSkillLV >= 2 and DotaTime() > 7 * 60
@@ -545,10 +575,10 @@ function X.ConsiderQ()
 	end
 
 
-	--打钱时增加输出
+	--打钱时增加输出 (信任 Desire 层授权，pos 1-5 在 IsFarming 模式下均可使用 Lv 2+ Q 清野)
 	if J.IsFarming( bot )
-		and not bot:IsInvisible()
-		and nSkillLV >= 3
+		and not bInvis
+		and nSkillLV >= 2
 		and J.IsAllowedToSpam( bot, nManaCost )
 	then
 		local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 200 )
@@ -561,7 +591,6 @@ function X.ConsiderQ()
 			and bot:IsFacingLocation( targetCreep:GetLocation(), 40 )
 			and ( targetCreep:GetMagicResist() < 0.3 or nMP > 0.9 )
 			and not J.CanKillTarget( targetCreep, bot:GetAttackDamage() * 1.68, DAMAGE_TYPE_PHYSICAL )
-			and not J.CanKillTarget( targetCreep, nDamage - 50, nDamageType )
 		then
 			nCastTarget = targetCreep
 			return BOT_ACTION_DESIRE_HIGH, nCastTarget, 'Q-打钱'
