@@ -7,20 +7,31 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
+local bSupportRole = ( sRole == 'pos_4' or sRole == 'pos_5' )
+
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+						{--core (pos_1, pos_2, pos_3)
+							['t25'] = {10, 0},
+							['t20'] = {0, 10},
+							['t15'] = {0, 10},
+							['t10'] = {10, 0},
+						},
+						{--support (pos_4, pos_5)
+							['t25'] = {10, 0},
+							['t20'] = {0, 10},
+							['t15'] = {0, 10},
+							['t10'] = {10, 0},
+						},
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos2
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--core (pos_1, pos_2, pos_3)
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--support (pos_4, pos_5)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = bSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild( bSupportRole and tTalentTreeList[2] or tTalentTreeList[1] )
 
 local sRoleItemsBuyList = {}
 
@@ -63,7 +74,24 @@ sRoleItemsBuyList['pos_3'] = {
     "item_black_king_bar",--
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+
+    "item_soul_ring",
+    "item_magic_wand",
+    "item_blink",
+    "item_kaya_and_sange",--
+    "item_shivas_guard",--
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_arcane_blink",--
+    "item_octarine_core",--
+    "item_black_king_bar",--
+}
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
@@ -108,6 +136,9 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_kaya_and_sange", "item_bottle",
+	"item_shivas_guard", "item_magic_wand",
+	"item_sheepstick", "item_soul_ring",
 	"item_gungir", "item_magic_wand",
 }
 
@@ -165,9 +196,70 @@ function X.SkillsComplement()
     KeenConveyance = bot:GetAbilityByName('tinker_keen_teleport')
     Rearm = bot:GetAbilityByName('tinker_rearm')
 
+    -- Early-cancel controller for Rearm and Keen Conveyance channels:
+    -- Abort channeling when lethal threat or melee enemies jump Tinker so he can Blink/Laser/WarpFlare/retreat.
+    if bot:IsAlive()
+    and not bot:IsStunned()
+    and not bot:IsHexed()
+    and not bot:IsSilenced()
+    and (bot:IsChanneling() or bot:HasModifier('modifier_tinker_rearm') or bot:HasModifier('modifier_teleporting'))
+    then
+        local activeAb = bot:GetCurrentActiveAbility()
+        local sActiveName = (activeAb ~= nil and not activeAb:IsNull()) and activeAb:GetName() or nil
+        local bIsRearm = sActiveName == 'tinker_rearm' or bot:HasModifier('modifier_tinker_rearm')
+        local bIsKeenTP = sActiveName == 'tinker_keen_teleport' or bot:HasModifier('modifier_teleporting')
+
+        if bIsRearm or bIsKeenTP
+        then
+            local bInFountain = bot:HasModifier('modifier_fountain_invulnerability')
+                or GetUnitToLocationDistance(bot, J.GetTeamFountain()) < 1000
+
+            if not (bIsKeenTP and bInFountain)
+            then
+                local nHP = J.GetHP(bot)
+                local nMeleeEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 450)
+                local nThreatEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 800)
+                local nActiveMelee = 0
+
+                if nMeleeEnemies ~= nil
+                then
+                    for _, enemyHero in pairs(nMeleeEnemies)
+                    do
+                        if J.IsValidHero(enemyHero)
+                        and not J.IsDisabled(enemyHero)
+                        and not J.IsSuspiciousIllusion(enemyHero)
+                        then
+                            nActiveMelee = nActiveMelee + 1
+                        end
+                    end
+                end
+
+                local bLethalThreat = false
+                if nThreatEnemies ~= nil and #nThreatEnemies > 0
+                then
+                    local estDmg = J.GetTotalEstimatedDamageToTarget(nThreatEnemies, bot) or 0
+                    if (nHP < 0.35 and bot:WasRecentlyDamagedByAnyHero(1.2))
+                    or (estDmg >= bot:GetHealth() * 0.85 and (bot:WasRecentlyDamagedByAnyHero(1.5) or nActiveMelee >= 1))
+                    then
+                        bLethalThreat = true
+                    end
+                end
+
+                local bJumpedByMelee = nActiveMelee >= 1
+                    and (nHP < 0.65 or nActiveMelee >= 2 or bot:WasRecentlyDamagedByAnyHero(1.2))
+
+                if bLethalThreat or bJumpedByMelee
+                then
+                    bot:Action_ClearActions(true)
+                    return
+                end
+            end
+        end
+    end
+
     if J.CanNotUseAbility(bot)
-    or Rearm ~= nil and Rearm:IsInAbilityPhase()
-    or KeenConveyance ~= nil and KeenConveyance:IsInAbilityPhase()
+    or (Rearm ~= nil and not Rearm:IsNull() and Rearm:IsInAbilityPhase())
+    or (KeenConveyance ~= nil and not KeenConveyance:IsNull() and KeenConveyance:IsInAbilityPhase())
     or bot:HasModifier('modifier_tinker_rearm')
     or bot:HasModifier('modifier_teleporting')
     then
@@ -386,6 +478,51 @@ function X.ConsiderLaser()
         end
 	end
 
+    -- Ally peel: blind enemy heroes threatening a low-health or retreating allied core
+    local nAllyHeroes = J.GetAlliesNearLoc(bot:GetLocation(), nCastRange + 400)
+    if nAllyHeroes ~= nil
+    then
+        for _, allyHero in pairs(nAllyHeroes)
+        do
+            if J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and not allyHero:IsIllusion()
+            and J.IsCore(allyHero)
+            and (J.GetHP(allyHero) < 0.45 or J.IsRetreating(allyHero))
+            then
+                local bestThreat = nil
+                local bestDPS = 0
+                for _, enemyHero in pairs(nEnemyHeroes)
+                do
+                    if J.IsValidHero(enemyHero)
+                    and J.IsInRange(bot, enemyHero, nCastRange)
+                    and J.IsInRange(allyHero, enemyHero, 650)
+                    and J.CanCastOnNonMagicImmune(enemyHero)
+                    and J.CanCastOnTargetAdvanced(enemyHero)
+                    and not J.IsSuspiciousIllusion(enemyHero)
+                    and not J.IsDisabled(enemyHero)
+                    and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+                    and (enemyHero:GetAttackTarget() == allyHero
+                        or J.IsChasingTarget(enemyHero, allyHero)
+                        or allyHero:WasRecentlyDamagedByHero(enemyHero, 2.5))
+                    then
+                        local currDPS = enemyHero:GetAttackDamage() * enemyHero:GetAttackSpeed()
+                        if currDPS > bestDPS
+                        then
+                            bestDPS = currDPS
+                            bestThreat = enemyHero
+                        end
+                    end
+                end
+
+                if bestThreat ~= nil
+                then
+                    return BOT_ACTION_DESIRE_HIGH, bestThreat
+                end
+            end
+        end
+    end
+
     local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
     if (J.IsPushing(bot) or J.IsDefending(bot))
@@ -500,42 +637,44 @@ function X.ConsiderLaser()
     end
 
     if J.IsLaning(bot)
-    and (J.IsCore(bot) or not J.IsCore(bot) and not J.IsThereNonSelfCoreNearby(1200))
 	then
-        local creepList = {}
+        if J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)
+        then
+            local creepList = {}
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-            and J.IsInRange(bot, creep, nCastRange)
-            and J.CanBeAttacked(creep)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-			and creep:GetHealth() <= nDamage
-			then
-				if J.IsValidHero(nEnemyHeroes[1])
-                and GetUnitToUnitDistance(creep, nEnemyHeroes[1]) < 600
-                and J.GetMP(bot) > 0.3
-				then
-					return BOT_ACTION_DESIRE_HIGH, creep
-				end
-			end
-
-            if nRadius > 0
-            and J.IsValid(creep)
-            and J.CanBeAttacked(creep)
-            then
-                creepList = J.GetCreepListAroundTargetCanKill(creep, nRadius, nDamage, true, false, true)
-
-                if #creepList >= 2
-                and J.GetMP(bot) > 0.25
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.IsInRange(bot, creep, nCastRange)
+                and J.CanBeAttacked(creep)
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                and creep:GetHealth() <= nDamage
                 then
-                    return BOT_ACTION_DESIRE_HIGH, creep
+                    if J.IsValidHero(nEnemyHeroes[1])
+                    and GetUnitToUnitDistance(creep, nEnemyHeroes[1]) < 600
+                    and J.GetMP(bot) > 0.3
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
+                end
+
+                if nRadius > 0
+                and J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                then
+                    creepList = J.GetCreepListAroundTargetCanKill(creep, nRadius, nDamage, true, false, true)
+
+                    if #creepList >= 2
+                    and J.GetMP(bot) > 0.25
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep
+                    end
                 end
             end
-		end
+        end
 
         if J.IsValidHero(nEnemyHeroes[1])
-        and J.IsInLaningPhase(bot)
+        and J.IsInLaningPhase()
         then
             local nAllyTowers = bot:GetNearbyTowers(1600, false)
             if nAllyTowers ~= nil and #nAllyTowers >= 1
@@ -800,6 +939,26 @@ function X.ConsiderDeployTurrets()
 
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
         if #nEnemyLaneCreeps >= 3
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+        end
+    end
+
+    -- When farming: deploy turrets to clear neutral camps and lane waves (trusts Desire layer for pos 1-5)
+    if J.IsFarming(bot)
+    and J.GetManaAfter(nManaCost) > 0.30
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
+        and J.CanBeAttacked(nNeutralCreeps[1])
+        and (#nNeutralCreeps >= 2 or nNeutralCreeps[1]:IsAncientCreep() or J.GetHP(nNeutralCreeps[1]) > 0.5)
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
         and J.CanBeAttacked(nEnemyLaneCreeps[1])
         then
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
@@ -1232,8 +1391,8 @@ function X.ConsiderWarpFlare()
             and not J.IsDisabled(enemyHero)
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local nInRangeAlly = enemyHero:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = enemyHero:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
+                local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1200)
+                local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1200)
 
                 if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
                 and ((#nTargetInRangeAlly > #nInRangeAlly)
@@ -1244,6 +1403,40 @@ function X.ConsiderWarpFlare()
             end
         end
 	end
+
+    -- Ally peel: knock back enemies diving or chasing a low-health or retreating allied core
+    local nAllyHeroes = J.GetAlliesNearLoc(bot:GetLocation(), nCastRange + 400)
+    if nAllyHeroes ~= nil
+    then
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+        for _, allyHero in pairs(nAllyHeroes)
+        do
+            if J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and not allyHero:IsIllusion()
+            and J.IsCore(allyHero)
+            and (J.GetHP(allyHero) < 0.45 or J.IsRetreating(allyHero))
+            then
+                for _, enemyHero in pairs(nInRangeEnemy)
+                do
+                    if J.IsValidHero(enemyHero)
+                    and J.IsInRange(allyHero, enemyHero, 550)
+                    and J.CanCastOnNonMagicImmune(enemyHero)
+                    and not J.IsSuspiciousIllusion(enemyHero)
+                    and not J.IsDisabled(enemyHero)
+                    and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+                    and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                    and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+                    and (enemyHero:GetAttackTarget() == allyHero
+                        or J.IsChasingTarget(enemyHero, allyHero)
+                        or allyHero:WasRecentlyDamagedByHero(enemyHero, 2.5))
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, enemyHero
+                    end
+                end
+            end
+        end
+    end
 
     if J.IsPushing(bot) or J.IsDefending(bot)
     then
@@ -1289,31 +1482,7 @@ end
 -- Items
 --------
 
--- Blink Dagger (defensive escape toward fountain when threatened)
-function X.ConsiderBlink()
-    if not HasBlink()
-    then
-        return BOT_ACTION_DESIRE_NONE, nil
-    end
-
-    local nHP = J.GetHP(bot)
-    local nEnemies700 = J.GetNearbyHeroes(bot, 700, true, BOT_MODE_NONE)
-    local nEnemies600 = J.GetNearbyHeroes(bot, 600, true, BOT_MODE_NONE)
-    local nEnemies550 = J.GetNearbyHeroes(bot, 550, true, BOT_MODE_NONE)
-
-    if (J.IsRetreating(bot) and nEnemies700 ~= nil and #nEnemies700 >= 1)
-    or (nHP < 0.45 and nEnemies600 ~= nil and #nEnemies600 >= 1)
-    or (nEnemies550 ~= nil and ((#nEnemies550 >= 1 and nHP < 0.70) or #nEnemies550 >= 2))
-    then
-        local vBlinkLoc = J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), 1199)
-        BlinkLocation = vBlinkLoc
-        return BOT_ACTION_DESIRE_HIGH, vBlinkLoc
-    end
-
-    return BOT_ACTION_DESIRE_NONE, nil
-end
-
-function HasBlink()
+local function HasBlink()
     Blink = nil
     local blink = nil
 
@@ -1337,6 +1506,30 @@ function HasBlink()
 	end
 
     return false
+end
+
+-- Blink Dagger (defensive escape toward fountain when threatened)
+function X.ConsiderBlink()
+    if not HasBlink()
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
+    local nHP = J.GetHP(bot)
+    local nEnemies700 = J.GetNearbyHeroes(bot, 700, true, BOT_MODE_NONE)
+    local nEnemies600 = J.GetNearbyHeroes(bot, 600, true, BOT_MODE_NONE)
+    local nEnemies550 = J.GetNearbyHeroes(bot, 550, true, BOT_MODE_NONE)
+
+    if (J.IsRetreating(bot) and nEnemies700 ~= nil and #nEnemies700 >= 1)
+    or (nHP < 0.45 and nEnemies600 ~= nil and #nEnemies600 >= 1)
+    or (nEnemies550 ~= nil and ((#nEnemies550 >= 1 and nHP < 0.70) or #nEnemies550 >= 2))
+    then
+        local vBlinkLoc = J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), 1199)
+        BlinkLocation = vBlinkLoc
+        return BOT_ACTION_DESIRE_HIGH, vBlinkLoc
+    end
+
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X
