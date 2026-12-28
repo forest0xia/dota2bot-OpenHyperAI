@@ -17,13 +17,13 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						{--pos2
+						{--core (pos1,2,3)
 							['t25'] = {10, 0},
 							['t20'] = {10, 0},
 							['t15'] = {10, 0},
 							['t10'] = {10, 0},
 						},
-						{--pos3
+						{--support (pos4,5)
 							['t25'] = {10, 0},
 							['t20'] = {10, 0},
 							['t15'] = {10, 0},
@@ -32,20 +32,20 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos2
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos3
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--core (pos1,2,3: max Death Pulse -> Heartstopper Aura)
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4,5: max Death Pulse -> Ghost Shroud)
 }
 
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_2"
+if sRole == "pos_4" or sRole == "pos_5"
 then
-    nAbilityBuildList   = tAllAbilityBuildList[1]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+	nAbilityBuildList   = tAllAbilityBuildList[2]
+	nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 else
-    nAbilityBuildList   = tAllAbilityBuildList[2]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+	nAbilityBuildList   = tAllAbilityBuildList[1]
+	nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
 end
 
 local sRoleItemsBuyList = {}
@@ -96,34 +96,34 @@ sRoleItemsBuyList['pos_3'] = {
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
 
 sRoleItemsBuyList['pos_4'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 	"item_priest_outfit",
 	"item_mekansm",
 	"item_glimmer_cape",--
 	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_spirit_vessel",--
 	"item_force_staff",
-    "item_ultimate_scepter",
 	"item_hurricane_pike",--
 	"item_shivas_guard",--
-	"item_kaya_and_sange",--
-	"item_sheepstick",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    "item_blood_grenade",
+	"item_blood_grenade",
 	"item_mage_outfit",
 	"item_ancient_janggo",
 	"item_glimmer_cape",--
 	"item_boots_of_bearing",--
-	"item_pipe",--
-    "item_ultimate_scepter",
+	"item_aghanims_shard",
 	"item_spirit_vessel",--
+	"item_pipe",--
 	"item_shivas_guard",--
-	"item_sheepstick",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_sheepstick",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
@@ -132,6 +132,9 @@ X['sSellList'] = {
 
 	"item_black_king_bar",
 	"item_bracer",
+
+	"item_pipe",
+	"item_null_talisman",
 
 	"item_travel_boots_2",
 	"item_radiance",
@@ -322,23 +325,71 @@ function X.ConsiderQ()
 
 
 	local nRadius = (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetSpecialValueInt( "area_of_effect" ) or 0)
-	local nCastRange = 0
 	local nDamage = (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetAbilityDamage() or 0)
+	if nDamage == 0 and abilityQ ~= nil and not abilityQ:IsNull()
+	then
+		nDamage = abilityQ:GetSpecialValueInt( "damage" )
+	end
 	local nDamageType = DAMAGE_TYPE_MAGICAL
+	local nSkillLV = (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetLevel() or 0)
+	local nManaCost = (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0)
+	local nCurMP = J.GetMP( bot )
+	local bCore = J.IsCore( bot )
 
 	if J.IsRetreating( bot ) or J.GetHP( bot ) < 0.5
 	then
 		local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 2 * nRadius, true, BOT_MODE_NONE )
 		if ( bot:WasRecentlyDamagedByAnyHero( 2.0 ) and #tableNearbyEnemyHeroes > 0 )
 			or ( J.GetHP( bot ) < 0.75 and bot:DistanceFromFountain() < 400 )
-			or J.GetHP( bot ) < J.GetMP( bot )
+			or J.GetHP( bot ) < nCurMP
 			or J.GetHP( bot ) < 0.25
 		then
 			return BOT_ACTION_DESIRE_MODERATE
 		end
 	end
 
-	if (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetLevel() or 0) >= 3
+	if J.IsLaning( bot )
+	then
+		if bCore or not J.IsThereNonSelfCoreNearby( 1200 )
+		then
+			local tableNearbyEnemyCreeps = bot:GetNearbyLaneCreeps( nRadius, true )
+			local nCanKillCount = 0
+			local bCanKillKeyCreep = false
+			for _, creep in pairs( tableNearbyEnemyCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and J.CanKillTarget( creep, nDamage + 2, nDamageType )
+				then
+					nCanKillCount = nCanKillCount + 1
+					if J.IsKeyWordUnit( 'ranged', creep )
+						or J.IsKeyWordUnit( 'siege', creep )
+						or J.IsKeyWordUnit( 'flagbearer', creep )
+					then
+						bCanKillKeyCreep = true
+					end
+				end
+			end
+
+			if bCanKillKeyCreep and nCurMP > ( bCore and 0.30 or 0.45 )
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+
+			if nCanKillCount >= 2 and nCurMP > ( bCore and 0.25 or 0.45 )
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+
+			if nCanKillCount >= 1
+				and ( nCurMP > 0.75 or ( bCore and nCurMP > 0.45 and #J.GetNearbyHeroes( bot, nRadius, true, BOT_MODE_NONE ) >= 1 ) )
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+		end
+	end
+
+	if not J.IsLaning( bot ) and nSkillLV >= 3
 	then
 		local tableNearbyEnemyCreeps = bot:GetNearbyLaneCreeps( nRadius, true )
 		local nCanHurtCount = 0
@@ -357,10 +408,10 @@ function X.ConsiderQ()
 		end
 
 		if nCanKillCount >= 2
-			or ( nCanKillCount >= 1 and J.GetMP( bot ) > 0.9 )
-			or ( nCanHurtCount >= 3 and bot:GetActiveMode() ~= BOT_MODE_LANING )
+			or ( nCanKillCount >= 1 and nCurMP > 0.9 )
+			or ( nCanHurtCount >= 3 and ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) ) )
 			or ( nCanHurtCount >= 3 and nCanKillCount >= 1 and J.IsAllowedToSpam( bot, 190 ) )
-			or ( nCanHurtCount >= 3 and J.GetMP( bot ) > 0.8 and bot:GetLevel() > 10 and #tableNearbyEnemyCreeps == 3 )
+			or ( nCanHurtCount >= 3 and nCurMP > 0.8 and bot:GetLevel() > 10 and #tableNearbyEnemyCreeps == 3 )
 			or ( nCanHurtCount >= 2 and nCanKillCount >= 1 and bot:GetLevel() > 24 and #tableNearbyEnemyCreeps == 2 )
 		then
 			return BOT_ACTION_DESIRE_HIGH
@@ -390,6 +441,28 @@ function X.ConsiderQ()
 	end
 
 	local tableNearbyAlliesHeroes = J.GetNearbyHeroes(bot, nRadius, false, BOT_MODE_NONE )
+	if not bCore
+	then
+		for _, ally in pairs( tableNearbyAlliesHeroes )
+		do
+			if ally ~= bot
+				and J.IsValidHero( ally )
+			then
+				local nAllyHP = J.GetHP( ally )
+				if J.IsCore( ally )
+					and ( nAllyHP < 0.45 or ( nAllyHP < 0.65 and nCurMP > 0.35 ) )
+				then
+					return BOT_ACTION_DESIRE_MODERATE
+				end
+
+				if nAllyHP < 0.45 and nCurMP > 0.30
+				then
+					return BOT_ACTION_DESIRE_MODERATE
+				end
+			end
+		end
+	end
+
 	if #tableNearbyAlliesHeroes >= 2
 	then
 		local needHPCount = 0
@@ -431,13 +504,29 @@ function X.ConsiderQ()
 	end
 
 	if J.IsFarming( bot )
+		and nCurMP > 0.25
+		and J.IsAllowedToSpam( bot, nManaCost * 0.5 )
 	then
-		if J.IsValid( botTarget )
-			and botTarget:GetTeam() == TEAM_NEUTRAL
-			and J.IsInRange( bot, botTarget, 500 )
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nRadius )
+		if #nNeutralCreeps >= 2
+			or ( #nNeutralCreeps >= 1 and J.IsValid( nNeutralCreeps[1] ) and nNeutralCreeps[1]:GetHealth() > nDamage )
 		then
-			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
-			if locationAoE.count >= 2 or botTarget:GetHealth() > nDamage
+			return BOT_ACTION_DESIRE_HIGH
+		end
+
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nRadius, true )
+		if #nLaneCreeps >= 2
+		then
+			local nValidCount = 0
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+				then
+					nValidCount = nValidCount + 1
+				end
+			end
+			if nValidCount >= 2
 			then
 				return BOT_ACTION_DESIRE_HIGH
 			end
@@ -613,6 +702,33 @@ function X.ConsiderAS()
 	local nCastRange = abilityAS:GetCastRange()
 	local nCastPoint = abilityAS:GetCastPoint()
 	local nManaCost = abilityAS:GetManaCost()
+
+	local tableNearbyAllyHeroes = J.GetNearbyHeroes( bot, nCastRange, false, BOT_MODE_NONE )
+	local bCore = J.IsCore( bot )
+	local nCurHP = J.GetHP( bot )
+	for _, npcAlly in pairs( tableNearbyAllyHeroes )
+	do
+		if npcAlly ~= bot
+			and J.IsValidHero( npcAlly )
+			and not npcAlly:IsIllusion()
+			and not npcAlly:IsInvulnerable()
+			and not npcAlly:IsAttackImmune()
+			and J.IsInRange( bot, npcAlly, nCastRange )
+		then
+			local nAllyHP = J.GetHP( npcAlly )
+			local nAllyNearbyEnemies = J.GetNearbyHeroes( npcAlly, nRadius, true, BOT_MODE_NONE )
+			local bAllyDamaged = npcAlly:WasRecentlyDamagedByAnyHero( 2.0 )
+			local bAllyRetreating = npcAlly:IsBot() and J.IsRetreating( npcAlly )
+
+			if ( nCurHP > 0.25 or nAllyHP < 0.25 )
+				and ( ( nAllyHP < 0.35 and bAllyDamaged )
+					or ( bAllyRetreating and nAllyHP < 0.45 and #nAllyNearbyEnemies >= 1 )
+					or ( not bCore and J.IsCore( npcAlly ) and nAllyHP < 0.50 and bAllyDamaged and #nAllyNearbyEnemies >= 1 ) )
+			then
+				return BOT_ACTION_DESIRE_HIGH, npcAlly, "AS-掩护治疗队友"
+			end
+		end
+	end
 
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
 
