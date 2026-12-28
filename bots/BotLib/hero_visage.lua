@@ -8,14 +8,14 @@ local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {10, 0},
-						['t15'] = {10, 0},
-						['t10'] = {0, 10},
+						['t25'] = {0, 10}, -- [7] -2s Gravekeeper's Cloak Recovery Time
+						['t20'] = {0, 10}, -- [5] +30 Soul Assumption Damage Per Charge
+						['t15'] = {10, 0}, -- [4] Soul Assumption Hits 3 Targets
+						['t10'] = {0, 10}, -- [1] -1s Soul Assumption Cooldown
 }
 
 local tAllAbilityBuildList = {
-						{2,1,1,3,1,6,1,3,3,3,6,2,2,2,6},--pos2,3
+						{2,1,2,3,2,1,2,1,1,3,3,3,6,6,6},--max Soul Assumption/Grave Chill/Cloak; defer uncastable Familiars
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
@@ -24,104 +24,136 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 local sRoleItemsBuyList = {}
 
-local sUtility = {"item_pipe", "item_crimson_guard"}
-local nUtility = sUtility[RandomInt(1, #sUtility)]
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_circlet",
+    "item_gauntlets",
+    "item_bracer",
+    "item_magic_wand",
+
+    "item_power_treads",
+    "item_witch_blade",
+    "item_dragon_lance",
+    "item_orchid",
+    "item_hurricane_pike",
+    "item_devastator",
+    "item_bloodthorn",
+    "item_black_king_bar",
+    "item_ultimate_scepter",
+    "item_aghanims_shard",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_sheepstick",
+}
 
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
-    "item_double_circlet",
-    "item_enchanted_mango",
+    "item_circlet",
+    "item_gauntlets",
 
     "item_bottle",
     "item_magic_wand",
-    "item_double_bracer",
-    "item_boots",
-    "item_vladmir",--
+    "item_bracer",
+    "item_power_treads",
+    "item_witch_blade",
+    "item_rod_of_atos",
     "item_orchid",
-    "item_ancient_janggo",
+    "item_gungir",
+    "item_devastator",
+    "item_bloodthorn",
+    "item_black_king_bar",
     "item_ultimate_scepter",
-    "item_bloodthorn",--
-    "item_boots_of_bearing",--
-    "item_assault",--
-    "item_black_king_bar",--
-    "item_sheepstick",--
-    "item_ultimate_scepter_2",
     "item_aghanims_shard",
+    "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_sheepstick",
 }
 
 sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
-    "item_double_circlet",
-    "item_enchanted_mango",
-
+    "item_circlet",
+    "item_gauntlets",
+    "item_bracer",
     "item_magic_wand",
-    "item_double_bracer",
-    "item_boots",
-    "item_vladmir",--
+
+    "item_power_treads",
+    "item_rod_of_atos",
     "item_orchid",
-    "item_ancient_janggo",
+    "item_gungir",
+    "item_bloodthorn",
+    "item_shivas_guard",
+    "item_black_king_bar",
     "item_ultimate_scepter",
-    nUtility,--
-    "item_boots_of_bearing",--
-    "item_assault",--
-    "item_black_king_bar",--
-    "item_ultimate_scepter_2",
-    "item_bloodthorn",--
     "item_aghanims_shard",
+    "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_sheepstick",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
 sRoleItemsBuyList['pos_4'] = {
-	"item_enchanted_mango",
-	"item_blood_grenade",
-	"item_priest_outfit",
-	"item_mekansm",
-	"item_glimmer_cape",--
+    "item_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+    "item_enchanted_mango",
+    "item_magic_wand",
+
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",
+    "item_guardian_greaves",
     "item_rod_of_atos",
-	"item_guardian_greaves",--
-    "item_gungir",--
-	"item_shivas_guard",--
-	"item_aghanims_shard",
-	"item_ultimate_scepter",
-	"item_ultimate_scepter_2",
-	"item_sheepstick",--
-	"item_moon_shard",
-	"item_octarine_core",--
+    "item_gungir",
+    "item_shivas_guard",
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_sheepstick",
+    "item_moon_shard",
+    "item_octarine_core",
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	"item_blood_grenade",
-	'item_mage_outfit',
-	'item_ancient_janggo',
-	'item_glimmer_cape',
-	'item_boots_of_bearing',
-	'item_pipe',
-	"item_aghanims_shard",
-	"item_rod_of_atos",
-    "item_gungir",--
-	"item_shivas_guard",
-	'item_cyclone',
-	'item_sheepstick',
-	"item_wind_waker",
-	"item_moon_shard",
-	"item_ultimate_scepter_2",
+    "item_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+    "item_enchanted_mango",
+    "item_magic_wand",
+
+    "item_tranquil_boots",
+    "item_ancient_janggo",
+    "item_glimmer_cape",
+    "item_boots_of_bearing",
+    "item_pipe",
+    "item_rod_of_atos",
+    "item_gungir",
+    "item_shivas_guard",
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+    "item_sheepstick",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_dragon_lance",
+    "item_bracer",
 
-	"item_sheepstick",
-	"item_urn_of_shadows",
+    "item_rod_of_atos",
+    "item_bracer",
 
-	"item_wind_waker",
-	"item_glimmer_cape",
+    "item_orchid",
+    "item_bottle",
 
+    "item_orchid",
+    "item_magic_wand",
+
+    "item_gungir",
+    "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -141,15 +173,25 @@ local GraveChill        = bot:GetAbilityByName('visage_grave_chill')
 local SoulAssumption    = bot:GetAbilityByName('visage_soul_assumption')
 local GravekeepersCloak = bot:GetAbilityByName('visage_gravekeepers_cloak')
 local SilentAsTheGrave  = bot:GetAbilityByName('visage_silent_as_the_grave')
-local SummonFamiliars   = bot:GetAbilityByName('visage_summon_familiars')
 
 local GraveChillDesire, GraveChillTarget
 local SoulAssumptionDesire, SoulAssumptionTarget
 local GravekeepersCloakDesire
 local SilentAsTheGraveDesire
-local SummonFamiliarsDesire
 
 local botTarget
+
+local function IsValidSoulAssumptionHero(enemyHero)
+    return J.IsValidHero(enemyHero)
+        and J.CanCastOnNonMagicImmune(enemyHero)
+        and J.CanCastOnTargetAdvanced(enemyHero)
+        and not J.IsSuspiciousIllusion(enemyHero)
+        and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+        and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+        and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+        and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+        and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+end
 
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
@@ -158,7 +200,6 @@ function X.SkillsComplement()
 	SoulAssumption = bot:GetAbilityByName('visage_soul_assumption')
 	GravekeepersCloak = bot:GetAbilityByName('visage_gravekeepers_cloak')
 	SilentAsTheGrave = bot:GetAbilityByName('visage_silent_as_the_grave')
-	SummonFamiliars = bot:GetAbilityByName('visage_summon_familiars')
 
     botTarget = J.GetProperTarget(bot)
 
@@ -190,13 +231,9 @@ function X.SkillsComplement()
         return
     end
 
-    -- Bugged. New facet in 7.36 modified the ability so Action_UseAbility only toggle the ability not using it, whoever there is no other api to cast this ability now.
-    SummonFamiliarsDesire = X.ConsiderSummonFamiliars()
-    if SummonFamiliarsDesire > 0
-    then
-        bot:Action_UseAbility(SummonFamiliars)
-        return
-    end
+    -- Disabled: visage_summon_familiars dynamically sets ALT_CASTABLE in Patch 7.42,
+    -- causing Action_UseAbility to emit CAST_TOGGLE_ALT and spawn 0 Familiars
+    -- (see docs/DOTA2_BOT_API_INTERNALS.md §4).
 end
 
 function X.ConsiderGraveChill()
@@ -207,25 +244,21 @@ function X.ConsiderGraveChill()
 
     local nCastRange = J.GetProperCastRange(false, bot, GraveChill:GetCastRange())
 
-	if J.IsGoingOnSomeone(bot)
-	then
+    if J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot)
+    then
         local target = nil
-        local atkSpd = 0
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+        local atkSpd = -1
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidTarget(enemyHero)
             and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnTargetAdvanced(enemyHero)
             and J.IsInRange(bot, enemyHero, nCastRange)
             and not J.IsSuspiciousIllusion(enemyHero)
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
                 local currAtkSpd = enemyHero:GetAttackSpeed()
-
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and #nInRangeAlly >= #nTargetInRangeAlly
-                and currAtkSpd > atkSpd
+                if currAtkSpd > atkSpd
                 then
                     atkSpd = currAtkSpd
                     target = enemyHero
@@ -237,31 +270,87 @@ function X.ConsiderGraveChill()
         then
             return BOT_ACTION_DESIRE_HIGH, target
         end
-	end
+    end
 
-	if J.IsRetreating(bot)
-	then
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+    if J.IsRetreating(bot)
+    then
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+        local nNearEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
             and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnTargetAdvanced(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
-
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and ((#nTargetInRangeAlly > #nInRangeAlly)
-                    or bot:WasRecentlyDamagedByAnyHero(1.5))
+                if #nNearEnemies > #nInRangeAlly
+                or bot:WasRecentlyDamagedByAnyHero(1.5)
                 then
                     return BOT_ACTION_DESIRE_HIGH, enemyHero
                 end
             end
         end
-	end
+    end
+
+    if J.IsLaning(bot) and J.GetMP(bot) > 0.45
+    then
+        local target = nil
+        local atkSpd = -1
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+        for _, enemyHero in pairs(nInRangeEnemy)
+        do
+            if J.IsValidTarget(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.CanCastOnTargetAdvanced(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            then
+                local currAtkSpd = enemyHero:GetAttackSpeed()
+                if currAtkSpd > atkSpd
+                then
+                    atkSpd = currAtkSpd
+                    target = enemyHero
+                end
+            end
+        end
+
+        if target ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, target
+        end
+    end
+
+    if (J.IsFarming(bot) or J.IsPushing(bot))
+    and J.GetMP(bot) > 0.40
+    and J.IsAttacking(bot)
+    then
+        local nCreeps = bot:GetNearbyCreeps(nCastRange, true)
+        if nCreeps ~= nil
+        then
+            local target = nil
+            local maxHP = 0
+            for _, creep in pairs(nCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanCastOnNonMagicImmune(creep)
+                then
+                    local currHP = creep:GetHealth()
+                    if currHP > maxHP
+                    then
+                        maxHP = currHP
+                        target = creep
+                    end
+                end
+            end
+
+            if target ~= nil
+            then
+                return BOT_ACTION_DESIRE_HIGH, target
+            end
+        end
+    end
 
     if J.IsDoingRoshan(bot)
     then
@@ -294,65 +383,50 @@ function X.ConsiderSoulAssumption()
     end
 
     local Stacks = 0
-	for i = 0, bot:NumModifiers() - 1
-	do
-		if bot:GetModifierName(i) == 'modifier_visage_soul_assumption'
+    for i = 0, bot:NumModifiers() - 1
+    do
+        if bot:GetModifierName(i) == 'modifier_visage_soul_assumption'
         then
-			Stacks = bot:GetModifierStackCount(i)
-			break
-		end
-	end
+            Stacks = bot:GetModifierStackCount(i)
+            break
+        end
+    end
 
-	local nCastRange = J.GetProperCastRange(false, bot, SoulAssumption:GetCastRange())
-	local nStackLimit = SoulAssumption:GetSpecialValueInt('stack_limit')
-	local nBaseDamage = SoulAssumption:GetSpecialValueInt('soul_base_damage')
-	local nChargeDamage = SoulAssumption:GetSpecialValueInt('soul_charge_damage')
-	local nTotalDamage = nBaseDamage + (Stacks * nChargeDamage)
+    local nCastRange = J.GetProperCastRange(false, bot, SoulAssumption:GetCastRange())
+    local nStackLimit = SoulAssumption:GetSpecialValueInt('stack_limit')
+    if nStackLimit == nil or nStackLimit <= 0
+    then
+        nStackLimit = 3
+    end
+    local nBaseDamage = SoulAssumption:GetSpecialValueInt('soul_base_damage') or 0
+    local nChargeDamage = SoulAssumption:GetSpecialValueInt('soul_charge_damage') or 0
+    local nTotalDamage = nBaseDamage + (Stacks * nChargeDamage)
+    local nCombatStacks = math.max(3, nStackLimit - 1)
+    local nLaneStacks = math.max(2, nStackLimit - 1)
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
     do
-        if J.IsValidHero(enemyHero)
-        and J.CanCastOnNonMagicImmune(enemyHero)
-        and J.CanCastOnTargetAdvanced(enemyHero)
+        if IsValidSoulAssumptionHero(enemyHero)
         and J.CanKillTarget(enemyHero, nTotalDamage, DAMAGE_TYPE_MAGICAL)
-        and not J.IsSuspiciousIllusion(enemyHero)
-        and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
-        and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-        and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-        and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
-        and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
             return BOT_ACTION_DESIRE_HIGH, enemyHero
         end
     end
 
-    if J.IsGoingOnSomeone(bot)
-	then
+    if J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot)
+    then
         local target = nil
         local hp = 20000
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-        for _, enemyHero in pairs(nInRangeEnemy)
+        for _, enemyHero in pairs(nEnemyHeroes)
         do
-            if J.IsValidTarget(enemyHero)
-            and J.CanCastOnNonMagicImmune(enemyHero)
-            and J.CanCastOnTargetAdvanced(enemyHero)
+            if IsValidSoulAssumptionHero(enemyHero)
             and J.IsInRange(bot, enemyHero, nCastRange)
-            and not J.IsSuspiciousIllusion(enemyHero)
-            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
-            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-            and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
-            and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
-            and Stacks == nStackLimit
+            and (Stacks >= nCombatStacks
+                or (Stacks >= 2 and (nStackLimit <= 3 or J.GetHP(enemyHero) < 0.35)))
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
                 local currHP = enemyHero:GetHealth()
-
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and #nInRangeAlly >= #nTargetInRangeAlly
-                and currHP < hp
+                if currHP < hp
                 then
                     hp = currHP
                     target = enemyHero
@@ -364,7 +438,58 @@ function X.ConsiderSoulAssumption()
         then
             return BOT_ACTION_DESIRE_HIGH, target
         end
-	end
+    end
+
+    if J.IsLaning(bot)
+    and Stacks >= nLaneStacks
+    and J.GetMP(bot) > 0.45
+    then
+        local target = nil
+        local hp = 20000
+        for _, enemyHero in pairs(nEnemyHeroes)
+        do
+            if IsValidSoulAssumptionHero(enemyHero)
+            then
+                local currHP = enemyHero:GetHealth()
+                if currHP < hp
+                then
+                    hp = currHP
+                    target = enemyHero
+                end
+            end
+        end
+
+        if target ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, target
+        end
+    end
+
+    if J.IsRetreating(bot)
+    and Stacks >= nCombatStacks
+    and J.GetMP(bot) > 0.30
+    then
+        local target = nil
+        local hp = 20000
+        for _, enemyHero in pairs(nEnemyHeroes)
+        do
+            if IsValidSoulAssumptionHero(enemyHero)
+            and J.IsChasingTarget(enemyHero, bot)
+            then
+                local currHP = enemyHero:GetHealth()
+                if currHP < hp
+                then
+                    hp = currHP
+                    target = enemyHero
+                end
+            end
+        end
+
+        if target ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, target
+        end
+    end
 
     if J.IsDoingRoshan(bot)
     then
@@ -373,7 +498,8 @@ function X.ConsiderSoulAssumption()
         and J.CanCastOnTargetAdvanced(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
-        and Stacks == nStackLimit
+        and (Stacks >= nCombatStacks
+            or (Stacks >= 2 and (nStackLimit <= 3 or J.GetHP(botTarget) < 0.35)))
         then
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
@@ -384,7 +510,8 @@ function X.ConsiderSoulAssumption()
         if J.IsTormentor(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and J.IsAttacking(bot)
-        and Stacks == nStackLimit
+        and (Stacks >= nCombatStacks
+            or (Stacks >= 2 and (nStackLimit <= 3 or J.GetHP(botTarget) < 0.35)))
         then
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
@@ -394,12 +521,15 @@ function X.ConsiderSoulAssumption()
 end
 
 function X.ConsiderGravekeepersCloak()
-    if not J.CanCastAbility(GravekeepersCloak)
+    if not J.HasAghanimsShard(bot)
+    or not J.CanCastAbility(GravekeepersCloak)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
-    if J.GetHP(bot) < 0.49
+    if J.GetHP(bot) < 0.45
+    and (bot:WasRecentlyDamagedByAnyHero(2.0)
+        or #J.GetNearbyHeroes(bot, 800, true, BOT_MODE_NONE) >= 1)
     then
         return BOT_ACTION_DESIRE_HIGH
     end
@@ -407,39 +537,15 @@ function X.ConsiderGravekeepersCloak()
     return BOT_ACTION_DESIRE_NONE
 end
 
-local lastSummonCheckTime = 0
-local deltaSummonCheckTime = 20
 function X.ConsiderSummonFamiliars()
-    if not J.CanCastAbility(SummonFamiliars) or (DotaTime() - lastSummonCheckTime <= deltaSummonCheckTime)
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    lastSummonCheckTime = DotaTime()
-    local nFamiliarCount = SummonFamiliars:GetSpecialValueInt('familiar_count')
-    local nCurrFamiliar = 0
-
-	for _, unit in pairs(GetUnitList(UNIT_LIST_ALLIES))
-	do
-        if J.IsValid(unit)
-        and unit:GetPlayerID() == bot:GetPlayerID()
-        and string.find(unit:GetUnitName(), 'npc_dota_visage_familiar')
-        then
-			nCurrFamiliar = nCurrFamiliar + 1
-		end
-	end
-
-	if nFamiliarCount > nCurrFamiliar
-    then
-		return BOT_ACTION_DESIRE_HIGH
-	end
-
+    -- Disabled: visage_summon_familiars dynamically sets ALT_CASTABLE in Patch 7.42,
+    -- so Action_UseAbility emits CAST_TOGGLE_ALT and spawns 0 Familiars in Bot VM
+    -- (see docs/DOTA2_BOT_API_INTERNALS.md §4).
     return BOT_ACTION_DESIRE_NONE
 end
 
 function X.ConsiderSilentAsTheGrave()
-    if (SilentAsTheGrave == nil or SilentAsTheGrave:IsNull() or not SilentAsTheGrave:IsTrained())
-    or not J.CanCastAbility(SilentAsTheGrave)
+    if not J.CanCastAbility(SilentAsTheGrave)
     then
         return BOT_ACTION_DESIRE_NONE
     end
@@ -447,49 +553,52 @@ function X.ConsiderSilentAsTheGrave()
     local roshanLoc = J.GetCurrentRoshanLocation()
     local tormentorLoc = J.GetTormentorLocation(GetTeam())
 
+    if J.IsInTeamFight(bot, 1200)
+    then
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
+        if #nInRangeEnemy >= 1
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
     if J.IsGoingOnSomeone(bot)
-	then
-		if J.IsValidTarget(botTarget)
+    then
+        if J.IsValidTarget(botTarget)
         and J.IsInRange(bot, botTarget, 1200)
         and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nTargetInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
-            if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-            and #nInRangeAlly >= #nTargetInRangeAlly
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
-		end
-	end
+    if J.IsRetreating(bot)
+    then
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+        if bot:WasRecentlyDamagedByAnyHero(2.5) and #nInRangeEnemy >= 1
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
 
-	if J.IsRetreating(bot)
-	then
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+        local nNearEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
             and J.IsChasingTarget(enemyHero, bot)
             and not J.IsSuspiciousIllusion(enemyHero)
-            and not J.IsDisabled(enemyHero)
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
-
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and ((#nTargetInRangeAlly > #nInRangeAlly)
-                    or bot:WasRecentlyDamagedByAnyHero(2.5))
+                if #nNearEnemies > #nInRangeAlly
+                or bot:WasRecentlyDamagedByAnyHero(2.5)
                 then
                     return BOT_ACTION_DESIRE_HIGH
                 end
             end
         end
-	end
+    end
 
     if J.IsDoingRoshan(bot)
     then
