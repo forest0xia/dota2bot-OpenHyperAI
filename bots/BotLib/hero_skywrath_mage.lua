@@ -129,8 +129,12 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_sheepstick", "item_magic_wand",
+	"item_kaya_and_sange", "item_bottle",
+	"item_kaya_and_sange", "item_null_talisman",
 	"item_ultimate_scepter", "item_null_talisman",
+	"item_octarine_core", "item_magic_wand",
+	"item_sheepstick", "item_magic_wand",
+	"item_travel_boots", "item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -284,6 +288,8 @@ function X.ConsiderQ()
 	local nAttackDamage = bot:GetAttackDamage()
 
 	local hAllyList = J.GetNearbyHeroes(bot, 1300, false, BOT_MODE_NONE )
+	local bCore = J.IsCore( bot )
+	local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
 
 
 	if ( not J.IsValidHero( botTarget ) or J.GetHP( botTarget ) > 0.2 )
@@ -300,17 +306,19 @@ function X.ConsiderQ()
 		end
 	end
 
-	--对线期的使用
+	--对线期的使用 (Pos 4/5 严禁在友方核心1200码内抢兵; 核心积极补刀与消耗)
 	if J.IsLaning( bot ) then
-		if not J.IsThereNonSelfCoreNearby(nCastRange) then
+		if not bSupYieldLane then
 			local hLaneCreepList = bot:GetNearbyLaneCreeps( math.min(nCastRange + 50, 1600), true )
 			for _, creep in pairs( hLaneCreepList )
 			do
 				if J.IsValid( creep )
 					and not creep:HasModifier( "modifier_fountain_glyph" )
-					and J.IsKeyWordUnit( "ranged", creep )
+					and ( J.IsKeyWordUnit( "ranged", creep )
+						or J.IsKeyWordUnit( "siege", creep )
+						or ( bCore and nMP > 0.35 and J.IsKeyWordUnit( "melee", creep ) ) )
 					and not J.IsOtherAllysTarget( creep )
-					and creep:GetHealth() > nDamage * 0.68
+					and creep:GetHealth() > nDamage * 0.55
 				then
 					local nDelay = nCastPoint + GetUnitToUnitDistance( bot, creep )/500
 					if J.WillKillTarget( creep, nDamage, nDamageType, nDelay * 0.9 )
@@ -321,7 +329,7 @@ function X.ConsiderQ()
 				end
 			end
 		end
-		if #nInRangeEnemyHeroList >= 1 and nMP > 0.5 and nSkillLV >= 2 then
+		if #nInRangeEnemyHeroList >= 1 and ( ( bCore and nMP > 0.35 ) or ( nMP > 0.5 and nSkillLV >= 2 ) ) then
 			local npcEnemy = nInRangeEnemyHeroList[1]
 			if J.IsValidHero(npcEnemy)
 			and J.CanCastOnNonMagicImmune(npcEnemy)
@@ -344,8 +352,9 @@ function X.ConsiderQ()
 	end
 
 
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
-		and #hAllyList < 3 and nLV > 7
+	local bFarmingMode = J.IsFarming( bot )
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or bFarmingMode )
+		and ( ( ( bCore or bFarmingMode ) and nMP > 0.25 ) or ( #hAllyList < 3 and nLV > 7 ) )
 		and J.IsAllowedToSpam( bot, 30 )
 	then
 		local hLaneCreepList = bot:GetNearbyLaneCreeps( math.min(nCastRange + 150, 1600), true )
@@ -354,9 +363,10 @@ function X.ConsiderQ()
 			if J.IsValid( creep )
 				and not creep:HasModifier( "modifier_fountain_glyph" )
 				and ( J.IsKeyWordUnit( "ranged", creep )
-						or ( nMP > 0.5 and J.IsKeyWordUnit( "melee", creep ) ) )
+						or J.IsKeyWordUnit( "siege", creep )
+						or ( ( bCore or bFarmingMode or nMP > 0.5 ) and J.IsKeyWordUnit( "melee", creep ) ) )
 				and not J.IsOtherAllysTarget( creep )
-				and creep:GetHealth() > nDamage * 0.68
+				and creep:GetHealth() > nDamage * 0.55
 			then
 				local nDelay = nCastPoint + GetUnitToUnitDistance( bot, creep )/500
 				if J.WillKillTarget( creep, nDamage, nDamageType, nDelay * 0.8 )
@@ -369,17 +379,34 @@ function X.ConsiderQ()
 	end
 
 
-	if J.IsFarming( bot ) and nLV > 9
+	--打钱清野 (信任 Desire 层: 进入 J.IsFarming 时 pos 1-5 均可使用奥法鹰隼高效清野)
+	if bFarmingMode and nSkillLV >= 2 and nMP > 0.25
 	then
-		if J.IsValid( botTarget )
-			and J.IsInRange( bot, botTarget, nCastRange )
-			and botTarget:GetTeam() == TEAM_NEUTRAL
-			and ( botTarget:GetMagicResist() < 0.3 or nMP > 0.95 )
-			and not J.CanKillTarget( botTarget, nAttackDamage * 1.68, DAMAGE_TYPE_PHYSICAL )
-			and not J.CanKillTarget( botTarget, nDamage - 10, nDamageType )
-			and not J.WillKillTarget( botTarget, nAttackDamage, DAMAGE_TYPE_PHYSICAL, nCastPoint )
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+		local bestNeutral = nil
+		local bestHP = 0
+		for _, creep in pairs( nNeutralCreeps )
+		do
+			if J.IsValid( creep )
+				and J.CanCastOnNonMagicImmune( creep )
+				and not creep:IsAncientCreep()
+				and ( creep:GetMagicResist() < 0.45 or nMP > 0.70 )
+				and not J.WillKillTarget( creep, nAttackDamage, DAMAGE_TYPE_PHYSICAL, nCastPoint )
+			then
+				if J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep, 'Q打野补刀'
+				end
+				if creep:GetHealth() > bestHP
+				then
+					bestHP = creep:GetHealth()
+					bestNeutral = creep
+				end
+			end
+		end
+		if bestNeutral ~= nil
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, 'Q打野'
+			return BOT_ACTION_DESIRE_HIGH, bestNeutral, 'Q打野'
 		end
 	end
 
@@ -449,9 +476,11 @@ function X.ConsiderW()
 		end
 	end
 
-	--对线期的使用
+	--对线期的使用 (核心/中单积极用震荡光弹压制)
+	local bCore = J.IsCore( bot )
 	if J.IsLaning( bot ) then
-		if #nInRangeEnemyHeroList >= 1 and nMP > 0.5 and (nSkillLV >= 2 or nLV <= 2) then
+		if #nInRangeEnemyHeroList >= 1
+		and ( ( bCore and nMP > 0.35 ) or ( nMP > 0.5 and ( nSkillLV >= 2 or nLV <= 2 ) ) ) then
 			local npcEnemy = nInRangeEnemyHeroList[1]
 			if J.IsValidHero(npcEnemy)
 			and J.CanCastOnNonMagicImmune(npcEnemy)

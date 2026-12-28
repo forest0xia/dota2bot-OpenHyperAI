@@ -75,48 +75,71 @@ sRoleItemsBuyList['pos_5'] = {
 }
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_tango",
-	"item_tango",
-	"item_double_branches",
-
-	"item_arcane_boots",
-	"item_magic_wand",
-	"item_glimmer_cape",--
-	"item_guardian_greaves",--
-	"item_force_staff",--
+	"item_crystal_maiden_outfit",
+	"item_hand_of_midas",
+	"item_kaya",
 	"item_aghanims_shard",
+	"item_kaya_and_sange",--
 	"item_ultimate_scepter",
 	"item_shivas_guard",--
 	"item_refresher",--
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
 	"item_octarine_core",--
-	"item_ultimate_scepter_2",
-	"item_moon_shard",
-}
-
-sRoleItemsBuyList['pos_2'] = {
-	"item_mage_outfit",
-	"item_shadow_amulet",
-	"item_kaya",
-	"item_glimmer_cape",--
-	"item_kaya_and_sange",--
-	"item_shivas_guard",--
-	"item_aghanims_shard",
 	"item_sheepstick",--
-	"item_refresher",--
-	"item_heart",--
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
 
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_bottle",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_kaya",
+	"item_aghanims_shard",
+	"item_kaya_and_sange",--
+	"item_ultimate_scepter",
+	"item_shivas_guard",--
+	"item_refresher",--
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_octarine_core",--
+	"item_sheepstick",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
+}
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_3'] = {
+	"item_crystal_maiden_outfit",
+	"item_aghanims_shard",
+	"item_shivas_guard",--
+	"item_ultimate_scepter",
+	"item_black_king_bar",--
+	"item_refresher",--
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_octarine_core",--
+	"item_sheepstick",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_heart",
-	"item_glimmer_cape",
+	"item_kaya_and_sange", "item_bottle",
+	"item_kaya_and_sange", "item_null_talisman",
+	"item_shivas_guard", "item_null_talisman",
+	"item_shivas_guard", "item_magic_wand",
+	"item_ultimate_scepter", "item_magic_wand",
+	"item_refresher", "item_hand_of_midas",
+	"item_travel_boots", "item_arcane_boots",
+	"item_travel_boots", "item_tranquil_boots",
+	"item_heart", "item_glimmer_cape",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -369,6 +392,8 @@ function X.ConsiderE()
 	local nCastPoint = abilityE:GetCastPoint()
 	local manaCost = abilityE:GetManaCost()
 	local nRadius = abilityE:GetSpecialValueInt( "aoe" )
+	local bCore = J.IsCore( bot )
+	local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
 
 	if J.IsInTeamFight( bot, 1200 )
 	then
@@ -389,6 +414,49 @@ function X.ConsiderE()
 			local enemies = J.GetNearbyHeroes(npcTarget, nRadius, false, BOT_MODE_NONE )
 			if #enemies >= 2 then
 				return BOT_ACTION_DESIRE_HIGH, npcTarget:GetExtrapolatedLocation( nCastPoint )
+			end
+		end
+	end
+
+	--清线 / 打野 (拥有魔晶或满级剧变且附近无敌方英雄时引导清兵清野; 信任 Desire 层 J.IsFarming 授权)
+	local bFarmingMode = J.IsFarming( bot )
+	if #hEnemyHeroList == 0
+		and ( J.HasAghanimsShard( bot ) or abilityE:GetLevel() >= 3 )
+		and nMP > 0.30
+	then
+		if bFarmingMode or ( bCore and ( J.IsPushing( bot ) or J.IsDefending( bot ) ) )
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			if nLaneCreeps ~= nil and #nLaneCreeps >= 3
+			then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( nLaneCreeps )
+			end
+
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+			local hValidNeutrals = {}
+			for _, creep in pairs( nNeutralCreeps )
+			do
+				if J.IsValid( creep )
+					and J.CanCastOnNonMagicImmune( creep )
+					and not creep:IsAncientCreep()
+				then
+					table.insert( hValidNeutrals, creep )
+				end
+			end
+			if #hValidNeutrals >= 2
+			then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( hValidNeutrals )
+			end
+		elseif J.IsLaning( bot )
+			and not bSupYieldLane
+			and bCore
+			and J.HasAghanimsShard( bot )
+			and nMP > 0.40
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			if nLaneCreeps ~= nil and #nLaneCreeps >= 4
+			then
+				return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits( nLaneCreeps )
 			end
 		end
 	end
@@ -479,6 +547,8 @@ function X.ConsiderQ()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local manaCost = abilityQ:GetManaCost()
 	local nRadius = abilityQ:GetSpecialValueInt( "search_aoe" )
+	local bCore = J.IsCore( bot )
+	local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
 
 
 	if J.IsInTeamFight( bot, 1000 )
@@ -515,6 +585,85 @@ function X.ConsiderQ()
 			if J.GetAroundTargetEnemyUnitCount( target, nRadius ) >= 3 then
 				return BOT_ACTION_DESIRE_HIGH, target
 			end
+		end
+	end
+
+	--对线期核心致命连接消耗与推线 (Pos 4/5 严禁在友方核心1200码内对兵线使用)
+	if J.IsLaning( bot )
+	then
+		if bCore and nMP > 0.38
+		then
+			local nEnemyHeroes = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
+			for _, enemyHero in pairs( nEnemyHeroes )
+			do
+				if J.IsValidHero( enemyHero )
+					and J.CanCastOnNonMagicImmune( enemyHero )
+					and J.CanCastOnTargetAdvanced( enemyHero )
+					and J.GetAroundTargetEnemyUnitCount( enemyHero, nRadius ) >= 3
+				then
+					return BOT_ACTION_DESIRE_HIGH, enemyHero
+				end
+			end
+		end
+
+		if not bSupYieldLane and bCore and nMP > 0.45
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			if nLaneCreeps ~= nil and #nLaneCreeps >= 4
+			then
+				for _, creep in pairs( nLaneCreeps )
+				do
+					if J.IsValid( creep )
+						and not creep:HasModifier( "modifier_fountain_glyph" )
+						and J.GetAroundTargetEnemyUnitCount( creep, nRadius ) >= 4
+					then
+						return BOT_ACTION_DESIRE_MODERATE, creep
+					end
+				end
+			end
+		end
+	end
+
+	--清线 / 打野 (信任 Desire 层: 进入 J.IsFarming 时 pos 1-5 均可使用致命连接清线清野)
+	local bFarmingMode = J.IsFarming( bot )
+	if ( bFarmingMode or ( bCore and ( J.IsPushing( bot ) or J.IsDefending( bot ) ) ) )
+		and nMP > 0.28
+	then
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+		if nLaneCreeps ~= nil and #nLaneCreeps >= 3
+		then
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and J.GetAroundTargetEnemyUnitCount( creep, nRadius ) >= 3
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep
+				end
+			end
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+		local bestNeutral = nil
+		local bestHP = 0
+		local nValidNeutrals = 0
+		for _, creep in pairs( nNeutralCreeps )
+		do
+			if J.IsValid( creep )
+				and J.CanCastOnNonMagicImmune( creep )
+				and not creep:IsAncientCreep()
+			then
+				nValidNeutrals = nValidNeutrals + 1
+				if creep:GetHealth() > bestHP
+				then
+					bestHP = creep:GetHealth()
+					bestNeutral = creep
+				end
+			end
+		end
+		if nValidNeutrals >= 2 and bestNeutral ~= nil
+		then
+			return BOT_ACTION_DESIRE_HIGH, bestNeutral
 		end
 	end
 

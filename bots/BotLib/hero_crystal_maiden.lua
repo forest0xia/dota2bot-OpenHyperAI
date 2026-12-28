@@ -16,10 +16,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-							 {1,2,3,2,2,6,2,1,1,1,6,3,3,3,6},
+							 {1,2,3,2,2,6,2,1,1,1,6,3,3,3,6},--pos4,5
+							 {1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos1,2,3
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = ( sRole == 'pos_4' or sRole == 'pos_5' ) and tAllAbilityBuildList[1] or tAllAbilityBuildList[2]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -55,24 +56,59 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_moon_shard",
 }
 
+sRoleItemsBuyList['pos_1'] = {
+	"item_crystal_maiden_outfit",
+	"item_kaya",
+	"item_blink",
+	"item_kaya_and_sange",
+	"item_black_king_bar",
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_shivas_guard",
+	"item_sheepstick",
+	"item_moon_shard",
+	"item_travel_boots_2",
+}
+
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_bottle",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_kaya",
+	"item_blink",
+	"item_kaya_and_sange",
+	"item_black_king_bar",
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_sheepstick",
+	"item_shivas_guard",
+	"item_moon_shard",
+	"item_travel_boots_2",
+}
+
 sRoleItemsBuyList['pos_3'] = {
-	"item_mage_outfit",
-	"item_glimmer_cape",
+	"item_crystal_maiden_outfit",
 	"item_blink",
 	"item_black_king_bar",
 	"item_aghanims_shard",
-	"item_cyclone",
-	"item_ancient_janggo",
-	"item_boots_of_bearing",
-	"item_sheepstick",
-	"item_wind_waker",
+	"item_shivas_guard",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
+	"item_travel_boots",
+	"item_cyclone",
+	"item_wind_waker",
+	"item_sheepstick",
 	"item_moon_shard",
+	"item_travel_boots_2",
 }
-
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -80,8 +116,20 @@ X['sSellList'] = {
 	"item_blink",
 	"item_null_talisman",
 
+	"item_kaya_and_sange",
+	"item_bottle",
+
 	"item_black_king_bar",
 	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_null_talisman",
+
+	"item_travel_boots",
+	"item_arcane_boots",
+
+	"item_travel_boots",
+	"item_tranquil_boots",
 }
 
 
@@ -265,6 +313,8 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( 'nova_damage' )
 	local nSkillLV = abilityQ:GetLevel()
+	local bCore = J.IsCore( bot )
+	local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
 
 	local nAllys =  J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE )
 
@@ -308,8 +358,8 @@ function X.ConsiderQ()
 		end
 	end
 
-	--对线期对两名以上敌人使用
-	if bot:GetActiveMode() == BOT_MODE_LANING
+	--对线期对两名以上敌人使用 / 核心对线压制与补刀
+	if J.IsLaning( bot )
 		and #nTowers <= 0
 		and nHP >= 0.4
 	then
@@ -317,6 +367,43 @@ function X.ConsiderQ()
 			and GetUnitToLocationDistance( bot, nCanHurtHeroLocationAoE.targetloc ) <= nCastRange + 50
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtHeroLocationAoE.targetloc
+		end
+
+		if bCore
+			and ( nMP > 0.35 or bot:GetMana() >= nManaCost + 90 )
+			and J.IsValidHero( nWeakestEnemyHeroInRange )
+			and J.CanCastOnNonMagicImmune( nWeakestEnemyHeroInRange )
+		then
+			local nTargetLocation = J.GetCastLocation( bot, nWeakestEnemyHeroInRange, nCastRange, nRadius )
+			if nTargetLocation ~= nil
+			then
+				return BOT_ACTION_DESIRE_HIGH, nTargetLocation
+			end
+		end
+
+		if not bSupYieldLane
+			and ( ( bCore and nMP > 0.28 ) or ( not bCore and nMP > 0.48 ) )
+		then
+			if nCanKillCreepsLocationAoE.count >= 2
+				and GetUnitToLocationDistance( bot, nCanKillCreepsLocationAoE.targetloc ) <= nCastRange + nRadius
+			then
+				return BOT_ACTION_DESIRE_HIGH, nCanKillCreepsLocationAoE.targetloc
+			end
+
+			for _, creep in pairs( nEnemysLaneCreeps1 )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+					and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+				then
+					local nTargetLocation = J.GetCastLocation( bot, creep, nCastRange, nRadius )
+					if nTargetLocation ~= nil
+					then
+						return BOT_ACTION_DESIRE_HIGH, nTargetLocation
+					end
+				end
+			end
 		end
 	end
 
@@ -452,9 +539,10 @@ function X.ConsiderQ()
 	end
 
 
-	--打钱
+	--打钱 (信任 Desire 层授权: 进入 J.IsFarming 时 pos 1-5 均可用技能高效清线清野)
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
+		and nSkillLV >= 2
+		and nMP > 0.25
 	then
 
 		if nCanKillCreepsLocationAoE.count >= 2
@@ -463,21 +551,47 @@ function X.ConsiderQ()
 			return BOT_ACTION_DESIRE_HIGH, nCanKillCreepsLocationAoE.targetloc
 		end
 
-		if nCanHurtCreepsLocationAoE.count >= 4
+		if nCanHurtCreepsLocationAoE.count >= 3
 			and J.IsValid( nEnemysWeakestLaneCreeps1 )
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtCreepsLocationAoE.targetloc
 		end
 
+		local nFarmNeutrals = bot:GetNearbyNeutralCreeps( nCastRange + nRadius )
+		local hValidNeutrals = {}
+		for _, creep in pairs( nFarmNeutrals )
+		do
+			if J.IsValid( creep )
+				and J.CanCastOnNonMagicImmune( creep )
+				and not creep:IsAncientCreep()
+			then
+				table.insert( hValidNeutrals, creep )
+			end
+		end
+		if #hValidNeutrals >= 2 or ( #hValidNeutrals == 1 and hValidNeutrals[1]:GetHealth() >= 350 )
+		then
+			local nNeutralLoc = J.GetCenterOfUnits( hValidNeutrals )
+			if GetUnitToLocationDistance( bot, nNeutralLoc ) <= nCastRange
+			then
+				return BOT_ACTION_DESIRE_HIGH, nNeutralLoc
+			else
+				local nTargetLocation = J.GetCastLocation( bot, hValidNeutrals[1], nCastRange, nRadius )
+				if nTargetLocation ~= nil
+				then
+					return BOT_ACTION_DESIRE_HIGH, nTargetLocation
+				end
+			end
+		end
+
 	end
 
 	--推进和防守
-	if #nAllys <= 2 and nSkillLV >= 3
+	if ( ( bCore and nMP > 0.35 ) or #nAllys <= 2 ) and nSkillLV >= 2
 		and ( J.IsPushing( bot ) or J.IsDefending( bot ) )
 	then
 
-		if nCanHurtCreepsLocationAoE.count >= 4
-			and  J.IsValid( nEnemysWeakestLaneCreeps1 )
+		if nCanHurtCreepsLocationAoE.count >= ( bCore and 3 or 4 )
+			and J.IsValid( nEnemysWeakestLaneCreeps1 )
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtCreepsLocationAoE.targetloc
 		end
@@ -575,6 +689,8 @@ function X.ConsiderW()
 	local nCastPoint = abilityW:GetCastPoint()
 	local nManaCost = abilityW:GetManaCost()
 	local nSkillLV = abilityW:GetLevel()
+	local bCore = J.IsCore( bot )
+	local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
 	local nDamage = abilityW:GetSpecialValueInt( 'damage_per_second' ) * abilityW:GetSpecialValueFloat( 'duration' )
 	if nDamage == 0 then nDamage = 100 + nSkillLV * 50 end
 
@@ -669,15 +785,33 @@ function X.ConsiderW()
 		end
 	end
 
-	--对线期消耗
-	if bot:GetActiveMode() == BOT_MODE_LANING and #nTowers == 0
+	--对线期消耗与核心补刀
+	if J.IsLaning( bot ) and #nTowers == 0
 	then
-		if( nMP > 0.5 or bot:GetMana()> nKeepMana )
+		if ( nMP > 0.5 or bot:GetMana() > nKeepMana or ( bCore and nMP > 0.35 ) )
 		then
 			if J.IsValid( nWeakestEnemyHeroInRange )
+				and J.CanCastOnNonMagicImmune( nWeakestEnemyHeroInRange )
+				and J.CanCastOnTargetAdvanced( nWeakestEnemyHeroInRange )
 				and not J.IsDisabled( nWeakestEnemyHeroInRange )
 			then
 				return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInRange
+			end
+		end
+
+		if not bSupYieldLane
+			and ( ( bCore and nMP > 0.30 ) or ( not bCore and nMP > 0.50 ) )
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 50, true )
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+					and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep
+				end
 			end
 		end
 
@@ -733,6 +867,32 @@ function X.ConsiderW()
 			then
 				return BOT_ACTION_DESIRE_HIGH, EnemyplayerCreep
 			end
+		end
+	end
+
+	--打钱时冰冻高血量非远古野怪 (信任 Desire 层: 进入 J.IsFarming 时 pos 1-5 均可清野)
+	if J.IsFarming( bot )
+		and nMP > 0.25
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 100 )
+		local bestNeutral = nil
+		local bestNeutralHP = 0
+		for _, creep in pairs( nNeutralCreeps )
+		do
+			if J.IsValid( creep )
+				and J.CanCastOnNonMagicImmune( creep )
+				and not creep:IsAncientCreep()
+				and not creep:HasModifier( 'modifier_crystal_maiden_frostbite' )
+				and creep:GetHealth() >= 300
+				and creep:GetHealth() > bestNeutralHP
+			then
+				bestNeutralHP = creep:GetHealth()
+				bestNeutral = creep
+			end
+		end
+		if bestNeutral ~= nil
+		then
+			return BOT_ACTION_DESIRE_HIGH, bestNeutral
 		end
 	end
 

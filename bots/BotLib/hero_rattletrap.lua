@@ -30,7 +30,7 @@ local tAllAbilityBuildList = {
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_4"
+if sRole ~= "pos_5"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
@@ -85,11 +85,57 @@ sRoleItemsBuyList['pos_5'] = {
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_4']
+sRoleItemsBuyList['pos_1'] = {
+    "item_tank_outfit",
+    "item_blade_mail",
+    "item_maelstrom",
+    "item_aghanims_shard",
+    "item_black_king_bar",
+    "item_mjollnir",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_shivas_guard",
+    "item_abyssal_blade",
+    "item_moon_shard",
+    "item_travel_boots_2",
+}
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_4']
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_quelling_blade",
+    "item_bottle",
+    "item_bracer",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_blade_mail",
+    "item_aghanims_shard",
+    "item_shivas_guard",
+    "item_black_king_bar",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_octarine_core",
+    "item_sheepstick",
+    "item_moon_shard",
+    "item_travel_boots_2",
+}
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_4']
+sRoleItemsBuyList['pos_3'] = {
+    "item_tank_outfit",
+    "item_blade_mail",
+    "item_aghanims_shard",
+    "item_shivas_guard",
+    "item_black_king_bar",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_heart",
+    "item_assault",
+    "item_moon_shard",
+    "item_travel_boots_2",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -99,6 +145,12 @@ X['sSellList'] = {
     "item_glimmer_cape", "item_magic_wand",
     "item_solar_crest", "item_magic_wand",
     "item_pipe", "item_magic_wand",
+    "item_blade_mail", "item_quelling_blade",
+    "item_shivas_guard", "item_bottle",
+    "item_shivas_guard", "item_bracer",
+    "item_black_king_bar", "item_bracer",
+    "item_black_king_bar", "item_magic_wand",
+    "item_travel_boots", "item_power_treads",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -274,10 +326,50 @@ function X.ConsiderBatteryAssault()
         end
 	end
 
+    local bCore = J.IsCore(bot)
+    local nMP = J.GetMP(bot)
+
+    if J.IsLaning(bot) and bCore and nMP > 0.35
+    then
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
+        for _, enemyHero in pairs(nInRangeEnemy)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
+    end
+
+    if J.IsFarming(bot) and nMP > 0.25
+    then
+        local nEnemyCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+        if nEnemyCreeps ~= nil and #nEnemyCreeps >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+        local nValidNeutrals = 0
+        for _, creep in pairs(nNeutralCreeps)
+        do
+            if J.IsValid(creep) and J.CanCastOnNonMagicImmune(creep)
+            then
+                nValidNeutrals = nValidNeutrals + 1
+            end
+        end
+        if nValidNeutrals >= 1
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
     if J.IsPushing(bot) or J.IsDefending(bot)
     then
         local nEnemyCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-        if nEnemyCreeps ~= nil and #nEnemyCreeps >= 3
+        if nEnemyCreeps ~= nil and #nEnemyCreeps >= (bCore and nMP > 0.35 and 2 or 3)
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -471,6 +563,77 @@ function X.ConsiderRocketFlare()
         end
 	end
 
+    local bCore = J.IsCore(bot)
+    local nMP = J.GetMP(bot)
+    local bSupYieldLane = J.IsLaning(bot) and not bCore and J.IsThereNonSelfCoreNearby(1200)
+
+    if J.IsLaning(bot)
+    then
+        if not bSupYieldLane
+        and ((bCore and nMP > 0.28) or (not bCore and nMP > 0.45))
+        then
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            local hKillableCreeps = {}
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                then
+                    local eta = nCastPoint + GetUnitToUnitDistance(bot, creep) / math.max(nSpeed, 1)
+                    if J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL, eta)
+                    then
+                        if J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                        end
+                        table.insert(hKillableCreeps, creep)
+                    end
+                end
+            end
+            if #hKillableCreeps >= 2
+            then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(hKillableCreeps)
+            end
+        end
+
+        if bCore and nMP > 0.40
+        then
+            for _, enemyHero in pairs(nEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                then
+                    local eta = nCastPoint + GetUnitToUnitDistance(bot, enemyHero) / math.max(nSpeed, 1)
+                    return BOT_ACTION_DESIRE_MODERATE, enemyHero:GetExtrapolatedLocation(eta)
+                end
+            end
+        end
+    end
+
+    if J.IsFarming(bot) and nMP > 0.25
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+        end
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        local hValidNeutrals = {}
+        for _, creep in pairs(nNeutralCreeps)
+        do
+            if J.IsValid(creep) and J.CanCastOnNonMagicImmune(creep)
+            then
+                table.insert(hValidNeutrals, creep)
+            end
+        end
+        if #hValidNeutrals >= 2 or (#hValidNeutrals == 1 and hValidNeutrals[1]:GetHealth() >= 250)
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(hValidNeutrals)
+        end
+    end
+
 	if J.IsPushing(bot) or J.IsDefending(bot)
 	then
 		local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
@@ -482,7 +645,7 @@ function X.ConsiderRocketFlare()
 		end
 
 		nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
-		if nLocationAoE.count >= 4 and nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 4
+		if nLocationAoE.count >= (bCore and 3 or 4) and nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= (bCore and 3 or 4)
 		then
 			return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nEnemyLanecreeps)
 		end

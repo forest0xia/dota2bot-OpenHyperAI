@@ -75,12 +75,13 @@ sRoleItemsBuyList['pos_3'] = {
     "item_aether_lens",
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_travel_boots",
     "item_octarine_core",
     "item_sheepstick",
-    "item_travel_boots_2",
     "item_cyclone",
     "item_wind_waker",
     "item_moon_shard",
+    "item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
@@ -96,6 +97,7 @@ X['sSellList'] = {
     "item_blink", "item_magic_wand",
     "item_ultimate_scepter", "item_magic_wand",
     "item_cyclone", "item_magic_wand",
+    "item_travel_boots", "item_arcane_boots",
     "item_travel_boots_2", "item_arcane_boots",
 }
 
@@ -429,10 +431,22 @@ end
 function X.ConsiderShadowPoisonRelease()
     if not J.CanCastAbility(ShadowPoisonRelease)
     then
-        return BOT_ACTION_DESIRE_NONE, 0
+        return BOT_ACTION_DESIRE_NONE
     end
 
     local multiplier = {1, 2, 4, 8, 16}
+    local nStackDamage = (ShadowPoison ~= nil and not ShadowPoison:IsNull() and ShadowPoison:GetSpecialValueFloat("stack_damage") or 0)
+    local nBonusDamage = (ShadowPoison ~= nil and not ShadowPoison:IsNull() and ShadowPoison:GetSpecialValueFloat("bonus_stack_damage") or 50)
+    if nBonusDamage <= 0 then nBonusDamage = 50 end
+
+    local function GetPoisonDamage(spCount)
+        if spCount <= 0 then return 0 end
+        if spCount <= 5 then
+            return nStackDamage * multiplier[spCount]
+        end
+        return nStackDamage * 16 + (spCount - 5) * nBonusDamage
+    end
+
     for _, enemyHero in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES))
 	do
 		if J.IsValidHero(enemyHero)
@@ -440,14 +454,58 @@ function X.ConsiderShadowPoisonRelease()
 		and not J.IsSuspiciousIllusion(enemyHero)
         then
             local spCount = J.GetModifierCount( enemyHero, "modifier_shadow_demon_shadow_poison" )
-            local nDamage = (ShadowPoison ~= nil and not ShadowPoison:IsNull() and ShadowPoison:GetSpecialValueFloat("stack_damage") or 0)
             if spCount >= 5
-            or (spCount >= 1 and spCount <= 4 and J.CanKillTarget( enemyHero, nDamage * multiplier[spCount], DAMAGE_TYPE_MAGICAL ))
+            or (spCount >= 1 and spCount <= 4 and J.CanKillTarget( enemyHero, GetPoisonDamage(spCount), DAMAGE_TYPE_MAGICAL ))
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
         end
 	end
+
+    -- Detonate lethal Shadow Poison stacks on lane waves and neutral camps
+    local bCore = J.IsCore(bot)
+    local bSupYieldLane = J.IsLaning(bot) and not bCore and J.IsThereNonSelfCoreNearby(1200)
+
+    if not bSupYieldLane then
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
+        local nKillableLane = 0
+        for _, creep in pairs(nLaneCreeps) do
+            if J.IsValid(creep) and not creep:HasModifier('modifier_fountain_glyph') then
+                local spCount = J.GetModifierCount(creep, "modifier_shadow_demon_shadow_poison")
+                if spCount >= 5 then
+                    return BOT_ACTION_DESIRE_HIGH
+                elseif spCount >= 1 and J.CanKillTarget(creep, GetPoisonDamage(spCount), DAMAGE_TYPE_MAGICAL) then
+                    nKillableLane = nKillableLane + 1
+                    if spCount >= 3 and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep)) then
+                        return BOT_ACTION_DESIRE_HIGH
+                    end
+                end
+            end
+        end
+        if nKillableLane >= 2 then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
+    local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1600)
+    local nKillableNeutral = 0
+    for _, creep in pairs(nNeutralCreeps) do
+        if J.IsValid(creep) then
+            local spCount = J.GetModifierCount(creep, "modifier_shadow_demon_shadow_poison")
+            if spCount >= 5 then
+                return BOT_ACTION_DESIRE_HIGH
+            elseif spCount >= 1 and J.CanKillTarget(creep, GetPoisonDamage(spCount), DAMAGE_TYPE_MAGICAL) then
+                nKillableNeutral = nKillableNeutral + 1
+                if spCount >= 3 and creep:GetMaxHealth() >= 700 then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+    end
+    if nKillableNeutral >= 2 then
+        return BOT_ACTION_DESIRE_HIGH
+    end
+
     return BOT_ACTION_DESIRE_NONE
 end
 
@@ -462,6 +520,9 @@ function X.ConsiderShadowPoison()
     local nSpeed = ShadowPoison:GetSpecialValueInt('speed')
     local nDuration = ShadowPoison:GetDuration()
     local botTarget = J.GetProperTarget(bot)
+    local bCore = J.IsCore(bot)
+    local nMP = J.GetMP(bot)
+    local bSupYieldLane = J.IsLaning(bot) and not bCore and J.IsThereNonSelfCoreNearby(1200)
 
 	if J.IsGoingOnSomeone(bot)
 	then
@@ -483,11 +544,36 @@ function X.ConsiderShadowPoison()
 		end
 	end
 
-	if J.IsDefending(bot)
+	if J.IsFarming(bot)
+    and J.GetManaAfter(ShadowPoison:GetManaCost()) > 0.22
+	then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        local hValidNeutrals = {}
+        for _, creep in pairs(nNeutralCreeps)
+        do
+            if J.IsValid(creep) and J.CanCastOnNonMagicImmune(creep)
+            then
+                table.insert(hValidNeutrals, creep)
+            end
+        end
+        if #hValidNeutrals >= 1
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(hValidNeutrals)
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+        end
+	end
+
+	if J.IsDefending(bot) or J.IsPushing(bot)
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= (bCore and 2 or 3)
+        and (bCore or J.GetManaAfter(ShadowPoison:GetManaCost()) > 0.35)
         then
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
         end
@@ -503,7 +589,7 @@ function X.ConsiderShadowPoison()
         and not strongestTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not strongestTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not strongestTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-        and J.GetMP(bot) > 0.65
+        and nMP > (bCore and 0.35 or 0.65)
 		then
             if J.IsInRange(bot, strongestTarget, (nCastRange / 2) - 150)
             then
@@ -514,11 +600,11 @@ function X.ConsiderShadowPoison()
             end
 		end
 
-        if not J.IsInLaningPhase()
+        if not bSupYieldLane
+        and ((bCore and nMP > 0.32) or (not bCore and not J.IsInLaningPhase() and nMP > 0.45))
         then
-            local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-            if #nInRangeAlly <= 1 and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= (bCore and 2 or 3)
             then
                 return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
             end

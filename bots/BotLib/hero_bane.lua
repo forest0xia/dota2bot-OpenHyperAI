@@ -34,50 +34,56 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_mage_outfit",
-	"item_aether_lens",
-	"item_glimmer_cape",
+	"item_crystal_maiden_outfit",
+	"item_hand_of_midas",
+	"item_kaya",
 	"item_blink",
+	"item_kaya_and_sange",
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
 	"item_black_king_bar",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
 	"item_shivas_guard",
-	"item_moon_shard",
 	"item_sheepstick",
+	"item_moon_shard",
 	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_2'] = {
-	"item_mage_outfit",
-	"item_aether_lens",
-	"item_glimmer_cape",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_bottle",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_kaya",
 	"item_blink",
+	"item_kaya_and_sange",
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
 	"item_black_king_bar",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
-	"item_shivas_guard",
-	"item_moon_shard",
+	"item_octarine_core",
 	"item_sheepstick",
+	"item_moon_shard",
 	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_mage_outfit",
-	"item_aether_lens",
-	"item_glimmer_cape",
+	"item_crystal_maiden_outfit",
 	"item_blink",
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
 	"item_black_king_bar",
+	"item_shivas_guard",
+	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
-	"item_shivas_guard",
-	"item_moon_shard",
+	"item_octarine_core",
 	"item_sheepstick",
+	"item_moon_shard",
 	"item_travel_boots_2",
 }
 
@@ -125,8 +131,12 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_blink", "item_magic_wand",
+	"item_kaya_and_sange", "item_bottle",
+	"item_kaya_and_sange", "item_null_talisman",
+	"item_black_king_bar", "item_null_talisman",
 	"item_ultimate_scepter", "item_null_talisman",
 	"item_shivas_guard", "item_aether_lens",
+	"item_shivas_guard", "item_hand_of_midas",
 	"item_travel_boots", "item_arcane_boots",
 	"item_travel_boots", "item_tranquil_boots",
 }
@@ -435,9 +445,8 @@ function X.ConsiderW()
 	local sCastMotive = nil
 
 	local nLostHealth = bot:GetMaxHealth() - bot:GetHealth()
-
-
-	--对线时回血并补刀远程兵
+	local bCore = J.IsCore( bot )
+	local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
 
 
 	--击杀敌人
@@ -458,8 +467,47 @@ function X.ConsiderW()
 	end
 
 
+	--对线时补刀远程/攻城兵与核心消耗换血 (Pos 4/5 严禁在友方核心1200码内抢兵)
+	if J.IsLaning( bot )
+	then
+		if not bSupYieldLane
+			and ( ( bCore and bot:GetMana() >= nManaCost + 60 ) or ( not bCore and nMP > 0.45 ) )
+		then
+			local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 100, true )
+			for _, creep in pairs( laneCreepList )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and ( J.IsKeyWordUnit( "ranged", creep ) or J.IsKeyWordUnit( "siege", creep ) )
+					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+				then
+					hCastTarget = creep
+					sCastMotive = 'W-对线补远程兵'
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+			end
+		end
+
+		if bCore
+			and ( nMP > 0.40 or nLostHealth >= nDamage * 0.55 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+				then
+					hCastTarget = npcEnemy
+					sCastMotive = 'W-核心对线消耗'..J.Chat.GetNormName( npcEnemy )
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy, sCastMotive
+				end
+			end
+		end
+	end
+
+
 	--7级以下如果不能给自己恢复对应的生命值则先不用
-	if nLV <= 7 and nMP < 0.72
+	if not bCore and nLV <= 7 and nMP < 0.72
 		and nLostHealth < nDamage * 0.8
 	then return BOT_ACTION_DESIRE_NONE end
 
@@ -567,39 +615,66 @@ function X.ConsiderW()
 	end
 
 
-	--发育时对野怪输出
+	--发育时对野怪输出 (信任 Desire 层: 进入 J.IsFarming 时 pos 1-5 均可使用蚀脑清野)
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
-		and J.IsAllowedToSpam( bot, nManaCost )
+		and nSkillLV >= 2
+		and nMP > 0.25
+		and J.IsAllowedToSpam( bot, nManaCost * 0.5 )
 	then
-		local targetCreep = botTarget
-
-		if J.IsValid( targetCreep )
-			and J.IsInRange( bot, targetCreep, nCastRange + 100 )
-			and targetCreep:GetTeam() == TEAM_NEUTRAL
-			and not J.IsRoshan( targetCreep )
-			and ( targetCreep:GetMagicResist() < 0.3 or nMP > 0.8 )
-			and not J.CanKillTarget( targetCreep, bot:GetAttackDamage() * 2, DAMAGE_TYPE_PHYSICAL )
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 100 )
+		local bestNeutral = nil
+		local bestNeutralHP = 0
+		for _, creep in pairs( nNeutralCreeps )
+		do
+			if J.IsValid( creep )
+				and not J.IsRoshan( creep )
+				and J.CanCastOnMagicImmune( creep )
+				and ( J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+					or ( creep:GetHealth() > bestNeutralHP and not J.CanKillTarget( creep, bot:GetAttackDamage() * 1.5, DAMAGE_TYPE_PHYSICAL ) ) )
+			then
+				if J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+				then
+					hCastTarget = creep
+					sCastMotive = 'W-打野补刀'
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+				bestNeutralHP = creep:GetHealth()
+				bestNeutral = creep
+			end
+		end
+		if bestNeutral ~= nil
 		then
-			hCastTarget = targetCreep
+			hCastTarget = bestNeutral
 			sCastMotive = 'W-打野'
 			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 		end
 	end
 
 
-	--推进时对小兵用
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+	--推进 / 清线时对小兵用 (拥有魔晶时蚀脑为范围伤害, 直接清线)
+	local bFarmingMode = J.IsFarming( bot )
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or bFarmingMode )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.32 )
-		and nSkillLV >= 3 and DotaTime() > 8 * 60
-		and #hAllyList <= 2 and #hEnemyList == 0
+		and ( ( ( bCore or bFarmingMode ) and nSkillLV >= 2 and nMP > 0.28 )
+			or ( nSkillLV >= 3 and DotaTime() > 8 * 60 and #hAllyList <= 2 and #hEnemyList == 0 ) )
 	then
-		local laneCreepList = bot:GetNearbyLaneCreeps( 1200, true )
-		local keyWord = "ranged"
+		local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 150, true )
+		if J.HasAghanimsShard( bot ) and #laneCreepList >= 2
+		then
+			for _, creep in pairs( laneCreepList )
+			do
+				if J.IsValid( creep ) and not creep:HasModifier( "modifier_fountain_glyph" )
+				then
+					hCastTarget = creep
+					sCastMotive = 'W-魔晶清线'
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+			end
+		end
 		for _, creep in pairs( laneCreepList )
 		do
 			if J.IsValid( creep )
-				and ( J.IsKeyWordUnit( keyWord, creep ) or nMP > 0.6 )
+				and ( J.IsKeyWordUnit( "ranged", creep ) or J.IsKeyWordUnit( "siege", creep ) or nMP > 0.55 )
 				and not creep:HasModifier( "modifier_fountain_glyph" )
 				and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
 				and not J.CanKillTarget( creep, bot:GetAttackDamage() * 1.38, DAMAGE_TYPE_PHYSICAL )

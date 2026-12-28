@@ -281,15 +281,31 @@ function X.ConsiderIlluminate()
 	end
 
     if J.IsFarming(bot) and nManaAfter > 0.25 then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(math.min(nTravelDist, 1200))
+        local hValidNeutrals = {}
+        for _, creep in pairs(nNeutralCreeps) do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and J.CanCastOnNonMagicImmune(creep)
+            then
+                table.insert(hValidNeutrals, creep)
+            end
+        end
+        if #hValidNeutrals >= 2 or (#hValidNeutrals == 1 and hValidNeutrals[1]:GetHealth() >= 350) then
+            bot.illuminate_status = {'farm', hValidNeutrals}
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(hValidNeutrals)
+        end
+
         local nEnemyCreeps = bot:GetNearbyCreeps(800, true)
-        if #nEnemyCreeps >= 3
+        if #nEnemyCreeps >= 2
         and J.IsValid(nEnemyCreeps[1])
         and J.CanBeAttacked(nEnemyCreeps[1])
         and not J.IsRunning(nEnemyCreeps[1])
         then
             local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
-            if nLocationAoE.count >= 3 or (nLocationAoE.count >= 2 and nEnemyCreeps[1]:IsAncientCreep())
+            if nLocationAoE.count >= 2
             then
+                bot.illuminate_status = {'farm', nEnemyCreeps}
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
         end
@@ -305,13 +321,14 @@ function X.ConsiderIlluminate()
         then
             local nLocationAoE = bot:FindAoELocation(true, false, nEnemyLaneCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
             if nLocationAoE.count >= 3 then
+                bot.illuminate_status = {'farm', nEnemyLaneCreeps}
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
         end
     end
 
     if  J.IsLaning(bot)
-    and (J.IsCore(bot) or not J.IsCore(bot) and not J.IsThereCoreNearby(1200))
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
     and nManaAfter > 0.28
 	then
         local hCreepList = {}
@@ -341,6 +358,7 @@ function X.ConsiderIlluminate()
 		end
 
         if #hCreepList >= 2 then
+            bot.illuminate_status = {'farm', hCreepList}
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(hCreepList)
         end
 	end
@@ -384,6 +402,27 @@ function X.ConsiderIlluminateEnd()
             end
         elseif bot.illuminate_status[1] == 'laning' then
             if J.IsValid(bot.illuminate_status[2]) and J.CanKillTarget(bot.illuminate_status[2], nDamage, DAMAGE_TYPE_MAGICAL) then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        elseif bot.illuminate_status[1] == 'farm' and type(bot.illuminate_status[2]) == 'table' then
+            local aliveCount = 0
+            local killableCount = 0
+            local hasKillableRanged = false
+            for _, creep in pairs(bot.illuminate_status[2]) do
+                if J.IsValid(creep) then
+                    aliveCount = aliveCount + 1
+                    if J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL) then
+                        killableCount = killableCount + 1
+                        if J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) then
+                            hasKillableRanged = true
+                        end
+                    end
+                end
+            end
+            if aliveCount == 0
+            or killableCount >= aliveCount
+            or (DotaTime() - IlluminateCastedTime >= 0.8 and (killableCount >= 3 or (hasKillableRanged and killableCount >= 2)))
+            then
                 return BOT_ACTION_DESIRE_HIGH
             end
         end
