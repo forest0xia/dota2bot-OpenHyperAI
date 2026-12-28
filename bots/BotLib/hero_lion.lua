@@ -24,10 +24,12 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,3,6,1,1,3,3,6,2,2,2,6},
+						{1,3,1,2,3,6,1,1,3,3,6,2,2,2,6},--pos4,5
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = tAllAbilityBuildList[2]
+if sRole == 'pos_4' or sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[1] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -286,9 +288,29 @@ end
 function X.ConsiderStopDrain()
 
 	if X.IsAbilityEChanneling()
-		and J.IsRetreating( bot )
 	then
-		return BOT_ACTION_DESIRE_HIGH
+		if J.IsRetreating( bot )
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+
+		-- Release creep Mana Drain early once mana is full or when threatened by an enemy hero
+		local bDrainingCreep = false
+		local nEnemyCreepList = bot:GetNearbyCreeps( 1200, true )
+		for _, nCreep in pairs( nEnemyCreepList )
+		do
+			if J.IsValid( nCreep ) and nCreep:HasModifier( "modifier_lion_mana_drain" )
+			then
+				bDrainingCreep = true
+				break
+			end
+		end
+
+		if bDrainingCreep
+			and ( bot:GetMana() >= bot:GetMaxMana() * 0.95 or bot:WasRecentlyDamagedByAnyHero( 1.0 ) )
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
 	end
 
 	return BOT_ACTION_DESIRE_NONE
@@ -338,6 +360,7 @@ function X.ConsiderQ()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 	local nInBonusEnemyList = J.GetNearbyHeroes(bot, math.min( nCastRange + 200, 1600 ), true, BOT_MODE_NONE )
+	local bCore = J.IsCore( bot )
 
 	local nTargetLocation = nil
 
@@ -409,13 +432,56 @@ function X.ConsiderQ()
 	end
 
 
-	--Farm
+	--对线消耗与补刀
+	if J.IsLaning( bot )
+	then
+		if ( bCore and nMP > 0.38 ) or ( not bCore and nMP > 0.55 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetLocation(), 'Q-对线消耗:'..J.Chat.GetNormName( npcEnemy )
+				end
+			end
+		end
+
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+			and ( ( bCore and bot:GetMana() >= nManaCost + 70 ) or ( not bCore and nMP > 0.45 ) )
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+					and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep:GetLocation(), "Q-对线补远程兵"
+				end
+			end
+
+			if bCore and nMP > 0.35
+			then
+				local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 40, 0, nDamage )
+				if locationAoE.count >= 2
+				then
+					return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc, "Q-对线核心AOE:"..locationAoE.count
+				end
+			end
+		end
+	end
+
+
+	--Farm (trust Desire layer: pos 1-5 clear uncontested waves & camps fast)
 	if J.IsFarming( bot )
-		and nSkillLV >= 2
-		and J.GetManaAfter( nManaCost ) > 0.3
+		and J.GetManaAfter( nManaCost ) > 0.25
 	then
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
-		if #nNeutralCreeps >= 3
+		if #nNeutralCreeps >= 2
 		then
 			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 50, 0, 0 )
 			if locationAoE.count >= 2
@@ -425,10 +491,10 @@ function X.ConsiderQ()
 			end
 		end
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
-		if #nLaneCreeps >= 3
+		if #nLaneCreeps >= 2
 		then
 			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 50, 0, 0 )
-			if locationAoE.count >= 3
+			if locationAoE.count >= 2
 			then
 				nTargetLocation = locationAoE.targetloc
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q-Farm:"..locationAoE.count
@@ -713,18 +779,21 @@ function X.ConsiderE()
 
 	local nEnemyTowers = bot:GetNearbyTowers( 1000, true )
 
-	--缺蓝的时候抽蓝
+	--缺蓝的时候抽蓝 (including proactive farming/laning mana sustain)
 	if #hEnemyList == 0 and #nEnemyTowers == 0
 		and not J.IsRetreating( bot )
 		and not bot:WasRecentlyDamagedByAnyHero( 2.0 )
 		and ( nLostMana > nManaDrain + bot:GetManaRegen() * nDuration + 50
-				or nLostMana > 500 )
+				or nLostMana > 500
+				or ( ( J.IsFarming( bot ) or J.IsLaning( bot ) ) and nMP < 0.70 ) )
 	then
-		local nEnemyCreepList = bot:GetNearbyCreeps( 1600, true )
+		local nSearchRange = ( J.IsFarming( bot ) or J.IsLaning( bot ) ) and nCastRange or 1600
+		local nEnemyCreepList = bot:GetNearbyCreeps( nSearchRange, true )
 		for _, nCreep in pairs( nEnemyCreepList )
 		do
 			if J.IsValid( nCreep )
-				and ( nCreep:GetMana() > nManaDrain * 0.8 or nCreep:GetMana() > 349 )
+				and ( nCreep:GetMana() > nManaDrain * 0.8 or nCreep:GetMana() > 349
+					or ( ( J.IsFarming( bot ) or J.IsLaning( bot ) ) and nCreep:GetMana() >= 150 ) )
 				and J.CanCastOnNonMagicImmune( nCreep )
 			then
 				return BOT_ACTION_DESIRE_HIGH, nCreep, 'E-补篮'

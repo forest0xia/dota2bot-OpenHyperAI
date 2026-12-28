@@ -295,7 +295,8 @@ function X.ConsiderQ()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( 'application_damage' ) + abilityQ:GetSpecialValueInt( 'duration' ) * abilityQ:GetSpecialValueInt( 'damage' )
-	local nSkillLV = abilityQ:GetLevel()							 
+	local nSkillLV = abilityQ:GetLevel()
+	local bCore = J.IsCore( bot )
 
 	local nEnemysHeroesInRange = bot:GetNearbyHeroes( nCastRange + nRadius, true, BOT_MODE_NONE )
 	local nEnemysHeroesInBonus = bot:GetNearbyHeroes( nCastRange + nRadius + 80, true, BOT_MODE_NONE )
@@ -338,13 +339,32 @@ function X.ConsiderQ()
 	end
 
 
-	if bot:GetActiveMode() == BOT_MODE_LANING
+	if J.IsLaning( bot )
 		and nHP >= 0.4
 	then
 		if nCanHurtHeroLocationAoE.count >= 2
 			and J.IsValidHero( nWeakestEnemyHeroInBonus )
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtHeroLocationAoE.targetloc
+		end
+
+		if ( ( bCore and nMP > 0.38 ) or ( not bCore and nMP > 0.55 ) )
+			and J.IsValidHero( nWeakestEnemyHeroInRange )
+			and J.CanCastOnNonMagicImmune( nWeakestEnemyHeroInRange )
+		then
+			local nTargetLocation = J.GetCastLocation( bot, nWeakestEnemyHeroInRange, nCastRange, nRadius )
+			if nTargetLocation ~= nil
+			then
+				return BOT_ACTION_DESIRE_MODERATE, nTargetLocation
+			end
+		end
+
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+			and bCore and nMP > 0.35
+			and nCanKillCreepsLocationAoE.count >= 2
+		then
+			return BOT_ACTION_DESIRE_HIGH, nCanKillCreepsLocationAoE.targetloc
 		end
 	end
 
@@ -475,20 +495,29 @@ function X.ConsiderQ()
 	end
 
 
-	if bot:GetActiveMode() == BOT_MODE_FARM
-		and nSkillLV >= 3
+	if J.IsFarming( bot )
+		and nMP > 0.28
+		and J.IsAllowedToSpam( bot, nManaCost * 0.4 )
 	then
 
-		if nCanKillCreepsLocationAoE.count >= 3
+		if nCanKillCreepsLocationAoE.count >= 2
 			and nEnemysWeakestLaneCreepsInRange ~= nil
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanKillCreepsLocationAoE.targetloc
 		end
 
-		if nCanHurtCreepsLocationAoE.count >= 5
+		if nCanHurtCreepsLocationAoE.count >= 3
 			and nEnemysWeakestLaneCreepsInRange ~= nil
 		then
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtCreepsLocationAoE.targetloc
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+			and J.IsValid( nNeutralCreeps[1] )
+			and not J.IsRoshan( nNeutralCreeps[1] )
+		then
+			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( nNeutralCreeps )
 		end
 
 	end
@@ -576,6 +605,7 @@ function X.ConsiderW()
 	local nAllyLaneCreeps = bot:GetNearbyLaneCreeps( 350, false )
 
 	local npcTarget = J.GetProperTarget( bot )
+	local bCore = J.IsCore( bot )
 
 	if( bot:GetActiveMode() ~= BOT_MODE_RETREAT or bot:GetActiveModeDesire() < 0.6 )
 	then
@@ -614,11 +644,11 @@ function X.ConsiderW()
 	end
 
 
-	if ( bot:GetActiveMode() == BOT_MODE_LANING and #nTowers == 0 )
+	if ( J.IsLaning( bot ) and #nTowers == 0 )
 	then
 		if J.IsValid( nEnemysWeakestHero )
 		then
-			if nHP >= 0.62
+			if ( ( bCore and nHP >= 0.50 and nMP > 0.30 ) or nHP >= 0.62 )
 				and #nEnemysLaneCreepsInBonus <= 6
 				and #nAllyLaneCreeps >= 2
 				and not bot:WasRecentlyDamagedByCreep( 1.5 )
@@ -657,7 +687,9 @@ function X.ConsiderW()
 		and  J.GetTeamFightAlliesCount( bot ) <= 2
 	then
 
-		if J.IsValid( nEnemysWeakestLaneCreepsInRange )
+		local bSupYieldLane = J.IsLaning( bot ) and not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+			and J.IsValid( nEnemysWeakestLaneCreepsInRange )
 			and not J.IsOtherAllysTarget( nEnemysWeakestLaneCreepsInRange )
 		then
 			local nCreep = nEnemysWeakestLaneCreepsInRange
@@ -700,10 +732,27 @@ function X.ConsiderW()
 		end
 
 
+		-- Active farming Glaives (trust Desire layer in J.IsFarming(bot) for pos 1-5)
+		if J.IsFarming( bot )
+			and nMP > 0.25
+			and #hEnemyHeroList == 0
+		then
+			local nFarmNeutrals = bot:GetNearbyNeutralCreeps( nAttackRange + 100 )
+			if J.IsValid( nFarmNeutrals[1] ) and not J.IsRoshan( nFarmNeutrals[1] )
+			then
+				return BOT_ACTION_DESIRE_HIGH, nFarmNeutrals[1]
+			end
+
+			local nFarmLane = bot:GetNearbyLaneCreeps( nAttackRange + 100, true )
+			if J.IsValid( nFarmLane[1] ) and not nFarmLane[1]:HasModifier( "modifier_fountain_glyph" )
+			then
+				return BOT_ACTION_DESIRE_HIGH, nFarmLane[1]
+			end
+		end
+
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( 1600 )
 		local botMode = bot:GetActiveMode()
 		if botMode ~= BOT_MODE_LANING
-			and botMode ~= BOT_MODE_FARM
 			and botMode ~= BOT_MODE_RUNE
 			and botMode ~= BOT_MODE_ASSEMBLE
 			and botMode ~= BOT_MODE_SECRET_SHOP
@@ -712,7 +761,7 @@ function X.ConsiderW()
 			and GetRoshanDesire() < BOT_MODE_DESIRE_HIGH
 			and not bot:WasRecentlyDamagedByAnyHero( 2.0 )
 			and #hEnemyHeroList == 0
-			and nAttackDamage > 140
+			and ( bCore or nAttackDamage > 140 )
 			and J.IsValid( nNeutralCreeps[1] )
 			and not J.IsRoshan( nNeutralCreeps[1] )
 			and ( not nNeutralCreeps[1]:IsAncientCreep() or nAttackDamage > 180 )

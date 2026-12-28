@@ -288,6 +288,7 @@ function X.ConsiderIcarusDive()
 	local nDamage = IcarusDive:GetSpecialValueInt('damage_per_second') * IcarusDive:GetSpecialValueFloat('burn_duration')
     local nHealth = (bot:GetHealth() - nHealthCost) / bot:GetMaxHealth()
     local botTarget = J.GetProperTarget(bot)
+    local bCore = J.IsCore(bot)
 
     local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
@@ -372,6 +373,48 @@ function X.ConsiderIcarusDive()
         end
     end
 
+    if J.IsLaning(bot)
+    and bCore
+    and nHealth > 0.65
+    and #tEnemyHeroes <= 2
+    and #(bot:GetNearbyTowers(900, true) or {}) == 0
+    then
+        for _, enemyHero in pairs(tEnemyHeroes) do
+            if J.IsValidHero(enemyHero)
+            and J.IsInRange(bot, enemyHero, nDiveLength * 0.75)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_phoenix_icarus_dive_burn')
+            then
+                -- Leave stop flags false so Phoenix completes the safe full-arc return
+                return BOT_ACTION_DESIRE_MODERATE, enemyHero:GetLocation()
+            end
+        end
+    end
+
+    if J.IsFarming(bot)
+    and nHealth > 0.55
+    and #tEnemyHeroes == 0
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(math.min(nDiveLength * 0.8, 1600))
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        and J.IsValid(nNeutralCreeps[1])
+        and not J.IsRoshan(nNeutralCreeps[1])
+        and not J.DoesSomeoneHaveModifier(nNeutralCreeps, 'modifier_phoenix_icarus_dive_burn')
+        then
+            return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nNeutralCreeps)
+        end
+
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nDiveLength * 0.8, 1600), true)
+        if nLaneCreeps ~= nil and #nLaneCreeps >= 3
+        and J.IsValid(nLaneCreeps[1])
+        and not nLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+        and not J.DoesSomeoneHaveModifier(nLaneCreeps, 'modifier_phoenix_icarus_dive_burn')
+        then
+            return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nLaneCreeps)
+        end
+    end
+
     return BOT_ACTION_DESIRE_NONE
 end
 
@@ -417,6 +460,7 @@ function X.ConsiderFireSpirits()
     local nSpeed = FireSpirits:GetSpecialValueInt('spirit_speed')
     local nHealth = (bot:GetHealth() - nHealthCost) / bot:GetMaxHealth()
     local botTarget = J.GetProperTarget(bot)
+    local bCore = J.IsCore(bot)
 
     local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
@@ -476,8 +520,45 @@ function X.ConsiderFireSpirits()
 
     local tEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
 
+    if J.IsLaning(bot)
+    and nHealth > 0.45
+    then
+        -- Lane harass: Fire Spirits attack-speed slow + burn wins trades
+        if (bCore and J.GetMP(bot) > 0.35) or (not bCore and J.GetMP(bot) > 0.50)
+        then
+            for _, enemy in pairs(tEnemyHeroes) do
+                if J.IsValidHero(enemy)
+                and J.IsInRange(bot, enemy, nCastRange)
+                and J.CanCastOnNonMagicImmune(enemy)
+                and not J.IsSuspiciousIllusion(enemy)
+                and not enemy:HasModifier('modifier_phoenix_fire_spirit_burn')
+                then
+                    return BOT_ACTION_DESIRE_MODERATE
+                end
+            end
+        end
+
+        -- Lane CS: secure ranged/siege or multi-creep; pos 4/5 yield near allied core
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane
+        and ((bCore and J.GetMP(bot) > 0.30) or (not bCore and J.GetMP(bot) > 0.45))
+        and not J.DoesSomeoneHaveModifier(tEnemyLaneCreeps, 'modifier_phoenix_fire_spirit_burn')
+        then
+            for _, creep in pairs(tEnemyLaneCreeps) do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+    end
+
     if (J.IsPushing(bot) or J.IsDefending(bot))
-    and not J.IsThereNonSelfCoreNearby(1200)
+    and (bCore or not J.IsThereNonSelfCoreNearby(1200))
     then
         if #tEnemyLaneCreeps >= 4
         and J.CanBeAttacked(tEnemyLaneCreeps[1])
@@ -491,7 +572,7 @@ function X.ConsiderFireSpirits()
         end
     end
 
-    if J.IsFarming(bot) and J.GetMP(bot) > 0.35 and nHealth > 0.4
+    if J.IsFarming(bot) and J.GetMP(bot) > 0.30 and nHealth > 0.4
     then
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(math.min(nCastRange, 1600))
         if ((#nNeutralCreeps >= 2)
@@ -503,7 +584,7 @@ function X.ConsiderFireSpirits()
 
         if #tEnemyLaneCreeps >= 3
         and not J.DoesSomeoneHaveModifier(tEnemyLaneCreeps, 'modifier_phoenix_fire_spirit_burn')
-        and not J.IsThereNonSelfCoreNearby(1200)
+        and (bCore or not J.IsThereNonSelfCoreNearby(1200))
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -575,6 +656,7 @@ function X.ConsiderFireSpiritsLaunch()
     local nDuration = (FireSpirits ~= nil and not FireSpirits:IsNull() and FireSpirits:GetSpecialValueFloat('duration') or 0)
 	local nDamage = (FireSpirits ~= nil and not FireSpirits:IsNull() and FireSpirits:GetSpecialValueInt('damage_per_second') or 0) * nDuration
     local botTarget = J.GetProperTarget(bot)
+    local bCore = J.IsCore(bot)
 
     local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
@@ -661,8 +743,47 @@ function X.ConsiderFireSpiritsLaunch()
     local tEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
     local vCenterLaneCreeps = J.GetCenterOfUnits(tEnemyLaneCreeps)
 
+    if J.IsLaning(bot)
+    then
+        for _, enemy in pairs(tEnemyHeroes) do
+            if J.IsValidHero(enemy)
+            and J.IsInRange(bot, enemy, nCastRange)
+            and J.CanCastOnNonMagicImmune(enemy)
+            and not J.IsSuspiciousIllusion(enemy)
+            and not enemy:HasModifier('modifier_phoenix_fire_spirit_burn')
+            then
+                local eta = GetUnitToUnitDistance(bot, enemy) / math.max(nSpeed, 1)
+                if DotaTime() > FireSpiritsLaunchTime + eta + 0.25
+                and eta > X.GetModifierTime(enemy, 'modifier_phoenix_fire_spirit_burn')
+                then
+                    return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemy, eta)
+                end
+            end
+        end
+
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane
+        then
+            for _, creep in pairs(tEnemyLaneCreeps) do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+                then
+                    local eta = GetUnitToUnitDistance(bot, creep) / math.max(nSpeed, 1)
+                    if DotaTime() > FireSpiritsLaunchTime + eta + 0.25
+                    and eta > X.GetModifierTime(creep, 'modifier_phoenix_fire_spirit_burn')
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                    end
+                end
+            end
+        end
+    end
+
     if (J.IsPushing(bot) or J.IsDefending(bot))
-    and not J.IsThereNonSelfCoreNearby(1200)
+    and (bCore or not J.IsThereNonSelfCoreNearby(1200))
     then
         if #tEnemyLaneCreeps >= 4
         and J.CanBeAttacked(tEnemyLaneCreeps[1])
@@ -696,7 +817,7 @@ function X.ConsiderFireSpiritsLaunch()
         if #tEnemyLaneCreeps >= 3
         and J.CanBeAttacked(tEnemyLaneCreeps[1])
         and not J.IsRunning(tEnemyLaneCreeps[1])
-        and not J.IsThereNonSelfCoreNearby(1200)
+        and (bCore or not J.IsThereNonSelfCoreNearby(1200))
         then
             local eta = GetUnitToLocationDistance(bot, vCenterLaneCreeps) / nSpeed
             if DotaTime() > FireSpiritsLaunchTime + eta + 0.25

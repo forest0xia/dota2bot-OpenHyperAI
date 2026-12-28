@@ -216,6 +216,8 @@ function X.ConsiderImpetus()
     local nAttackRange = bot:GetAttackRange()
     local nAbilityLevel = Impetus:GetLevel()
     local botTarget = J.GetProperTarget(bot)
+    local nMP = J.GetMP(bot)
+    local bCore = J.IsCore(bot)
 
     if J.IsGoingOnSomeone(bot)
     or J.IsInTeamFight(bot, 1200)
@@ -240,15 +242,50 @@ function X.ConsiderImpetus()
         end
     end
 
-    if J.IsFarming(bot)
-    and nAbilityLevel == 4
+    if J.IsLaning(bot)
     then
-        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nAttackRange)
-
-        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
-        and J.IsValid(nNeutralCreeps[1])
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        if J.IsValidHero(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nAttackRange + 150)
+        and not J.IsSuspiciousIllusion(botTarget)
+        and ((bCore and nMP >= 0.30) or (not bCore and nMP >= 0.42))
         then
-            if J.GetMP(bot) >= 0.25
+            if not Impetus:GetAutoCastState()
+            then
+                Impetus:ToggleAutoCast()
+                return BOT_ACTION_DESIRE_HIGH
+            end
+            return BOT_ACTION_DESIRE_NONE
+        end
+
+        if not bSupYieldLane
+        and J.IsValid(botTarget)
+        and botTarget:IsCreep()
+        and not botTarget:HasModifier('modifier_fountain_glyph')
+        and (J.IsKeyWordUnit('ranged', botTarget) or J.IsKeyWordUnit('siege', botTarget)
+            or (bCore and botTarget:GetHealth() <= bot:GetAttackDamage() * 1.8))
+        and ((bCore and nMP >= 0.35) or (not bCore and nMP >= 0.48))
+        then
+            if not Impetus:GetAutoCastState()
+            then
+                Impetus:ToggleAutoCast()
+                return BOT_ACTION_DESIRE_HIGH
+            end
+            return BOT_ACTION_DESIRE_NONE
+        end
+    end
+
+    if J.IsFarming(bot)
+    and (bCore or nAbilityLevel >= 2)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nAttackRange + 100)
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(nAttackRange + 100, true)
+
+        if (nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 and J.IsValid(nNeutralCreeps[1]))
+        or (nLaneCreeps ~= nil and #nLaneCreeps >= 1 and J.IsValid(nLaneCreeps[1]) and nMP >= 0.35)
+        then
+            if nMP >= 0.25
             then
                 if not Impetus:GetAutoCastState()
                 then
@@ -397,6 +434,27 @@ function X.ConsiderEnchant()
                         return BOT_ACTION_DESIRE_HIGH, creep
                     end
                 end
+            end
+        end
+
+        if J.IsFarming(bot) and J.GetMP(bot) > 0.35
+        then
+            local bestCreep = nil
+            local bestHP = 0
+            for _, creep in pairs(nNeutralCreeps)
+            do
+                if J.IsValid(creep)
+                and creep:GetLevel() <= nMaxLevel
+                and not creep:IsAncientCreep()
+                and creep:GetHealth() > bestHP
+                then
+                    bestHP = creep:GetHealth()
+                    bestCreep = creep
+                end
+            end
+            if bestCreep ~= nil
+            then
+                return BOT_ACTION_DESIRE_HIGH, bestCreep
             end
         end
     end

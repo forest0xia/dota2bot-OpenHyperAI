@@ -25,6 +25,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
                         {2,1,2,1,2,6,2,3,3,3,6,3,1,1,6},--pos4
                         {1,2,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos5
+                        {1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos1,2,3
 }
 
 local nAbilityBuildList
@@ -34,9 +35,13 @@ if sRole == "pos_4"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
-else
+elseif sRole == "pos_5"
+then
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+else
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
 end
 
 local sRoleItemsBuyList = {}
@@ -66,17 +71,24 @@ sRoleItemsBuyList['pos_1'] = {
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_mage_outfit",
-	"item_ancient_janggo",
-	"item_glimmer_cape",
-	"item_boots_of_bearing",
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_mantle",
+	"item_magic_stick",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_power_treads",
 	"item_rod_of_atos",
 	"item_gungir",--
 	"item_aghanims_shard",
+	"item_black_king_bar",--
 	"item_cyclone",
-	"item_shivas_guard",
-	"item_sheepstick",
-	"item_wind_waker",
+	"item_shivas_guard",--
+	"item_sheepstick",--
+	"item_wind_waker",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
@@ -128,6 +140,9 @@ X['sSellList'] = {
 
 	"item_gungir",
 	"item_null_talisman",
+
+	"item_travel_boots",
+	"item_power_treads",
 }
 
 
@@ -216,6 +231,10 @@ function X.ConsiderPenitence()
     local nCastRange = J.GetProperCastRange(false, bot, Penitence:GetCastRange())
     local nAttackRange = bot:GetAttackRange()
     local nDamage = Penitence:GetSpecialValueInt('damage')
+    local nCastPoint = Penitence:GetCastPoint()
+    local nManaCost = Penitence:GetManaCost()
+    local nMP = J.GetMP(bot)
+    local bCore = J.IsCore(bot)
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -314,6 +333,77 @@ function X.ConsiderPenitence()
                 end
             end
         end
+	end
+
+	if J.IsLaning(bot)
+	then
+		-- Lane harass: Penitence pure nuke + attack speed steroid for Chen & persuaded creeps
+		if (bCore and nMP > 0.38) or (not bCore and nMP > 0.55)
+		then
+			for _, enemyHero in pairs(nEnemyHeroes)
+			do
+				if J.IsValidHero(enemyHero)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and (J.IsInRange(bot, enemyHero, nAttackRange + 150) or X.IsThereChenCreepAlive())
+				then
+					return BOT_ACTION_DESIRE_MODERATE, enemyHero
+				end
+			end
+		end
+
+		-- Lane CS: secure ranged/siege creeps; pos 4/5 yield when allied core is nearby
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+		if not bSupYieldLane
+		and ((bCore and nMP > 0.28) or (not bCore and nMP > 0.45))
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			for _, creep in pairs(nLaneCreeps)
+			do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+				and J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_PURE, nCastPoint)
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep
+				end
+			end
+		end
+	end
+
+	-- Farming / Pushing / Defending: trust Desire layer in J.IsFarming(bot) for pos 1-5
+	if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot))
+	and nMP > 0.30
+	and J.IsAllowedToSpam(bot, nManaCost * 0.4)
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+		local bestNeutral = J.GetMostHpUnit(nNeutralCreeps)
+		if J.IsValid(bestNeutral)
+		and J.CanBeAttacked(bestNeutral)
+		and not J.IsRoshan(bestNeutral)
+		and bestNeutral:GetHealth() > bot:GetAttackDamage() * 2.5
+		and (J.IsAttacking(bot) or X.IsThereChenCreepAlive())
+		then
+			return BOT_ACTION_DESIRE_HIGH, bestNeutral
+		end
+
+		if J.IsFarming(bot) or bCore or not J.IsThereNonSelfCoreNearby(1200)
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			for _, creep in pairs(nLaneCreeps)
+			do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+				and (J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_PURE, nCastPoint)
+					or (J.IsKeyWordUnit('siege', creep) and J.IsAttacking(bot)))
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep
+				end
+			end
+		end
 	end
 
 	if J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot)
@@ -423,6 +513,28 @@ function X.ConsiderHolyPersuasion()
                             return BOT_ACTION_DESIRE_HIGH, creep
                         end
                     end
+                end
+            end
+
+            -- Fallback when farming: convert highest-HP eligible non-ancient neutral for instant camp clear
+            if J.IsFarming(bot)
+            then
+                local bestCreep = nil
+                local bestHP = 0
+                for _, creep in pairs(nNeutralCreeps)
+                do
+                    if J.IsValid(creep)
+                    and creep:GetLevel() <= nMaxLevel
+                    and not creep:IsAncientCreep()
+                    and creep:GetHealth() > bestHP
+                    then
+                        bestHP = creep:GetHealth()
+                        bestCreep = creep
+                    end
+                end
+                if bestCreep ~= nil
+                then
+                    return BOT_ACTION_DESIRE_HIGH, bestCreep
                 end
             end
         end

@@ -32,10 +32,12 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-	{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},
+	{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3
+	{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
+local nAbilityBuildList = tAllAbilityBuildList[1]
+if sRole == 'pos_4' or sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[2] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
 if sRole == 'pos_4' or sRole == 'pos_5' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2]) end
@@ -103,13 +105,36 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_slippers",
+	"item_circlet",
+	"item_magic_wand",
+	"item_wraith_band",
+	"item_power_treads",
+	"item_dragon_lance",
+	"item_maelstrom",
+	"item_rod_of_atos",
+	"item_gungir",
+	"item_black_king_bar",
+	"item_hurricane_pike",
+	"item_shivas_guard",
+	"item_assault",
+	"item_travel_boots",
+	"item_travel_boots_2",
+	"item_aghanims_shard",
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_black_king_bar", "item_wraith_band",
+	"item_gungir", "item_wraith_band",
 	"item_orchid", "item_magic_wand",
+	"item_shivas_guard", "item_magic_wand",
 	"item_travel_boots", "item_power_treads",
 }
 
@@ -260,6 +285,7 @@ function X.ConsiderQ()
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange )
 	local hCastTarget = nil
 	local sCastMotive = nil
+	local bCore = J.IsCore( bot )
 	
 	
 	--击杀敌人
@@ -311,55 +337,54 @@ function X.ConsiderQ()
 	end
 	
 	
-	--对线期间补刀
-	if bot:GetActiveMode() == BOT_MODE_LANING or ( nLV <= 7 and #hAllyList <= 2 )
+	--对线期间补刀与消耗 (pos 4/5 yield lane CS when allied core is nearby)
+	if J.IsLaning( bot )
 	then
-		local nCanKillMeleeCount = 0
-		local nCanKillRangedCount = 0
-		local hLaneCreepList = bot:GetNearbyLaneCreeps( nCastRange, true )
-		for _, creep in pairs( hLaneCreepList )
-		do
-			if J.IsValid( creep )
-				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and not J.IsOtherAllysTarget( creep )
-			then
-				local lastHitDamage = nDamage
-								
-				if J.WillKillTarget( creep, lastHitDamage, nDamageType, nCastPoint + 0.57 )
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+			and ( ( bCore and nMP > 0.28 ) or ( not bCore and nMP > 0.45 ) )
+		then
+			local nCanKillMeleeCount = 0
+			local nCanKillRangedCount = 0
+			local hLaneCreepList = bot:GetNearbyLaneCreeps( nCastRange, true )
+			for _, creep in pairs( hLaneCreepList )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and not J.IsOtherAllysTarget( creep )
 				then
-					if J.IsKeyWordUnit( 'ranged', creep )
-					then
-						nCanKillRangedCount = nCanKillRangedCount + 1
-					end
+					local lastHitDamage = nDamage
 
-					if J.IsKeyWordUnit( 'melee', creep )
+					if J.WillKillTarget( creep, lastHitDamage, nDamageType, nCastPoint + 0.57 )
 					then
-						nCanKillMeleeCount = nCanKillMeleeCount + 1
-					end
+						if J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep )
+						then
+							nCanKillRangedCount = nCanKillRangedCount + 1
+						end
 
+						if J.IsKeyWordUnit( 'melee', creep )
+						then
+							nCanKillMeleeCount = nCanKillMeleeCount + 1
+						end
+
+					end
 				end
+			end
+
+			if ( bCore and ( nCanKillRangedCount >= 1 or nCanKillMeleeCount + nCanKillRangedCount >= 2 ) )
+				or ( nCanKillMeleeCount + nCanKillRangedCount >= 3 )
+				or ( nCanKillRangedCount >= 1 and nCanKillMeleeCount >= 1 )
+			then
+				hCastTarget = bot
+				sCastMotive = 'Q对线补刀'
+				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 			end
 		end
 
-		if nCanKillMeleeCount + nCanKillRangedCount >= 3
-		then
-			hCastTarget = bot
-			sCastMotive = 'Q对线1'
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-		end
-
-		if nCanKillRangedCount >= 1 and nCanKillMeleeCount >= 1
-		then
-			hCastTarget = bot
-			sCastMotive = 'Q对线2'
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-		end
-
-		if #hLaneCreepList == 0
-			and #nInRangeEnemyList >= 1
+		if #nInRangeEnemyList >= 1
 			and J.IsValidHero( nInRangeEnemyList[1] )
 			and J.CanCastOnNonMagicImmune( nInRangeEnemyList[1] )
-			and nMP > 0.5
+			and ( ( bCore and nMP > 0.38 ) or ( not bCore and nMP > 0.52 ) )
 		then
 			hCastTarget = nInRangeEnemyList[1]
 			sCastMotive = 'Q对线消耗:'..J.Chat.GetNormName( hCastTarget )
@@ -372,12 +397,14 @@ function X.ConsiderQ()
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.32 )
 		and #hAllyList <= 3 and #hEnemyList == 0
+		and ( J.IsFarming( bot ) or bCore or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange - 50, true )
+		local minCreeps = ( J.IsFarming( bot ) and nMP > 0.30 ) and 3 or 5
 		
 		if J.IsValid( laneCreepList[1] )
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
-			and ( #laneCreepList >= 5 or ( nMP > 0.88 and #laneCreepList >= 4 ) )
+			and ( #laneCreepList >= minCreeps or ( nMP > 0.80 and #laneCreepList >= 3 ) )
 		then
 			hCastTarget = laneCreepList[1]
 			sCastMotive = 'Q-带线'
@@ -387,18 +414,18 @@ function X.ConsiderQ()
 	end
 	
 	
-	--打野
+	--打野 (trust Desire layer in J.IsFarming(bot) for pos 1-5)
 	if J.IsFarming( bot )
-		and DotaTime() > 8 * 60
-		and J.IsAllowedToSpam( bot, nManaCost )
+		and nMP > 0.28
+		and J.IsAllowedToSpam( bot, nManaCost * 0.4 )
 	then
-		local creepList = bot:GetNearbyNeutralCreeps( nRadius )
+		local creepList = bot:GetNearbyNeutralCreeps( nCastRange - 50 )
 
-		if #creepList >= 3
-			and J.IsValid( botTarget )
-			and botTarget:GetMagicResist() < 0.51
+		if #creepList >= 2
+			and J.IsValid( creepList[1] )
+			and not J.IsRoshan( creepList[1] )
 		then
-			hCastTarget = botTarget
+			hCastTarget = creepList[1]
 			sCastMotive = 'Q-打野AOE'..(#creepList)
 			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 	    end
@@ -485,19 +512,23 @@ function X.ConsiderW()
 	end
 	
 	
-	--打野
+	--打野 (Sacred Arrow instant-kills non-ancient large/medium neutrals!)
 	if J.IsFarming( bot )
-		and DotaTime() > 4 * 60
-		and nLV <= 22
-		and J.IsAllowedToSpam( bot, nManaCost )
+		and DotaTime() > 60
+		and nLV <= 24
+		and nMP > 0.25
+		and J.IsAllowedToSpam( bot, nManaCost * 0.5 )
 	then
+		local bCore = J.IsCore( bot )
+		local minNeutralHP = bCore and 450 or 600
 		local creepList = bot:GetNearbyNeutralCreeps( 1600 )
 
 		local targetCreep = J.GetMostHpUnit( creepList )
 
 		if J.IsValid( targetCreep )
-			and targetCreep:GetHealth() > 920
+			and targetCreep:GetHealth() > minNeutralHP
 			and not targetCreep:IsAncientCreep()
+			and not J.IsRoshan( targetCreep )
 			and not J.IsOtherAllysTarget( targetCreep )
 		then
 			hCastTarget = targetCreep

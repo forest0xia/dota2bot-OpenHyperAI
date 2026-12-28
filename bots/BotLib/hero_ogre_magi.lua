@@ -318,6 +318,7 @@ function X.ConsiderQ()
 
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 50, true, BOT_MODE_NONE )
 	local nInBonusEnemyList = J.GetNearbyHeroes(bot, nCastRange + 200, true, BOT_MODE_NONE )
+	local bCore = J.IsCore( bot )
 
 	--打断和击杀
 	for _, npcEnemy in pairs( nInBonusEnemyList )
@@ -392,39 +393,56 @@ function X.ConsiderQ()
 	end
 
 
-	--对线期间对线上小兵使用
-	if bot:GetActiveMode() == BOT_MODE_LANING
-		or ( (#hAllyList <= 1 or J.IsCore(bot)) and #hEnemyList == 0 )
+	--对线期间消耗与补刀 (pos 4/5 yield lane CS when allied core is nearby)
+	if J.IsLaning( bot )
 	then
-		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 200, true )
-		local keyWord = "ranged"
-		for _, creep in pairs( nLaneCreeps )
-		do
-			if J.IsValid( creep )
-				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and J.IsKeyWordUnit( keyWord, creep )
-				and not J.IsOtherAllysTarget( creep )
-				and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
-				and GetUnitToUnitDistance( creep, bot ) > 280
-			then
-				return BOT_ACTION_DESIRE_HIGH, creep, 'Q补远'
+		if ( bCore and nMP > 0.42 ) or ( not bCore and nMP > 0.62 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and ( J.GetHP( npcEnemy ) < 0.70 or bCore )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy, 'Q对线消耗:'..J.Chat.GetNormName( npcEnemy )
+				end
 			end
 		end
 
-		if nSkillLV >= 2
-			and ( bot:GetMana() > nKeepMana or nMP > 0.9 )
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
 		then
-			local keyWord = "melee"
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 200, true )
 			for _, creep in pairs( nLaneCreeps )
 			do
 				if J.IsValid( creep )
 					and not creep:HasModifier( "modifier_fountain_glyph" )
-					and J.IsKeyWordUnit( keyWord, creep )
+					and ( J.IsKeyWordUnit( "ranged", creep ) or J.IsKeyWordUnit( "siege", creep ) )
 					and not J.IsOtherAllysTarget( creep )
 					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
-					and GetUnitToUnitDistance( creep, bot ) > 350
+					and GetUnitToUnitDistance( creep, bot ) > 240
 				then
-					return BOT_ACTION_DESIRE_HIGH, creep, 'Q补近'
+					return BOT_ACTION_DESIRE_HIGH, creep, 'Q补远'
+				end
+			end
+
+			if nSkillLV >= 2
+				and ( ( bCore and nMP > 0.38 ) or bot:GetMana() > nKeepMana or nMP > 0.9 )
+			then
+				local keyWord = "melee"
+				for _, creep in pairs( nLaneCreeps )
+				do
+					if J.IsValid( creep )
+						and not creep:HasModifier( "modifier_fountain_glyph" )
+						and J.IsKeyWordUnit( keyWord, creep )
+						and not J.IsOtherAllysTarget( creep )
+						and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+						and GetUnitToUnitDistance( creep, bot ) > 350
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep, 'Q补近'
+					end
 				end
 			end
 		end
@@ -466,9 +484,10 @@ function X.ConsiderQ()
 	end
 
 
-	--发育时对野怪输出
+	--发育时对野怪输出 (trust Desire layer in J.IsFarming(bot) for pos 1-5)
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
+		and ( bCore or nSkillLV >= 2 )
+		and nMP > 0.28
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
 		local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 100 )
@@ -572,6 +591,7 @@ function X.ConsiderW()
 
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + 32, true, BOT_MODE_NONE )
 	local nInBonusEnemyList = J.GetNearbyHeroes(bot, nCastRange + 200, true, BOT_MODE_NONE )
+	local bCore = J.IsCore( bot )
 
 	--击杀
 	for _, npcEnemy in pairs( nInBonusEnemyList )
@@ -661,9 +681,47 @@ function X.ConsiderW()
 	end
 
 
-	--发育时对野怪输出
+	--对线期间消耗与补刀
+	if J.IsLaning( bot )
+	then
+		if ( bCore and nMP > 0.35 ) or ( not bCore and nMP > 0.48 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and not npcEnemy:HasModifier( "modifier_ogre_magi_ignite" )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy, 'W对线消耗:'..J.Chat.GetNormName( npcEnemy )
+				end
+			end
+		end
+
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+			and ( ( bCore and nMP > 0.38 ) or ( not bCore and nMP > 0.52 ) )
+		then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			for _, creep in pairs( nLaneCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and ( J.IsKeyWordUnit( "ranged", creep ) or J.IsKeyWordUnit( "siege", creep ) )
+					and J.WillKillTarget( creep, nDamage, nDamageType, nDuration )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep, 'W对线补刀'
+				end
+			end
+		end
+	end
+
+
+	--发育时对野怪输出 (trust Desire layer in J.IsFarming(bot) for pos 1-5)
 	if J.IsFarming( bot )
-		and nSkillLV >= 2 and nLV >= 6
+		and ( bCore or nSkillLV >= 2 )
+		and nMP > 0.28
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
 		local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 100 )
@@ -747,6 +805,7 @@ function X.ConsiderE()
 	local nInRangeCreepList = bot:GetNearbyCreeps( nCastRange + 100, false )
 	local nInRangeTowerList = bot:GetNearbyTowers( nCastRange + 50, false )
 	local nInRangeAllyList = J.GetAlliesNearLoc( bot:GetLocation(), nCastRange + 52 )
+	local bCore = J.IsCore( bot )
 
 	local bestTarget = nil
 	local nMaxDamage = 0
@@ -804,7 +863,36 @@ function X.ConsiderE()
 		end
 	end
 
-	--打钱推线
+	--对线嗜血 (Core buffs self for CS/trades; Support buffs allied Core)
+	if J.IsLaning( bot ) and nMP > 0.35
+	then
+		if bCore
+		then
+			if not bot:HasModifier( "modifier_ogre_magi_bloodlust" )
+			then
+				return BOT_ACTION_DESIRE_MODERATE, bot, 'E对线自己'
+			end
+		else
+			for _, ally in pairs( nInRangeAllyList )
+			do
+				if J.IsValidHero( ally )
+					and ally ~= bot
+					and J.IsCore( ally )
+					and not ally:HasModifier( "modifier_ogre_magi_bloodlust" )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, ally, 'E对线核心:'..J.Chat.GetNormName( ally )
+				end
+			end
+		end
+	end
+
+	--打钱推线 (allow Bloodlust at any level during J.IsFarming(bot))
+	if J.IsFarming( bot ) and nMP > 0.25
+		and not bot:HasModifier( "modifier_ogre_magi_bloodlust" )
+	then
+		return BOT_ACTION_DESIRE_HIGH, bot, 'E打钱自己'
+	end
+
 	if nLV >= 6
 	then
 		local bestAlly = nil

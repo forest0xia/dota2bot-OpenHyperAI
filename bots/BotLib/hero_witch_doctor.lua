@@ -24,10 +24,12 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,3,1,3,6,3,1,1,2,6,2,2,2,6},
+						{1,3,3,1,3,6,3,1,1,2,6,2,2,2,6},--pos4,5
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = tAllAbilityBuildList[2]
+if sRole == 'pos_4' or sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[1] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -76,32 +78,62 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_moon_shard",
 }
 
+sRoleItemsBuyList['pos_1'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_mantle",
+	"item_magic_stick",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_kaya",
+	"item_kaya_and_sange",--
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_black_king_bar",--
+	"item_blink",
+	"item_ultimate_scepter_2",
+	"item_octarine_core",--
+	"item_sheepstick",--
+	"item_arcane_blink",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_enchanted_mango",
-
+	"item_null_talisman",
 	"item_magic_wand",
 	"item_arcane_boots",
-	"item_glimmer_cape",--
 	"item_aghanims_shard",
 	"item_shivas_guard",--
-	"item_blink",--
+	"item_blink",
 	"item_ultimate_scepter",
-	"item_ultimate_scepter_2",
 	"item_black_king_bar",--
-	"item_guardian_greaves",--
+	"item_ultimate_scepter_2",
+	"item_octarine_core",--
 	"item_sheepstick",--
+	"item_arcane_blink",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
 	"item_moon_shard",
 }
-
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_kaya_and_sange",
+	"item_null_talisman",
+
+	"item_shivas_guard",
+	"item_null_talisman",
+
 	"item_blink",
 	"item_magic_wand",
 
@@ -110,6 +142,12 @@ X['sSellList'] = {
 
 	"item_shivas_guard",
 	"item_magic_wand",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -327,6 +365,7 @@ function X.ConsiderQ()
 
 	local nRadius = abilityQ:GetSpecialValueInt( 'bounce_range' ) / 2
 	local nSpeed = math.max( abilityQ:GetSpecialValueInt( 'speed' ), 1 )
+	local bCore = J.IsCore( bot )
 
 	--击杀
 	for _, npcEnemy in pairs( nInRangeEnemyList )
@@ -407,7 +446,45 @@ function X.ConsiderQ()
 		end
 	end
 
-	--对线期间
+	--对线期间 (Core/Support bounce harass & CS; pos 4/5 yield CS near allied core)
+	if J.IsLaning( bot )
+	then
+		if ( bCore and nMP > 0.38 ) or ( not bCore and nMP > 0.50 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+				then
+					local nEnemyCreepList = npcEnemy:GetNearbyCreeps( nRadius * 1.9, false )
+					local nEnemyHeroList = J.GetNearbyHeroes( npcEnemy, nRadius * 1.9, false, BOT_MODE_NONE )
+					if #nEnemyCreepList + #nEnemyHeroList >= 2
+					then
+						return BOT_ACTION_DESIRE_MODERATE, npcEnemy, 'Q-LaneHarass:'..J.Chat.GetNormName( npcEnemy )
+					end
+				end
+			end
+		end
+
+		local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby( 1200 )
+		if not bSupYieldLane
+			and ( ( bCore and nMP > 0.30 ) or ( not bCore and nMP > 0.45 ) )
+		then
+			local nEnemyCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			for _, creep in pairs( nEnemyCreeps )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep, 'Q-LaneRangedCS'
+				end
+			end
+		end
+	end
 
 
 	--推线时
@@ -416,6 +493,7 @@ function X.ConsiderQ()
 		and nSkillLV >= 2
 		and #hEnemyList == 0
 		and #hAllyList <= 2
+		and ( J.IsFarming( bot ) or bCore or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local nEnemyCreeps = bot:GetNearbyLaneCreeps( 999, true )
 		local nAllyCreeps = bot:GetNearbyLaneCreeps( 888, false )
@@ -453,13 +531,13 @@ function X.ConsiderQ()
 	end
 
 
-	--打野时
+	--打野时 (Cask bounces between 2+ neutral creeps for high bonus creep damage)
 	if J.IsFarming( bot )
-		and J.GetManaAfter( nManaCost ) > 0.3
+		and J.GetManaAfter( nManaCost ) > 0.25
 		and #hEnemyList == 0
 	then
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
-		if #nNeutralCreeps >= 3
+		if #nNeutralCreeps >= 2
 		then
 			for _, creep in pairs( nNeutralCreeps )
 			do
@@ -475,11 +553,11 @@ function X.ConsiderQ()
 
 	--打野清兵(弹射)
 	if J.IsFarming( bot )
-		and J.GetManaAfter( nManaCost ) > 0.3
+		and J.GetManaAfter( nManaCost ) > 0.25
 		and #hEnemyList == 0
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
-		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
 		then
 			for _, creep in pairs( nEnemyLaneCreeps )
 			do
@@ -531,6 +609,7 @@ function X.ConsiderW()
 
 	local nRadius = abilityW:GetSpecialValueInt( 'radius' )
 	local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+	local bCore = J.IsCore(bot)
 
 	if J.GetMP(bot) < 0.33
 	then
@@ -645,6 +724,40 @@ function X.ConsiderW()
 				return BOT_ACTION_DESIRE_HIGH
 			else
 				return BOT_ACTION_DESIRE_NONE
+			end
+		end
+	end
+
+	-- Waveclear & neutral camp AoE damage with Voodoo Restoration (guard mana > 38%)
+	if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot))
+	and J.GetMP(bot) > 0.38
+	and (nInRangeEnemy == nil or #nInRangeEnemy == 0)
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+		if nNeutralCreeps ~= nil
+		and (#nNeutralCreeps >= 2 or (#nNeutralCreeps >= 1 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:GetHealth() > 300))
+		then
+			if abilityW:GetToggleState() == false
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			else
+				return BOT_ACTION_DESIRE_NONE
+			end
+		end
+
+		if J.IsFarming(bot) or bCore or not J.IsThereNonSelfCoreNearby(1200)
+		then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+			if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+			and J.IsValid(nEnemyLaneCreeps[1])
+			and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+			then
+				if abilityW:GetToggleState() == false
+				then
+					return BOT_ACTION_DESIRE_HIGH
+				else
+					return BOT_ACTION_DESIRE_NONE
+				end
 			end
 		end
 	end
