@@ -16,14 +16,13 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos1,3
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--core (pos1/2/3)
+						{1,2,2,1,2,6,2,1,1,3,6,3,3,3,6},--support (pos4/5: early Viscous Nasal Goo for slow & armor reduction)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
-
-local sRandomItem_1 = RandomInt( 1, 9 ) > 5 and "item_lotus_orb" or "item_heavens_halberd"
 
 local sRoleItemsBuyList = {}
 
@@ -59,11 +58,11 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_aghanims_shard",
 	"item_crimson_guard",--
 	"item_black_king_bar",--
-	sRandomItem_1,--
+	"item_lotus_orb",--
 	"item_heart",--
-	"item_assault",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
+	"item_assault",--
 	"item_travel_boots_2",--
 }
 
@@ -91,14 +90,13 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_4'] = {
 	'item_priest_outfit',
-	"item_hand_of_midas",
 	"item_mekansm",
 	"item_glimmer_cape",--
+	"item_force_staff",--
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
 	"item_spirit_vessel",--
 	"item_lotus_orb",--
-	"item_shivas_guard",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_sheepstick",--
@@ -106,16 +104,17 @@ sRoleItemsBuyList['pos_4'] = {
 
 sRoleItemsBuyList['pos_5'] = {
 	'item_mage_outfit',
-	"item_hand_of_midas",
-	"item_glimmer_cape",--
 	"item_pavise",
-	"item_pipe",--
+	"item_glimmer_cape",--
 	"item_solar_crest",--
+	"item_force_staff",--
 	"item_aghanims_shard",
-	"item_lotus_orb",--
+	"item_ancient_janggo",
+	"item_boots_of_bearing",--
+	"item_pipe",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_shivas_guard",--
+	"item_lotus_orb",--
 }
 
 
@@ -129,17 +128,18 @@ X['sSellList'] = {
 	"item_satanic", "item_magic_wand",
 	"item_black_king_bar", "item_magic_wand",
 	"item_solar_crest", "item_magic_wand",
+	"item_force_staff", "item_magic_wand",
 	"item_lotus_orb", "item_magic_wand",
 
 	"item_assault", "item_bracer",
 	"item_satanic", "item_bracer",
+	"item_lotus_orb", "item_bracer",
 	"item_assault", "item_bottle",
 
 	"item_heart", "item_blade_mail",
 	"item_assault", "item_blade_mail",
 
-	"item_lotus_orb", "item_hand_of_midas",
-	"item_shivas_guard", "item_hand_of_midas",
+	"item_force_staff", "item_null_talisman",
 	"item_lotus_orb", "item_null_talisman",
 
 	"item_travel_boots_2", "item_power_treads",
@@ -387,7 +387,14 @@ function X.ConsiderQuillSpray()
 	end
 
 	local nRadius = QuillSpray:GetSpecialValueInt('radius')
+	local nBaseDamage = QuillSpray:GetSpecialValueInt('quill_base_damage')
+	if nBaseDamage == 0 then nBaseDamage = 25 + QuillSpray:GetLevel() * 20 end
+	local nStackDamage = QuillSpray:GetSpecialValueInt('quill_stack_damage')
+	if nStackDamage == 0 then nStackDamage = 26 + QuillSpray:GetLevel() * 2 end
+	local nMaxDamage = QuillSpray:GetSpecialValueInt('max_damage')
+	if nMaxDamage == 0 then nMaxDamage = 550 end
 	local fManaAfter = J.GetManaAfter(QuillSpray:GetManaCost())
+	local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
 
 	if J.IsInTeamFight(bot, 1200) then
 		if J.IsValidHero(nEnemyHeroes[1])
@@ -420,12 +427,39 @@ function X.ConsiderQuillSpray()
 		end
 	end
 
+	if J.IsLaning(bot) and not bSupYieldLane and fManaAfter > 0.25 then
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+		local nKillableCreeps = 0
+		for _, creep in pairs(nEnemyLaneCreeps) do
+			if J.IsValid(creep)
+			and J.CanBeAttacked(creep)
+			and not creep:HasModifier('modifier_fountain_glyph')
+			then
+				local nStacks = J.GetModifierCount(creep, 'modifier_bristleback_quill_spray')
+				local nDamage = math.min(nBaseDamage + nStacks * nStackDamage, nMaxDamage)
+				if J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL, 0.15) then
+					if J.IsKeyWordUnit('ranged', creep)
+					or J.IsKeyWordUnit('siege', creep)
+					or J.IsKeyWordUnit('flagbearer', creep)
+					then
+						return BOT_ACTION_DESIRE_HIGH
+					end
+					nKillableCreeps = nKillableCreeps + 1
+				end
+			end
+		end
+		if nKillableCreeps >= 2 then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
 	local nEnemyCreeps = bot:GetNearbyCreeps(nRadius, true)
 
-	if J.IsPushing(bot )
-    or J.IsDefending(bot)
-    or J.IsGoingOnSomeone(bot)
-    or J.IsFarming(bot)
+	if not bSupYieldLane
+	and (J.IsPushing(bot)
+	or J.IsDefending(bot)
+	or J.IsGoingOnSomeone(bot)
+	or J.IsFarming(bot))
 	then
 		if J.IsValid(nEnemyCreeps[1]) and J.CanBeAttacked(nEnemyCreeps[1]) and fManaAfter > 0.25 then
 			return BOT_ACTION_DESIRE_HIGH
@@ -433,6 +467,14 @@ function X.ConsiderQuillSpray()
 	end
 
 	if J.IsFarming(bot) and fManaAfter > 0.25 then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+		if J.IsValid(nNeutralCreeps[1])
+		and J.CanBeAttacked(nNeutralCreeps[1])
+		and (#nNeutralCreeps >= 2 or nNeutralCreeps[1]:GetHealth() > bot:GetAttackDamage() * 3)
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+
 		if J.IsValid(botTarget)
 		and J.CanBeAttacked(botTarget)
 		and botTarget:IsCreep()
