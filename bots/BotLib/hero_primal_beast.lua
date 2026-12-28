@@ -227,10 +227,10 @@ function X.SkillsComplement()
         bot.trample_status = {'', 0, nil}
     end
 
-    -- Channel controllers MUST run before J.CanNotUseAbility(bot), which returns true during bot:IsChanneling().
+    -- Channel / windup controllers MUST run before J.CanNotUseAbility(bot), which returns true during bot:IsChanneling().
     if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsNightmared() then
         -- 1. Onslaught release: fire BeginOnslaught sub-ability directly (never Action_ClearActions).
-        if bot:IsChanneling() and not bot:IsSilenced() and J.CanCastAbility(BeginOnslaught) then
+        if bot:HasModifier('modifier_primal_beast_onslaught_windup') and not bot:IsSilenced() and J.CanCastAbility(BeginOnslaught) then
             BeginOnslaughtDesire = X.ConsiderBeginOnslaughtDesire()
             if BeginOnslaughtDesire > 0 then
                 bot:Action_UseAbility(BeginOnslaught)
@@ -246,10 +246,10 @@ function X.SkillsComplement()
                 or (J.IsRetreating(bot) and curHP < 0.30 and bot:WasRecentlyDamagedByAnyHero(1.0))
             local bNoValidTarget = false
             if pulverizeTarget ~= nil then
-                if not J.IsValid(pulverizeTarget)
+                if pulverizeTarget:IsNull()
                 or not pulverizeTarget:IsAlive()
                 or pulverizeTarget:IsInvulnerable()
-                or not J.IsInRange(bot, pulverizeTarget, 500)
+                or (pulverizeTarget:CanBeSeen() and not J.IsInRange(bot, pulverizeTarget, 500))
                 then
                     bNoValidTarget = true
                 end
@@ -273,6 +273,7 @@ function X.SkillsComplement()
 
     if J.CanNotUseAbility(bot)
     or bot:HasModifier('modifier_prevent_taunts')
+    or bot:HasModifier('modifier_primal_beast_onslaught_windup')
     or bot:HasModifier('modifier_primal_beast_onslaught_movement_adjustable')
     or bot:HasModifier('modifier_primal_beast_pulverize_self')
     then
