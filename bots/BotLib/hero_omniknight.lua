@@ -55,6 +55,55 @@ local sCrimsonPipeHalberd = utilityItems[RandomInt(1, #utilityItems)]
 
 local sRoleItemsBuyList = {}
 
+sRoleItemsBuyList['pos_1'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_gauntlets",
+	"item_circlet",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_phase_boots",
+	"item_soul_ring",
+	"item_echo_sabre",
+	"item_aghanims_shard",
+	"item_harpoon",--
+	"item_sange_and_yasha",--
+	"item_black_king_bar",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_assault",--
+	"item_abyssal_blade",--
+	"item_travel_boots_2",--
+}
+
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_gauntlets",
+	"item_circlet",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_phase_boots",
+	"item_soul_ring",
+	"item_echo_sabre",
+	"item_aghanims_shard",
+	"item_harpoon",--
+	"item_blink",
+	"item_black_king_bar",--
+	"item_overwhelming_blink",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_assault",--
+	"item_greater_crit",--
+	"item_travel_boots_2",--
+}
+
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_double_branches",
@@ -72,17 +121,13 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_blink",
 	sCrimsonPipeHalberd,--
 	"item_black_king_bar",--
-	"item_assault",--
 	"item_overwhelming_blink",--
 	"item_travel_boots",
-	"item_travel_boots_2",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_assault",--
+	"item_travel_boots_2",--
 }
-
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
-
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_blood_grenade",
@@ -96,9 +141,9 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_boots_of_bearing",--
 	"item_aghanims_shard",
 	"item_consecrated_wraps",--
-	"item_sheepstick",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_sheepstick",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -112,22 +157,43 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_aghanims_shard",
 	"item_pipe",--
 	"item_cyclone",--
-	"item_sheepstick",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_sheepstick",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_echo_sabre",
+	"item_quelling_blade",
+
 	"item_harpoon",
 	"item_quelling_blade",
+
+	"item_harpoon",
+	"item_bracer",
+
+	"item_blink",
+	"item_soul_ring",
+
+	"item_sange_and_yasha",
+	"item_soul_ring",
+
+	"item_black_king_bar",
+	"item_soul_ring",
 
 	"item_black_king_bar",
 	"item_magic_wand",
 
-	"item_travel_boots",
-	"item_phase_boots",
+	"item_consecrated_wraps",
+	"item_magic_wand",
+
+	"item_boots_of_bearing",
+	"item_null_talisman",
+
+	"item_pipe",
+	"item_null_talisman",
 
 	"item_sheepstick",
 	"item_magic_wand",
@@ -281,8 +347,9 @@ end
 function X.ConsiderQ()
 
 
-	if abilityQ == nil or not abilityQ:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility( abilityQ ) then return 0 end
 
+	local bCore = J.IsCore( bot )
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = abilityQ:GetCastRange() + aetherRange
 	local nRadius = abilityQ:GetSpecialValueInt( 'radius' )
@@ -403,7 +470,9 @@ function X.ConsiderQ()
 	end
 
 
-	--奶队友
+	--奶队友 (supports prioritize injured allied cores)
+	local bestHealAlly = nil
+	local bestHealScore = -1
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do
 		local npcAlly = GetTeamMember( i )
@@ -412,20 +481,43 @@ function X.ConsiderQ()
 			and not npcAlly:HasModifier( 'modifier_fountain_aura' )
 			and not npcAlly:HasModifier( 'modifier_fountain_aura_buff' )
 			and J.IsInRange( bot, npcAlly, nCastRange )
-			and ( J.GetHP( npcAlly ) < 0.25
-					or ( J.GetHP( npcAlly ) < 0.42 and npcAlly:WasRecentlyDamagedByAnyHero( 3.5 ) )
-					or ( J.GetHP( npcAlly ) < 0.55 and nMP >= 0.45 and ( J.IsDoingRoshan( bot ) or J.IsDoingTormentor( bot ) or J.IsPushing( bot ) ) ) )
 		then
-			hCastTarget = npcAlly
-			sCastMotive = 'Q-奶队友:'..J.Chat.GetNormName( hCastTarget )
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			local allyHP = J.GetHP( npcAlly )
+			local missingHP = npcAlly:GetMaxHealth() - npcAlly:GetHealth()
+			local bAlliedCore = ( npcAlly ~= bot and J.IsCore( npcAlly ) )
+			local bNeedHeal = allyHP < 0.25
+				or ( allyHP < 0.42 and npcAlly:WasRecentlyDamagedByAnyHero( 3.5 ) )
+				or ( allyHP < 0.55 and nMP >= 0.45 and ( J.IsDoingRoshan( bot ) or J.IsDoingTormentor( bot ) or J.IsPushing( bot ) ) )
+				or ( not bCore and bAlliedCore and allyHP < 0.50 and npcAlly:WasRecentlyDamagedByAnyHero( 3.5 ) )
+				or ( not bCore and bAlliedCore and allyHP < 0.60 and missingHP >= nDamage and nMP >= 0.35 )
+
+			if bNeedHeal
+			then
+				local score = ( 1.0 - allyHP ) * 3.0
+				if allyHP < 0.25 then score = score + 2.0 end
+				if not bCore and bAlliedCore then score = score + 1.5 end
+				if npcAlly:WasRecentlyDamagedByAnyHero( 3.5 ) then score = score + 0.5 end
+				if score > bestHealScore
+				then
+					bestHealScore = score
+					bestHealAlly = npcAlly
+				end
+			end
 		end
+	end
+	if bestHealAlly ~= nil
+	then
+		hCastTarget = bestHealAlly
+		sCastMotive = 'Q-奶队友:'..J.Chat.GetNormName( hCastTarget )
+		return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 	end
 
 
 	--对线
+	local enemyLaneCreepList = bot:GetNearbyLaneCreeps( 1600, true )
 	if J.IsLaning( bot )
 	then
+		-- Prioritize healing ally + splashing nearby enemy hero
 		for _, npcAlly in pairs( nInRangeAllyHeroList )
 		do
 			if J.IsInRange( bot, npcAlly, nCastRange )
@@ -441,18 +533,134 @@ function X.ConsiderQ()
 				end
 			end
 		end
+
+		-- Support laning sustain for injured allied core
+		if not bCore and nMP >= 0.35
+		then
+			for _, npcAlly in pairs( nInRangeAllyHeroList )
+			do
+				if npcAlly ~= bot
+					and J.IsValidHero( npcAlly )
+					and J.IsCore( npcAlly )
+					and J.IsInRange( bot, npcAlly, nCastRange )
+					and not npcAlly:HasModifier( 'modifier_fountain_aura' )
+					and J.GetHP( npcAlly ) < 0.65
+					and npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= nDamage
+				then
+					hCastTarget = npcAlly
+					sCastMotive = 'Q-对线辅助奶核心:'..J.Chat.GetNormName( npcAlly )
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+			end
+		end
+
+		-- Core lane CS / waveclear (pos 4/5 yield when an allied core is within 1200u)
+		if ( bCore or not J.IsThereNonSelfCoreNearby( 1200 ) )
+			and J.IsAllowedToSpam( bot, nManaCost * 0.5 )
+			and nMP >= 0.30
+			and #enemyLaneCreepList >= 1
+		then
+			-- Priority 1: secure ranged / siege / flagbearer creep last hit
+			for _, creep in pairs( enemyLaneCreepList )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and ( J.IsKeyWordUnit( 'ranged', creep )
+						or J.IsKeyWordUnit( 'siege', creep )
+						or J.IsKeyWordUnit( 'flagbearer', creep ) )
+					and J.CanKillTarget( creep, nDamage, nDamageType )
+				then
+					if J.IsInRange( bot, creep, nRadius - 10 )
+					then
+						hCastTarget = bot
+						sCastMotive = 'Q-对线补远程/攻城兵(自身)'
+						return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+					end
+					for _, allyCreep in pairs( nInRangeAllyCreepList )
+					do
+						if J.IsValid( allyCreep )
+							and J.IsInRange( bot, allyCreep, nCastRange )
+							and J.IsInRange( allyCreep, creep, nRadius - 10 )
+						then
+							hCastTarget = allyCreep
+							sCastMotive = 'Q-对线补远程/攻城兵(友兵)'
+							return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+						end
+					end
+				end
+			end
+
+			-- Priority 2: multi-creep last hit or core waveclear
+			if nMP >= 0.40
+			then
+				local selfKillCount = 0
+				local selfHitCount = 0
+				for _, creep in pairs( enemyLaneCreepList )
+				do
+					if J.IsValid( creep )
+						and not creep:HasModifier( 'modifier_fountain_glyph' )
+						and J.IsInRange( bot, creep, nRadius - 10 )
+					then
+						selfHitCount = selfHitCount + 1
+						if J.CanKillTarget( creep, nDamage, nDamageType )
+						then
+							selfKillCount = selfKillCount + 1
+						end
+					end
+				end
+				if selfKillCount >= 2 or ( bCore and selfKillCount >= 1 and selfHitCount >= 3 )
+				then
+					hCastTarget = bot
+					sCastMotive = 'Q-对线清兵(自身)'..selfKillCount
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+
+				local bestCreepTarget = nil
+				local bestKillCount = 0
+				for _, allyCreep in pairs( nInRangeAllyCreepList )
+				do
+					if J.IsValid( allyCreep ) and J.IsInRange( bot, allyCreep, nCastRange )
+					then
+						local killCount = 0
+						for _, creep in pairs( enemyLaneCreepList )
+						do
+							if J.IsValid( creep )
+								and not creep:HasModifier( 'modifier_fountain_glyph' )
+								and J.IsInRange( allyCreep, creep, nRadius - 10 )
+								and J.CanKillTarget( creep, nDamage, nDamageType )
+							then
+								killCount = killCount + 1
+							end
+						end
+						if killCount > bestKillCount
+						then
+							bestKillCount = killCount
+							bestCreepTarget = allyCreep
+						end
+					end
+				end
+				if bestCreepTarget ~= nil and bestKillCount >= 2
+				then
+					hCastTarget = bestCreepTarget
+					sCastMotive = 'Q-对线清兵(友兵)'..bestKillCount
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+			end
+		end
 	end
 
 
-	--推线
-	local enemyLaneCreepList = bot:GetNearbyLaneCreeps( 1600, true )
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
-		and J.IsAllowedToSpam( bot, nManaCost )
-		and #hAllyList <= 3 and #enemyLaneCreepList >= 3
+	--推线 / 清线 (Trust Desire layer: inside J.IsFarming(bot), allow pos 1-5 freely)
+	local bFarmingMode = J.IsFarming( bot )
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or bFarmingMode )
+		and J.IsAllowedToSpam( bot, nManaCost * 0.5 )
+		and nMP >= 0.30
+		and ( bFarmingMode or #hAllyList <= 3 )
+		and #enemyLaneCreepList >= 2
 	then
 		--以自己为Aoe中心
-		local laneCreepList = bot:GetNearbyLaneCreeps( nRadius , true )
-		if ( #laneCreepList >= 4 or ( #laneCreepList >= 3 and nMP > 0.82 ) )
+		local laneCreepList = bot:GetNearbyLaneCreeps( nRadius, true )
+		if ( #laneCreepList >= 3 or ( #laneCreepList >= 2 and ( bCore or bFarmingMode ) and nMP >= 0.35 ) )
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
 			hCastTarget = bot
@@ -467,28 +675,36 @@ function X.ConsiderQ()
 
 			local bestTarget = nil
 			local bestAoeCount = 0
+			local bestHitCount = 0
 
 			for _, creep in pairs( nInRangeAllyCreepList )
 			do
-				local creepCount = 0
-				for i = 1, #enemyLaneCreepList
-				do
-					if J.IsInRange( creep, enemyLaneCreepList[i], nRadius )
-						and enemyLaneCreepList[i]:GetHealth() < nDamage
+				if J.IsValid( creep ) and J.IsInRange( bot, creep, nCastRange )
+				then
+					local creepCount = 0
+					local hitCount = 0
+					for i = 1, #enemyLaneCreepList
+					do
+						if J.IsInRange( creep, enemyLaneCreepList[i], nRadius )
+						then
+							hitCount = hitCount + 1
+							if enemyLaneCreepList[i]:GetHealth() < nDamage
+							then
+								creepCount = creepCount + 1
+							end
+						end
+					end
+
+					if creepCount > bestAoeCount or ( creepCount == bestAoeCount and hitCount > bestHitCount )
 					then
-						creepCount = creepCount + 1
+						bestTarget = creep
+						bestAoeCount = creepCount
+						bestHitCount = hitCount
 					end
 				end
-
-				if creepCount > bestAoeCount
-				then
-					bestTarget = creep
-					bestAoeCount = creepCount
-				end
-
 			end
 
-			if bestTarget ~= nil and bestAoeCount >= 3
+			if bestTarget ~= nil and ( bestAoeCount >= 2 or ( bestHitCount >= 3 and nMP >= 0.40 ) )
 			then
 				hCastTarget = bestTarget
 				sCastMotive = 'Q-清兵AOE'..(bestAoeCount)
@@ -498,19 +714,20 @@ function X.ConsiderQ()
 	end
 
 
-	--打钱
-	if J.IsFarming( bot )
-		and J.IsAllowedToSpam( bot, nManaCost )
-		and ( bot:GetMaxHealth() - bot:GetHealth() > nDamage or nMP > 0.85 )
+	--打钱 (Trust Desire layer: allow pos 1-5 to clear neutral camps whenever mana permits)
+	if bFarmingMode
+		and J.IsAllowedToSpam( bot, nManaCost * 0.5 )
+		and ( bot:GetMaxHealth() - bot:GetHealth() >= nDamage * 0.7 or nMP >= 0.30 )
 	then
 		local creepList = bot:GetNearbyNeutralCreeps( nRadius - 20 )
 
-		if ( #creepList >= 3 or ( #creepList >= 2 and nMP > 0.88 ) )
+		if #creepList >= 2
+			or ( #creepList >= 1 and J.IsValid( creepList[1] ) and creepList[1]:GetHealth() >= nDamage * 0.8 and nMP >= 0.40 )
 		then
 			hCastTarget = bot
 			sCastMotive = 'Q-打野AOE'..(#creepList)
 			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-	    end
+		end
 	end
 
 
@@ -594,8 +811,9 @@ end
 function X.ConsiderW()
 
 
-	if abilityW == nil or not abilityW:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility( abilityW ) then return 0 end
 
+	local bCore = J.IsCore( bot )
 	local nSkillLV = abilityW:GetLevel()
 	local nCastRange = abilityW:GetCastRange() + aetherRange
 	local nRadius = 600
@@ -616,6 +834,7 @@ function X.ConsiderW()
 --	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
 	local hCastTarget = nil
 	local sCastMotive = nil
+	local bestPriority = -1
 
 	for _, npcAlly in pairs( hAllyList )
 	do
@@ -627,66 +846,66 @@ function X.ConsiderW()
 			and not npcAlly:IsInvulnerable()
 			and not npcAlly:IsIllusion()
 		then
+			local bAlliedCore = ( npcAlly ~= bot and J.IsCore( npcAlly ) )
+			local coreBonus = ( not bCore and bAlliedCore ) and 20 or 0
+			local candPriority = -1
+			local candMotive = nil
 
-
-			--为加状态抗性
-			if not npcAlly:IsBot()
+			--为被控制队友解状态 (highest priority dispel, especially for allied cores)
+			if J.IsDisabled( npcAlly ) or npcAlly:IsSilenced() or npcAlly:IsRooted()
+			then
+				candPriority = 100 + coreBonus
+				candMotive = 'W-解状态:'..J.Chat.GetNormName( npcAlly )
+			--为撤退中的队友加血/解控
+			elseif J.IsRetreating( npcAlly )
+				and not npcAlly:HasModifier( 'modifier_fountain_aura' )
+				and ( npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= nHealHealth * 0.7 or ( not bCore and bAlliedCore and J.GetHP( npcAlly ) < 0.65 ) )
+				and npcAlly:WasRecentlyDamagedByAnyHero( 3.0 )
+			then
+				candPriority = 80 + coreBonus
+				candMotive = 'W-加撤退中的队友:'..J.Chat.GetNormName( npcAlly )
+			--为加状态抗性 (human ally fighting)
+			elseif not npcAlly:IsBot()
 				and npcAlly:GetLevel() >= 6
 				and npcAlly:GetAttackTarget() ~= nil
 				and npcAlly:GetAttackTarget():IsHero()
 				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= nHealHealth * 0.8
 			then
-				hCastTarget = npcAlly
-				sCastMotive = 'W-加状态抗性:'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-			end
-
-			--为被控制队友解状态
-			if J.IsDisabled( npcAlly )
-			then
-				hCastTarget = npcAlly
-				sCastMotive = 'W-解状态:'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-			end
-
-			--为撤退中的队友加血
-			if J.IsRetreating( npcAlly )
-				and not npcAlly:HasModifier( 'modifier_fountain_aura' )
-				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() >= nHealHealth * 0.7
-				and npcAlly:WasRecentlyDamagedByAnyHero( 3.0 )
-			then
-				hCastTarget = npcAlly
-				sCastMotive = 'W-加撤退中的队友:'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-			end
-
-
+				candPriority = 70 + coreBonus
+				candMotive = 'W-加状态抗性:'..J.Chat.GetNormName( npcAlly )
 			--为准备打架的队友辅助
-			if J.IsGoingOnSomeone( npcAlly )
+			elseif J.IsGoingOnSomeone( npcAlly )
 			then
 				local allyTarget = J.GetProperTarget( npcAlly )
 				if J.IsValidHero( allyTarget )
 					and npcAlly:IsFacingLocation( allyTarget:GetLocation(), 20 )
 					and J.IsInRange( npcAlly, allyTarget, npcAlly:GetAttackRange() + 60 )
 				then
-					hCastTarget = npcAlly
-					sCastMotive = 'W-进攻辅助队友:'..J.Chat.GetNormName( hCastTarget )
-					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+					candPriority = 60 + coreBonus
+					candMotive = 'W-进攻辅助队友:'..J.Chat.GetNormName( npcAlly )
 				end
-			end
-
 			--为残血队友buff
-			if J.GetHP( npcAlly ) < 0.5
+			elseif J.GetHP( npcAlly ) < 0.5
 				and ( npcAlly:WasRecentlyDamagedByAnyHero( 5.0 ) or J.GetHP( npcAlly ) < 0.25 )
 				and not npcAlly:HasModifier( 'modifier_fountain_aura' )
 			then
+				candPriority = 50 + coreBonus
+				candMotive = 'W-为队友回血:'..J.Chat.GetNormName( npcAlly )
+			end
+
+			if candPriority > bestPriority
+			then
+				bestPriority = candPriority
 				hCastTarget = npcAlly
-				sCastMotive = 'W-为队友回血:'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				sCastMotive = candMotive
 			end
 		end
 	end
 
+	if hCastTarget ~= nil
+	then
+		return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+	end
 
 	return BOT_ACTION_DESIRE_NONE
 
@@ -698,8 +917,9 @@ end
 function X.ConsiderE()
 
 
-	if abilityE == nil or not abilityE:IsFullyCastable() then return 0 end
+	if not J.CanCastAbility( abilityE ) then return 0 end
 
+	local bCore = J.IsCore( bot )
 	local nCastRange = abilityE:GetCastRange()
 	local nCastPoint = abilityE:GetCastPoint()
 	local nManaCost = abilityE:GetManaCost()
@@ -749,6 +969,37 @@ function X.ConsiderE()
 	end
 
 
+	--辅助减速保护核心 (pos 4/5 slow peel for retreating or injured allied cores)
+	if not bCore
+	then
+		for _, npcAlly in pairs( allyList )
+		do
+			if npcAlly ~= bot
+				and J.IsValidHero( npcAlly )
+				and J.IsCore( npcAlly )
+				and not npcAlly:IsIllusion()
+				and ( J.IsRetreating( npcAlly ) or J.GetHP( npcAlly ) < 0.55 )
+				and npcAlly:WasRecentlyDamagedByAnyHero( 3.5 )
+			then
+				for _, npcEnemy in pairs( nEnemysHerosInBonus )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.IsInRange( bot, npcEnemy, nCastRange + 150 )
+						and ( J.IsInRange( npcAlly, npcEnemy, 500 ) or npcEnemy:GetAttackTarget() == npcAlly )
+						and J.CanCastOnMagicImmune( npcEnemy )
+						and J.CanCastOnTargetAdvanced( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+						and not J.IsSuspiciousIllusion( npcEnemy )
+						and not npcEnemy:HasModifier( 'modifier_item_blade_mail_reflect' )
+					then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'E-辅助减速保核心:'..J.Chat.GetNormName( npcEnemy )
+					end
+				end
+			end
+		end
+	end
+
+
 	--对线期间对敌方英雄使用
 	if bot:GetActiveMode() == BOT_MODE_LANING or nLV <= 5
 	then
@@ -763,6 +1014,41 @@ function X.ConsiderE()
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy
 			end
+		end
+	end
+
+
+	--对线补刀 (Hammer of Purity last-hitting; pos 4/5 yield when an allied core is within 1200u)
+	if J.IsLaning( bot )
+		and ( bCore or not J.IsThereNonSelfCoreNearby( 1200 ) )
+		and bot:GetMana() >= nManaCost
+	then
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 250, true )
+		local nLastHitThreshold = nDamage + ( bot:GetAttackDamage() or 0 ) * 0.65
+		local meleeCandidate = nil
+
+		for _, creep in pairs( nLaneCreeps )
+		do
+			if J.IsValid( creep )
+				and J.IsInRange( bot, creep, nCastRange + 150 )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and ( J.CanKillTarget( creep, nDamage, nDamageType ) or creep:GetHealth() <= nLastHitThreshold )
+			then
+				if J.IsKeyWordUnit( 'ranged', creep )
+					or J.IsKeyWordUnit( 'siege', creep )
+					or J.IsKeyWordUnit( 'flagbearer', creep )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep, 'E-对线补远程/攻城/旗手兵'
+				elseif bCore and meleeCandidate == nil and #nEnemysHerosInRange == 0
+				then
+					meleeCandidate = creep
+				end
+			end
+		end
+
+		if meleeCandidate ~= nil
+		then
+			return BOT_ACTION_DESIRE_HIGH, meleeCandidate, 'E-对线补近战兵'
 		end
 	end
 
@@ -802,24 +1088,43 @@ function X.ConsiderE()
 		end
 	end
 
+	--打钱 (Trust Desire layer: allow pos 1-5 to use Hammer of Purity freely in J.IsFarming)
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
-		and ( bot:GetAttackDamage() < 200 or nMP > 0.88 )
+		and bot:GetMana() >= nManaCost
 		and #hEnemyList == 0
 	then
-		local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 100 )
-
 		local targetCreep = bot:GetAttackTarget()
 
 		if J.IsValid( targetCreep )
-			and bot:IsFacingLocation( targetCreep:GetLocation(), 46 )
-			and ( #nCreeps >= 2 or GetUnitToUnitDistance( targetCreep, bot ) <= 400 )
+			and not targetCreep:IsHero()
+			and not targetCreep:IsBuilding()
+			and J.IsInRange( targetCreep, bot, nCastRange + 150 )
+			and not targetCreep:HasModifier( 'modifier_fountain_glyph' )
 			and not J.IsRoshan( targetCreep )
+			and not J.IsTormentor( targetCreep )
 			and not J.IsOtherAllysTarget( targetCreep )
-			and not J.CanKillTarget( targetCreep, bot:GetAttackDamage() * 1.68, DAMAGE_TYPE_PHYSICAL )
-			and not J.CanKillTarget( targetCreep, nDamage, nDamageType )
 		then
-			return BOT_ACTION_DESIRE_HIGH, targetCreep
+			return BOT_ACTION_DESIRE_HIGH, targetCreep, 'E-打钱'
+		end
+
+		local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 150 )
+		local bestCreep = nil
+		local bestHP = 0
+		for _, creep in pairs( nCreeps )
+		do
+			if J.IsValid( creep )
+				and not J.IsRoshan( creep )
+				and not J.IsTormentor( creep )
+				and not J.IsOtherAllysTarget( creep )
+				and creep:GetHealth() > bestHP
+			then
+				bestCreep = creep
+				bestHP = creep:GetHealth()
+			end
+		end
+		if bestCreep ~= nil
+		then
+			return BOT_ACTION_DESIRE_HIGH, bestCreep, 'E-打野'
 		end
 	end
 
