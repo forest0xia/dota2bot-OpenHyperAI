@@ -8,20 +8,31 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
+local isSupportRole = (sRole == 'pos_4' or sRole == 'pos_5')
+
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+						{--pos1,2,3
+							['t25'] = {10, 0},
+							['t20'] = {0, 10},
+							['t15'] = {0, 10},
+							['t10'] = {10, 0},
+						},
+						{--pos4,5
+							['t25'] = {0, 10},
+							['t20'] = {10, 0},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
+						},
 }
 
 local tAllAbilityBuildList = {
-						{2,3,1,2,2,6,2,3,3,3,6,1,1,1,6},--pos1
+						{2,3,1,2,2,6,2,3,3,3,6,1,1,1,6},--pos1,2,3
+						{2,1,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = isSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild( isSupportRole and tTalentTreeList[2] or tTalentTreeList[1] )
 
 local nItemRandom = RandomInt(1, 2) == 1 and "item_butterfly" or "item_skadi"
 
@@ -29,30 +40,71 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
 	"item_tango",
-    "item_double_branches",
-    "item_faerie_fire",
+	"item_double_branches",
+	"item_faerie_fire",
 
-    "item_wraith_band",
-    "item_falcon_blade",
-    "item_power_treads",
-    "item_magic_wand",
-    "item_maelstrom",
-    "item_dragon_lance",
-    "item_mjollnir",--
-    "item_black_king_bar",--
-    "item_aghanims_shard",
-    "item_greater_crit",--
-    "item_force_staff",
-    "item_hurricane_pike",--
-    "item_satanic",--
-    nItemRandom,--
-    "item_moon_shard",
-    "item_ultimate_scepter_2",
+	"item_wraith_band",
+	"item_falcon_blade",
+	"item_power_treads",
+	"item_magic_wand",
+	"item_maelstrom",
+	"item_dragon_lance",
+	"item_mjollnir",--
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_greater_crit",--
+	"item_force_staff",
+	"item_hurricane_pike",--
+	"item_satanic",--
+	nItemRandom,--
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+	"item_bottle",
+	"item_wraith_band",
+	"item_power_treads",
+	"item_magic_wand",
+	"item_dragon_lance",
+	"item_desolator",--
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_force_staff",
+	"item_hurricane_pike",--
+	"item_greater_crit",--
+	"item_satanic",--
+	nItemRandom,--
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
+}
+
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+
+	"item_wraith_band",
+	"item_falcon_blade",
+	"item_power_treads",
+	"item_magic_wand",
+	"item_dragon_lance",
+	"item_maelstrom",
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_force_staff",
+	"item_hurricane_pike",--
+	"item_mjollnir",--
+	"item_sphere",--
+	"item_satanic",--
+	"item_assault",--
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
+}
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_double_tango",
@@ -70,15 +122,42 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_ultimate_scepter",--
 }
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
+sRoleItemsBuyList['pos_5'] = {
+	"item_double_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_force_staff",--
+	"item_solar_crest",--
+	"item_pipe",--
+	"item_ultimate_scepter",--
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_desolator",
+	"item_bottle",
+
 	"item_mjollnir",
 	"item_magic_wand",
 
+	"item_black_king_bar",
+	"item_wraith_band",
+
 	"item_greater_crit",
+	"item_falcon_blade",
+
+	"item_greater_crit",
+	"item_magic_wand",
+
+	"item_sphere",
 	"item_falcon_blade",
 
 	"item_satanic",
@@ -112,6 +191,23 @@ local ShukuchiDesire
 local TimeLapseDesire, TimeLapseTarget
 
 local botTarget
+
+local function IsNearEnemyTower(hUnit, nRadius)
+    local nEnemyBuildings = GetUnitList(UNIT_LIST_ENEMY_BUILDINGS)
+    if nEnemyBuildings ~= nil
+    then
+        for _, tower in pairs(nEnemyBuildings)
+        do
+            if J.IsValid(tower)
+            and tower:IsTower()
+            and GetUnitToUnitDistance(hUnit, tower) < nRadius
+            then
+                return true
+            end
+        end
+    end
+    return false
+end
 
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
@@ -218,6 +314,43 @@ function X.ConsiderTheSwarm()
         end
 	end
 
+	if J.IsInTeamFight(bot, 1200) or not J.IsCore(bot)
+	then
+        local nInRangeAlly = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, math.min(nCastRange, 1200), true, BOT_MODE_NONE)
+        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+        then
+            for _, allyHero in pairs(nInRangeAlly)
+            do
+                if J.IsValidHero(allyHero)
+                and allyHero ~= bot
+                and not J.IsSuspiciousIllusion(allyHero)
+                and (J.IsRetreating(allyHero) or J.GetHP(allyHero) < 0.5)
+                and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+                then
+                    for _, enemyHero in pairs(nInRangeEnemy)
+                    do
+                        if J.IsValidHero(enemyHero)
+                        and J.CanCastOnNonMagicImmune(enemyHero)
+                        and not J.IsSuspiciousIllusion(enemyHero)
+                        and not J.IsDisabled(enemyHero)
+                        and (J.IsChasingTarget(enemyHero, allyHero) or GetUnitToUnitDistance(enemyHero, allyHero) <= 500)
+                        and J.IsInRange(bot, enemyHero, math.min(nCastRange, 1200))
+                        then
+                            local nEnemiesNearTarget = J.GetEnemiesNearLoc(enemyHero:GetLocation(), nRadius)
+                            if nEnemiesNearTarget ~= nil and #nEnemiesNearTarget >= 1
+                            then
+                                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemiesNearTarget)
+                            end
+
+                            return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
+                        end
+                    end
+                end
+            end
+        end
+	end
+
 	if J.IsPushing(bot) or J.IsDefending(bot)
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
@@ -233,6 +366,24 @@ function X.ConsiderTheSwarm()
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
         end
 	end
+
+    if J.IsFarming(bot)
+    and J.GetMP(bot) > 0.35
+    and not J.IsRealInvisible(bot)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(math.min(nCastRange, 1000))
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1
+        and J.IsAttacking(bot)
+        then
+            local hMostHpCreep = J.GetMostHpUnit(nNeutralCreeps)
+            if J.IsValid(hMostHpCreep)
+            and ((#nNeutralCreeps >= 2 and hMostHpCreep:GetHealth() >= 550)
+                or (hMostHpCreep:IsAncientCreep() and hMostHpCreep:GetHealth() >= 800))
+            then
+                return BOT_ACTION_DESIRE_MODERATE, J.GetCenterOfUnits(nNeutralCreeps)
+            end
+        end
+    end
 
     if J.IsDoingRoshan(bot)
     then
@@ -291,8 +442,7 @@ function X.ConsiderShukuchi()
             then
                 if J.IsInLaningPhase()
                 then
-                    local nInRangeTower = enemyHero:GetNearbyTowers(700, false)
-                    if nInRangeTower ~= nil and #nInRangeTower == 0
+                    if not IsNearEnemyTower(enemyHero, 700)
                     then
                         return BOT_ACTION_DESIRE_HIGH
                     end
@@ -370,89 +520,57 @@ function X.ConsiderShukuchi()
         end
     end
 
-    -- if J.IsPushing(bot)
-    -- then
-    --     local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
-    --     local nInRangeEnemy = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
-    --     local eta = (GetUnitToLocationDistance(bot, GetLaneFrontLocation(GetTeam(), bot.laneToPush, 0)) / nSpeed)
-
-    --     if J.GetMP(bot) > 0.33
-    --     and nInRangeAlly ~= nil and #nInRangeAlly == 0
-    --     and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-    --     and eta > nDuration + 1
-    --     then
-    --         return  BOT_ACTION_DESIRE_HIGH
-    --     end
-    -- end
-
-    -- if J.IsDefending(bot)
-    -- then
-    --     local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
-    --     local nInRangeEnemy = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
-        
-    --     local eta = (GetUnitToLocationDistance(bot, GetLaneFrontLocation(GetTeam(), bot.laneToDefend, 0)) / nSpeed)
-
-    --     if J.GetMP(bot) > 0.33
-    --     and nInRangeAlly ~= nil and #nInRangeAlly == 0
-    --     and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-    --     and eta > nDuration
-    --     then
-    --         return  BOT_ACTION_DESIRE_HIGH
-    --     end
-    -- end
-
-    
     if J.IsFarming(bot)
-    and J.GetHP(bot) > 0.25 and J.GetMP(bot) > 0.3
+    and J.GetHP(bot) > 0.25
+    and J.GetMP(bot) > 0.3
+    and not J.IsRealInvisible(bot)
     then
         local nCreeps = bot:GetNearbyCreeps(600, true)
-        if nCreeps ~= nil and #nCreeps >= 3
-        and not J.IsAttacking(bot)
+        if nCreeps ~= nil and #nCreeps >= 2
         then
             return BOT_ACTION_DESIRE_MODERATE
         end
     end
 
- --    if J.IsFarming(bot)
-	-- then
- --        local eta = (GetUnitToLocationDistance(bot, bot.farmLocation) / nSpeed)
- --        local nCreeps = bot:GetNearbyCreeps(1000, true)
+    if J.IsLaning(bot)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    and J.GetMP(bot) > 0.35
+    and not bot:HasModifier('modifier_weaver_shukuchi')
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(600, true)
+        if nEnemyLaneCreeps ~= nil
+        then
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanCastOnNonMagicImmune(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                and J.WillMagicKillTarget(bot, creep, nDamage, 0.3)
+                and not IsNearEnemyTower(creep, 700)
+                then
+                    local bContestedOrOutOfReach = not J.IsInRange(bot, creep, nAttackRange + 100)
+                    if not bContestedOrOutOfReach and nEnemyHeroes ~= nil
+                    then
+                        for _, enemyHero in pairs(nEnemyHeroes)
+                        do
+                            if J.IsValidHero(enemyHero)
+                            and GetUnitToUnitDistance(enemyHero, creep) <= 500
+                            then
+                                bContestedOrOutOfReach = true
+                                break
+                            end
+                        end
+                    end
 
-	-- 	if nCreeps ~= nil and #nCreeps == 0
- --        and J.GetMP(bot) > 0.3
- --        and eta > nDuration
-	-- 	then
-	-- 		return BOT_ACTION_DESIRE_HIGH
-	-- 	end
-
- --        if J.IsAttacking(bot)
- --        and J.IsValid(botTarget)
- --        and botTarget:IsCreep()
- --        and J.GetMP(bot) > 0.3
- --        and nCreeps ~= nil and #nCreeps >= 2
- --        then
- --            return BOT_ACTION_DESIRE_HIGH
- --        end
-	-- end
-
- --    if J.IsLaning(bot)
-	-- then
-	-- 	if ((bot:GetMana() - Shukuchi:GetManaCost()) / bot:GetMaxMana()) > 0.8
-	-- 	and bot:DistanceFromFountain() > 100
-	-- 	and bot:DistanceFromFountain() < 6000
-	-- 	and J.IsInLaningPhase()
-	-- 	and #nEnemyHeroes == 0
-	-- 	then
-	-- 		local nLane = bot:GetAssignedLane()
-	-- 		local nLaneFrontLocation = GetLaneFrontLocation(GetTeam(), nLane, 0)
-	-- 		local nDistFromLane = GetUnitToLocationDistance(bot, nLaneFrontLocation)
-
-	-- 		if nDistFromLane > 800
-	-- 		then
- --                return BOT_ACTION_DESIRE_HIGH
-	-- 		end
-	-- 	end
-	-- end
+                    if bContestedOrOutOfReach
+                    then
+                        return BOT_ACTION_DESIRE_HIGH
+                    end
+                end
+            end
+        end
+    end
 
     if J.IsDoingRoshan(bot)
     and J.GetMP(bot) > 0.4
@@ -529,29 +647,52 @@ function X.ConsiderTimeLapse()
 	then
         local nCastRange = TimeLapseAlly:GetCastRange()
 		local nInRangeAlly = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+        local bInTeamFight = J.IsInTeamFight(bot, 1200)
+        local fTeamFightSelfHP = J.IsCore(bot) and 0.65 or 0.45
+        local fRetreatSelfHP = J.IsCore(bot) and 0.70 or 0.50
 
 		for _, allyHero in pairs(nInRangeAlly)
         do
 			if J.IsValidHero(allyHero)
             and allyHero ~= bot
-            and J.IsRetreating(allyHero)
-            and J.GetHP(allyHero) < 0.33
             and J.IsCore(allyHero)
-            and J.GetHP(bot) > 0.75
-            and allyHero:WasRecentlyDamagedByAnyHero(2)
             and not J.IsSuspiciousIllusion(allyHero)
             and not allyHero:HasModifier('modifier_legion_commander_duel')
             and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            and not allyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not allyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not allyHero:HasModifier('modifier_oracle_false_promise_timer')
 			then
-                local nInRangeEnemy = J.GetNearbyHeroes(allyHero, 1200, true, BOT_MODE_NONE)
-                for _, enemyHero in pairs(nInRangeEnemy)
-                do
-                    if J.IsValidHero(enemyHero)
-                    and J.IsChasingTarget(enemyHero, allyHero)
-                    and not J.IsSuspiciousIllusion(enemyHero)
-                    and not J.IsDisabled(enemyHero)
+                if bInTeamFight
+                and J.GetHP(bot) > fTeamFightSelfHP
+                and allyHero:WasRecentlyDamagedByAnyHero(1.5)
+                and (J.GetHP(allyHero) < 0.35
+                    or (J.GetHP(allyHero) < 0.45 and J.IsDisabled(allyHero)))
+                then
+                    local nInRangeEnemy = J.GetNearbyHeroes(allyHero, 1000, true, BOT_MODE_NONE)
+                    if nInRangeEnemy ~= nil
+                    and (#nInRangeEnemy >= 2
+                        or J.GetTotalEstimatedDamageToTarget(nInRangeEnemy, allyHero) >= allyHero:GetHealth() * 0.6)
                     then
                         return BOT_ACTION_DESIRE_HIGH, allyHero
+                    end
+                end
+
+                if J.IsRetreating(allyHero)
+                and J.GetHP(allyHero) < 0.35
+                and J.GetHP(bot) > fRetreatSelfHP
+                and allyHero:WasRecentlyDamagedByAnyHero(2)
+                then
+                    local nInRangeEnemy = J.GetNearbyHeroes(allyHero, 1200, true, BOT_MODE_NONE)
+                    for _, enemyHero in pairs(nInRangeEnemy)
+                    do
+                        if J.IsValidHero(enemyHero)
+                        and J.IsChasingTarget(enemyHero, allyHero)
+                        and not J.IsSuspiciousIllusion(enemyHero)
+                        and not J.IsDisabled(enemyHero)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, allyHero
+                        end
                     end
                 end
 			end
