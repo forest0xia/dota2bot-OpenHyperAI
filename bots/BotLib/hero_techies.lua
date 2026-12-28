@@ -8,20 +8,31 @@ local sTalentList   = J.Skill.GetTalentList( bot )
 local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
-local tTalentTreeList = {--pos4,5
-                        ['t25'] = {10, 0},
-                        ['t20'] = {10, 0},
-                        ['t15'] = {0, 10},
-                        ['t10'] = {10, 0},
+local bCore = J.IsCore( bot )
+
+local tTalentTreeList = {
+                        {--pos1,2,3 (Core)
+                            ['t25'] = {0, 10},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {0, 10},
+                            ['t10'] = {10, 0},
+                        },
+                        {--pos4,5 (Support)
+                            ['t25'] = {10, 0},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {0, 10},
+                            ['t10'] = {10, 0},
+                        },
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos4,5
+                        {1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3 (Core)
+                        {1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos4,5 (Support)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
+local nAbilityBuildList = bCore and tAllAbilityBuildList[1] or tAllAbilityBuildList[2]
 
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
+local nTalentBuildList = J.Skill.GetTalentBuild( bCore and tTalentTreeList[1] or tTalentTreeList[2] )
 
 local sRoleItemsBuyList = {}
 
@@ -55,9 +66,9 @@ sRoleItemsBuyList['pos_5'] = {
     "item_magic_wand",
     "item_tranquil_boots",
     "item_glimmer_cape",--
-    "item_pipe",--
     "item_force_staff",--
     "item_boots_of_bearing",--
+    "item_pipe",--
     "item_octarine_core",--
     "item_aghanims_shard",
     "item_moon_shard",
@@ -69,20 +80,23 @@ sRoleItemsBuyList['pos_3'] = {
     "item_double_tango",
     "item_double_branches",
     "item_circlet",
+    "item_gauntlets",
 
+    "item_bracer",
     "item_boots",
     "item_magic_wand",
-    "item_tranquil_boots",
-    "item_glimmer_cape",--
+    "item_arcane_boots",
     "item_kaya",
-    "item_force_staff",--
     "item_kaya_and_sange",--
-    "item_boots_of_bearing",--
-    "item_octarine_core",--
+    "item_shivas_guard",--
+    "item_black_king_bar",--
     "item_aghanims_shard",
+    "item_lotus_orb",--
+    "item_travel_boots",
     "item_moon_shard",
     "item_ultimate_scepter_2",
     "item_sheepstick",--
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -100,7 +114,27 @@ sRoleItemsBuyList['pos_1'] = {
     "item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+
+    "item_bottle",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_witch_blade",
+    "item_kaya",
+    "item_kaya_and_sange",--
+    "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_devastator",--
+    "item_octarine_core",--
+    "item_travel_boots",
+    "item_moon_shard",
+    "item_ultimate_scepter_2",
+    "item_sheepstick",--
+    "item_travel_boots_2",--
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -109,17 +143,23 @@ X['sSellList'] = {
 	"item_guardian_greaves",
 	"item_circlet",
 
-	"item_pipe",
-	"item_circlet",
-
-	"item_kaya",
+	"item_boots_of_bearing",
 	"item_circlet",
 
 	"item_force_staff",
 	"item_magic_wand",
 
+	"item_kaya_and_sange",
+	"item_bottle",
+
 	"item_black_king_bar",
 	"item_null_talisman",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_shivas_guard",
+	"item_bracer",
 
 }
 
@@ -144,7 +184,7 @@ local MineFieldSign     = bot:GetAbilityByName('techies_minefield_sign')
 local ProximityMines    = bot:GetAbilityByName('techies_land_mines')
 
 local StickyBombDesire, StickyBombLocation
-local ReactiveTazerDesire
+local ReactiveTazerDesire, ReactiveTazerTarget
 -- local ReactiveTazerStopDesire
 local BlastOffDesire, BlastOffLocation
 local MineFieldSignDesire, MineFieldSignLocation
@@ -152,9 +192,13 @@ local ProximityMinesDesire, ProximityMinesLocation
 
 local MineCooldownTime = 0
 
-local ComboDesire, ComboLocation
+local ComboDesire, ComboLocation, Flag
 
 local botTarget, nBlastOffDamage, nPMineDamage, nPMineTotalDmg, nComboDmg
+
+local IsSuitableToPlaceMine
+local IsEnemyCloserToWardLocation
+local CanDoCombo1
 
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
@@ -208,12 +252,12 @@ function X.SkillsComplement()
         return
     end
 
-    ReactiveTazerDesire = X.ConsiderReactiveTazer()
+    ReactiveTazerDesire, ReactiveTazerTarget = X.ConsiderReactiveTazer()
     if ReactiveTazerDesire > 0
     then
         if J.CheckBitfieldFlag((ReactiveTazer ~= nil and not ReactiveTazer:IsNull() and ReactiveTazer:GetBehavior() or 0), ABILITY_BEHAVIOR_UNIT_TARGET)
         then
-            bot:Action_UseAbilityOnEntity(ReactiveTazer, bot)
+            bot:Action_UseAbilityOnEntity(ReactiveTazer, ReactiveTazerTarget or bot)
         else
             bot:Action_UseAbility(ReactiveTazer)
         end
@@ -363,7 +407,7 @@ function X.ConsiderStickyBomb()
 
     if (J.IsPushing(bot) or J.IsDefending(bot))
     and nAbilityLevel >= 3
-    and not J.IsThereNonSelfCoreNearby(1000)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1000))
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
 
@@ -399,38 +443,54 @@ function X.ConsiderStickyBomb()
     if J.IsLaning(bot)
 	then
         local creepList = {}
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, math.min(nCastRange, 1600), true, BOT_MODE_NONE)
 
+        local nAlliedBuildings = GetUnitList(UNIT_LIST_ALLIED_BUILDINGS)
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidHero(enemyHero)
             and J.CanCastOnNonMagicImmune(enemyHero)
             and not J.IsSuspiciousIllusion(enemyHero)
+            and nAlliedBuildings ~= nil
             then
-                local nTowers = enemyHero:GetNearbyTowers(600, true)
-                if nTowers ~= nil and #nTowers >= 1
-                and J.IsValidBuilding(nTowers[1])
-                and nTowers[1]:GetAttackTarget() == enemyHero
-                then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
+                for _, tower in pairs(nAlliedBuildings)
+                do
+                    if J.IsValidBuilding(tower)
+                    and tower:IsTower()
+                    and GetUnitToUnitDistance(enemyHero, tower) <= 600
+                    and tower:GetAttackTarget() == enemyHero
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
+                    end
                 end
             end
         end
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-            if J.IsValid(creep)
-            and creep:GetHealth() <= nDamage
-            then
-                table.insert(creepList, creep)
+        if nEnemyLaneCreeps ~= nil
+        then
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and creep:GetHealth() <= nDamage
+                then
+                    if J.IsCore(bot)
+                    and J.GetMP(bot) > 0.35
+                    and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                    end
+                    table.insert(creepList, creep)
+                end
             end
-		end
+        end
 
         if #creepList >= 2
         and J.GetMP(bot) > 0.35
         and J.CanBeAttacked(creepList[1])
-        and not J.IsThereNonSelfCoreNearby(1200)
+        and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
         then
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
         end
@@ -470,7 +530,7 @@ function X.ConsiderStickyBomb()
 
     if #creepList >= 3
     and J.CanBeAttacked(creepList[1])
-    and not J.IsThereNonSelfCoreNearby(1200)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
     then
         return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
     end
@@ -481,11 +541,66 @@ end
 function X.ConsiderReactiveTazer()
     if not J.CanCastAbility(ReactiveTazer)
     then
-        return BOT_ACTION_DESIRE_NONE
+        return BOT_ACTION_DESIRE_NONE, nil
     end
 
     local nRadius = ReactiveTazer:GetSpecialValueInt('explosion_radius')
     if nRadius == nil or nRadius <= 0 then nRadius = 400 end
+
+    if J.CheckBitfieldFlag(ReactiveTazer:GetBehavior(), ABILITY_BEHAVIOR_UNIT_TARGET)
+    then
+        local nCastRange = J.GetProperCastRange(false, bot, ReactiveTazer:GetCastRange())
+        local nAllyHeroes = J.GetNearbyHeroes(bot, math.min(nCastRange, 1600), false, BOT_MODE_NONE)
+        local hBestAlly = nil
+        local nBestScore = 0
+
+        if nAllyHeroes ~= nil
+        then
+            for _, allyHero in pairs(nAllyHeroes)
+            do
+                if allyHero ~= bot
+                and J.IsValidHero(allyHero)
+                and not allyHero:IsIllusion()
+                and not allyHero:HasModifier('modifier_techies_reactive_tazer')
+                and (J.IsRetreating(allyHero) or allyHero:WasRecentlyDamagedByAnyHero(2.0))
+                then
+                    local nNearbyEnemies = J.GetNearbyHeroes(allyHero, nRadius + 150, true, BOT_MODE_NONE)
+                    local bThreatened = false
+                    if nNearbyEnemies ~= nil
+                    then
+                        for _, enemyHero in pairs(nNearbyEnemies)
+                        do
+                            if J.IsValidHero(enemyHero)
+                            and not J.IsSuspiciousIllusion(enemyHero)
+                            and not J.IsDisabled(enemyHero)
+                            and (enemyHero:GetAttackTarget() == allyHero
+                                or J.IsChasingTarget(enemyHero, allyHero)
+                                or GetUnitToUnitDistance(enemyHero, allyHero) <= nRadius)
+                            then
+                                bThreatened = true
+                                break
+                            end
+                        end
+                    end
+
+                    if bThreatened
+                    then
+                        local nScore = (1 - J.GetHP(allyHero)) + (J.IsCore(allyHero) and 1.0 or 0.0)
+                        if nScore > nBestScore
+                        then
+                            nBestScore = nScore
+                            hBestAlly = allyHero
+                        end
+                    end
+                end
+            end
+        end
+
+        if hBestAlly ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, hBestAlly
+        end
+    end
 
     if J.IsGoingOnSomeone(bot)
     and not CanDoCombo1()
@@ -502,7 +617,7 @@ function X.ConsiderReactiveTazer()
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
             then
-                return BOT_ACTION_DESIRE_HIGH
+                return BOT_ACTION_DESIRE_HIGH, bot
             end
 		end
 	end
@@ -525,13 +640,13 @@ function X.ConsiderReactiveTazer()
                 and ((#nTargetInRangeAlly > #nInRangeAlly)
                     or bot:WasRecentlyDamagedByAnyHero(1.5))
                 then
-                    return BOT_ACTION_DESIRE_HIGH
+                    return BOT_ACTION_DESIRE_HIGH, bot
                 end
             end
         end
 	end
 
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 function X.ConsiderBlastOff()
@@ -603,16 +718,31 @@ function X.ConsiderBlastOff()
             then
                 local flag = false
                 local eta = nCastPoint + nLeapDuration
-                local nEnemyTowers = botTarget:GetNearbyTowers(700, false)
+                local bEnemyTowerNearby = false
+
+                if J.IsInLaningPhase()
+                then
+                    local nEnemyBuildings = GetUnitList(UNIT_LIST_ENEMY_BUILDINGS)
+                    if nEnemyBuildings ~= nil
+                    then
+                        for _, tower in pairs(nEnemyBuildings)
+                        do
+                            if J.IsValidBuilding(tower)
+                            and tower:IsTower()
+                            and GetUnitToUnitDistance(botTarget, tower) <= 700
+                            then
+                                bEnemyTowerNearby = true
+                                break
+                            end
+                        end
+                    end
+                end
 
                 if J.IsChasingTarget(bot, botTarget)
                 then
-                    if J.IsInLaningPhase()
+                    if bEnemyTowerNearby
                     then
-                        if nEnemyTowers ~= nil and #nEnemyTowers >= 1
-                        then
-                            flag = true
-                        end
+                        flag = true
                     end
 
                     if not flag
@@ -620,12 +750,9 @@ function X.ConsiderBlastOff()
                         return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(eta)
                     end
                 else
-                    if J.IsInLaningPhase()
+                    if bEnemyTowerNearby
                     then
-                        if nEnemyTowers ~= nil and #nEnemyTowers >= 1
-                        then
-                            flag = true
-                        end
+                        flag = true
                     end
 
                     if not flag
@@ -684,7 +811,7 @@ function X.ConsiderMineFieldSign()
 
     local nRadius = MineFieldSign:GetSpecialValueInt('aura_radius')
     local nSpots = TU.GetAvailableSpot()
-    MineLocation, MineLocationDistance = TU.GetClosestSpot(bot, nSpots)
+    local MineLocation, MineLocationDistance = TU.GetClosestSpot(bot, nSpots)
 
     if MineLocation ~= nil
     and GetUnitToLocationDistance(bot, MineLocation) <= bot:GetCurrentVisionRange()
@@ -702,8 +829,6 @@ function X.ConsiderMineFieldSign()
                     return BOT_ACTION_DESIRE_HIGH, loc
                 end
             end
-
-            i = i + 1
         end
     end
 
@@ -866,7 +991,11 @@ function X.ConsiderProximityMines()
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nAffectRange)
         if nNeutralCreeps ~= nil
         then
-            if #nNeutralCreeps > 1
+            if (#nNeutralCreeps > 1
+                or (#nNeutralCreeps >= 1 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep()))
+            and J.IsValid(nNeutralCreeps[1])
+            and J.CanBeAttacked(nNeutralCreeps[1])
+            and not TU.IsOtherMinesClose(nNeutralCreeps[1]:GetLocation())
             then
                 return BOT_ACTION_DESIRE_HIGH, nNeutralCreeps[1]:GetLocation()
             end
@@ -876,6 +1005,9 @@ function X.ConsiderProximityMines()
         if nEnemyLaneCreeps ~= nil
         then
             if #nEnemyLaneCreeps > 1
+            and J.IsValid(nEnemyLaneCreeps[1])
+            and J.CanBeAttacked(nEnemyLaneCreeps[1])
+            and not TU.IsOtherMinesClose(nEnemyLaneCreeps[1]:GetLocation())
             then
                 return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]:GetLocation()
             end
@@ -890,7 +1022,7 @@ function X.ConsiderProximityMines()
     and IsSuitableToPlaceMine()
     then
 		local nSpots = TU.GetAvailableSpot()
-		MineLocation, MineLocationDistance = TU.GetClosestSpot(bot, nSpots)
+		local MineLocation, MineLocationDistance = TU.GetClosestSpot(bot, nSpots)
 
 		if MineLocation ~= nil
         and GetUnitToLocationDistance(bot, MineLocation) <= 2000
@@ -908,8 +1040,6 @@ function X.ConsiderProximityMines()
                         return BOT_ACTION_DESIRE_HIGH, loc
                     end
                 end
-
-                i = i + 1
             end
 		end
     end
@@ -941,19 +1071,6 @@ function IsSuitableToPlaceMine()
 	end
 
 	return true
-end
-
-function IsIBecameTheTarget(nUnits)
-	for _, u in pairs(nUnits)
-	do
-		if u ~= nil
-        and u:CanBeSeen() and u:GetAttackTarget() == bot
-		then
-			return true
-		end
-	end
-
-	return false
 end
 
 function IsEnemyCloserToWardLocation(wardLoc, botDist)
