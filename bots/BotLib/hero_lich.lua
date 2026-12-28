@@ -244,7 +244,7 @@ function X.SkillsComplement()
 
 	-- Early-cancel controller for Sinister Gaze (E) channel:
 	-- Only act when actively channeling lich_sinister_gaze (never cancel TP scrolls or Meteor Hammer).
-	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsSilenced() and bot:IsChanneling() then
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and bot:IsChanneling() then
 		local activeAb = bot:GetCurrentActiveAbility()
 		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'lich_sinister_gaze' then
 			local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
@@ -266,7 +266,7 @@ function X.SkillsComplement()
 				return
 			end
 		end
-	elseif not bot:IsChanneling() then
+	elseif not bot:IsChanneling() and not bot:IsUsingAbility() and not bot:IsCastingAbility() and not J.HasQueuedAction( bot ) then
 		eChannelTarget = nil
 	end
 
