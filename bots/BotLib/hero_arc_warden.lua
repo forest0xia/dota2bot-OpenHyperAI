@@ -35,6 +35,7 @@ local tAllAbilityBuildList = {
 						{3,1,3,1,3,6,3,1,1,2,6,2,2,2,6},--pos1
 						{3,1,1,3,1,6,1,3,3,2,6,2,2,2,6},--pos2M
 						{3,1,3,1,3,6,3,1,1,2,6,2,2,2,6},--pos2P
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: Flux slow + Magnetic Field ally protection)
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[1]
@@ -44,6 +45,7 @@ then
 	if flag1 == 'Magical'  then nAbilityBuildList = tAllAbilityBuildList[2] end
 	if flag1 == 'Physical' then nAbilityBuildList = tAllAbilityBuildList[3] end
 end
+if sRole == 'pos_4' or sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[4] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
 if sRole == 'pos_1' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
@@ -137,9 +139,46 @@ sRoleItemsBuyList['pos_2'] = sTempList
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_spirit_vessel",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -159,6 +198,24 @@ X['sSellList'] = {
 
 	'item_skadi',
 	'item_hand_of_midas',
+
+	'item_force_staff',
+	'item_blood_grenade',
+
+	'item_solar_crest',
+	'item_blood_grenade',
+
+	'item_lotus_orb',
+	'item_blood_grenade',
+
+	'item_lotus_orb',
+	'item_magic_wand',
+
+	'item_sheepstick',
+	'item_blood_grenade',
+
+	'item_sheepstick',
+	'item_magic_wand',
 
 }
 
@@ -416,7 +473,31 @@ function X.ConsiderMagneticField()
 		end
 	end
 
+	-- Proactive ally Magnetic Field protection (shield allied cores / injured allies under attack)
+	local nNearbyAllies = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+	for _, allyHero in pairs(nNearbyAllies)
+	do
+		if J.IsValidHero(allyHero)
+		and allyHero ~= bot
+		and not allyHero:IsIllusion()
+		and not allyHero:HasModifier('modifier_arc_warden_magnetic_field')
+		and J.GetHP(allyHero) < 0.70
+		and allyHero:WasRecentlyDamagedByAnyHero(1.5)
+		then
+			local nAllyEnemies = J.GetNearbyHeroes(allyHero, 800, true, BOT_MODE_NONE)
+			if nAllyEnemies ~= nil and #nAllyEnemies >= 1
+			then
+				return BOT_ACTION_DESIRE_HIGH, allyHero:GetLocation()
+			end
+		end
+	end
+
+	local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+		and not J.IsCore(bot)
+		and J.IsThereNonSelfCoreNearby(1200)
+
 	if (J.IsDefending(bot) or J.IsPushing(bot))
+	and not bSupYieldLane
 	and not bot:HasModifier('modifier_arc_warden_magnetic_field')
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(888, true)
@@ -567,8 +648,13 @@ function X.ConsiderSparkWraith()
 		end
 	end
 
-	if J.IsPushing(bot)
-	or J.IsDefending(bot)
+	local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+		and not J.IsCore(bot)
+		and J.IsThereNonSelfCoreNearby(1200)
+
+	if (J.IsPushing(bot)
+	or J.IsDefending(bot))
+	and not bSupYieldLane
 	then
 		local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 1400, nRadius, 2, 0)
 		if nLocationAoE.count > 2
@@ -624,6 +710,7 @@ function X.ConsiderSparkWraith()
 
 	if J.IsLaning(bot)
 	and J.IsInLaningPhase()
+	and not bSupYieldLane
     and bot:GetLevel() < 7
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
@@ -760,7 +847,11 @@ function X.ConsiderTempestDouble()
 
 	local nCastRange = J.GetProperCastRange(false, bot, TempestDouble:GetCastRange())
 
-	if J.IsDefending(bot) or J.IsPushing(bot) or J.IsFarming(bot)
+	local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+		and not J.IsCore(bot)
+		and J.IsThereNonSelfCoreNearby(1200)
+
+	if J.IsFarming(bot) or ((J.IsDefending(bot) or J.IsPushing(bot)) and not bSupYieldLane)
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps( 800, true )
 		local nEnemyTowers = bot:GetNearbyTowers( 800, true )

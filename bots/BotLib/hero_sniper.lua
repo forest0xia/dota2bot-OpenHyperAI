@@ -25,9 +25,10 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{2,3,2,3,1,6,1,1,1,2,2,3,6,3,6},--pos1,2
+						{1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--support (pos4/5: Shrapnel max first for zoning & slow)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -65,9 +66,45 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_ancient_janggo",
+	"item_aether_lens",--
+	"item_glimmer_cape",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_force_staff",--
+	"item_ultimate_scepter_2",
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_aghanims_shard",
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aether_lens",--
+	"item_ultimate_scepter_2",
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
@@ -82,6 +119,24 @@ X['sSellList'] = {
 
 	"item_travel_boots",
 	"item_power_treads",
+
+	"item_force_staff",
+	"item_blood_grenade",
+
+	"item_aether_lens",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -366,7 +421,36 @@ function X.ConsiderQ()
 		end
 	end
 
+	--辅助保护撤退队友减速封路 (Proactive support Shrapnel zoning on enemies chasing retreating ally)
+	local nNearbyAllies = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	for _, npcAlly in pairs( nNearbyAllies )
+	do
+		if J.IsValidHero( npcAlly )
+			and npcAlly ~= bot
+			and J.IsRetreating( npcAlly )
+			and J.GetHP( npcAlly ) < 0.6
+			and npcAlly:WasRecentlyDamagedByAnyHero( 2.0 )
+		then
+			for _, npcEnemy in pairs( nEnemysHeroesInSkillRange )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.IsChasingTarget( npcEnemy, npcAlly )
+					and not npcEnemy:HasModifier( "modifier_sniper_shrapnel_slow" )
+					and not X.IsAbiltyQCastedHere( npcEnemy:GetLocation(), nRadius )
+				then
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetExtrapolatedLocation( 0.8 )
+				end
+			end
+		end
+	end
+
+	local bSupYieldLane = ( J.IsLaning( bot ) or J.IsInLaningPhase() )
+		and not J.IsCore( bot )
+		and J.IsThereNonSelfCoreNearby( 1200 )
+
 	if #hEnemyHeroList == 0
+		and not bSupYieldLane
 		and nSkillLV >= 3
 		and bot:GetActiveMode() ~= BOT_MODE_ATTACK
 		and bot:GetActiveMode() ~= BOT_MODE_LANING
@@ -532,6 +616,34 @@ function X.ConsiderR()
 	then
 		castRTarget = nChannelingEnemyHeroInCastRange
 		return BOT_ACTION_DESIRE_HIGH, castRTarget
+	end
+
+	-- Scepter / support Assassinate stun peel for a retreating low-HP ally
+	if bot:HasScepter()
+		and not bot:IsInvisible()
+		and not J.IsRetreating( bot )
+	then
+		for _, npcAlly in pairs( J.GetNearbyHeroes( bot, 1400, false, BOT_MODE_NONE ) )
+		do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and J.IsRetreating( npcAlly )
+				and J.GetHP( npcAlly ) < 0.45
+				and npcAlly:WasRecentlyDamagedByAnyHero( 2.0 )
+			then
+				for _, npcEnemy in pairs( nEnemysHerosCanSeen )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.IsInRange( bot, npcEnemy, nCastRange )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and J.IsChasingTarget( npcEnemy, npcAlly )
+						and not J.IsDisabled( npcEnemy )
+					then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy
+					end
+				end
+			end
+		end
 	end
 
 	return 0
@@ -789,6 +901,26 @@ function X.ConsiderAS()
 			and J.CanCastOnNonMagicImmune( botTarget )
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+		end
+	end
+
+	-- Ally peel with Concussive Grenade knockback/disarm
+	local nNearbyAllies = J.GetNearbyHeroes( bot, nCastRange, false, BOT_MODE_NONE )
+	for _, npcAlly in pairs( nNearbyAllies )
+	do
+		if J.IsValidHero( npcAlly )
+			and npcAlly ~= bot
+			and J.IsRetreating( npcAlly )
+			and J.GetHP( npcAlly ) < 0.55
+			and npcAlly:WasRecentlyDamagedByAnyHero( 2.0 )
+		then
+			local nChasers = J.GetNearbyHeroes( npcAlly, nRadius, true, BOT_MODE_NONE )
+			if J.IsValidHero( nChasers[1] )
+				and J.IsInRange( bot, nChasers[1], nCastRange )
+				and J.CanCastOnNonMagicImmune( nChasers[1] )
+			then
+				return BOT_ACTION_DESIRE_HIGH, nChasers[1]:GetLocation()
+			end
 		end
 	end
 

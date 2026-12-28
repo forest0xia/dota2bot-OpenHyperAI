@@ -18,10 +18,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-    {1,2,1,2,1,6,1,2,3,2,6,3,3,3,6},
+    {1,2,1,2,1,6,1,2,3,2,6,3,3,3,6},--core (pos1/2/3)
+    {1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--support (pos4/5: earlier Savage Roar peel)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -42,6 +43,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
     nUtility,
+    "item_satanic",
     "item_moon_shard",
     "item_travel_boots",
     "item_travel_boots_2",
@@ -50,8 +52,45 @@ sRoleItemsBuyList['pos_1'] = {
 sRoleItemsBuyList['pos_1_w_bear'] = sRoleItemsBuyList['pos_1']
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_ancient_janggo",
+    "item_vladmir",--
+    "item_glimmer_cape",--
+    "item_solar_crest",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -61,6 +100,24 @@ X['sSellList'] = {
 
     "item_silver_edge",
     "item_orb_of_corrosion",
+
+    "item_travel_boots",
+    "item_power_treads",
+
+    "item_solar_crest",
+    "item_blood_grenade",
+
+    "item_lotus_orb",
+    "item_blood_grenade",
+
+    "item_lotus_orb",
+    "item_magic_wand",
+
+    "item_sheepstick",
+    "item_blood_grenade",
+
+    "item_sheepstick",
+    "item_magic_wand",
 }
 
 if Utils.GetLoneDruid(bot).roleType == nil then
@@ -181,7 +238,36 @@ function X.ConsiderEntangle()
         end
     end
 
-    if (J.IsFarming(bot) or J.IsPushing(bot))
+    -- Proactive support Entangle peel on enemies chasing a retreating ally
+    local nNearbyAllies = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+    local nNearbyEnemies = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+    for _, allyHero in pairs(nNearbyAllies)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and J.IsRetreating(allyHero)
+        and J.GetHP(allyHero) < 0.55
+        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+        then
+            for _, enemyHero in pairs(nNearbyEnemies)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnMagicImmune(enemyHero)
+                and J.IsChasingTarget(enemyHero, allyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, 0.3)
+                end
+            end
+        end
+    end
+
+    local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+        and not J.IsCore(bot)
+        and J.IsThereNonSelfCoreNearby(1200)
+
+    if (J.IsFarming(bot) or (J.IsPushing(bot) and not bSupYieldLane))
     and not J.IsRealInvisible(bot)
     and J.GetMP(bot) > 0.45
     then
@@ -243,6 +329,29 @@ function X.ConsiderSavageRoar()
             and J.CanCastOnTargetAdvanced(enemyHero)
             then
                 return BOT_ACTION_DESIRE_HIGH
+            end
+        end
+    end
+
+    -- Proactive support ally peel: cast Savage Roar to fear enemies attacking/chasing a low-HP or retreating ally
+    local nNearbyAllies = J.GetNearbyHeroes(bot, nRadius + 300, false, BOT_MODE_NONE)
+    for _, allyHero in pairs(nNearbyAllies) do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and not allyHero:IsIllusion()
+        and (J.IsRetreating(allyHero) or J.GetHP(allyHero) < 0.55)
+        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+        then
+            for _, enemyHero in pairs(nInRangeEnemy) do
+                if J.IsValidTarget(enemyHero)
+                and (J.IsChasingTarget(enemyHero, allyHero) or enemyHero:GetAttackTarget() == allyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
             end
         end
     end

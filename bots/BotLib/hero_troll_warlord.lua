@@ -18,9 +18,10 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						-- {2,1,4,2,2,6,2,1,1,1,6,4,4,4,6},--pos1, errored in 7.37
 						{2,5,4,2,2,6,2,5,5,5,6,4,4,4,6},--pos1
+						{2,5,2,4,2,6,2,5,5,5,6,4,4,4,6},--support (pos4/5: early Whirling Axes slow/blind max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -48,9 +49,46 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_urn_of_shadows",
+    "item_ancient_janggo",
+    "item_glimmer_cape",--
+    "item_spirit_vessel",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_force_staff",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
@@ -60,6 +98,13 @@ X['sSellList'] = {
     "item_sange_and_yasha", "item_wraith_band",
     "item_satanic", "item_magic_wand",
     "item_travel_boots_2", "item_power_treads",
+
+    "item_force_staff", "item_blood_grenade",
+    "item_solar_crest", "item_blood_grenade",
+    "item_lotus_orb", "item_blood_grenade",
+    "item_lotus_orb", "item_magic_wand",
+    "item_sheepstick", "item_blood_grenade",
+    "item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -234,6 +279,17 @@ function X.ConsiderBerserkersRage(hSwitchStance)
 
 	if J.IsLaning(bot)
     then
+		-- Support stays ranged in lane near allied core for safe harass & peel without disrupting core CS
+		if not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
+		then
+			if hSwitchStance:GetToggleState() == true
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			else
+				return BOT_ACTION_DESIRE_NONE
+			end
+		end
+
 		local enemyRange = 0
 
 		for _, enemyHero in pairs(nEnemyHeroes)
@@ -372,18 +428,50 @@ function X.ConsiderWhirlingAxesRanged()
         end
 	end
 
+    -- Proactive support Whirling Axes (Ranged) slow peel for retreating ally
+    local nNearbyAllies = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE)
+    for _, allyHero in pairs(nNearbyAllies)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and J.IsRetreating(allyHero)
+        and J.GetHP(allyHero) < 0.55
+        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+        then
+            for _, enemyHero in pairs(nEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.IsChasingTarget(enemyHero, allyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                then
+                    local eta = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+                    return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(eta)
+                end
+            end
+        end
+    end
+
+    local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+        and not J.IsCore(bot)
+        and J.IsThereNonSelfCoreNearby(1200)
+
 	if J.IsPushing(bot)
 	then
-        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
-        and nLocationAoE.count >= 4
+        if not bSupYieldLane
         then
-            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+            local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
+            and nLocationAoE.count >= 4
+            then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+            end
         end
 
-        nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
         if nLocationAoE.count >= 1
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -446,7 +534,8 @@ function X.ConsiderWhirlingAxesRanged()
             end
 		end
 
-        if canKill >= 2
+        if not bSupYieldLane
+        and canKill >= 2
         and J.GetMP(bot) > 0.25
         and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.CanBeAttacked(creepList[1])
@@ -581,7 +670,35 @@ function X.ConsiderWhirlingAxesMelee()
         end
 	end
 
+    -- Proactive support Whirling Axes (Melee) miss-chance blind peel for nearby ally under attack
+    local nNearbyAllies = J.GetNearbyHeroes(bot, nRadius + 250, false, BOT_MODE_NONE)
+    for _, allyHero in pairs(nNearbyAllies)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and J.GetHP(allyHero) < 0.65
+        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+        then
+            for _, enemyHero in pairs(nEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not enemyHero:HasModifier('modifier_troll_warlord_whirling_axes_blind')
+                and (enemyHero:GetAttackTarget() == allyHero or J.IsChasingTarget(enemyHero, allyHero))
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+    end
+
+    local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+        and not J.IsCore(bot)
+        and J.IsThereNonSelfCoreNearby(1200)
+
 	if J.IsPushing(bot)
+	and not bSupYieldLane
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
 
@@ -630,7 +747,8 @@ function X.ConsiderWhirlingAxesMelee()
             end
 		end
 
-        if canKill >= 2
+        if not bSupYieldLane
+        and canKill >= 2
         and J.GetMP(bot) > 0.25
         and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.CanBeAttacked(creepList[1])

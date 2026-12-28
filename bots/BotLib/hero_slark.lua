@@ -25,9 +25,10 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{3,2,1,1,1,6,1,2,2,2,6,3,3,3,6},--pos1
+						{2,1,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: early Pounce leash & Dark Pact dispel)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -77,15 +78,73 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_2']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_aghanims_shard",
+	"item_spirit_vessel",--
+	"item_boots_of_bearing",--
+	"item_force_staff",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_aghanims_shard",
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_ultimate_scepter",
 	"item_wraith_band",
+
+	"item_travel_boots",
+	"item_power_treads",
+
+	"item_force_staff",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
 }
 
 
@@ -342,8 +401,37 @@ function X.ConsiderQ()
 	end
 	
 	
+	--对线补刀 (Core or uncontested support secures ranged/multi-creep waves; Pos 4/5 yield near allied core)
+	local bSupYieldLane = ( J.IsLaning( bot ) or J.IsInLaningPhase() )
+		and not J.IsCore( bot )
+		and J.IsThereNonSelfCoreNearby( 1200 )
+
+	if J.IsLaning( bot )
+		and not bSupYieldLane
+		and nMP > 0.45
+	then
+		local nQDamage = abilityQ:GetSpecialValueInt( 'total_damage' )
+		if nQDamage == nil or nQDamage <= 0 then nQDamage = 75 * nSkillLV end
+		local laneCreepList = bot:GetNearbyLaneCreeps( nRadius, true )
+		local nKillable = 0
+		for _, creep in pairs( laneCreepList )
+		do
+			if J.IsValid( creep )
+				and not creep:HasModifier( "modifier_fountain_glyph" )
+				and creep:GetHealth() <= nQDamage
+			then
+				nKillable = nKillable + 1
+			end
+		end
+		if nKillable >= 2
+		then
+			sCastMotive = 'Q-对线补刀'..nKillable
+			return BOT_ACTION_DESIRE_HIGH, sCastMotive
+		end
+	end
+
 	--带线时
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+	if ( J.IsFarming( bot ) or ( ( J.IsPushing( bot ) or J.IsDefending( bot ) ) and not bSupYieldLane ) )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.32 )
 		and #hAllyList <= 3
 	then
@@ -442,6 +530,32 @@ function X.ConsiderW()
 	end
 	
 	
+	--辅助跳拉保护被追击的队友 (Proactive support Pounce leash to peel for retreating ally)
+	for _, npcAlly in pairs( hAllyList )
+	do
+		if J.IsValidHero( npcAlly )
+			and npcAlly ~= bot
+			and J.IsRetreating( npcAlly )
+			and J.GetHP( npcAlly ) < 0.55
+			and npcAlly:WasRecentlyDamagedByAnyHero( 2.0 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.IsChasingTarget( npcEnemy, npcAlly )
+					and J.IsInRange( bot, npcEnemy, nRadius - 80 )
+					and bot:IsFacingLocation( npcEnemy:GetLocation(), 12 )
+					and not J.IsDisabled( npcEnemy )
+				then
+					hCastTarget = npcEnemy
+					sCastMotive = 'W-保护队友:'..J.Chat.GetNormName( hCastTarget )
+					return BOT_ACTION_DESIRE_HIGH, sCastMotive
+				end
+			end
+		end
+	end
+
 	--被卡地形时
 	if J.IsStuck( bot )
 	then
@@ -462,8 +576,6 @@ function X.ConsiderAS()
 
 	if (abilityAS == nil or abilityAS:IsNull() or not abilityAS:IsTrained())
 		or not J.CanCastAbility(abilityAS)
-		or bot:HasModifier( "modifier_slark_shadow_dance" )
-		or nHP > 0.85
 	then return 0 end
 
 	local nSkillLV = abilityAS:GetLevel()
@@ -478,6 +590,27 @@ function X.ConsiderAS()
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( 800 )
 	local hCastTarget = nil
 	local sCastMotive = nil
+
+	--保护残血队友 (Proactive Depth Shroud save for low-HP / disabled ally)
+	for _, npcAlly in pairs( hAllyList )
+	do
+		if J.IsValidHero( npcAlly )
+			and npcAlly ~= bot
+			and J.IsInRange( bot, npcAlly, nCastRange )
+			and not npcAlly:HasModifier( "modifier_slark_shadow_dance" )
+			and not npcAlly:HasModifier( "modifier_slark_depth_shroud" )
+			and ( ( J.GetHP( npcAlly ) < 0.45 and npcAlly:WasRecentlyDamagedByAnyHero( 2.0 ) )
+				or ( J.GetHP( npcAlly ) < 0.60 and J.IsDisabled( npcAlly ) and #nInBonusEnemyList >= 1 ) )
+		then
+			hCastTarget = npcAlly:GetLocation()
+			sCastMotive = 'AS-保护队友:'..J.Chat.GetNormName( npcAlly )
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+		end
+	end
+
+	if bot:HasModifier( "modifier_slark_shadow_dance" )
+		or nHP > 0.85
+	then return 0 end
 
 	--攻击敌人时
 	if J.IsGoingOnSomeone( bot )

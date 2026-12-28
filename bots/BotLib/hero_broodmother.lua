@@ -25,6 +25,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos2
                         {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos3
+                        {2,3,2,3,2,6,2,3,3,1,6,1,1,1,6},--support (pos4/5: Spin Web vision + slow max before Hunger)
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[2]
@@ -37,6 +38,10 @@ then
 elseif sRole == "pos_3"
 then
     nAbilityBuildList   = tAllAbilityBuildList[2]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 end
 
@@ -84,9 +89,45 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_ancient_janggo",
+    "item_vladmir",--
+    "item_glimmer_cape",--
+    "item_solar_crest",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -97,6 +138,12 @@ X['sSellList'] = {
     "item_bloodthorn", "item_soul_ring",
     "item_assault", "item_soul_ring",
     "item_travel_boots_2", "item_power_treads",
+
+    "item_solar_crest", "item_blood_grenade",
+    "item_lotus_orb", "item_blood_grenade",
+    "item_lotus_orb", "item_magic_wand",
+    "item_sheepstick", "item_blood_grenade",
+    "item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -114,13 +161,13 @@ end
 
 local InsatiableHunger  = bot:GetAbilityByName('broodmother_insatiable_hunger')
 local SpinWeb           = bot:GetAbilityByName('broodmother_spin_web')
--- local SilkenBola        = bot:GetAbilityByName('broodmother_silken_bola')
+local SilkenBola        = bot:GetAbilityByName('broodmother_silken_bola')
 -- local SpinnersSnare     = bot:GetAbilityByName('broodmother_sticky_snare')
 local SpawnSpiderlings  = bot:GetAbilityByName('broodmother_spawn_spiderlings')
 
 local InsatiableHungerDesire
 local SpinWebDesire, SpinWebLocation
--- local SilkenBolaDesire, SilkenBolaTarget
+local SilkenBolaDesire, SilkenBolaTarget
 -- local SpinnersSnareDesire, SpinnersSnareLocation -- No Unit.
 local SpawnSpiderlingsDesire, SpirderlingsTarget
 local WebGapTime = 1
@@ -131,6 +178,7 @@ function X.SkillsComplement()
 
 	InsatiableHunger = bot:GetAbilityByName('broodmother_insatiable_hunger')
 	SpinWeb = bot:GetAbilityByName('broodmother_spin_web')
+	SilkenBola = bot:GetAbilityByName('broodmother_silken_bola')
 	SpawnSpiderlings = bot:GetAbilityByName('broodmother_spawn_spiderlings')
 
     SpawnSpiderlingsDesire, SpirderlingsTarget = X.ConsiderSpawnSpiderlings()
@@ -150,12 +198,12 @@ function X.SkillsComplement()
         return
     end
 
-    -- SilkenBolaDesire, SilkenBolaTarget = X.ConsiderSilkenBola()
-    -- if SilkenBolaDesire > 0
-    -- then
-    --     bot:Action_UseAbilityOnEntity(SilkenBola, SilkenBolaTarget)
-    --     return
-    -- end
+    SilkenBolaDesire, SilkenBolaTarget = X.ConsiderSilkenBola()
+    if SilkenBolaDesire > 0
+    then
+        bot:Action_UseAbilityOnEntity(SilkenBola, SilkenBolaTarget)
+        return
+    end
 
     InsatiableHungerDesire = X.ConsiderInsatiableHunger()
     if InsatiableHungerDesire > 0
@@ -324,7 +372,12 @@ function X.ConsiderSpinWeb()
         end
     end
 
+    local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+        and not J.IsCore(bot)
+        and J.IsThereNonSelfCoreNearby(1200)
+
     if J.IsPushing(bot)
+    and not bSupYieldLane
 	then
 		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
         and not DoesLocationHaveWeb(J.GetCenterOfUnits(nEnemyLaneCreeps), nRadius)
@@ -341,6 +394,7 @@ function X.ConsiderSpinWeb()
 	end
 
     if J.IsLaning(bot)
+    and not bSupYieldLane
     then
 		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
         and not DoesLocationHaveWeb(J.GetCenterOfUnits(nEnemyLaneCreeps), nRadius)
@@ -348,6 +402,14 @@ function X.ConsiderSpinWeb()
 			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
 		end
 	end
+
+    -- Support Spin Web vision & mobility around allied core during laning without disturbing creeps
+    if J.IsLaning(bot)
+    and bSupYieldLane
+    and not DoesLocationHaveWeb(bot:GetLocation(), nRadius)
+    then
+        return BOT_ACTION_DESIRE_MODERATE, bot:GetLocation()
+    end
 
     if J.IsFarming(bot)
     then
@@ -530,6 +592,51 @@ end
 -- 	return BOT_ACTION_DESIRE_NONE, nil
 -- end
 
+function X.ConsiderSilkenBola()
+    if SilkenBola == nil or SilkenBola:IsNull() or not J.CanCastAbility(SilkenBola)
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
+    local nCastRange = J.GetProperCastRange(false, bot, SilkenBola:GetCastRange())
+    local botTarget = J.GetProperTarget(bot)
+
+    if J.IsGoingOnSomeone(bot)
+    then
+        if J.IsValidHero(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and not J.IsSuspiciousIllusion(botTarget)
+        then
+            return BOT_ACTION_DESIRE_HIGH, botTarget
+        end
+    end
+
+    -- Proactive support Silken Bola slow peel for retreating ally
+    local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+    for _, allyHero in pairs(nAllyHeroes)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and J.IsRetreating(allyHero)
+        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+        and not allyHero:IsIllusion()
+        then
+            local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, 1000, true, BOT_MODE_NONE)
+            if nAllyInRangeEnemy ~= nil and J.IsValidHero(nAllyInRangeEnemy[1])
+            and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
+            and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
+            and J.IsChasingTarget(nAllyInRangeEnemy[1], allyHero)
+            and not J.IsDisabled(nAllyInRangeEnemy[1])
+            then
+                return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]
+            end
+        end
+    end
+
+    return BOT_ACTION_DESIRE_NONE, nil
+end
+
 function X.ConsiderSpawnSpiderlings()
 	if not J.CanCastAbility(SpawnSpiderlings)
     then
@@ -576,18 +683,25 @@ function X.ConsiderSpawnSpiderlings()
         end
     end
 
+    local bSupYieldLane = (J.IsLaning(bot) or J.IsInLaningPhase())
+        and not J.IsCore(bot)
+        and J.IsThereNonSelfCoreNearby(1200)
+
     if not J.IsRetreating(bot)
     and fManaAfter > 0.35
     then
-        local nCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-        for _, creep in pairs(nCreeps)
-        do
-            if J.IsValid(creep)
-            and J.CanBeAttacked(creep)
-            and J.CanCastOnNonMagicImmune(creep)
-            and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
-            then
-                return BOT_ACTION_DESIRE_HIGH, creep
+        if not bSupYieldLane
+        then
+            local nCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            for _, creep in pairs(nCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and J.CanCastOnNonMagicImmune(creep)
+                and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
             end
         end
 
