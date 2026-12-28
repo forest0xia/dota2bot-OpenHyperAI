@@ -276,7 +276,7 @@ function X.ConsiderArcaneOrb()
             and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
 			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PURE)
 			then
-				local nCreepInRangeHero = creep:GetNearbyHeroes(600, true, BOT_MODE_NONE)
+				local nCreepInRangeHero = J.GetEnemiesNearLoc(creep:GetLocation(), 600)
 
 				if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
 				then
