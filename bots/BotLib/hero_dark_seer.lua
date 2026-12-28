@@ -292,29 +292,36 @@ function X.ConsiderIonShell()
                 and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
                 then
                     local nAllyCount = 0
-                    local nAllyEnemyHeroes = J.GetNearbyHeroes(allyHero, 1200, true, BOT_MODE_NONE)
-                    local nAllyEnemyCreeps = allyHero:GetNearbyCreeps(1200, true)
+                    local nAllyEnemyHeroes = J.GetEnemiesNearLoc(allyHero:GetLocation(), 1200)
+                    local nBotEnemyCreeps = bot:GetNearbyCreeps(1600, true)
 
-                    for _, allyEnemyHero in pairs(nAllyEnemyHeroes)
-                    do
-                        if allyEnemyHero ~= nil
-                        and allyEnemyHero:IsAlive()
-                        and allyEnemyHero:GetAttackTarget() == allyHero
-                        and not J.IsSuspiciousIllusion(allyEnemyHero)
-                        and allyHero:GetAttackRange() <= 326
-                        then
-                            nAllyCount = nAllyCount + 1
+                    if nAllyEnemyHeroes ~= nil
+                    then
+                        for _, allyEnemyHero in pairs(nAllyEnemyHeroes)
+                        do
+                            if allyEnemyHero ~= nil
+                            and allyEnemyHero:IsAlive()
+                            and allyEnemyHero:GetAttackTarget() == allyHero
+                            and not J.IsSuspiciousIllusion(allyEnemyHero)
+                            and allyHero:GetAttackRange() <= 326
+                            then
+                                nAllyCount = nAllyCount + 1
+                            end
                         end
                     end
 
-                    for _, creep in pairs(nAllyEnemyCreeps)
-                    do
-                        if creep ~= nil
-                        and creep:IsAlive()
-                        and creep:GetAttackTarget() == allyHero
-                        and creep:GetAttackRange() <= 326
-                        then
-                            nAllyCount = nAllyCount + 1
+                    if nBotEnemyCreeps ~= nil
+                    then
+                        for _, creep in pairs(nBotEnemyCreeps)
+                        do
+                            if creep ~= nil
+                            and creep:IsAlive()
+                            and GetUnitToUnitDistance(creep, allyHero) <= 1200
+                            and creep:GetAttackTarget() == allyHero
+                            and creep:GetAttackRange() <= 326
+                            then
+                                nAllyCount = nAllyCount + 1
+                            end
                         end
                     end
 
@@ -441,7 +448,7 @@ function X.ConsiderIonShell()
                         and not allyHero:HasModifier('modifier_dark_seer_ion_shell')
                         and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
                         then
-                            local nAllyEnemyHeroes = J.GetNearbyHeroes(allyHero, nRadius + 150, true, BOT_MODE_NONE)
+                            local nAllyEnemyHeroes = J.GetEnemiesNearLoc(allyHero:GetLocation(), nRadius + 150)
                             local allyTarget = allyHero:GetAttackTarget()
                             if (nAllyEnemyHeroes ~= nil and #nAllyEnemyHeroes >= 1)
                             or (J.IsValidHero(allyTarget) and not J.IsSuspiciousIllusion(allyTarget))
@@ -602,13 +609,13 @@ function X.ConsiderSurge()
     local nAllyHeroes = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
     for _, allyHero in pairs(nAllyHeroes)
     do
-        local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, 1200, true, BOT_MODE_NONE)
-
         if J.IsValidHero(allyHero)
         and J.IsRetreating(allyHero)
         and allyHero:WasRecentlyDamagedByAnyHero(1.5)
         and not allyHero:IsIllusion()
         then
+            local nAllyInRangeEnemy = J.GetEnemiesNearLoc(allyHero:GetLocation(), 1200)
+
             if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
             and J.IsValidHero(nAllyInRangeEnemy[1])
             and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
