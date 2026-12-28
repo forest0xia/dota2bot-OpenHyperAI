@@ -17,11 +17,14 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos3 (Axes + Razorback + Raptors)
 						{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos1/2 (Razorback + Axes + Raptors)
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4/5 (Support: Axes + Razorback utility first)
 }
 
 local nAbilityBuildList
 if sRole == 'pos_1' or sRole == 'pos_2' then
 	nAbilityBuildList = tAllAbilityBuildList[2]
+elseif sRole == 'pos_4' or sRole == 'pos_5' then
+	nAbilityBuildList = tAllAbilityBuildList[3]
 else
 	nAbilityBuildList = tAllAbilityBuildList[1]
 end
@@ -153,6 +156,18 @@ X['sSellList'] = {
 
 	"item_pipe",
 	"item_magic_wand",
+
+	"item_guardian_greaves",
+	"item_blood_grenade",
+
+	"item_vladmir",
+	"item_blood_grenade",
+
+	"item_glimmer_cape",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -432,32 +447,36 @@ function X.ConsiderWildAxes()
 
     if J.IsLaning(bot)
 	then
-        -- Mana reservation: keep mana for harassment and fights
-        if J.GetManaAfter(nManaCost) < 0.3
+        local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane
         then
-            return BOT_ACTION_DESIRE_NONE, 0
-        end
-
-        local canKill = 0
-        local creepList = {}
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-            if J.IsValid(creep)
-            and creep:GetHealth() <= nDamage
+            -- Mana reservation: keep mana for harassment and fights
+            if J.GetManaAfter(nManaCost) < 0.3
             then
-                canKill = canKill + 1
-                table.insert(creepList, creep)
+                return BOT_ACTION_DESIRE_NONE, 0
             end
-		end
 
-        if canKill >= 2
-        and J.GetMP(bot) > 0.25
-        and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-        then
-            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
+            local canKill = 0
+            local creepList = {}
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+            local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and creep:GetHealth() <= nDamage
+                then
+                    canKill = canKill + 1
+                    table.insert(creepList, creep)
+                end
+            end
+
+            if canKill >= 2
+            and J.GetMP(bot) > 0.25
+            and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+            then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
+            end
         end
 	end
 
