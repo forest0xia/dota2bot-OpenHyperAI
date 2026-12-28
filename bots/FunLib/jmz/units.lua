@@ -669,15 +669,39 @@ local printN = 0
 -- Method to refresh and cache nearby hero lists for each hero unit
 -- Unknown why but it seems to cause dota2 to crash due to changing the caching frequence, or maybe it's due to some nil exceptions.
 function J.GetNearbyHeroes(bot, nRadius, bEnemy, bBotMode)
+	if bot == nil or (bot.IsNull ~= nil and bot:IsNull()) then
+		return {}
+	end
+	if nRadius == nil or nRadius <= 0 then
+		return {}
+	end
 	if not bBotMode then bBotMode = BOT_MODE_NONE end
-	-- local nearbyHeroes = bot:GetNearbyHeroes(nRadius, bEnemy, bBotMode)
-	-- if printN <= 100000 then
-	-- 	printN = printN + 1
-	-- 	J.Utils.PrintTable(nearbyHeroes)
-	-- end
-	local nearby = bot:GetNearbyHeroes(nRadius, bEnemy, bBotMode)
-	if not nearby then
-		return nearby
+
+	-- Patch 7.42 server.dll: CDOTA_Bot_Script::GetNearbyHeroes checks m_pBot != nullptr
+	-- and logs "isn't a bot!" + returns nil for human players, illusions, creeps, and enemy units.
+	local nearby = nil
+	if bot:IsBot() and not bot:IsIllusion() and bot:GetTeam() == GetTeam() then
+		nearby = bot:GetNearbyHeroes(math.min(nRadius, 1600), bEnemy, bBotMode)
+	end
+
+	if nearby == nil then
+		local heroes = {}
+		local vLoc = bot:GetLocation()
+		if vLoc ~= nil and not bot:HasModifier('modifier_arc_warden_tempest_double') then
+			local bSameTeam = (bot:GetTeam() == GetTeam())
+			local listType = ((bEnemy == true) == bSameTeam) and UNIT_LIST_ENEMY_HEROES or UNIT_LIST_ALLIED_HEROES
+			local unitList = GetUnitList(listType) or {}
+			for _, hero in pairs(unitList) do
+				if J.IsValidHero(hero)
+				and not J.IsMeepoClone(hero)
+				and GetUnitToLocationDistance(hero, vLoc) <= nRadius
+				and (bBotMode == BOT_MODE_NONE or (hero:IsBot() and hero:GetActiveMode() == bBotMode))
+				then
+					table.insert(heroes, hero)
+				end
+			end
+		end
+		return heroes
 	end
 
 	local heroes = {}
@@ -972,7 +996,7 @@ function J.GetAllyList( bot, nRadius )
 
 	local nRealAllyList = {}
 	local nCandidate = J.GetNearbyHeroes(bot, nRadius, false, BOT_MODE_NONE )
-	if #nCandidate <= 1 then return nCandidate end
+	if nCandidate == nil or #nCandidate <= 1 then return nCandidate or {} end
 
 	for _, ally in pairs( nCandidate )
 	do
@@ -1049,7 +1073,7 @@ function J.GetEnemyList( bot, nRadius )
 	if nRadius > 1600 then nRadius = 1600 end
 	local nRealEnemyList = {}
 	local nCandidate = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE )
-	if nCandidate[1] == nil then return nCandidate end
+	if nCandidate == nil or nCandidate[1] == nil then return {} end
 
 	for _, enemy in pairs( nCandidate )
 	do
