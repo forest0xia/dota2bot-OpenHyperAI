@@ -24,7 +24,7 @@ local tTalentTreeList = {
                         ['t25'] = {10, 0},
                         ['t20'] = {0, 10},
                         ['t15'] = {10, 0},
-                        ['t10'] = {10, 0},
+                        ['t10'] = {0, 10},
                     },
 }
 
@@ -216,7 +216,8 @@ local BlinkTossDesire, BlinkTossTarget
 local Blink
 local BlinkLocation
 local treeVolleyLoc = nil
-local treeVolleyStartTime = 0
+local treeVolleyCastTime = 0
+local treeVolleyChannelStartTime = nil
 
 local function HasBlink()
     local blink = nil
@@ -270,28 +271,44 @@ function X.SkillsComplement()
 
 	-- Early-cancel controller for Tree Volley (tiny_tree_channel):
 	-- Cancel channel when facing lethal damage or when no enemy heroes remain near the target area.
+	local bChannelingTreeVolley = false
 	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsSilenced() and bot:IsChanneling() then
 		local activeAb = bot:GetCurrentActiveAbility()
 		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == "tiny_tree_channel" then
-			local elapsed = DotaTime() - treeVolleyStartTime
+			bChannelingTreeVolley = true
+			if treeVolleyChannelStartTime == nil then
+				treeVolleyChannelStartTime = DotaTime()
+			end
+			local elapsed = DotaTime() - treeVolleyChannelStartTime
 			if J.GetHP(bot) < 0.25 and bot:WasRecentlyDamagedByAnyHero(1.0) then
 				treeVolleyLoc = nil
+				treeVolleyChannelStartTime = nil
 				bot:Action_ClearActions(true)
 				return
 			end
-			if elapsed >= 0.30 and treeVolleyLoc ~= nil then
+			if elapsed >= 0.50 and treeVolleyLoc ~= nil then
 				local nSplashRadius = (TreeVolley ~= nil and not TreeVolley:IsNull()) and TreeVolley:GetSpecialValueInt('splash_radius') or 400
 				local nEnemiesAtLoc = J.GetEnemiesNearLoc(treeVolleyLoc, math.max(nSplashRadius + 200, 550))
 				if nEnemiesAtLoc == nil or #nEnemiesAtLoc == 0 then
 					treeVolleyLoc = nil
+					treeVolleyChannelStartTime = nil
 					bot:Action_ClearActions(true)
 					return
 				end
 			end
 			return
 		end
-	else
-		treeVolleyLoc = nil
+	end
+
+	if not bChannelingTreeVolley and treeVolleyLoc ~= nil then
+		local bInWindup = bot:IsAlive()
+			and treeVolleyChannelStartTime == nil
+			and ((TreeVolley ~= nil and not TreeVolley:IsNull() and TreeVolley:IsInAbilityPhase())
+				or (DotaTime() - treeVolleyCastTime < 1.0))
+		if not bInWindup then
+			treeVolleyLoc = nil
+			treeVolleyChannelStartTime = nil
+		end
 	end
 
 	if J.CanNotUseAbility(bot) then return end
@@ -339,7 +356,8 @@ function X.SkillsComplement()
 	if TreeVolleyDesire > 0
 	then
 		treeVolleyLoc = TreeVolleyTarget
-		treeVolleyStartTime = DotaTime()
+		treeVolleyCastTime = DotaTime()
+		treeVolleyChannelStartTime = nil
 		bot:Action_UseAbilityOnLocation(TreeVolley, TreeVolleyTarget)
 		return
 	end
@@ -717,6 +735,7 @@ function X.ConsiderToss()
 						local furthestUnit = J.GetFurthestUnitToLocationFrommAll(bot, nCastRange, allyHero:GetLocation())
 						if furthestUnit ~= nil
 						and furthestUnit ~= closestGrabUnit
+						and (furthestUnit:GetTeam() ~= bot:GetTeam() or not furthestUnit:IsHero() or J.GetHP(furthestUnit) >= 0.60)
 						and GetUnitToUnitDistance(furthestUnit, allyHero) > GetUnitToUnitDistance(closestGrabUnit, allyHero) + 300
 						then
 							return BOT_ACTION_DESIRE_HIGH, furthestUnit
