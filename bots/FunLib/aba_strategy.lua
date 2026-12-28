@@ -106,6 +106,10 @@ local State = {
 	tormentorWindowOpenedAt = nil,
 	lastTeamObjEval = -100,
 	teamObjectiveCache = nil,
+
+	-- Map Control-Zone quadrant cache (outer towers -> safe/captured jungle quadrants)
+	lastControlZoneEval = -100,
+	controlZoneCache = nil,
 }
 
 local common = require(GetScriptDirectory() .. '/FunLib/strategy/common').Init(State)
@@ -117,6 +121,7 @@ local MODULES = {
 	'/FunLib/strategy/team_objective',
 	'/FunLib/strategy/tower_defense',
 	'/FunLib/strategy/behind_safe_farm',
+	'/FunLib/strategy/control_zone',
 	'/FunLib/strategy/gank_squad',
 	'/FunLib/strategy/tormentor_sim',
 	'/FunLib/strategy/tormentor_decision',

@@ -335,20 +335,28 @@ function M.GetDesireHelper(bot, state, deps)
 	or (aAliveCoreCount >= 1 and aAliveCount >= eAliveCount + 2)
 	or J.IsLateGame()
 	then
-		if (state.beHighFarmer or (state.beNormalFarmer and J.IsMidGame()) or J.IsLateGame() or bot:GetNetWorth() >= 15000) then
+		-- Never force an active camp clearer (FARM_STATE_FARM) to abandon a half-dead neutral camp
+		-- just because allies passed nearby, unless a real push/assemble is actually underway.
+		if state.farmState ~= FARM_STATE_FARM
+		and (state.beHighFarmer or (state.beNormalFarmer and J.IsMidGame()) or J.IsLateGame() or bot:GetNetWorth() >= 15000) then
 			if bot:GetActiveMode() == BOT_MODE_ASSEMBLE then state.assembleTime = DotaTime() end
 			if DotaTime() - state.assembleTime < 15.0 then return BOT_MODE_DESIRE_NONE end
 			if J.IsTeamActivityCount(bot, 3) then return BOT_MODE_DESIRE_NONE end
 		end
 	end
 
-	-- Gradual farm desire cap: ramps from 0.35 during laning to 0.5 by 20min (turbo: 14min),
-	-- and yields cleanly ONLY when a committed team push campaign is active or team is strong enough to push.
+	-- Push-vs-Control-Zone-Squeeze farm discipline:
+	--   * When an actual push/HG siege is viable (`activeCamp` / `hgEval.allowed`), yield to push (`0.34`)
+	--     so we take outer towers & expand Map Control Zone!
+	--   * When NO push/HG siege is currently viable (even with a >=6k lead or past 30m!), NEVER stop
+	--     farming completely: instead let cores squeeze the map by stripping Enemy Control-Zone jungle
+	--     camps + shoving lanes so our lead snowballs while starving enemy carries!
 	local timeline = Strategy.GetPushTimelineState()
 	local hgEval = Strategy.EvaluateHighGroundPush()
 	local activeCamp = Strategy.GetActivePushCampaign()
 	local teamPower = Strategy.EvaluateTeamCombatPower()
 	local behindMid = Strategy.IsBehindMidGame()
+	local czState = Strategy.GetControlZoneState()
 	local myPos = J.GetPosition(bot)
 	local carriesNeedFarm = Strategy.HasActiveCarryFarmers()
 
@@ -378,23 +386,34 @@ function M.GetDesireHelper(bot, state, deps)
 
 	local nFarmRampStart = J.IsModeTurbo() and 6 * 60 or 10 * 60
 	local nFarmRampEnd   = J.IsModeTurbo() and 10 * 60 or 20 * 60
-	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, 0.35, 0.5)
+	local nBaseCapHi = (myPos <= 2) and 0.70 or 0.60
+	local nBaseCapLo = (myPos <= 2) and 0.50 or 0.42
+	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, nBaseCapLo, nBaseCapHi)
 	local teamObj = Strategy.GetTeamObjective()
-	if (activeCamp ~= nil and activeCamp.active)
-	or hgEval.allowed
-	or (teamPower.ratio >= 0.88 and (timeline.pushT1Now or timeline.pushT2Now))
-	or (teamObj ~= nil and teamObj.active and not behindMid and not Strategy.CanBotDeviateFromTeamObjective(bot)) then
+	local bViablePushWindow = (activeCamp ~= nil and activeCamp.active)
+		or hgEval.allowed
+		or (teamPower.ratio >= 0.96 and (timeline.pushT1Now or timeline.pushT2Now) and (czState.enOuterDown < 6))
+
+	if bViablePushWindow
+	or (teamObj ~= nil and teamObj.active and not behindMid and not czState.hasMapControl and not Strategy.CanBotDeviateFromTeamObjective(bot)) then
 		nFarmCap = math.min(nFarmCap, 0.34)
 	elseif behindMid and myPos <= 2 and Strategy.CanBotDeviateFromTeamObjective(bot) then
 		-- Behind-game split-farm doctrine: empower Pos 1 & Pos 2 to safely split-farm opposite quadrants & dodge enemy cores
-		nFarmCap = math.max(nFarmCap, 0.62)
+		nFarmCap = math.max(nFarmCap, 0.72)
 	elseif behindMid and myPos <= 2 then
 		-- Another player occupies deviator slot during an active counter-push -> moderate farm cap
-		nFarmCap = math.min(nFarmCap, 0.48)
+		nFarmCap = math.min(nFarmCap, 0.54)
 	elseif behindMid and myPos == 3 then
 		-- Mid-game behind: Pos 3 prioritizes creating space / 3-man smoke ganks with Pos 4/5 over passive jungling
-		nFarmCap = math.min(nFarmCap, 0.38)
+		nFarmCap = math.min(nFarmCap, 0.42)
+	elseif czState.hasMapControl and myPos <= 2 then
+		-- Control-Zone Squeeze: no active siege right now -> aggressively clear enemy jungle & shove waves!
+		nFarmCap = math.max(nFarmCap, 0.68)
 	end
+
+	-- Sticky camp finish lock: once a core has already engaged a neutral camp (`FARM_STATE_FARM`),
+	-- hold desire strong enough to finish the camp cleanly unless a real fight/push/HG siege interrupts!
+	local nActiveCampDesire = bViablePushWindow and nFarmCap or math.max(nFarmCap, (myPos <= 2) and 0.78 or 0.68)
 
 	-- Alchemist Radiance-is-a-farming-item discipline:
 	-- When holding naked Radiance without a real post-Radiance fighting item (Assault/BKB/Pipe/Shiva/SnY/Abyssal/etc.),
@@ -437,13 +456,15 @@ function M.GetDesireHelper(bot, state, deps)
 		end
 	end
 
+	local bCoreNeedsItems = (myPos <= 3 and (bot:GetNextItemPurchaseValue() > 0 or not bot:HasModifier("modifier_item_moon_shard_consumed")))
+	local bAllowControlZoneFarm = (not bViablePushWindow) and bCoreNeedsItems
 	if GetGameMode() ~= GAMEMODE_MO
-	and J.Site.IsTimeToFarm(bot)
+	and (J.Site.IsTimeToFarm(bot) or (bAllowControlZoneFarm and myPos <= 2 and DotaTime() > 14 * 60))
 	and not J.IsDefending(bot)
 	and (bot:GetUnitName() ~= 'npc_dota_hero_lone_druid_bear' or (bot:HasScepter() and not J.IsValid(LoneDruid.hero)))
 	and (DotaTime() > 8 * 60 or bot:GetLevel() >= 8 or (bot:GetAttackRange() < 220 and bot:GetLevel() >= 6))
-	and networthAdvantage < 6000
-	and (not J.IsLateGame() or (behindMid and myPos <= 2))
+	and (networthAdvantage < 6000 or bAllowControlZoneFarm)
+	and (not J.IsLateGame() or (behindMid and myPos <= 2) or bAllowControlZoneFarm)
 	then
 		if J.GetDistanceFromEnemyFountain(bot) > 4000
 		then
@@ -459,11 +480,10 @@ function M.GetDesireHelper(bot, state, deps)
 		if #state.hLaneCreepList > 0
 		then
 			bot.farmLocation = J.GetCenterOfUnits(state.hLaneCreepList)
-			return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.4, BOT_MODE_DESIRE_HIGH), nFarmCap)
+			return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.45, BOT_MODE_DESIRE_HIGH), nFarmCap)
 		else
-			-- Early game: prefer lane farming over jungle
-			-- Lane creeps give more gold/XP per minute than jungle camps,
-			-- especially before the bot has farming items.
+			-- Early game (or Control-Zone wave shove): prefer safe lane waves that are close,
+			-- and when holding Map Control, invade & clear exposed enemy jungle camps!
 			local bEarlyGame = (DotaTime() < (J.IsModeTurbo() and 13 * 60 or 25 * 60))
 				and bot:GetNetWorth() < 15000
 			local nDeaths = GetHeroDeaths(bot:GetPlayerID())
@@ -487,7 +507,7 @@ function M.GetDesireHelper(bot, state, deps)
 									bestLane = lane
 								end
 							end
-						elseif dist < bestDist then
+						elseif dist < bestDist and (not czState.hasMapControl or dist <= 3200) then
 							bestDist = dist
 							bestLane = lane
 						end
@@ -497,12 +517,14 @@ function M.GetDesireHelper(bot, state, deps)
 				if bestLane then
 					local laneFront = GetLaneFrontLocation(GetTeam(), bestLane, 0)
 					bot.farmLocation = laneFront
-					return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.35, BOT_MODE_DESIRE_HIGH), nFarmCap)
+					return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.42, BOT_MODE_DESIRE_HIGH), nFarmCap)
 				end
 			end
 
-			-- Late game or dangerous lanes: farm jungle camps
-			-- Behind-game: Pos 3 leaves allied-half safe jungle camps to Pos 1/2 carries!
+			-- Neutral camp selection:
+			--   * Behind-game: Pos 3 leaves allied-half safe jungle camps to Pos 1/2 carries!
+			--   * Control-Zone / Ahead / Even: prioritize invading & stripping enemy jungle camps
+			--     inside captured Control-Zone quadrants (2x net worth swing)!
 			if behindMid and myPos == 3 and carriesNeedFarm then
 				return BOT_MODE_DESIRE_NONE
 			end
@@ -514,7 +536,8 @@ function M.GetDesireHelper(bot, state, deps)
 					state.preferedCamp = Strategy.PickBestSafeNeutralCamp(bot, state.availableCamp)
 				end
 			elseif state.preferedCamp == nil then
-				state.preferedCamp = J.Site.GetClosestNeutralSpwan(bot, state.availableCamp)
+				state.preferedCamp = Strategy.PickControlZoneNeutralCamp(bot, state.availableCamp)
+					or J.Site.GetClosestNeutralSpwan(bot, state.availableCamp)
 			end
 
 			if state.preferedCamp ~= nil then
@@ -523,6 +546,7 @@ function M.GetDesireHelper(bot, state, deps)
 				for _, ally in pairs(nCampAllies) do
 					if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion()
 					and J.IsFarming(ally) then
+						state.preferedCamp = nil
 						return BOT_MODE_DESIRE_NONE
 					end
 				end
@@ -536,11 +560,11 @@ function M.GetDesireHelper(bot, state, deps)
 					return BOT_MODE_DESIRE_VERYLOW
 				elseif state.farmState == FARM_STATE_FARM
 				then
-					return nFarmCap
+					return nActiveCampDesire
 				else
 					local farmDistance = GetUnitToLocationDistance(bot, state.preferedCamp.cattr.location)
 					bot.farmLocation = state.preferedCamp.cattr.location
-					return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.4, BOT_MODE_DESIRE_VERYHIGH), nFarmCap)
+					return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.45, BOT_MODE_DESIRE_VERYHIGH), nFarmCap)
 				end
 			end
 		end
@@ -554,7 +578,11 @@ function M.GetDesireHelper(bot, state, deps)
 		if behindMid and myPos <= 2 then
 			if state.preferedCamp == nil then state.preferedCamp = Strategy.PickBestSafeNeutralCamp(bot, state.availableCamp) end
 		elseif state.preferedCamp == nil then
-			state.preferedCamp = J.Site.GetClosestNeutralSpwan(bot, state.availableCamp)
+			state.preferedCamp = Strategy.PickControlZoneNeutralCamp(bot, state.availableCamp)
+				or J.Site.GetClosestNeutralSpwan(bot, state.availableCamp)
+		end
+		if state.farmState == FARM_STATE_FARM then
+			return nActiveCampDesire
 		end
 		return Min(BOT_MODE_DESIRE_LOW, nFarmCap)
 	end

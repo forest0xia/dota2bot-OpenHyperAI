@@ -153,21 +153,24 @@ function GetDesireHelper()
                     if isBehind then
                         -- Behind-game defensive vision: prioritize own jungle entries, river chokes, & paths between enemy cores and our farming carries!
                         score = score - Strategy.GetDefensiveWardBonus(bot, spot.location)
-                    elseif myAnc ~= nil and enAnc ~= nil then
-                        local dOur = J.GetDistance(spot.location, myAnc:GetLocation())
-                        local dEn = J.GetDistance(spot.location, enAnc:GetLocation())
-                        local inEnemyHalf = dEn < dOur
-                        if teamObj ~= nil and teamObj.posture == "offensive" then
-                            if inEnemyHalf then score = score - 1600 end
-                            if teamObj.loc ~= nil and J.GetDistance(spot.location, teamObj.loc) <= 3200 then
-                                score = score - 900
-                            end
-                        elseif teamObj ~= nil and teamObj.posture == "defensive" then
-                            -- Defensive posture: value own-jungle protection AND enemy-jungle gank entrances!
-                            if not inEnemyHalf and dOur >= 2600 and dOur <= 6800 then
-                                score = score - 1300
-                            elseif inEnemyHalf and dEn >= 3800 then
-                                score = score - 1000
+                    else
+                        -- Control-Zone vision: aggressively advance Observer Wards into enemy quadrants whose outer towers fell!
+                        score = score - Strategy.GetControlZoneWardBonus(bot, spot.location)
+                        if myAnc ~= nil and enAnc ~= nil then
+                            local dOur = J.GetDistance(spot.location, myAnc:GetLocation())
+                            local dEn = J.GetDistance(spot.location, enAnc:GetLocation())
+                            local inEnemyHalf = dEn < dOur
+                            if teamObj ~= nil and teamObj.posture == "offensive" then
+                                if inEnemyHalf then score = score - 900 end
+                                if teamObj.loc ~= nil and J.GetDistance(spot.location, teamObj.loc) <= 3200 then
+                                    score = score - 900
+                                end
+                            elseif teamObj ~= nil and teamObj.posture == "defensive" then
+                                if not inEnemyHalf and dOur >= 2600 and dOur <= 6800 then
+                                    score = score - 700
+                                elseif inEnemyHalf and dEn >= 3800 then
+                                    score = score - 500
+                                end
                             end
                         end
                     end

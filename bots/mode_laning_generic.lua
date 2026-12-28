@@ -130,21 +130,32 @@ function GetDesire()
 		return BOT_MODE_DESIRE_HIGH
 	end
 
-	-- Active laning last-hit / deny boost for cores (and supports left alone in lane with no core nearby!)
-	local bHumanSupport = IsHumanSupportOnTeam()
-	if J.IsInLaningPhase() and (IsCoreRole() or not J.IsThereNonSelfCoreNearby(1000)) then
-		local hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
-		if J.IsValid(hitCreep) and laningThreat.posture == "cautious" and laningThreat.dangerousEnemy ~= nil and laningThreat.lethalRatio >= 0.55 then
-			if GetUnitToUnitDistance(hitCreep, laningThreat.dangerousEnemy) <= 360 and (moveToCreep or GetUnitToUnitDistance(bot, hitCreep) > botAttackRange + 40) then
-				hitCreep = nil
+	-- Active laning last-hit & deny boost for ALL roles (cores actively deny too when no enemy LH is immediate!)
+	if J.IsInLaningPhase() then
+		local canCheckLH = IsCoreRole() or not J.IsThereNonSelfCoreNearby(1000)
+		local hitCreep, moveToCreep = nil, false
+		if canCheckLH then
+			hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
+			if J.IsValid(hitCreep) and laningThreat.posture == "cautious" and laningThreat.dangerousEnemy ~= nil and laningThreat.lethalRatio >= 0.55 then
+				if GetUnitToUnitDistance(hitCreep, laningThreat.dangerousEnemy) <= 360 and (moveToCreep or GetUnitToUnitDistance(bot, hitCreep) > botAttackRange + 40) then
+					hitCreep = nil
+				end
 			end
 		end
-		local denyCreep = (bHumanSupport or IsSupportRole()) and GetBestDenyCreep(nAllyCreeps) or nil
+		local denyCreep, moveToDeny = GetBestDenyCreep(nAllyCreeps)
+		if J.IsValid(denyCreep) and laningThreat.posture == "cautious" and laningThreat.dangerousEnemy ~= nil and laningThreat.lethalRatio >= 0.55 then
+			if GetUnitToUnitDistance(denyCreep, laningThreat.dangerousEnemy) <= 360 and (moveToDeny or GetUnitToUnitDistance(bot, denyCreep) > botAttackRange + 40) then
+				denyCreep = nil
+			end
+		end
 		if J.IsValid(hitCreep) or J.IsValid(denyCreep) then
-			if IsSupportRole() or J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) then
-				-- Immediate killable CS gets strong 0.85 lock; pre-approach stays at 0.72 so runes/retreat still win cleanly
+			if IsSupportRole() or J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700) or J.IsValid(denyCreep) then
+				-- Immediate killable CS gets 0.86 lock; immediate killable deny gets 0.82 lock; pre-approach stays 0.72
 				if J.IsValid(hitCreep) and not moveToCreep then
-					return 0.85
+					return 0.86
+				end
+				if J.IsValid(denyCreep) and not moveToDeny then
+					return 0.82
 				end
 				return 0.72
 			end
@@ -239,25 +250,62 @@ function GetBestLastHitCreep(hCreepList)
 end
 
 function GetBestDenyCreep(hCreepList)
-	local fallbackCreep = nil
+	if hCreepList == nil or #hCreepList == 0 then return nil, false end
+
+	local isMelee = (botAttackRange <= 300)
+	local bestKillCreep = nil
+	local bestKillScore = 999999
+	local bestPrepCreep = nil
+	local bestPrepScore = 999999
+
 	for _, creep in pairs(hCreepList)
 	do
 		if J.IsValid(creep)
-		and J.GetHP(creep) < 0.49
+		and J.GetHP(creep) < 0.495
 		and J.CanBeAttacked(creep)
-		and creep:GetHealth() <= attackDamage
-		and string.find(creep:GetUnitName(), 'npc_dota_creep_')
+		and string.find(creep:GetUnitName() or "", 'npc_dota_creep_')
 		then
-			-- Prefer a deny that can be executed immediately; otherwise keep
-			-- the first valid creep as a fallback.
-			if GetUnitToUnitDistance(bot, creep) <= botAttackRange + 100 then
-				return creep
+			local cName = creep:GetUnitName() or ""
+			local isHighValue = string.find(cName, "ranged") ~= nil
+				or string.find(cName, "flagbearer") ~= nil
+			local cHp = creep:GetHealth()
+			local actualDmg = creep:GetActualIncomingDamage(attackDamage, DAMAGE_TYPE_PHYSICAL)
+			if actualDmg <= 1 then actualDmg = attackDamage * 0.85 end
+			local dist = GetUnitToUnitDistance(bot, creep)
+			local nDelay = J.GetAttackProDelayTime(bot, creep)
+
+			-- 1. True immediate deny check with exact swing + projectile travel prediction!
+			local directKill = (cHp <= actualDmg * 1.08) and (dist <= botAttackRange + 240)
+			local predKill = J.WillKillTarget(creep, attackDamage, DAMAGE_TYPE_PHYSICAL, nDelay)
+			if directKill or predKill then
+				local sc = cHp + dist * 0.12 - (isHighValue and 95 or 0)
+				if sc < bestKillScore then
+					bestKillScore = sc
+					bestKillCreep = creep
+				end
+			else
+				-- 2. Pre-approach target: allied creep dropping into deny range -> step into strike range without hitting early!
+				local prepMult = isMelee and 2.1 or 1.65
+				local shortDelay = math.min(nDelay, 0.85)
+				if cHp <= actualDmg * prepMult
+				or J.WillKillTarget(creep, attackDamage * 1.65, DAMAGE_TYPE_PHYSICAL, shortDelay) then
+					local sc = cHp + dist * 0.18 - (isHighValue and 75 or 0)
+					if sc < bestPrepScore then
+						bestPrepScore = sc
+						bestPrepCreep = creep
+					end
+				end
 			end
-			if fallbackCreep == nil then fallbackCreep = creep end
 		end
 	end
 
-	return fallbackCreep
+	if bestKillCreep ~= nil then
+		return bestKillCreep, false
+	end
+	if bestPrepCreep ~= nil then
+		return bestPrepCreep, true
+	end
+	return nil, false
 end
 
 -- Unconditional Lua Think() for ALL heroes (completely bypasses Valve's broken C++ CDOTA_BotMode_Laning::Think
@@ -326,14 +374,38 @@ function Think()
 		end
 	end
 
-	-- 4. Supports prioritize denies over last hits so cores get the farm.
-	if bSupport then
-		local denyCreep = GetBestDenyCreep(nAllyCreeps)
-		if J.IsValid(denyCreep) then
-			bot:SetTarget(denyCreep)
-			bot:Action_AttackUnit(denyCreep, true)
-			return
+	local denyCreep, moveToDeny = GetBestDenyCreep(nAllyCreeps)
+
+	local function ExecuteDenyAction(dCreep, isPrep)
+		if not J.IsValid(dCreep) then return false end
+		local distToDeny = GetUnitToUnitDistance(bot, dCreep)
+		local unsafeNearKiller = (threat.posture == "cautious" and threat.dangerousEnemy ~= nil and threat.lethalRatio >= 0.55)
+			and GetUnitToUnitDistance(dCreep, threat.dangerousEnemy) <= 360
+			and (isPrep or distToDeny > botAttackRange + 40)
+		if unsafeNearKiller then return false end
+		if not isPrep then
+			if distToDeny > botAttackRange + 40 then
+				bot:Action_MoveToUnit(dCreep)
+			else
+				bot:SetTarget(dCreep)
+				bot:Action_AttackUnit(dCreep, true)
+			end
+			return true
+		else
+			local strikeStandDist = (botAttackRange <= 300) and 170 or math.min(botAttackRange * 0.80, 450)
+			if distToDeny > strikeStandDist + 55 then
+				local approachLoc = J.VectorTowards(dCreep:GetLocation(), J.GetTeamFountain(), strikeStandDist)
+				bot:Action_MoveToLocation(approachLoc)
+			elseif bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == dCreep then
+				bot:Action_ClearActions(false)
+			end
+			return true
 		end
+	end
+
+	-- 4. Supports prioritize immediate denies (then pre-approach denies) over last hits so cores get the farm.
+	if bSupport and J.IsValid(denyCreep) and not moveToDeny then
+		if ExecuteDenyAction(denyCreep, false) then return end
 	end
 
 	-- 4b. Pre-rotation wave shove: if preparing to rotate & help Mid contest a river rune,
@@ -359,86 +431,96 @@ function Think()
 		end
 	end
 
-	-- 5. Last-hitting
+	-- 5. Last-hitting vs immediate denies:
+	--    Priority: (a) Immediate killable enemy CS > (b) Immediate killable ally deny >
+	--              (c) Pre-approach enemy CS > (d) Pre-approach ally deny!
 	local hitCreep, moveToCreep = GetBestLastHitCreep(nEnemyCreeps)
+	local bCanLastHit = false
 	if J.IsValid(hitCreep) then
-		local bCanLastHit
 		if bSupport then
 			bCanLastHit = not bHumanNearby and not J.IsThereNonSelfCoreNearby(1000)
 		else
 			bCanLastHit = not bHumanNearby or J.GetPosition(bot) <= 2 or not J.IsThereNonSelfCoreNearby(700)
 		end
+	end
 
-		if bCanLastHit then
-			local distToCreep = GetUnitToUnitDistance(bot, hitCreep)
-			local unsafeUnderTower = nEnemyTowers ~= nil and #nEnemyTowers > 0
-				and J.IsValidBuilding(nEnemyTowers[1])
-				and GetUnitToUnitDistance(hitCreep, nEnemyTowers[1]) < 780
-				and not Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
-				and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
-			local unsafeNearKiller = (threat.posture == "cautious" and threat.dangerousEnemy ~= nil and threat.lethalRatio >= 0.55)
-				and GetUnitToUnitDistance(hitCreep, threat.dangerousEnemy) <= 360
-				and (moveToCreep or distToCreep > botAttackRange + 40)
-
-			if not unsafeUnderTower and not unsafeNearKiller then
-				if not moveToCreep then
-					-- Truly killable right now -> step into attack range & snap-attack!
-					if distToCreep > botAttackRange + 40 then
-						bot:Action_MoveToUnit(hitCreep)
-					else
-						bot:SetTarget(hitCreep)
-						bot:Action_AttackUnit(hitCreep, true)
-					end
-					return
-				else
-					-- Pre-approach ONLY (creep is at ~1.5-2.5x damage, NOT killable yet!):
-					-- Move to strike range on our safe side of the creep and HOLD/WAIT — NEVER attack prematurely!
-					local strikeStandDist = (botAttackRange <= 300) and 170 or math.min(botAttackRange * 0.80, 450)
-					if distToCreep > strikeStandDist + 55 then
-						local approachLoc = J.VectorTowards(hitCreep:GetLocation(), J.GetTeamFountain(), strikeStandDist)
-						bot:Action_MoveToLocation(approachLoc)
-					elseif bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == hitCreep then
-						bot:Action_ClearActions(false)
-					end
-					return
-				end
+	-- 5a. Immediate killable enemy last-hit ALWAYS takes #1 priority!
+	if J.IsValid(hitCreep) and not moveToCreep and bCanLastHit then
+		local distToCreep = GetUnitToUnitDistance(bot, hitCreep)
+		local unsafeUnderTower = nEnemyTowers ~= nil and #nEnemyTowers > 0
+			and J.IsValidBuilding(nEnemyTowers[1])
+			and GetUnitToUnitDistance(hitCreep, nEnemyTowers[1]) < 780
+			and not Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
+			and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
+		local unsafeNearKiller = (threat.posture == "cautious" and threat.dangerousEnemy ~= nil and threat.lethalRatio >= 0.55)
+			and GetUnitToUnitDistance(hitCreep, threat.dangerousEnemy) <= 360
+			and distToCreep > botAttackRange + 40
+		if not unsafeUnderTower and not unsafeNearKiller then
+			if distToCreep > botAttackRange + 40 then
+				bot:Action_MoveToUnit(hitCreep)
+			else
+				bot:SetTarget(hitCreep)
+				bot:Action_AttackUnit(hitCreep, true)
 			end
+			return
 		end
+	end
 
-		-- If yielding last-hit to a human ally, pressure nearby enemies instead of idling.
-		if bHumanNearby and J.GetPosition(bot) > 2 and J.GetHP(bot) > 0.55 then
-			local pressRange = math.max(botAttackRange + 150, 500)
-			for _, enemy in ipairs(nInRangeEnemy) do
-				if J.IsValidHero(enemy)
-				and not J.IsSuspiciousIllusion(enemy)
-				and J.CanBeAttacked(enemy)
-				and not enemy:HasModifier('modifier_abaddon_borrowed_time')
-				and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
-				and not enemy:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
-				and not enemy:HasModifier('modifier_ursa_enrage')
-				and not enemy:HasModifier('modifier_item_aeon_disk_buff')
-				and J.IsInRange(bot, enemy, pressRange)
-				then
-					if GetUnitToUnitDistance(bot, enemy) > botAttackRange then
-						bot:Action_MoveToLocation(enemy:GetLocation() + RandomVector(100))
-					else
-						bot:SetTarget(enemy)
-						bot:Action_AttackUnit(enemy, true)
-					end
-					return
+	-- 5b. Immediate killable ally deny takes #2 priority (NEVER blocked by a pre-approach enemy creep!)
+	if J.IsValid(denyCreep) and not moveToDeny then
+		if ExecuteDenyAction(denyCreep, false) then return end
+	end
+
+	-- 5c. Pre-approach enemy last-hit (step into strike range and hold; do NOT swing prematurely)
+	if J.IsValid(hitCreep) and moveToCreep and bCanLastHit then
+		local distToCreep = GetUnitToUnitDistance(bot, hitCreep)
+		local unsafeUnderTower = nEnemyTowers ~= nil and #nEnemyTowers > 0
+			and J.IsValidBuilding(nEnemyTowers[1])
+			and GetUnitToUnitDistance(hitCreep, nEnemyTowers[1]) < 780
+			and not Strategy.HasAlliedMeleeCreepTankingTower(bot, nEnemyTowers[1])
+			and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
+		local unsafeNearKiller = (threat.posture == "cautious" and threat.dangerousEnemy ~= nil and threat.lethalRatio >= 0.55)
+			and GetUnitToUnitDistance(hitCreep, threat.dangerousEnemy) <= 360
+		if not unsafeUnderTower and not unsafeNearKiller then
+			local strikeStandDist = (botAttackRange <= 300) and 170 or math.min(botAttackRange * 0.80, 450)
+			if distToCreep > strikeStandDist + 55 then
+				local approachLoc = J.VectorTowards(hitCreep:GetLocation(), J.GetTeamFountain(), strikeStandDist)
+				bot:Action_MoveToLocation(approachLoc)
+			elseif bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == hitCreep then
+				bot:Action_ClearActions(false)
+			end
+			return
+		end
+	end
+
+	-- 5d. If yielding last-hit to a human ally, pressure nearby enemies instead of idling.
+	if J.IsValid(hitCreep) and not bCanLastHit and bHumanNearby and J.GetPosition(bot) > 2 and J.GetHP(bot) > 0.55 then
+		local pressRange = math.max(botAttackRange + 150, 500)
+		for _, enemy in ipairs(nInRangeEnemy) do
+			if J.IsValidHero(enemy)
+			and not J.IsSuspiciousIllusion(enemy)
+			and J.CanBeAttacked(enemy)
+			and not enemy:HasModifier('modifier_abaddon_borrowed_time')
+			and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
+			and not enemy:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
+			and not enemy:HasModifier('modifier_ursa_enrage')
+			and not enemy:HasModifier('modifier_item_aeon_disk_buff')
+			and J.IsInRange(bot, enemy, pressRange)
+			then
+				if GetUnitToUnitDistance(bot, enemy) > botAttackRange then
+					bot:Action_MoveToLocation(enemy:GetLocation() + RandomVector(100))
+				else
+					bot:SetTarget(enemy)
+					bot:Action_AttackUnit(enemy, true)
 				end
+				return
 			end
 		end
 	end
 
-	-- 6. Cores deny allied creeps when no enemy last-hit is ready
-	if not bSupport then
-		local denyCreep = GetBestDenyCreep(nAllyCreeps)
-		if J.IsValid(denyCreep) then
-			bot:SetTarget(denyCreep)
-			bot:Action_AttackUnit(denyCreep, true)
-			return
-		end
+	-- 6. Pre-approach ally deny when no enemy last-hit is pending
+	if J.IsValid(denyCreep) and moveToDeny then
+		if ExecuteDenyAction(denyCreep, true) then return end
 	end
 
 	-- 7. Harass an enemy hero when creep aggro is low AND our lane posture is confident

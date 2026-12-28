@@ -695,7 +695,8 @@ local function PickHeroForBotSlot(i, id)
 	-- Use matchup data most of the time unless user forced picks
 	if not X.IsInCustomizedPicks(preselect) and RandomInt(1, 5) >= 1 then
 		local enemyNames = GetEnemyHeroNames()
-		local scored = ScoreCandidatesForTeam(team, rolePool, enemyNames, i)
+		local rolePos = (Role.RoleAssignment[sTeamName] and Role.RoleAssignment[sTeamName][i]) or i
+		local scored = ScoreCandidatesForTeam(team, rolePool, enemyNames, rolePos)
 
 		local teamName = (team == TEAM_RADIANT and 'Radiant' or 'Dire')
 		print('==== top 5 heroes for team: '..teamName..' pos: '..i..' id: '..id..' ====')
