@@ -18,19 +18,36 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {10, 0},
-						['t10'] = {10, 0},
+	{--pos1,2,3 (Core)
+		['t25'] = {10, 0},
+		['t20'] = {0, 10},
+		['t15'] = {10, 0},
+		['t10'] = {10, 0},
+	},
+	{--pos4,5 (Support)
+		['t25'] = {10, 0},
+		['t20'] = {0, 10},
+		['t15'] = {10, 0},
+		['t10'] = {10, 0},
+	},
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,2,3,3,6,2,2,3,6},
+	{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos1,2,3 (Core: max Q -> W -> E)
+	{1,3,2,3,1,6,3,2,3,2,6,2,1,1,6},--pos4,5 (Support: early Hex/Shackles disable scaling)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList
+local nTalentBuildList
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+if sRole == "pos_4" or sRole == "pos_5"
+then
+	nAbilityBuildList = tAllAbilityBuildList[2]
+	nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
+else
+	nAbilityBuildList = tAllAbilityBuildList[1]
+	nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[1] )
+end
 
 local sRoleItemsBuyList = {}
 
@@ -49,8 +66,8 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_ultimate_scepter",
 	"item_guardian_greaves",--
 	"item_black_king_bar",--
-	"item_refresher",--
 	"item_ultimate_scepter_2",
+	"item_refresher",--
 	"item_moon_shard",
 }
 
@@ -69,8 +86,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_ultimate_scepter",
 	"item_boots_of_bearing",--
 	"item_aether_lens",--
-	"item_refresher",--
 	"item_ultimate_scepter_2",
+	"item_refresher",--
 	"item_moon_shard",
 }
 
@@ -84,15 +101,57 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_travel_boots",
 	"item_sheepstick",--
 	"item_wind_waker",--
-	"item_refresher",--
-	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
+	"item_refresher",--
 	"item_moon_shard",
+	"item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_circlet",
+	"item_mantle",
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+	"item_bottle",
+	"item_magic_wand",
+	"item_null_talisman",
+	"item_arcane_boots",
+	"item_blink",--
+	"item_aether_lens",--
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_black_king_bar",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_sheepstick",--
+	"item_refresher",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
+}
+
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_gauntlets",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_arcane_boots",
+	"item_blink",--
+	"item_aghanims_shard",
+	"item_ultimate_scepter",
+	"item_black_king_bar",--
+	"item_shivas_guard",--
+	"item_octarine_core",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_refresher",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -100,8 +159,14 @@ X['sSellList'] = {
 	"item_blink",
 	"item_magic_wand",
 
+	"item_ultimate_scepter",
+	"item_bottle",
+
 	"item_black_king_bar",
 	"item_null_talisman",
+
+	"item_black_king_bar",
+	"item_bracer",
 
 	"item_travel_boots",
 	"item_arcane_boots",
@@ -161,7 +226,9 @@ local UrnacondaDesire, UrnacondaLocation
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
-
+local eChannelStartTime = 0
+local eChannelTarget = nil
+local bWasChannelingE = false
 
 
 function X.SkillsComplement()
@@ -171,6 +238,96 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	Urnaconda = bot:GetAbilityByName( 'shadow_shaman_urnaconda' )
+
+	-- Pre-lockout early-cancel controller for channeled Shackles (E):
+	-- Must run before J.CanNotUseAbility(bot), which returns true while bot:IsChanneling().
+	local bChannelingE = false
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsNightmared() and bot:IsChanneling() then
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == "shadow_shaman_shackles" then
+			bChannelingE = true
+			if not bWasChannelingE then
+				eChannelStartTime = DotaTime()
+				bWasChannelingE = true
+			end
+
+			local elapsed = DotaTime() - eChannelStartTime
+			local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
+
+			-- Immediate safety abort if taking lethal hero damage below 25% HP
+			if curHP < 0.25 and bot:WasRecentlyDamagedByAnyHero( 1.0 ) then
+				bWasChannelingE = false
+				eChannelStartTime = 0
+				eChannelTarget = nil
+				bot:Action_MoveToLocation( bot:GetLocation() )
+				return
+			end
+
+			-- Avoid canceling during the first 0.25s unless HP is critical to prevent instant self-interrupt loops
+			if elapsed >= 0.25 then
+				-- Cancel if the shackled target becomes invalid, dead, or invulnerable
+				if eChannelTarget ~= nil
+					and ( not J.IsValid( eChannelTarget ) or not eChannelTarget:IsAlive() or eChannelTarget:IsInvulnerable() )
+				then
+					bWasChannelingE = false
+					eChannelStartTime = 0
+					eChannelTarget = nil
+					bot:Action_MoveToLocation( bot:GetLocation() )
+					return
+				end
+
+				if not bot:IsSilenced() then
+					-- Cancel into Ether Shock (Q) for an urgent lethal kill
+					if J.CanCastAbility( abilityQ ) then
+						local nQRange = J.GetProperCastRange( false, bot, abilityQ:GetCastRange() )
+						local nQDamage = abilityQ:GetSpecialValueInt( "damage" )
+						local nQCastPoint = abilityQ:GetCastPoint()
+						local nQEnemies = J.GetNearbyHeroes( bot, nQRange, true, BOT_MODE_NONE )
+						for _, npcEnemy in pairs( nQEnemies ) do
+							if J.IsValidHero( npcEnemy )
+								and J.CanCastOnNonMagicImmune( npcEnemy )
+								and J.CanCastOnTargetAdvanced( npcEnemy )
+								and J.WillMagicKillTarget( bot, npcEnemy, nQDamage, nQCastPoint )
+							then
+								bWasChannelingE = false
+								eChannelStartTime = 0
+								eChannelTarget = nil
+								bot:Action_UseAbilityOnEntity( abilityQ, npcEnemy )
+								return
+							end
+						end
+					end
+
+					-- Cancel into Hex (W) for an urgent channel interrupt or defensive self-peel
+					if J.CanCastAbility( abilityW ) then
+						local nWRange = J.GetProperCastRange( false, bot, abilityW:GetCastRange() )
+						local nWEnemies = J.GetNearbyHeroes( bot, nWRange, true, BOT_MODE_NONE )
+						for _, npcEnemy in pairs( nWEnemies ) do
+							if J.IsValidHero( npcEnemy )
+								and npcEnemy ~= eChannelTarget
+								and J.CanCastOnNonMagicImmune( npcEnemy )
+								and J.CanCastOnTargetAdvanced( npcEnemy )
+								and ( npcEnemy:IsChanneling()
+									or ( curHP < 0.40 and bot:WasRecentlyDamagedByHero( npcEnemy, 1.5 ) and not J.IsDisabled( npcEnemy ) ) )
+							then
+								bWasChannelingE = false
+								eChannelStartTime = 0
+								eChannelTarget = nil
+								bot:Action_UseAbilityOnEntity( abilityW, npcEnemy )
+								return
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if not bChannelingE and bWasChannelingE then
+		bWasChannelingE = false
+		eChannelStartTime = 0
+		eChannelTarget = nil
+	end
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -239,6 +396,9 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
+		eChannelTarget = castETarget
+		eChannelStartTime = 0
+		bWasChannelingE = false
 		bot:ActionQueue_UseAbilityOnEntity( abilityE, castETarget )
 		return
 	end
@@ -351,90 +511,130 @@ function X.ConsiderQ()
 		end
 
 		
-		if #hAllyList <= 1 or J.IsCore(bot) then
+		if J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) then
 			local nEnemyCreeps = bot:GetNearbyLaneCreeps( 800, true )
+			if nEnemyCreeps ~= nil then
+				for _, creep in pairs( nEnemyCreeps )
+				do
+					if J.IsValid( creep )
+						and not creep:HasModifier( 'modifier_fountain_glyph' )
+						and not J.IsAllysTarget( creep )
+					then
+						if ( J.IsKeyWordUnit( 'ranged', creep )
+							or J.IsKeyWordUnit( 'siege', creep )
+							or J.IsKeyWordUnit( 'flagbearer', creep ) )
+							and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+						then
+							return BOT_ACTION_DESIRE_HIGH, creep, "Q-LaneRanged"
+						end
+
+						if J.IsKeyWordUnit( 'melee', creep )
+							and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+						then
+							if J.IsCore( bot )
+								and ( nMP > 0.40 or bot:GetMana() > nManaCost + 120 )
+								and ( #nInBonusEnemyList >= 1 or J.GetAroundTargetEnemyUnitCount( creep, 380 ) >= 2 )
+							then
+								return BOT_ACTION_DESIRE_HIGH, creep, "Q-LaneCoreMelee"
+							end
+
+							if bot:GetMana() > 320
+								and not J.WillKillTarget( creep, nDamage * 0.5, nDamageType, nCastPoint )
+							then
+								return BOT_ACTION_DESIRE_HIGH, creep, "Q-LaneMelee"
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) )
+		and J.IsAllowedToSpam( bot, nManaCost )
+		and #hAllyList <= 3
+	then
+		local nEnemyCreeps = bot:GetNearbyLaneCreeps( math.min( nCastRange + 300, 1600 ), true )
+		local nAllyCreeps = bot:GetNearbyLaneCreeps( 888, false )
+
+		if nEnemyCreeps ~= nil and nAllyCreeps ~= nil then
 			for _, creep in pairs( nEnemyCreeps )
 			do
 				if J.IsValid( creep )
-					and not creep:HasModifier( 'modifier_fountain_glyph' )
-					and not J.IsAllysTarget( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and J.IsInRange( creep, bot, nCastRange )
 				then
-					if J.IsKeyWordUnit( 'ranged', creep )
-						and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+
+					if ( #nAllyCreeps == 0 or J.GetAroundTargetEnemyUnitCount( creep, 380 ) >= 2 )
+						and #nEnemyCreeps >= 3
 					then
-						return BOT_ACTION_DESIRE_HIGH, creep, "Q-LaneRanged"
+						return BOT_ACTION_DESIRE_HIGH, creep, "Q-PushAoe"
 					end
 
-					if bot:GetMana() > 320
-						and J.IsKeyWordUnit( 'melee', creep )
+					if ( J.IsKeyWordUnit( 'ranged', creep )
+						or J.IsKeyWordUnit( 'siege', creep )
+						or J.IsKeyWordUnit( 'flagbearer', creep ) )
 						and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
-						and not J.WillKillTarget( creep, nDamage * 0.5, nDamageType, nCastPoint )
 					then
-						return BOT_ACTION_DESIRE_HIGH, creep, "Q-LaneMelee"
+						return BOT_ACTION_DESIRE_HIGH, creep, "Q-PushRanged"
 					end
+
+					if J.IsKeyWordUnit( 'melee', creep )
+						and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+						and ( J.GetAroundTargetEnemyUnitCount( creep, 380 ) >= 2 or nMP > 0.7 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep, "Q-PushMelee"
+					end
+
 				end
-			end
-		end
-	end
-
-
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
-		and J.IsAllowedToSpam( bot, 30 )
-		and nSkillLV >= 3
-		and #hEnemyList == 0
-		and #hAllyList <= 3
-	then
-		local nEnemyCreeps = bot:GetNearbyLaneCreeps( 999, true )
-		local nAllyCreeps = bot:GetNearbyLaneCreeps( 888, false )
-
-		for _, creep in pairs( nEnemyCreeps )
-		do
-			if J.IsValid( creep )
-				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and J.IsInRange( creep, bot, nCastRange + 300 )
-			then
-
-				if #nAllyCreeps == 0
-					and J.GetAroundTargetEnemyUnitCount( creep, 380 ) >= 2
-					and #nEnemyCreeps >= 4
-				then
-					return BOT_ACTION_DESIRE_HIGH, creep, "Q-PushAoe"
-				end
-
-				if J.IsKeyWordUnit( 'ranged', creep )
-					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
-				then
-					return BOT_ACTION_DESIRE_HIGH, creep, "Q-PushRanged"
-				end
-
-				if J.IsKeyWordUnit( 'melee', creep )
-					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
-					and ( J.GetAroundTargetEnemyUnitCount( creep, 380 ) >= 2 or nMP > 0.8 )
-				then
-					return BOT_ACTION_DESIRE_HIGH, creep, "Q-PushMelee"
-				end
-
 			end
 		end
 
 	end
 
 
-	if J.IsFarming( bot ) and nSkillLV >= 3
+	-- Farming: trust Desire-layer authorization for positions 1-5 (no J.IsCore ban)
+	if J.IsFarming( bot )
 		and J.IsAllowedToSpam( bot, nManaCost )
-		and #hEnemyList == 0
-		and #hAllyList <= 2
-		and not ( J.IsPushing( bot ) or J.IsDefending( bot ) )
 	then
-		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 200 )
-		if #nNeutralCreeps >= 2 or nMP >= 0.5
-		then
-			local targetCreep = nNeutralCreeps[1]
-			if J.IsValid( targetCreep )
-				and bot:IsFacingLocation( targetCreep:GetLocation(), 30 )
-				and targetCreep:GetHealth() >= 500
-				and targetCreep:GetMagicResist() < 0.3
-				and J.GetAroundTargetEnemyUnitCount( targetCreep, 300 ) >= 2
+		local nFarmRange = math.min( nCastRange + 200, 1600 )
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nFarmRange, true )
+		if nLaneCreeps ~= nil and #nLaneCreeps >= 1 then
+			for _, creep in pairs( nLaneCreeps ) do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and J.IsInRange( bot, creep, nCastRange )
+					and ( #nLaneCreeps >= 2
+						or J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint ) )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep, "Q-FarmLane:"..( #nLaneCreeps )
+				end
+			end
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nFarmRange )
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 then
+			local targetCreep = nil
+			local bestScore = -1
+			for _, creep in pairs( nNeutralCreeps ) do
+				if J.IsValid( creep )
+					and J.IsInRange( bot, creep, nCastRange )
+					and J.CanBeAttacked( creep )
+					and J.CanCastOnNonMagicImmune( creep )
+				then
+					local nCluster = J.GetAroundTargetEnemyUnitCount( creep, 350 )
+					local score = nCluster * 1000 + creep:GetHealth()
+					if score > bestScore then
+						bestScore = score
+						targetCreep = creep
+					end
+				end
+			end
+
+			if targetCreep ~= nil
+				and ( #nNeutralCreeps >= 2
+					or ( nMP >= 0.45 and targetCreep:GetHealth() >= nDamage * 0.75 ) )
 			then
 				return BOT_ACTION_DESIRE_HIGH, targetCreep, "Q-Farm:"..( #nNeutralCreeps )
 			end
@@ -592,6 +792,48 @@ function X.ConsiderW()
 	end
 
 
+	-- Ally-peel: Hex the closest chasing enemy hero threatening a retreating or disabled ally
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+	for _, ally in pairs( nAllyHeroes )
+	do
+		if J.IsValidHero( ally )
+			and ally ~= bot
+			and not ally:IsIllusion()
+			and ( J.IsRetreating( ally )
+				or J.IsDisabled( ally )
+				or ( J.GetHP( ally ) < 0.45 and ally:WasRecentlyDamagedByAnyHero( 2.0 ) ) )
+		then
+			local npcClosestChaser = nil
+			local nClosestDist = 99999
+			for _, npcEnemy in pairs( nInBonusEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange + 100 )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsDisabled( npcEnemy )
+					and not J.IsTaunted( npcEnemy )
+					and not npcEnemy:IsDisarmed()
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and ( ally:WasRecentlyDamagedByHero( npcEnemy, 2.5 )
+						or npcEnemy:GetAttackTarget() == ally
+						or ( J.IsInRange( npcEnemy, ally, 550 ) and npcEnemy:IsFacingLocation( ally:GetLocation(), 35 ) ) )
+				then
+					local nDist = GetUnitToUnitDistance( ally, npcEnemy )
+					if nDist < nClosestDist then
+						nClosestDist = nDist
+						npcClosestChaser = npcEnemy
+					end
+				end
+			end
+
+			if npcClosestChaser ~= nil then
+				return BOT_ACTION_DESIRE_HIGH, npcClosestChaser, "W-PeelAlly:"..J.Chat.GetNormName( ally )
+			end
+		end
+	end
+
+
 	return BOT_ACTION_DESIRE_NONE
 
 
@@ -696,6 +938,50 @@ function X.ConsiderE()
 				and not npcEnemy:IsDisarmed()
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, "E-Retreat:"..J.Chat.GetNormName( npcEnemy )
+			end
+		end
+	end
+
+
+	-- Ally-peel: Shackle the closest chasing enemy hero threatening a retreating or disabled ally
+	if nHP > 0.25 then
+		local nAllyHeroes = J.GetNearbyHeroes( bot, 1200, false, BOT_MODE_NONE )
+		for _, ally in pairs( nAllyHeroes )
+		do
+			if J.IsValidHero( ally )
+				and ally ~= bot
+				and not ally:IsIllusion()
+				and ( J.IsRetreating( ally )
+					or J.IsDisabled( ally )
+					or ( J.GetHP( ally ) < 0.45 and ally:WasRecentlyDamagedByAnyHero( 2.0 ) ) )
+			then
+				local npcClosestChaser = nil
+				local nClosestDist = 99999
+				for _, npcEnemy in pairs( nInBonusEnemyList )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.IsInRange( bot, npcEnemy, nCastRange + 60 )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and J.CanCastOnTargetAdvanced( npcEnemy )
+						and not J.IsDisabled( npcEnemy )
+						and not J.IsTaunted( npcEnemy )
+						and not npcEnemy:IsDisarmed()
+						and not J.IsSuspiciousIllusion( npcEnemy )
+						and ( ally:WasRecentlyDamagedByHero( npcEnemy, 2.5 )
+							or npcEnemy:GetAttackTarget() == ally
+							or ( J.IsInRange( npcEnemy, ally, 550 ) and npcEnemy:IsFacingLocation( ally:GetLocation(), 35 ) ) )
+					then
+						local nDist = GetUnitToUnitDistance( ally, npcEnemy )
+						if nDist < nClosestDist then
+							nClosestDist = nDist
+							npcClosestChaser = npcEnemy
+						end
+					end
+				end
+
+				if npcClosestChaser ~= nil then
+					return BOT_ACTION_DESIRE_HIGH, npcClosestChaser, "E-PeelAlly:"..J.Chat.GetNormName( ally )
+				end
 			end
 		end
 	end
