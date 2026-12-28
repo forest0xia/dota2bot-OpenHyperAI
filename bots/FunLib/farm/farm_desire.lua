@@ -360,26 +360,98 @@ function M.GetDesireHelper(bot, state, deps)
 	local myPos = J.GetPosition(bot)
 	local carriesNeedFarm = Strategy.HasActiveCarryFarmers()
 
-	-- Role farm discipline: Pos 4/5 supports NEVER eat allied jungle while Pos 1/2 carries still need farm!
-	-- They may only catch an unclaimed pushed-in lane wave when no Pos 1/2/3 core is nearby.
-	if myPos >= 4 and carriesNeedFarm then
-		local unclaimedWave = bot:GetNearbyLaneCreeps(1100, true)
-		local coreNearby = false
-		if #unclaimedWave > 0 then
-			for i = 1, 5 do
-				local m = GetTeamMember(i)
-				if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and J.GetPosition(m) <= 3 then
-					if GetUnitToUnitDistance(m, bot) <= 2200 then
-						coreNearby = true
-						break
+	local bViablePushWindow = (activeCamp ~= nil and activeCamp.active)
+		or hgEval.allowed
+		or (teamPower.ratio >= 0.96 and (timeline.pushT1Now or timeline.pushT2Now) and (czState.enOuterDown < 6))
+
+	-- Proximity-based yield helper: check whether a camp/spot is contested by an alive allied core
+	-- (with position <= `maxCorePos`) or a human ally. Never globally lock Pos 3/4/5 out of the
+	-- entire map while vacant camps rot uncollected far from cores!
+	local function isLocContestedByHigherPriorityAlly(vLoc, maxCorePos, coreDist, farmLocDist)
+		if vLoc == nil then return false end
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion() then
+				if not m:IsBot() and GetUnitToLocationDistance(m, vLoc) <= 1500 then
+					return true
+				end
+				if J.GetPosition(m) <= maxCorePos then
+					if GetUnitToLocationDistance(m, vLoc) <= coreDist then
+						return true
+					end
+					if m.farmLocation ~= nil and J.GetDistance(m.farmLocation, vLoc) <= farmLocDist then
+						return true
 					end
 				end
 			end
 		end
-		if #unclaimedWave > 0 and not coreNearby and J.GetHP(bot) > 0.45 then
+		return false
+	end
+
+	local function pickUncontestedVacantCamp(avail, maxCorePos, coreDist, farmLocDist, maxBotDist)
+		if avail == nil or #avail == 0 then return nil end
+		local botLvl = bot:GetLevel() or 1
+		local botHP = J.GetHP(bot)
+		local bestCamp = nil
+		local bestDist = maxBotDist or 99999
+		for _, camp in pairs(avail) do
+			if camp ~= nil and camp.cattr ~= nil and camp.cattr.location ~= nil then
+				local cLoc = camp.cattr.location
+				local isAncient = (camp.cattr.type == "ancient")
+				if (not isAncient or (botLvl >= 12 and botHP >= 0.72))
+				and not J.Site.IsCampDangerous(bot, camp)
+				and not isLocContestedByHigherPriorityAlly(cLoc, maxCorePos, coreDist, farmLocDist) then
+					local dBot = GetUnitToLocationDistance(bot, cLoc)
+					if dBot < bestDist then
+						bestDist = dBot
+						bestCamp = camp
+					end
+				end
+			end
+		end
+		return bestCamp
+	end
+
+	-- Role farm discipline (proximity yield, NOT whole-map ban):
+	-- Pos 4/5 supports always yield waves/camps near allied Pos 1-3 cores (and humans),
+	-- but may catch unclaimed pushed-in lane waves OR clear genuinely vacant nearby camps
+	-- (>= 12m, Lv >= 7) that no allied core is farming, preventing support starvation & wasted map gold.
+	if myPos >= 4 and carriesNeedFarm then
+		local unclaimedWave = bot:GetNearbyLaneCreeps(1100, true)
+		local waveLoc = (#unclaimedWave > 0) and J.GetCenterOfUnits(unclaimedWave) or nil
+		if waveLoc ~= nil
+		and J.GetHP(bot) > 0.45
+		and not isLocContestedByHigherPriorityAlly(waveLoc, 3, 2000, 1500) then
 			state.hLaneCreepList = unclaimedWave
-			bot.farmLocation = J.GetCenterOfUnits(state.hLaneCreepList)
-			return 0.36
+			bot.farmLocation = waveLoc
+			return 0.42
+		end
+
+		local nSupJungleStart = J.IsModeTurbo() and 7 * 60 or 12 * 60
+		if DotaTime() >= nSupJungleStart
+		and bot:GetLevel() >= 7
+		and J.GetHP(bot) > 0.48
+		and not bViablePushWindow
+		and not J.IsDefending(bot)
+		and J.Site.IsModeSuitableToFarm(bot) then
+			if state.preferedCamp ~= nil and state.preferedCamp.cattr ~= nil then
+				local pLoc = state.preferedCamp.cattr.location
+				if isLocContestedByHigherPriorityAlly(pLoc, 3, 2000, 1500)
+				or J.Site.IsCampDangerous(bot, state.preferedCamp)
+				or GetUnitToLocationDistance(bot, pLoc) > 2400 then
+					state.preferedCamp = nil
+				end
+			end
+			if state.preferedCamp == nil then
+				state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 3, 2200, 1600, 2200)
+			end
+			if state.preferedCamp ~= nil then
+				bot.farmLocation = state.preferedCamp.cattr.location
+				if state.farmState == FARM_STATE_FARM then
+					return 0.56
+				end
+				return 0.44
+			end
 		end
 		return BOT_MODE_DESIRE_NONE
 	end
@@ -390,9 +462,6 @@ function M.GetDesireHelper(bot, state, deps)
 	local nBaseCapLo = (myPos <= 2) and 0.50 or 0.42
 	local nFarmCap = RemapValClamped(DotaTime(), nFarmRampStart, nFarmRampEnd, nBaseCapLo, nBaseCapHi)
 	local teamObj = Strategy.GetTeamObjective()
-	local bViablePushWindow = (activeCamp ~= nil and activeCamp.active)
-		or hgEval.allowed
-		or (teamPower.ratio >= 0.96 and (timeline.pushT1Now or timeline.pushT2Now) and (czState.enOuterDown < 6))
 
 	if bViablePushWindow
 	or (teamObj ~= nil and teamObj.active and not behindMid and not czState.hasMapControl and not Strategy.CanBotDeviateFromTeamObjective(bot)) then
@@ -522,13 +591,24 @@ function M.GetDesireHelper(bot, state, deps)
 			end
 
 			-- Neutral camp selection:
-			--   * Behind-game: Pos 3 leaves allied-half safe jungle camps to Pos 1/2 carries!
+			--   * Behind-game Pos 3: leave camps near alive Pos 1/2 carries alone, but DO farm
+			--     uncontested vacant camps (never globally lock Pos 3 out of the whole map!).
+			--   * Behind-game Pos 1/2: pick safest neutral camps away from enemy threats.
 			--   * Control-Zone / Ahead / Even: prioritize invading & stripping enemy jungle camps
 			--     inside captured Control-Zone quadrants (2x net worth swing)!
 			if behindMid and myPos == 3 and carriesNeedFarm then
-				return BOT_MODE_DESIRE_NONE
-			end
-			if behindMid and myPos <= 2 then
+				if state.preferedCamp ~= nil and state.preferedCamp.cattr ~= nil
+				and (isLocContestedByHigherPriorityAlly(state.preferedCamp.cattr.location, 2, 1900, 1500)
+					or J.Site.IsCampDangerous(bot, state.preferedCamp)) then
+					state.preferedCamp = nil
+				end
+				if state.preferedCamp == nil then
+					state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 2, 2000, 1600, 3600)
+				end
+				if state.preferedCamp == nil then
+					return BOT_MODE_DESIRE_NONE
+				end
+			elseif behindMid and myPos <= 2 then
 				if state.preferedCamp ~= nil and state.preferedCamp.cattr ~= nil and Strategy.IsLocationThreatenedByEnemyCoreOrGroup(bot, state.preferedCamp.cattr.location) then
 					state.preferedCamp = nil
 				end
@@ -571,11 +651,19 @@ function M.GetDesireHelper(bot, state, deps)
 	end
 
 	if not J.IsInLaningPhase() and (bCore or (not carriesNeedFarm and (J.IsLateGame() or bot:GetLevel() >= 18))) then
-		if behindMid and myPos == 3 and carriesNeedFarm then
-			return BOT_MODE_DESIRE_NONE
-		end
 		state.hLaneCreepList = bot:GetNearbyLaneCreeps(1600, true)
-		if behindMid and myPos <= 2 then
+		if behindMid and myPos == 3 and carriesNeedFarm then
+			if state.preferedCamp ~= nil and state.preferedCamp.cattr ~= nil
+			and isLocContestedByHigherPriorityAlly(state.preferedCamp.cattr.location, 2, 1900, 1500) then
+				state.preferedCamp = nil
+			end
+			if state.preferedCamp == nil then
+				state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 2, 2000, 1600, 3200)
+			end
+			if state.preferedCamp == nil and #state.hLaneCreepList == 0 then
+				return BOT_MODE_DESIRE_NONE
+			end
+		elseif behindMid and myPos <= 2 then
 			if state.preferedCamp == nil then state.preferedCamp = Strategy.PickBestSafeNeutralCamp(bot, state.availableCamp) end
 		elseif state.preferedCamp == nil then
 			state.preferedCamp = Strategy.PickControlZoneNeutralCamp(bot, state.availableCamp)

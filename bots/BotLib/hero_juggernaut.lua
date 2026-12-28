@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--pos1
+						{1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--core (pos1/2/3)
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--support (pos4/5: early Healing Ward max!)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -57,16 +58,77 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
-
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
-
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_spirit_vessel",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_blink",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_manta",
+	"item_wraith_band",
+
 	"item_butterfly",
+	"item_magic_wand",
+
+	"item_travel_boots_2",
+	"item_power_treads",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
+
+	"item_blink",
+	"item_blood_grenade",
+
+	"item_blink",
 	"item_magic_wand",
 }
 
@@ -298,11 +360,12 @@ function X.ConsiderQ()
 	--带线AOE
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.32 )
-		and #hAllyList <= 2 
+		and #hAllyList <= 2
 		and J.IsItemAvailable( "item_bfury" ) == nil
 	then
 		local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange , true )
-		if ( #laneCreepList >= 4 or ( #laneCreepList >= 3 and nMP > 0.82 ) )
+		local minLaneCreeps = ( J.GetPosition( bot ) >= 4 or nMP > 0.65 ) and 3 or 4
+		if #laneCreepList >= minLaneCreeps
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
 			hCastTarget = laneCreepList[1]
@@ -310,9 +373,9 @@ function X.ConsiderQ()
 			return BOT_ACTION_DESIRE_HIGH, sCastMotive
 		end
 	end
-	
-	
-	
+
+
+
 	--打野AOE
 	if J.IsFarming( bot )
 		and DotaTime() > 6 * 60
@@ -320,8 +383,9 @@ function X.ConsiderQ()
 		and J.IsItemAvailable( "item_bfury" ) == nil
 	then
 		local creepList = bot:GetNearbyNeutralCreeps( nRadius )
+		local minNeutrals = ( J.GetPosition( bot ) >= 4 or nMP > 0.65 ) and 3 or 4
 
-		if #creepList >= 4
+		if #creepList >= minNeutrals
 			and J.IsValid( botTarget )
 		then
 			hCastTarget = botTarget
@@ -415,6 +479,33 @@ function X.ConsiderW()
 				sCastMotive = 'W-推进回血'
 				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 			end
+		end
+	end
+
+	--对线/平时队友续航 (especially valuable for Support Pos 4/5 Juggernaut!)
+	if ( J.GetPosition( bot ) >= 4 or nMP > 0.55 )
+		and bot:DistanceFromFountain() > 1400
+		and not bot:HasModifier( 'modifier_juggernaut_healing_ward_heal' )
+	then
+		local injuredAllies = 0
+		local totalMissingHP = 0
+		for _, npcAlly in pairs( hAllyList ) do
+			if J.IsValidHero( npcAlly )
+				and not npcAlly:IsIllusion()
+				and J.IsInRange( bot, npcAlly, 900 )
+				and not npcAlly:HasModifier( 'modifier_fountain_aura_buff' )
+			then
+				local miss = 1 - npcAlly:GetHealth() / math.max( 1, npcAlly:GetMaxHealth() )
+				if miss >= 0.35 then
+					injuredAllies = injuredAllies + 1
+					totalMissingHP = totalMissingHP + miss
+				end
+			end
+		end
+		if totalMissingHP >= 0.70 or ( J.GetPosition( bot ) >= 4 and injuredAllies >= 1 and totalMissingHP >= 0.40 and nMP > 0.45 ) then
+			hCastTarget = J.GetFaceTowardDistanceLocation( bot, 16 )
+			sCastMotive = 'W-队友续航'
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 		end
 	end
 

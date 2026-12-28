@@ -265,7 +265,17 @@ function M.Init(S, State, common)
 		if #J.GetEnemiesNearLoc(bot:GetLocation(), 1400) > 0 then return nil end
 
 		local myPos = J.GetPosition(bot)
-		if myPos >= 4 and S.HasActiveCarryFarmers() then return nil end
+		if myPos >= 4 and S.HasActiveCarryFarmers() then
+			-- Yield only when an alive allied core or human is actually near this push anchor
+			for _, ally in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES) or {}) do
+				if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() then
+					local dA = GetUnitToLocationDistance(ally, anchorLoc)
+					if (not ally:IsBot() and dA <= 1400) or (J.IsCore(ally) and dA <= 1800) then
+						return nil
+					end
+				end
+			end
+		end
 		-- Require solid clear speed before peeking a fogged camp during a push pause
 		if S.EstimateHeroCampDPS(bot, 3) < 130 then return nil end
 

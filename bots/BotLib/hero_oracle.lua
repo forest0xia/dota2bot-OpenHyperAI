@@ -34,16 +34,22 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_crystal_maiden_outfit",
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_mantle",
+	"item_magic_stick",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_witch_blade",
 	"item_kaya",
-	"item_dagon_2",
-	"item_rod_of_atos",
+	"item_aghanims_shard",
 	"item_kaya_and_sange",
 	"item_force_staff",
-	"item_dagon_5",
 	"item_hurricane_pike",
-	"item_aghanims_shard",
-	"item_gungir",
+	"item_devastator",
+	"item_black_king_bar",
 	"item_sheepstick",
 	"item_travel_boots",
 	"item_travel_boots_2",
@@ -87,7 +93,10 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_gungir",
+	"item_hurricane_pike",
+	"item_null_talisman",
+
+	"item_black_king_bar",
 	"item_magic_wand",
 
 	"item_travel_boots",
@@ -98,6 +107,9 @@ X['sSellList'] = {
 
 	"item_sheepstick",
 	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mage' }, {} end
@@ -161,6 +173,9 @@ local castDDesire, castDTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
+local qChannelStartTime = 0
+local qChannelTarget = nil
+local qChannelMode = nil -- "farm" (instant release for AoE/E-purge) or "hero" (short root + mid-flight E combo)
 
 function X.SkillsComplement()
 
@@ -169,6 +184,52 @@ function X.SkillsComplement()
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	abilityD = bot:GetAbilityByName( sAbilityList[4] )
+
+	-- Early-release controller for Fortune's End (Q) channel:
+	-- Channeling Q does NOT increase its AoE damage or dispel—only root duration!
+	-- Release immediately when farming/waveclearing (zero 2.5s stall), and against heroes
+	-- either release into mid-flight E purge combo or abort early on lethal threat.
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsSilenced() and bot:IsChanneling() then
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == "oracle_fortunes_end" then
+			local elapsed = DotaTime() - qChannelStartTime
+			if qChannelMode == "farm" and elapsed >= 0.05 then
+				qChannelMode = nil
+				if J.IsValid( qChannelTarget ) and qChannelTarget:IsAlive() then
+					bot:Action_AttackUnit( qChannelTarget, true )
+				else
+					bot:Action_MoveToLocation( bot:GetLocation() )
+				end
+				return
+			elseif qChannelMode == "hero" and elapsed >= 0.30 then
+				local aetherNow = J.IsItemAvailable( "item_aether_lens" )
+				local bonusRange = (aetherNow ~= nil) and 200 or 0
+				local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
+				if J.IsValidHero( qChannelTarget )
+					and J.CanCastAbility( abilityE )
+					and J.CanCastOnNonMagicImmune( qChannelTarget )
+				then
+					local dTarget = GetUnitToUnitDistance( bot, qChannelTarget )
+					local eRange = abilityE:GetCastRange() + bonusRange
+					local qRange = abilityQ:GetCastRange() + bonusRange
+					-- At >= 360u, releasing Q directly into E lets instant E land BEFORE Q's 1000-speed
+					-- projectile arrives, so Q immediately purges E's heal while rooting!
+					if dTarget >= 360 and dTarget <= eRange
+						and ( elapsed >= 0.65 or dTarget >= qRange - 140 or curHP < 0.35 )
+					then
+						qChannelMode = nil
+						bot:Action_UseAbilityOnEntity( abilityE, qChannelTarget )
+						return
+					end
+				end
+				if curHP < 0.25 and bot:WasRecentlyDamagedByAnyHero( 1.0 ) then
+					qChannelMode = nil
+					bot:Action_MoveToLocation( bot:GetLocation() )
+					return
+				end
+			end
+		end
+	end
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -220,13 +281,17 @@ function X.SkillsComplement()
 		return
 	end
 
-	castQDesire, castQTarget, sMotive = X.ConsiderQ()
+	local qMode
+	castQDesire, castQTarget, sMotive, qMode = X.ConsiderQ()
 	if ( castQDesire > 0 )
 	then
 		J.SetReportMotive( bDebugMode, sMotive )
 
 		J.SetQueuePtToINT( bot, true )
 
+		qChannelStartTime = DotaTime()
+		qChannelTarget = castQTarget
+		qChannelMode = qMode or "hero"
 		bot:ActionQueue_UseAbilityOnEntity( abilityQ, castQTarget )
 		return
 	end
@@ -311,20 +376,158 @@ function X.ConsiderQ()
 	local nCastPoint = abilityQ:GetCastPoint()
 	local nManaCost = abilityQ:GetManaCost()
 	local nDamage = abilityQ:GetSpecialValueInt( 'damage' )
-	if nDamage == 0 then nDamage = 100 + 60 * ( nSkillLV - 1 ) end
+	if nDamage == 0 then nDamage = 120 + 60 * ( nSkillLV - 1 ) end
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nRadius = abilityQ:GetSpecialValueInt( 'radius' )
 	if nRadius == 0 then nRadius = 350 end
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
+	local bCore = J.IsCore( bot )
 
+	-- 1. Immediately purge Purifying Flames heal off enemy heroes (completes E -> Q burst combo)
+	for _, npcEnemy in pairs( nInRangeEnemyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and npcEnemy:HasModifier( 'modifier_oracle_purifying_flames' )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy, "Q-PurgeE:"..J.Chat.GetNormName( npcEnemy ), "hero"
+		end
+	end
 
+	-- 2. Combat / Teamfight / Kill-secure on enemy heroes
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( bot, botTarget, nCastRange )
 			and J.CanCastOnNonMagicImmune( botTarget )
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, "Q-Attack"..J.Chat.GetNormName( botTarget )
+			return BOT_ACTION_DESIRE_HIGH, botTarget, "Q-Attack"..J.Chat.GetNormName( botTarget ), "hero"
+		end
+	end
+
+	if J.IsInTeamFight( bot, 1200 )
+	then
+		local bestHero = nil
+		local bestScore = 0
+		for _, npcEnemy in pairs( nInRangeEnemyList )
+		do
+			if J.IsValidHero( npcEnemy ) and J.CanCastOnNonMagicImmune( npcEnemy ) then
+				local score = 1
+				if npcEnemy:IsChanneling() then score = score + 2 end
+				for _, other in pairs( nInRangeEnemyList ) do
+					if other ~= npcEnemy and J.IsValidHero( other ) and GetUnitToUnitDistance( npcEnemy, other ) <= nRadius then
+						score = score + 1
+					end
+				end
+				if score > bestScore then
+					bestScore = score
+					bestHero = npcEnemy
+				end
+			end
+		end
+		if bestHero ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, bestHero, "Q-TeamFight:"..J.Chat.GetNormName( bestHero ), "hero"
+		end
+	end
+
+	-- 3. Laning harass combo (when E is ready, Q -> E mid-flight purge chunks enemy laner hard)
+	if J.IsLaning( bot )
+		and J.CanCastAbility( abilityE )
+		and bot:GetMana() >= nManaCost + abilityE:GetManaCost() + 40
+		and ( ( bCore and nMP > 0.45 ) or nMP > 0.65 )
+	then
+		for _, npcEnemy in pairs( nInRangeEnemyList )
+		do
+			if J.IsValidHero( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and not npcEnemy:IsInvulnerable()
+				and GetUnitToUnitDistance( bot, npcEnemy ) >= 340
+			then
+				return BOT_ACTION_DESIRE_MODERATE, npcEnemy, "Q-LaneHarass:"..J.Chat.GetNormName( npcEnemy ), "hero"
+			end
+		end
+	end
+
+	-- 4. Immediately purge Purifying Flames heal off lane/neutral creeps & blast 350-radius AoE!
+	--    (Completes Core Oracle's E -> Q instant farm combo with zero heal & fast channel release)
+	if J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsLaning( bot )
+	then
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+		for _, creep in pairs( nLaneCreeps ) do
+			if J.IsValid( creep )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and creep:HasModifier( 'modifier_oracle_purifying_flames' )
+			then
+				return BOT_ACTION_DESIRE_HIGH, creep, "Q-FarmPurgeLane", "farm"
+			end
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+		for _, creep in pairs( nNeutralCreeps ) do
+			if J.IsValid( creep )
+				and creep:HasModifier( 'modifier_oracle_purifying_flames' )
+			then
+				return BOT_ACTION_DESIRE_HIGH, creep, "Q-FarmPurgeNeutral", "farm"
+			end
+		end
+	end
+
+	-- 5. AoE waveclear & neutral camp clear (Q deals 120-300 AoE in 350 radius on instant tap!)
+	if ( J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ) )
+		and ( ( bCore and nMP > 0.28 ) or ( #hAllyList <= 2 and nMP > 0.50 ) )
+		and J.IsAllowedToSpam( bot, nManaCost * 0.4 )
+	then
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+		if #nLaneCreeps >= 2 then
+			local bestCreep = nil
+			local bestHits = 0
+			local hasKillableRanged = false
+			for _, creep in pairs( nLaneCreeps ) do
+				if J.IsValid( creep ) and not creep:HasModifier( 'modifier_fountain_glyph' ) then
+					local hits = 0
+					local rangedKill = false
+					for _, other in pairs( nLaneCreeps ) do
+						if J.IsValid( other ) and GetUnitToUnitDistance( creep, other ) <= nRadius then
+							hits = hits + 1
+							if J.IsKeyWordUnit( 'ranged', other ) and J.WillMagicKillTarget( bot, other, nDamage, nCastPoint ) then
+								rangedKill = true
+							end
+						end
+					end
+					if hits > bestHits or ( hits == bestHits and rangedKill and not hasKillableRanged ) then
+						bestHits = hits
+						bestCreep = creep
+						hasKillableRanged = rangedKill
+					end
+				end
+			end
+			local minHits = ( bCore and nMP > 0.35 ) and 2 or 3
+			if bestCreep ~= nil and ( bestHits >= minHits or ( bCore and hasKillableRanged and bestHits >= 2 ) ) then
+				return BOT_ACTION_DESIRE_HIGH, bestCreep, "Q-WaveClearAoE:"..bestHits, "farm"
+			end
+		end
+
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+		if #nNeutralCreeps >= 2 then
+			local bestCreep = nil
+			local bestHits = 0
+			for _, creep in pairs( nNeutralCreeps ) do
+				if J.IsValid( creep ) and not J.IsRoshan( creep ) then
+					local hits = 0
+					for _, other in pairs( nNeutralCreeps ) do
+						if J.IsValid( other ) and GetUnitToUnitDistance( creep, other ) <= nRadius then
+							hits = hits + 1
+						end
+					end
+					if hits > bestHits then
+						bestHits = hits
+						bestCreep = creep
+					end
+				end
+			end
+			if bestCreep ~= nil and bestHits >= 2 then
+				return BOT_ACTION_DESIRE_HIGH, bestCreep, "Q-NeutralAoE:"..bestHits, "farm"
+			end
 		end
 	end
 
@@ -503,8 +706,8 @@ function X.ConsiderE()
 	end
 
 
-	--攻击
-	if J.IsGoingOnSomeone( bot )
+	--攻击 / 团战 E -> Q 爆发连招
+	if J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot, 1200 )
 	then
 		if J.IsValidHero( botTarget )
 			and J.IsInRange( bot, botTarget, nCastRange + 50 )
@@ -523,10 +726,19 @@ function X.ConsiderE()
 				end
 			end
 
+			-- If Q is ready to immediately purge E's heal, open with E -> Q burst combo!
+			if J.CanCastAbility( abilityQ )
+				and bot:GetMana() >= nManaCost + abilityQ:GetManaCost()
+				and not botTarget:HasModifier( 'modifier_oracle_purifying_flames' )
+				and J.IsInRange( bot, botTarget, abilityQ:GetCastRange() + aetherRange )
+			then
+				return BOT_ACTION_DESIRE_HIGH, botTarget, "E-配合Q爆发"..J.Chat.GetNormName( botTarget )
+			end
+
 			if J.WillMagicKillTarget( bot, botTarget, nDamage * 1.6, nCastPoint )
 			then
 				local nNearTargetAllyList = J.GetAlliesNearLoc( botTarget:GetLocation(), 550 )
-				if #nNearTargetAllyList >= 3
+				if #nNearTargetAllyList >= 2
 				then
 					return BOT_ACTION_DESIRE_HIGH, botTarget, "E-击杀前进攻"..J.Chat.GetNormName( botTarget )
 				end
@@ -536,49 +748,146 @@ function X.ConsiderE()
 	end
 
 
-	--对线补刀
+	local bCore = J.IsCore( bot )
+	local qReadyForCombo = J.CanCastAbility( abilityQ )
+		and bot:GetMana() >= nManaCost + abilityQ:GetManaCost() + 45
 
-
-	--推进
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
-		and #hAllyList <= 2 and nSkillLV >= 3 and J.IsAllowedToSpam( bot, 30 )
+	--对线补刀 (previously empty! Secure ranged/siege/contested creeps with low-CD E)
+	if J.IsLaning( bot )
+		and ( ( bCore and bot:GetMana() >= nManaCost + 70 ) or nMP > 0.40 )
 	then
-		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 350, true )
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 120, true )
 		for _, creep in pairs( nLaneCreeps )
 		do
 			if J.IsValid( creep )
 				and not creep:HasModifier( 'modifier_fountain_glyph' )
-				and creep:GetHealth() > nDamage * 0.6
-				and not J.IsOtherAllysTarget( creep )
+				and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
 			then
-				if J.IsKeyWordUnit( 'ranged', creep )
-					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+				-- Always secure ranged/siege creeps; cores also secure contested/out-of-range melee creeps
+				if J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep )
 				then
+					return BOT_ACTION_DESIRE_HIGH, creep, "E-对线补远程兵"
+				end
+				if bCore and nSkillLV >= 2 and nMP > 0.32
+					and ( #hEnemyList >= 1 or GetUnitToUnitDistance( bot, creep ) > bot:GetAttackRange() + 40 )
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep, "E-对线核心补刀"
+				end
+			end
+		end
+	end
+
+
+	--推进 / 清线 / 清野 (Core Oracle farms fast via E 1-shot + E->Q AoE purge combo!)
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and ( ( bCore and nMP > 0.20 ) or ( #hAllyList <= 2 and nSkillLV >= 2 and nMP > 0.42 ) )
+		and J.IsAllowedToSpam( bot, 25 )
+	then
+		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 200, true )
+		-- Priority 1: instant 1-shot execute on any lane creep (no heal happens when E kills!)
+		for _, creep in pairs( nLaneCreeps )
+		do
+			if J.IsValid( creep )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+			then
+				if J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) then
 					return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀远程兵"
 				end
-
-				if bot:GetMana() > (abilityR ~= nil and not abilityR:IsNull() and abilityR:GetManaCost() or 0) * 2 and nSkillLV >= 4
-					and J.IsKeyWordUnit( 'melee', creep )
-					and creep:GetHealth() > nDamage * 0.7
-					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
-				then
+				if ( bCore or nSkillLV >= 3 ) and not J.IsOtherAllysTarget( creep ) then
 					return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀近战兵"
 				end
-
 			end
-
 		end
 
-		if #hAllyList <= 1
+		-- Priority 2: E -> Q waveclear combo on healthy lane creep (next tick Q purges heal + AoE clears wave)
+		if ( bCore or nMP > 0.55 ) and nSkillLV >= 2 and qReadyForCombo and #nLaneCreeps >= 2 then
+			local bestLaneCreep = nil
+			local bestLaneHP = 0
+			for _, creep in pairs( nLaneCreeps ) do
+				if J.IsValid( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and not creep:HasModifier( 'modifier_oracle_purifying_flames' )
+					and GetUnitToUnitDistance( bot, creep ) <= nCastRange
+					and creep:GetHealth() > bestLaneHP
+				then
+					bestLaneHP = creep:GetHealth()
+					bestLaneCreep = creep
+				end
+			end
+			if bestLaneCreep ~= nil then
+				return BOT_ACTION_DESIRE_HIGH, bestLaneCreep, "E-清线起手配合Q"
+			end
+		end
+
+		-- Priority 3: Core E + quick right-click finish on lane creep (kills in 1-2 attacks before heal catches up)
+		if bCore and nSkillLV >= 2 and nMP > 0.30 then
+			local atkDmg = bot:GetAttackDamage()
+			for _, creep in pairs( nLaneCreeps ) do
+				if J.IsValid( creep )
+					and not creep:HasModifier( 'modifier_fountain_glyph' )
+					and not creep:HasModifier( 'modifier_oracle_purifying_flames' )
+					and GetUnitToUnitDistance( bot, creep ) <= bot:GetAttackRange() + 120
+				then
+					local effEDmg = nDamage * ( 1 - creep:GetMagicResist() )
+					if creep:GetHealth() <= effEDmg + atkDmg * 2.0 then
+						return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀平A斩杀"
+					end
+				end
+			end
+		end
+
+		-- Neutral camp farming (Core farms even with a nearby ally; supports only solo)
+		if bCore or #hAllyList <= 1
 		then
 			local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 150 )
+			-- 1) Instant 1-shot execute on any neutral creep
 			for _, creep in pairs( nCreeps )
 			do
 				if J.IsValid( creep )
-					and creep:GetHealth() > nDamage * 0.45
-					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
+					and not J.IsRoshan( creep )
+					and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
 				then
 					return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀野怪"
+				end
+			end
+
+			-- 2) E -> Q camp nuke combo on healthiest neutral (next tick Q purges heal + deals AoE!)
+			if nSkillLV >= 2 and qReadyForCombo then
+				local bestNeutral = nil
+				local bestNeutralHP = 0
+				for _, creep in pairs( nCreeps ) do
+					if J.IsValid( creep )
+						and not J.IsRoshan( creep )
+						and not creep:IsMagicImmune()
+						and not creep:HasModifier( 'modifier_oracle_purifying_flames' )
+						and GetUnitToUnitDistance( bot, creep ) <= nCastRange
+						and creep:GetHealth() > bestNeutralHP
+					then
+						bestNeutralHP = creep:GetHealth()
+						bestNeutral = creep
+					end
+				end
+				if bestNeutral ~= nil then
+					return BOT_ACTION_DESIRE_HIGH, bestNeutral, "E-清野起手配合Q"
+				end
+			end
+
+			-- 3) E + 1-2 auto-attack finish on neutral (dies within ~1.5s before heal outpaces DPS)
+			if nSkillLV >= 2 and ( bCore and nMP > 0.28 or nMP > 0.50 ) then
+				local atkDmg = bot:GetAttackDamage()
+				for _, creep in pairs( nCreeps ) do
+					if J.IsValid( creep )
+						and not J.IsRoshan( creep )
+						and not creep:IsMagicImmune()
+						and not creep:HasModifier( 'modifier_oracle_purifying_flames' )
+						and GetUnitToUnitDistance( bot, creep ) <= bot:GetAttackRange() + 150
+					then
+						local effEDmg = nDamage * ( 1 - creep:GetMagicResist() )
+						if creep:GetHealth() <= effEDmg + atkDmg * 2.2 then
+							return BOT_ACTION_DESIRE_HIGH, creep, "E-野怪斩杀"
+						end
+					end
 				end
 			end
 		end

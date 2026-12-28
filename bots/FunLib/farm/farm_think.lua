@@ -177,8 +177,17 @@ function M.Think(bot, state, deps)
 
 			if nearest then
 				local newDist = GetUnitToLocationDistance(bot, nearest.cattr.location)
-				-- switch if we save >800 units or ETA improves a lot and danger isn’t worse
-				if newDist + 200 < oldDist and not J.Site.IsCampDangerous(bot, nearest) then
+				-- switch if we save >200 units and danger isn't worse; supports never repick into a core's camp
+				local supBlocked = false
+				if J.GetPosition(bot) >= 4 then
+					for _, ally in pairs(J.GetAlliesNearLoc(nearest.cattr.location, 1800)) do
+						if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() and (J.IsCore(ally) or not ally:IsBot()) then
+							supBlocked = true
+							break
+						end
+					end
+				end
+				if not supBlocked and newDist + 200 < oldDist and not J.Site.IsCampDangerous(bot, nearest) then
 					state.preferedCamp = nearest
 				end
 			end

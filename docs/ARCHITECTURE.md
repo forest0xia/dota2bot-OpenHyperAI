@@ -8,6 +8,7 @@ Last verified against: **Patch 7.42**
 
 ## Table of Contents
 
+0. [Core Design Philosophy (Non-Negotiable)](#0-core-design-philosophy-non-negotiable)
 1. [Directory Structure](#1-directory-structure)
 2. [Naming Conventions](#2-naming-conventions)
 3. [Hero Bot Files](#3-hero-bot-files)
@@ -21,6 +22,22 @@ Last verified against: **Patch 7.42**
 11. [Patch Update Checklist](#11-patch-update-checklist)
 12. [External Data Sources](#12-external-data-sources)
 13. [Common Pitfalls](#13-common-pitfalls)
+
+---
+
+## 0. Core Design Philosophy (Non-Negotiable)
+
+Dota 2 is a freeform game: almost any hero can succeed in either a **Core** (`pos_1`/`pos_2`/`pos_3`) or **Support** (`pos_4`/`pos_5`) role when its per-hero logic is properly authored. When a hero performs poorly in an off-meta slot (e.g., Pos 1 Oracle, Pos 2 Crystal Maiden, Pos 4 Juggernaut/Viper), the root cause is missing hero/role logic—**not** that the hero cannot play the position.
+
+### Hard Rules (Permanent — Never Violate)
+
+1. **NEVER implement dynamic post-draft / post-populate hero-to-role auto-reordering.**
+   - Do **NOT** permute `Role.RoleAssignment` or `Role.HeroPositions` using `HeroPosWeights` to force traditional carries into `pos_1` and traditional supports into `pos_5` after heroes are populated/drafted.
+   - Although role-reordering produces an artificial winrate bump, it is explicitly banned as a **cheat-style shortcut** that sweeps broken per-hero Core/Support logic under the rug.
+2. **Every hero bot (`BotLib/hero_*.lua`) MUST be able to carry BOTH Core (`pos_1`/`pos_2`/`pos_3`) and Support (`pos_4`/`pos_5`) roles:**
+   - **No lazy cross-role item aliasing**: NEVER alias `sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']` or `['pos_5'] = ['pos_1']` when `pos_1` buys expensive greedy farming items (Battle Fury, Radiance, Manta, etc.) that stall completely on support income. Every hero needs viable low-income utility/sustain builds for `pos_4`/`pos_5` AND genuine scaling/farming builds for `pos_1`/`pos_2`/`pos_3`.
+   - **Role-aware farming & combat ability usage**: Core builds (including spell-caster cores) MUST actively use their abilities/combos to last-hit in lane, shove waves, and clear neutral camps; Support builds (including traditional carry heroes) MUST use their control/sustain/utility spells proactively for allies and skirmishes.
+   - **Future direction**: Further specialize Mid-lane (`pos_2`) laning, harass, rune control, and tempo logic per hero.
 
 ---
 
