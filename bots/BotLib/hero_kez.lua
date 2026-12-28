@@ -8,20 +8,31 @@ local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
+local isSupportRole = (sRole == 'pos_4' or sRole == 'pos_5')
+
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+	[1] = {
+		['t25'] = {10, 0},
+		['t20'] = {0, 10},
+		['t15'] = {0, 10},
+		['t10'] = {10, 0},
+	},
+	[2] = {
+		['t25'] = {0, 10},
+		['t20'] = {10, 0},
+		['t15'] = {10, 0},
+		['t10'] = {0, 10},
+	},
 }
 
 local tAllAbilityBuildList = {
-	{1,3,1,2,3,6,3,3,1,1,6,2,2,2,6},--pos1
+	{1,3,1,2,3,6,3,3,1,1,6,2,2,2,6},--core (pos1/2/3)
+	{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--support (pos4/5)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = isSupportRole and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild( isSupportRole and tTalentTreeList[2] or tTalentTreeList[1] )
 
 local sRoleItemsBuyList = {}
 
@@ -115,6 +126,7 @@ X['sSellList'] = {
 	"item_black_king_bar", "item_wraith_band",
 	"item_greater_crit", "item_magic_wand",
 	"item_satanic", "item_falcon_blade",
+	"item_travel_boots_2", "item_power_treads",
 	"item_lotus_orb", "item_magic_wand",
 }
 
@@ -216,6 +228,14 @@ function X.SkillsComplement()
         return
     end
 
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsSilenced() then
+		ShodoSaiCancelDesire = X.ConsiderShodoSaiCancel()
+		if ShodoSaiCancelDesire > 0 then
+			bot:Action_UseAbility(ShodoSaiParryCancel)
+			return
+		end
+	end
+
 	if J.CanNotUseAbility(bot)
     or bot:HasModifier('modifier_kez_raptor_dance_immune')
     then return end
@@ -294,12 +314,6 @@ function X.SkillsComplement()
         return
     end
 
-    ShodoSaiCancelDesire = X.ConsiderShodoSaiCancel()
-    if ShodoSaiCancelDesire > 0 then
-        bot:Action_UseAbility(ShodoSaiCancel)
-        return
-    end
-
     ShodoSaiDesire, ShodoSaiLocation = X.ConsiderShodoSai()
     if ShodoSaiDesire > 0 then
         bot:Action_UseAbilityOnLocation(ShodoSai, ShodoSaiLocation)
@@ -366,7 +380,7 @@ function X.ConsiderEchoSlash()
         and not hEnemyList[1]:HasModifier('modifier_abaddon_borrowed_time')
         and not hEnemyList[1]:HasModifier('modifier_necrolyte_reapers_scythe')
         then
-            return BOT_ACTION_DESIRE_HIGH, hEnemyList[1]
+            return BOT_ACTION_DESIRE_HIGH
         end
     end
 
@@ -387,7 +401,6 @@ function X.ConsiderEchoSlash()
     end
 
     if J.IsFarming(bot)
-    and not J.IsThereNonSelfCoreNearby(1200)
     and nManaAfter > 0.3
     then
         local nCreeps = bot:GetNearbyCreeps(nDistance, true)
@@ -396,7 +409,7 @@ function X.ConsiderEchoSlash()
         and not J.IsRunning(nCreeps[1])
         then
             local nLocationAoE = bot:FindAoELocation(true, false, nCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
-            if (nLocationAoE.count >= 2 or (nLocationAoE.count >= 2 and nCreeps[1]:IsAncientCreep()))
+            if (nLocationAoE.count >= 2 or (nLocationAoE.count >= 1 and nCreeps[1]:IsAncientCreep()))
             and bot:IsFacingLocation(nLocationAoE.targetloc, 20)
             then
                 return BOT_ACTION_DESIRE_HIGH
@@ -405,7 +418,7 @@ function X.ConsiderEchoSlash()
     end
 
     if J.IsLaning(bot)
-    and not J.IsThereNonSelfCoreNearby(1200)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
     then
         if hEnemyList[1] ~= nil and J.IsInRange(bot, hEnemyList[1], nDistance - 100)
         and bot:IsFacingLocation(hEnemyList[1]:GetLocation(), 8)
@@ -414,6 +427,22 @@ function X.ConsiderEchoSlash()
             return BOT_ACTION_DESIRE_HIGH
         end
         local nCreeps = bot:GetNearbyCreeps(nDistance, true)
+        if nManaAfter > 0.35 then
+            for _, creep in pairs(nCreeps) do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                and J.IsInRange(bot, creep, nDistance)
+                and bot:IsFacingLocation(creep:GetLocation(), 15)
+                and J.CanKillTarget(creep, nDamage * nStrikeCount, DAMAGE_TYPE_PHYSICAL)
+                and J.IsValidHero(hEnemyList[1])
+                and not J.IsSuspiciousIllusion(hEnemyList[1])
+                and J.IsInRange(creep, hEnemyList[1], 550)
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
         if J.IsValid(nCreeps[1])
         and J.CanBeAttacked(nCreeps[1])
         and not J.IsRunning(nCreeps[1])
@@ -662,7 +691,6 @@ function X.ConsiderFalconRush()
     end
 
     if J.IsFarming(bot)
-    and not J.IsThereNonSelfCoreNearby(1200)
     and nManaAfter > 0.4
     then
         local nCreeps = bot:GetNearbyCreeps(nDistance, true)
@@ -770,7 +798,32 @@ function X.ConsiderTalonToss()
         end
     end
 
+    if hAllyList ~= nil and hEnemyList ~= nil then
+        for _, allyHero in pairs(hAllyList) do
+            if allyHero ~= bot
+            and J.IsValidHero(allyHero)
+            and not allyHero:IsIllusion()
+            and J.IsRetreating(allyHero)
+            and allyHero:WasRecentlyDamagedByAnyHero(3.0)
+            then
+                for _, enemy in pairs(hEnemyList) do
+                    if J.IsValidHero(enemy)
+                    and J.IsInRange(bot, enemy, nCastRange)
+                    and J.IsInRange(allyHero, enemy, 600)
+                    and J.CanCastOnNonMagicImmune(enemy)
+                    and J.CanCastOnTargetAdvanced(enemy)
+                    and not J.IsDisabled(enemy)
+                    and (J.IsChasingTarget(enemy, allyHero) or enemy:GetAttackTarget() == allyHero)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, enemy
+                    end
+                end
+            end
+        end
+    end
+
     if J.IsLaning(bot)
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	and J.GetManaAfter(TalonToss:GetManaCost()) > 0.3
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
@@ -778,7 +831,7 @@ function X.ConsiderTalonToss()
 			if  J.IsValid(creep)
 			and J.CanBeAttacked(creep)
 			and not J.IsInRange(bot, creep, bot:GetAttackRange() * 2.5)
-			and J.IsKeyWordUnit('ranged', creep)
+			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
 			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL)
 			then
 				if J.IsValidHero(hEnemyList[1])
@@ -826,7 +879,13 @@ function X.ConsiderShodoSai()
 end
 
 function X.ConsiderShodoSaiCancel()
-    if not J.CanCastAbility(ShodoSaiCancel) then
+    if not bot:IsAlive()
+    or ShodoSaiParryCancel == nil
+    or ShodoSaiParryCancel:IsNull()
+    or ShodoSaiParryCancel:IsHidden()
+    or not ShodoSaiParryCancel:IsFullyCastable()
+    or not ShodoSaiParryCancel:IsActivated()
+    then
         return BOT_ACTION_DESIRE_NONE
     end
 
@@ -868,6 +927,29 @@ function X.ConsiderRavensVeil()
         or (not J.IsLateGame() and #nInRangeEnemy >= 2)
         then
             return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
+    if hAllyList ~= nil and hEnemyList ~= nil then
+        for _, allyHero in pairs(hAllyList) do
+            if allyHero ~= bot
+            and J.IsValidHero(allyHero)
+            and not allyHero:IsIllusion()
+            and J.IsRetreating(allyHero)
+            and allyHero:WasRecentlyDamagedByAnyHero(3.0)
+            and J.IsInRange(bot, allyHero, nRadius)
+            then
+                for _, enemy in pairs(hEnemyList) do
+                    if J.IsValidHero(enemy)
+                    and not J.IsSuspiciousIllusion(enemy)
+                    and J.IsInRange(bot, enemy, nRadius * 0.85)
+                    and J.IsInRange(allyHero, enemy, 600)
+                    and (J.IsChasingTarget(enemy, allyHero) or enemy:GetAttackTarget() == allyHero)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH
+                    end
+                end
+            end
         end
     end
 
@@ -954,10 +1036,10 @@ function X.DoCombo()
                             and not enemy:HasModifier('modifier_troll_warlord_battle_trance')
                             and not enemy:HasModifier('modifier_ursa_enrage')
                             then
-                                local nInRangeAlly = enemy:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
-                                local nInRangeEnemy = enemy:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
+                                local nInRangeAlly = J.GetNearbyHeroes(enemy, 1200, true, BOT_MODE_NONE)
+                                local nInRangeEnemy = J.GetNearbyHeroes(enemy, 1200, false, BOT_MODE_NONE)
                                 local enemyDamage = enemy:GetAttackDamage() * enemy:GetAttackSpeed() + enemy:GetEstimatedDamageToTarget(false, bot, 4.0, DAMAGE_TYPE_ALL)
-                                if enemyDamage > targetDamage and #nInRangeAlly >= #nInRangeEnemy and not (#nInRangeAlly >= #nInRangeEnemy + 2) then
+                                if nInRangeAlly ~= nil and nInRangeEnemy ~= nil and enemyDamage > targetDamage and #nInRangeAlly >= #nInRangeEnemy and not (#nInRangeAlly >= #nInRangeEnemy + 2) then
                                     target = enemy
                                     targetDamage = enemyDamage
                                 end
@@ -999,22 +1081,24 @@ function X.GetBestRetreatGrapplingTarget(nCastRange)
 	local vToFountain = (vTeamFountain - botLoc):Normalized()
 
     -- Tree
-	for i = #nTrees, 1, -1 do
-		if nTrees[i] then
-			local vTreeLoc = GetTreeLocation(nTrees[i])
+	if nTrees ~= nil then
+		for i = #nTrees, 1, -1 do
+			if nTrees[i] then
+				local vTreeLoc = GetTreeLocation(nTrees[i])
 
-            local currDist1 = GetUnitToLocationDistance(bot, vTreeLoc)
-            local currDist2 = J.GetDistance(vTeamFountain, vTreeLoc)
-            local vToTree = (vTreeLoc - botLoc):Normalized()
-            local fDot = J.DotProduct(vToTree, vToFountain)
+				local currDist1 = GetUnitToLocationDistance(bot, vTreeLoc)
+				local currDist2 = J.GetDistance(vTeamFountain, vTreeLoc)
+				local vToTree = (vTreeLoc - botLoc):Normalized()
+				local fDot = J.DotProduct(vToTree, vToFountain)
 
-            if fDot >= math.cos(math.rad(45))
-            and currDist1 > bestRetreatTreeDist
-            and currDist2 < bestRetreatTreeFountainDist then
-                bestRetreatTreeDist = currDist1
-                bestRetreatTreeFountainDist = currDist2
-                bestRetreatTree = nTrees[i]
-            end
+				if fDot >= math.cos(math.rad(45))
+				and currDist1 > bestRetreatTreeDist
+				and currDist2 < bestRetreatTreeFountainDist then
+					bestRetreatTreeDist = currDist1
+					bestRetreatTreeFountainDist = currDist2
+					bestRetreatTree = nTrees[i]
+				end
+			end
 		end
 	end
 
