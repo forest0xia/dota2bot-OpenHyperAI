@@ -23,20 +23,20 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,3,2,3,6,3,1,1,1,6,2,2,2,6},--pos2
-                        {1,3,3,2,3,6,3,1,1,1,6,2,2,2,6},--pos3
+						{1,3,3,2,3,6,3,1,1,1,6,2,2,2,6},--core (pos1/2/3)
+                        {1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5)
 }
 
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_2"
+if sRole == "pos_4" or sRole == "pos_5"
 then
-    nAbilityBuildList   = tAllAbilityBuildList[1]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
-else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+else
+    nAbilityBuildList   = tAllAbilityBuildList[1]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
 end
 
 local sRoleItemsBuyList = {}
@@ -59,7 +59,10 @@ sRoleItemsBuyList['pos_2'] = {
     "item_overwhelming_blink",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
+    "item_travel_boots",
     "item_moon_shard",
+    "item_octarine_core",--
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -81,7 +84,10 @@ sRoleItemsBuyList['pos_3'] = {
     "item_overwhelming_blink",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
+    "item_travel_boots",
     "item_moon_shard",
+    "item_shivas_guard",--
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_1'] = {
@@ -102,13 +108,15 @@ sRoleItemsBuyList['pos_1'] = {
     "item_overwhelming_blink",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
+    "item_travel_boots",
     "item_moon_shard",
+    "item_sheepstick",--
+    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_4'] = {
     "item_tango",
     "item_double_branches",
-    "item_circlet",
     "item_blood_grenade",
 
     "item_boots",
@@ -119,17 +127,16 @@ sRoleItemsBuyList['pos_4'] = {
     "item_black_king_bar",--
     "item_boots_of_bearing",--
     "item_shivas_guard",--
-    "item_wind_waker",--
     "item_arcane_blink",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_wind_waker",--
 }
 
 sRoleItemsBuyList['pos_5'] = {
     "item_tango",
     "item_double_branches",
-    "item_circlet",
     "item_blood_grenade",
 
     "item_boots",
@@ -140,40 +147,46 @@ sRoleItemsBuyList['pos_5'] = {
     "item_black_king_bar",--
     "item_guardian_greaves",--
     "item_shivas_guard",--
-    "item_wind_waker",--
     "item_arcane_blink",--
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_wind_waker",--
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
-local Pos2SellList = {
-    "item_dragon_lance",
-    "item_wraith_band",
+local CoreSellList = {
     "item_blink",
     "item_bottle",
-    "item_black_king_bar",
-    "item_magic_wand",
-}
-
-local Pos3SellList = {
-    "item_black_king_bar",
-    "item_magic_wand",
-    "item_hurricane_pike",
-    "item_wraith_band",
-    "item_devastator",
-    "item_bracer",
     "item_blink",
     "item_wind_lace",
+    "item_dragon_lance",
+    "item_wraith_band",
+    "item_dragon_lance",
+    "item_bracer",
+    "item_black_king_bar",
+    "item_magic_wand",
+    "item_travel_boots",
+    "item_power_treads",
+    "item_travel_boots_2",
+    "item_power_treads",
 }
 
-if sRole == "pos_2"
+local SupportSellList = {
+    "item_force_staff",
+    "item_blood_grenade",
+    "item_black_king_bar",
+    "item_blood_grenade",
+    "item_black_king_bar",
+    "item_magic_wand",
+}
+
+if sRole == "pos_4" or sRole == "pos_5"
 then
-    X['sSellList'] = Pos2SellList
+    X['sSellList'] = SupportSellList
 else
-    X['sSellList'] = Pos3SellList
+    X['sSellList'] = CoreSellList
 end
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -382,7 +395,9 @@ function X.ConsiderStickyNapalm()
             end
         end
 
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane
+        and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
         and nLocationAoE.count >= 3
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
@@ -510,32 +525,36 @@ function X.ConsiderFlamebreak()
         end
     end
 
+    local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
     if J.IsLaning(bot)
+    and not bSupYieldLane
     and J.GetMP(bot) > 0.39
 	then
         local canKill = 0
         local creepList = {}
+        local bCore = J.IsCore(bot)
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
 		for _, creep in pairs(nEnemyLaneCreeps)
 		do
-			-- if J.IsValid(creep)
-			-- and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-			-- and creep:GetHealth() <= nDamage
-			-- then
-			-- 	local nCreepInRangeHero = creep:GetNearbyHeroes(500, false, BOT_MODE_NONE)
-
-			-- 	if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
-			-- 	then
-			-- 		return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
-			-- 	end
-			-- end
-
             if J.IsValid(creep)
-            and creep:GetHealth() <= nDamage
+            and not creep:HasModifier('modifier_fountain_glyph')
             then
-                canKill = canKill + 1
-                table.insert(creepList, creep)
+                local nDelay = (GetUnitToUnitDistance(bot, creep) / nSpeed) + nCastPoint
+                if J.WillMagicKillTarget(bot, creep, nDamage, nDelay)
+                then
+                    if (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                    then
+                        local nCreepInRangeHero = J.GetEnemiesNearLoc(creep:GetLocation(), 500)
+                        if bCore or (nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1)
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                        end
+                    end
+
+                    canKill = canKill + 1
+                    table.insert(creepList, creep)
+                end
             end
 		end
 
