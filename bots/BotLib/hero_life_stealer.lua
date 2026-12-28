@@ -25,10 +25,11 @@ local tTalentTreeList = {
 -- freezes CDOTA_Bot::Think via MODIFIER_STATE_COMMAND_RESTRICTED (see docs/DOTA2_BOT_API_INTERNALS.md §6),
 -- so Infest is only cast with Aghanim's Scepter (4.0s server auto-exit on enemy heroes).
 local tAllAbilityBuildList = {
-	{3,1,3,2,3,1,3,1,1,2,2,2,6,6,6}, -- pos1/2/3
+	{3,1,3,2,3,1,3,1,1,2,2,2,6,6,6}, -- pos1/2/3 (Core: Feast -> Rage -> Open Wounds -> Infest)
+	{2,1,2,3,2,1,2,1,1,3,3,3,6,6,6}, -- pos4/5 (Support: Open Wounds -> Rage -> Feast -> Infest)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == 'pos_4' or sRole == 'pos_5') and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 -- Default balanced Lifestealer build (dynamically tailored after Phase Boots & mid-game by GetDynamicBuyList):
@@ -396,7 +397,7 @@ end
 -- Hold W until:
 --   1. Enemy starts FLEEING (back turned away from Lifestealer) -> maximize 50% slow during chase!
 --   2. Man-fight is going unfavorably (our HP < 62% or losing HP trade) -> burst 20-50% lifesteal!
---   3. Retreating slow against chaser / Roshan & Tormentor sustain when HP < 55%.
+--   3. Retreating slow against chaser (self or retreating ally) / Roshan & Tormentor sustain when HP < 55%.
 -- NEVER waste W on frame 1 when a full-HP enemy is standing face-to-face trading with full-HP Lifestealer!
 -- ----------------------------------------------------------------------------
 function X.ConsiderOpenWounds()
@@ -461,6 +462,47 @@ function X.ConsiderOpenWounds()
 			then
 				return BOT_ACTION_DESIRE_HIGH, enemy
 			end
+		end
+	end
+
+	-- Ally peel: slow the closest enemy hero pursuing a nearby retreating or low-HP ally
+	-- Uses only bot-centered nAllyHeroes / nEnemyHeroes (never calls allyHero:GetNearby*)
+	if not J.IsRealInvisible(bot) then
+		local bestPeelTarget = nil
+		local bestPeelDist = math.huge
+		for _, allyHero in pairs(nAllyHeroes) do
+			if allyHero ~= bot
+			and J.IsValidHero(allyHero)
+			and not allyHero:IsIllusion()
+			and (J.IsRetreating(allyHero)
+				or (J.GetHP(allyHero) < 0.50 and (allyHero:WasRecentlyDamagedByAnyHero(2.5) or J.IsRunning(allyHero))))
+			then
+				for _, enemy in pairs(nEnemyHeroes) do
+					if J.IsValidHero(enemy)
+					and not J.IsSuspiciousIllusion(enemy)
+					and J.IsInRange(bot, enemy, nCastRange)
+					and J.CanCastOnNonMagicImmune(enemy)
+					and J.CanCastOnTargetAdvanced(enemy)
+					and not J.IsDisabled(enemy)
+					and not enemy:HasModifier('modifier_life_stealer_open_wounds')
+					then
+						local distToAlly = GetUnitToUnitDistance(enemy, allyHero)
+						local bPursuingAlly = distToAlly <= 900
+							and (J.IsChasingTarget(enemy, allyHero)
+								or (enemy:IsFacingLocation(allyHero:GetLocation(), 45)
+									and (enemy:GetAttackTarget() == allyHero
+										or allyHero:WasRecentlyDamagedByHero(enemy, 3.0)
+										or (J.IsRunning(enemy) and distToAlly <= 650))))
+						if bPursuingAlly and distToAlly < bestPeelDist then
+							bestPeelDist = distToAlly
+							bestPeelTarget = enemy
+						end
+					end
+				end
+			end
+		end
+		if bestPeelTarget ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, bestPeelTarget
 		end
 	end
 
