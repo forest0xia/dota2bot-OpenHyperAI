@@ -85,9 +85,9 @@ sRoleItemsBuyList['pos_3'] = {
     "item_orchid",
     nUtility,--
     "item_black_king_bar",--
+    "item_ultimate_scepter_2",
     "item_bloodthorn",--
     "item_aghanims_shard",
-    "item_ultimate_scepter_2",
     "item_skadi",--
     "item_moon_shard",
     "item_travel_boots",

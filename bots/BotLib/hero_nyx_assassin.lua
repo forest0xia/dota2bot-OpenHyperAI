@@ -148,7 +148,7 @@ sRoleItemsBuyList['pos_3'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-    "item_dagon", "item_quelling_blade",
+    "item_dagon_5", "item_quelling_blade",
     "item_blink", "item_magic_wand",
     "item_blink", "item_bottle",
     "item_octarine_core", "item_essence_distiller",

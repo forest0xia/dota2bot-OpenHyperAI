@@ -115,8 +115,6 @@ X['sSellList'] = {
     "item_pipe", "item_magic_wand",
     "item_pipe", "item_ring_of_basilius",
     "item_glimmer_cape", "item_magic_wand",
-    "item_gungir", "item_wind_lace",
-    "item_sheepstick", "item_wind_lace",
     "item_travel_boots", "item_power_treads",
     "item_travel_boots_2", "item_power_treads",
     "item_travel_boots", "item_arcane_boots",
