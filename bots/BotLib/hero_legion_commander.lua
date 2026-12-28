@@ -127,7 +127,7 @@ X['sSellList'] = {
 	"item_lotus_orb",
 	"item_blood_grenade",
 
-	"item_lotus_orb",
+	"item_force_staff",
 	"item_magic_wand",
 
 }

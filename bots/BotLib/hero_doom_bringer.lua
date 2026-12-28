@@ -636,8 +636,14 @@ function X.ConsiderInfernalBlade()
                 and J.CanCastOnTargetAdvanced(enemyHero)
                 and not J.IsSuspiciousIllusion(enemyHero)
                 then
-                    local nEnemyTowers = enemyHero:GetNearbyTowers(700, false)
-                    if nEnemyTowers ~= nil and #nEnemyTowers == 0 then
+                    local bNearEnemyTower = false
+                    for _, tower in pairs(bot:GetNearbyTowers(1600, true)) do
+                        if J.IsValidBuilding(tower) and GetUnitToUnitDistance(tower, enemyHero) <= 700 then
+                            bNearEnemyTower = true
+                            break
+                        end
+                    end
+                    if not bNearEnemyTower then
                         return BOT_ACTION_DESIRE_HIGH, enemyHero
                     end
                 end
