@@ -99,7 +99,6 @@ sRoleItemsBuyList['pos_3'] = {
     "item_devastator",--
     "item_overwhelming_blink",--
     "item_wind_waker",--
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_travel_boots",
     "item_travel_boots_2",--
@@ -213,14 +212,13 @@ function X.SkillsComplement()
     if bot:IsAlive()
     and not bot:IsStunned()
     and not bot:IsHexed()
-    and not bot:IsSilenced()
     and not bot:IsNightmared()
     and bot:HasModifier('modifier_puck_phase_shift')
     then
         local bStunIncoming = J.IsStunProjectileIncoming(bot, 250)
 
-        -- Allow Jaunt out of Phase Shift when safe
-        if not bStunIncoming then
+        -- Allow Jaunt out of Phase Shift when safe and not silenced
+        if not bStunIncoming and not bot:IsSilenced() then
             EtherealJauntDesire = X.ConsiderEtherealJaunt()
             if EtherealJauntDesire > 0 then
                 IsRetreatOrb = false
@@ -242,6 +240,7 @@ function X.SkillsComplement()
                 or J.GetItem('item_arcane_blink')
                 or J.GetItem('item_swift_blink')
             if J.IsRetreating(bot)
+            and not bot:IsRooted()
             and blink ~= nil
             and blink:IsFullyCastable()
             then
@@ -252,7 +251,10 @@ function X.SkillsComplement()
             end
 
             local nCloseEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 600)
-            if J.IsRetreating(bot) and (nCloseEnemies == nil or #nCloseEnemies == 0) then
+            if J.IsRetreating(bot)
+            and not IsRetreatOrb
+            and (nCloseEnemies == nil or #nCloseEnemies == 0)
+            then
                 local loc = J.GetEscapeLoc()
                 bot:Action_ClearActions(false)
                 bot:Action_MoveToLocation(J.Site.GetXUnitsTowardsLocation(bot, loc, 400))
@@ -261,7 +263,8 @@ function X.SkillsComplement()
 
             local nNearbyEnemies = J.GetNearbyHeroes(bot, 750, true, BOT_MODE_NONE)
             local nNearbyAllies = J.GetNearbyHeroes(bot, 800, false, BOT_MODE_NONE)
-            if nNearbyEnemies ~= nil and #nNearbyEnemies >= 1
+            if not bot:IsSilenced()
+            and nNearbyEnemies ~= nil and #nNearbyEnemies >= 1
             and nNearbyAllies ~= nil and #nNearbyAllies >= #nNearbyEnemies
             and J.GetHP(bot) > 0.35
             then
