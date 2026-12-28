@@ -46,8 +46,9 @@ function GetDesire()
 		if J.IsValidHero(ally) and ally ~= bot and not ally:IsIllusion()
 		and not J.IsMeepoClone(ally) and not ally:HasModifier('modifier_arc_warden_tempest_double') then
 			local dist = GetUnitToUnitDistance(bot, ally)
-			-- Mirrors C++ 0x18247a110: <= 3000u, human ally OR retreating ally
-			if dist <= 3000 and (not ally:IsBot() or ally:GetActiveMode() == BOT_MODE_RETREAT) then
+			-- Defend nearby human allies, retreating allies, OR any allied bot actively taking heavy hero focus
+			local allyUnderFire = ally:WasRecentlyDamagedByAnyHero(2.0) and J.GetHP(ally) < 0.72
+			if dist <= 3000 and (not ally:IsBot() or ally:GetActiveMode() == BOT_MODE_RETREAT or allyUnderFire) then
 				local allyHp = J.GetHP(ally)
 				if allyHp < 0.85 then
 					local allyLoc = ally:GetLocation()

@@ -59,7 +59,8 @@ function M.SupportFindTarget(bot, state)
     end
 
     local attackDamage = botBAD - 1
-    if IsModeSuitHit and not Helpers.HasHumanAlly(bot, state) and (J.GetHP(bot) > 0.5 or not bot:WasRecentlyDamagedByAnyHero(2.0)) then
+    local bSupYieldLaneCS = J.IsInLaningPhase() and J.GetPosition(bot) >= 4 and J.IsThereNonSelfCoreNearby(1200)
+    if IsModeSuitHit and not bSupYieldLaneCS and not Helpers.HasHumanAlly(bot, state) and (J.GetHP(bot) > 0.5 or not bot:WasRecentlyDamagedByAnyHero(2.0)) then
         local nBonusRange = botLV > 20 and 200 or (botLV > 12 and 300 or 400)
         nTarget = Helpers.GetNearbyLastHitCreep(false, true, attackDamage, nAttackRange + nBonusRange, bot, state)
         if nTarget ~= nil then return nTarget, BOT_MODE_DESIRE_ABSOLUTE end

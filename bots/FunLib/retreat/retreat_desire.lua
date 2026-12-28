@@ -57,6 +57,7 @@ function M.GetDesireHelper(bot, state, deps)
 
     local botActiveMode = bot:GetActiveMode()
     state.botActiveMode = botActiveMode
+    state.bHardStay = false
 
     if not bot:IsAlive()
     or bot:HasModifier('modifier_dazzle_nothl_projection_soul_clone')
@@ -78,11 +79,13 @@ function M.GetDesireHelper(bot, state, deps)
         and J.GetModifierTime(bot, 'modifier_bex_howling_mass') > 2.0
         and J.GetHP(bot) > 0.35)
     then
+        state.bHardStay = true
         return BOT_MODE_DESIRE_NONE
     end
 
     -- cache bot state
     state.botHP          = J.GetHP(bot)
+    local rawBotHP       = state.botHP
     state.botMP          = J.GetMP(bot)
     state.botName        = bot:GetUnitName()
     state.botHealth      = bot:GetHealth()
@@ -119,7 +122,8 @@ function M.GetDesireHelper(bot, state, deps)
         and bot:GetLevel() >= 6
     then
         local abilityR = bot:GetAbilityByName("skeleton_king_reincarnation")
-        if abilityR:GetCooldownTimeRemaining() <= 1.0 and bot:GetMana() >= 160 then
+        if abilityR ~= nil and abilityR:GetCooldownTimeRemaining() <= 1.0 and bot:GetMana() >= 160 then
+            state.bHardStay = true
             return BOT_MODE_DESIRE_NONE
         end
     end
@@ -130,6 +134,7 @@ function M.GetDesireHelper(bot, state, deps)
         and state.botHP >= 0.22
         and #nEnemyHeroes == 0
     then
+        state.bHardStay = true
         return BOT_MODE_DESIRE_NONE
     end
 
@@ -218,8 +223,22 @@ function M.GetDesireHelper(bot, state, deps)
         return BOT_MODE_DESIRE_VERYHIGH
     end
 
-    if ((state.botMP < 0.4) and bot:DistanceFromFountain() <= 4000 and not bTeamFight) then
-        return RemapValClamped(state.botHP, 0.9, 0.2, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
+    -- Near-fountain low-MP top-off scaled smoothly by distance (mirrors Valve Retreat_v9_Exact 1500..4000u curve)
+    -- During laning phase, only recall for low MP if ALREADY near base (<=2400u) or critically low HP (<28%),
+    -- so mid laners stepping behind mid T1 (~3900u) at 40% HP don't walk 8,500u back to fountain and drop 2 waves!
+    local mpRecallDist = J.IsInLaningPhase() and (rawBotHP < 0.28 and 3600 or 2400) or 4000
+    if botName ~= 'npc_dota_hero_huskar'
+        and state.botMP < 0.4
+        and bot:DistanceFromFountain() <= mpRecallDist
+        and not bTeamFight
+        and (#nEnemyHeroes == 0 or state.botHP < 0.55)
+    then
+        local distFactor = RemapValClamped(bot:DistanceFromFountain(), 1500, mpRecallDist, 1.0, 0.35)
+        local mpHpDesire = RemapValClamped(math.min(state.botHP, state.botMP), 0.15, 0.40, BOT_MODE_DESIRE_VERYHIGH, BOT_MODE_DESIRE_HIGH)
+        local lowMpDesire = mpHpDesire * distFactor
+        if lowMpDesire >= BOT_MODE_DESIRE_MODERATE then
+            return lowMpDesire
+        end
     end
 
     if bot:HasModifier('modifier_fountain_aura_buff') then
@@ -246,11 +265,16 @@ function M.GetDesireHelper(bot, state, deps)
             end
         end
 
-        -- Avoid fleeing at 80-95% HP just because 2 melee lane creeps briefly aggroed while stepping up to last hit!
+        -- Avoid fleeing at 50-95% HP just because 2-3 lane creeps briefly aggroed while stepping up to last hit/harass
+        -- (native_laning.lua already performs Valve's exact CountNonKillableCreepAggro >= 2 stepback cleanly in-lane!)
         local creepRatio = creepDamage / (botHealth + botHealthRegen * 3.0)
-        local creepThreshold = (state.botHP < 0.48) and 0.18 or 0.34
-        if creepRatio > creepThreshold then
-            return RemapValClamped(state.botHP, 0.9, 0.45, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
+        local creepThreshold = (rawBotHP < 0.45) and 0.22 or 0.48
+        if creepRatio > creepThreshold and (rawBotHP < 0.70 or not J.IsInLaningPhase()) then
+            local creepDesire = RemapValClamped(state.botHP, 0.9, 0.45, BOT_MODE_DESIRE_HIGH, BOT_MODE_DESIRE_VERYHIGH)
+            if state.botHP > 0.65 and not bot:WasRecentlyDamagedByAnyHero(2.0) and creepRatio < 0.65 then
+                creepDesire = math.min(creepDesire, 0.62)
+            end
+            return creepDesire
         end
     end
 
@@ -282,10 +306,11 @@ function M.GetDesireHelper(bot, state, deps)
     local nAllyNearbyCount  = #nAllyHeroes
 
     local unseenCount = 0
-    -- Spatial hysteresis band: enter retreat at 2000u (pushing) / 2300u (normal),
-    -- exit retreat only after pulling back past 2800u so bots never ping-pong 80u across the circle edge!
-    local unseenScanRadius = (botActiveMode == BOT_MODE_RETREAT) and 2800
-        or (J.IsPushing(bot) and 2000 or 2300)
+    -- Spatial hysteresis band: enter retreat at 1600u (laning) / 2000u (pushing) / 2300u (normal),
+    -- exit retreat only after pulling back past 2800u so bots never ping-pong across the circle edge!
+    local bInLaning = J.IsInLaningPhase()
+    local unseenScanRadius = bInLaning and 1600
+        or ((botActiveMode == BOT_MODE_RETREAT) and 2800 or (J.IsPushing(bot) and 2000 or 2300))
     for _, id in pairs(GetTeamPlayers(GetOpposingTeam())) do
         if IsHeroAlive(id) then
             local info = GetHeroLastSeenInfo(id)
@@ -319,15 +344,21 @@ function M.GetDesireHelper(bot, state, deps)
         nAllyNearbyCount = nAllyNearbyCount + 1
     end
 
-    -- regen over 5s lookahead (unchanged)
-    state.botHP = state.botHP + (botHealthRegen * 5.0 / bot:GetMaxHealth())
-    state.botMP = state.botMP + (botManaRegen * 5.0 / bot:GetMaxMana())
+    -- regen over 5s lookahead (guarded against 0 max mana on Huskar)
+    local maxHP = bot:GetMaxHealth()
+    if maxHP ~= nil and maxHP > 0 then
+        state.botHP = state.botHP + (botHealthRegen * 5.0 / maxHP)
+    end
+    local maxMP = bot:GetMaxMana()
+    if maxMP ~= nil and maxMP > 0 then
+        state.botMP = state.botMP + (botManaRegen * 5.0 / maxMP)
+    end
 
     local nHealth = 0
     if botName == 'npc_dota_hero_medusa' then
         local unitHealth    = botHealth - bot:GetMana()
-        local unitMaxHealth = bot:GetMaxHealth() - bot:GetMaxMana()
-        nHealth = (unitHealth / unitMaxHealth) * 0.2 + state.botMP * 0.8
+        local unitMaxHealth = math.max(1, bot:GetMaxHealth() - bot:GetMaxMana())
+        nHealth = math.max(0, unitHealth / unitMaxHealth) * 0.2 + state.botMP * 0.8
     elseif botName == 'npc_dota_hero_huskar' then
         nHealth = state.botHP
     else
@@ -337,31 +368,42 @@ function M.GetDesireHelper(bot, state, deps)
     local nDesire = 1 - ((nHealth + 1 - (1 - nHealth) ^ 4) / 2)
 
     if nEnemyNearbyCount > 0 then
-        if nEnemyNearbyCount - nAllyNearbyCount > 0 then
-            nDesire = nDesire + (nEnemyNearbyCount - nAllyNearbyCount) * (0.75 / 4)
-            if J.IsInLaningPhase() then
-                nDesire = nDesire + (#J.GetHeroesTargetingUnit(nEnemyHeroes, bot)) * (0.75 / 4)
-            end
-        end
-
-        if not bWeAreStronger and nEnemyNearbyCount >= nAllyNearbyCount then nDesire = nDesire + 0.25 end
-        -- Real NW + level + numbers combat-power awareness: back off proactively when severely outgunned!
-        -- Only exempt direct Ancient/T4 last-stand (<=1350u with enemies hitting Ancient) — NEVER blind T3 High Ground!
         local localFight = Strat.EvaluateLocalFight(bot, 1500)
         local defendingAncient = hTeamAncient ~= nil
             and GetUnitToUnitDistance(bot, hTeamAncient) <= 1350
             and J.Utils.CountEnemyHeroesNear(hTeamAncient:GetLocation(), 1550) >= 1
-        if localFight.suicide and not defendingAncient then
-            local powerFear = RemapValClamped(localFight.ratio, 0.25, 0.68, 0.65, 0.35)
-            nDesire = nDesire + powerFear
+        if bInLaning and rawBotHP >= 0.42 then
+            -- Valve Retreat_v9_Exact (0x182be3750) laning parity: enemy power/numbers advantage is capped at
+            -- max() <= 0.46 (NEVER summed to 1.00 at 75-95% HP when a support steps 1600u away to ward/pull!).
+            -- Real lethal threats are still handled at full 0.78-1.10 by laningThreat.critical, bce90, and ShouldRun.
+            if nEnemyNearbyCount > nAllyNearbyCount or localFight.suicide or not bWeAreStronger then
+                nDesire = math.max(nDesire, (nEnemyNearbyCount > nAllyNearbyCount) and 0.46 or 0.40)
+            end
+        else
+            if nEnemyNearbyCount - nAllyNearbyCount > 0 then
+                nDesire = nDesire + (nEnemyNearbyCount - nAllyNearbyCount) * (0.75 / 4)
+                if bInLaning then
+                    nDesire = nDesire + (#J.GetHeroesTargetingUnit(nEnemyHeroes, bot)) * (0.75 / 4)
+                end
+            end
+
+            local bEvenLane = bInLaning and nEnemyNearbyCount <= nAllyNearbyCount
+            if not bWeAreStronger and nEnemyNearbyCount >= nAllyNearbyCount and not (bEvenLane and rawBotHP >= 0.48) then
+                nDesire = nDesire + 0.25
+            end
+            if localFight.suicide and not defendingAncient and not (bEvenLane and rawBotHP >= 0.46) then
+                local powerFear = RemapValClamped(localFight.ratio, 0.25, 0.68, 0.65, 0.35)
+                nDesire = nDesire + powerFear
+            end
         end
-        -- Behind-game farming core proactive dodge: peel out EARLY when an enemy core/group approaches
-        -- so enemy gank rotations whiff instead of catching our farming carry in open field!
+        -- Behind-game farming core proactive dodge: peel out EARLY only when split/isolated (<=2 allies)
+        -- or severely outgunned (<0.78); NEVER force Pos 1/2 to abandon a grouped 3+/5v5 teamfight!
         if not defendingAncient
             and not Strat.IsAssignedDefender(bot)
             and Strat.IsTeamBehind()
             and J.GetPosition(bot) <= 2
-            and localFight.ratio < 0.98
+            and (localFight.allyCount <= 2 or localFight.ratio < 0.78)
+            and localFight.ratio < 0.95
             and Strat.IsLocationThreatenedByEnemyCoreOrGroup(bot, botLocation, 2100)
         then
             nDesire = math.max(nDesire, 0.84)
@@ -400,24 +442,74 @@ function M.GetDesireHelper(bot, state, deps)
                 nDesire = critDesire
             end
         elseif laningThreat.posture == "confident"
-            and not bot:WasRecentlyDamagedByAnyHero(3.0)
-            and state.botHP > 0.25
-            and bot:DistanceFromFountain() > 4000
-            and (#J.GetHeroesTargetingUnit(nEnemyHeroes, bot) == 0)
+            and (rawBotHP >= 0.68 or not bot:WasRecentlyDamagedByAnyHero(2.0))
+            and rawBotHP > 0.28
+            and bot:DistanceFromFountain() > 3800
+            and (nEnemyNearbyCount <= nAllyNearbyCount)
         then
             nDesire = nDesire - 0.75
-        elseif not bot:WasRecentlyDamagedByAnyHero(3.0)
-            and state.botHP > 0.40
-            and bot:DistanceFromFountain() > 4000
-            and (#J.GetHeroesTargetingUnit(nEnemyHeroes, bot) == 0)
+        elseif (rawBotHP >= 0.68 or not bot:WasRecentlyDamagedByAnyHero(2.0))
+            and rawBotHP > 0.34
+            and bot:DistanceFromFountain() > 3600
+            and (nEnemyNearbyCount <= nAllyNearbyCount)
         then
-            -- Cautious posture: hold back in lane without immediately running all the way to fountain
-            nDesire = nDesire - 0.55
+            -- Even-lane non-critical posture: stay in BOT_MODE_LANING so single pokes / DoT ticks (e.g. Liquid Fire)
+            -- don't banish healthy laners into BOT_MODE_RETREAT; lethal danger is still caught by critical/bce90!
+            nDesire = nDesire - 0.60
         end
     end
 
     -- nDesire = nDesire + Threat.GetUnitDesire(bot, state, 1200) -- (left commented as original)
     nDesire = nDesire + Threat.RetreatWhenTowerTargetedDesire(bot, state)
+
+    -- Valve Retreat_Flag_bce90 (0x182bbce90) 3s lethal-burst safety floor:
+    -- Only triggers when <=45% raw HP AND actively damaged by an enemy hero in the last 1.5s,
+    -- saving focused low-HP bots from lethal 3s burst without ever causing false-positive flees in 2v2/5v5!
+    -- Respects Huskar's Berserker's Blood sustain override (state.botHP >= 0.95).
+    if rawBotHP <= 0.45 and state.botHP < 0.95 and #nEnemyHeroes >= 1 and bot:WasRecentlyDamagedByAnyHero(1.5) then
+        local ancientDying = hTeamAncient ~= nil
+            and J.GetHP(hTeamAncient) < 0.45
+            and J.Utils.CountEnemyHeroesNear(hTeamAncient:GetLocation(), 1550) >= 1
+        local enemyAboutToDie = false
+        local lethalDmg3s = 0
+        local botAtkRange = (bot:GetAttackRange() or 150) + 180
+
+        for _, enemy in pairs(nEnemyHeroes) do
+            if J.IsValidHero(enemy) and not J.IsSuspiciousIllusion(enemy) then
+                local eDist = GetUnitToUnitDistance(bot, enemy)
+                if eDist <= botAtkRange and J.GetHP(enemy) < 0.14 then
+                    enemyAboutToDie = true
+                end
+                if eDist <= 1050 then
+                    local targetingMe = (enemy:GetAttackTarget() == bot)
+                    local eRange = (enemy:GetAttackRange() or 150) + 150
+                    if targetingMe or eDist <= eRange then
+                        local est3s = enemy:GetEstimatedDamageToTarget(true, bot, 3.0, DAMAGE_TYPE_ALL) or 0
+                        lethalDmg3s = lethalDmg3s + est3s * (targetingMe and 1.0 or 0.4)
+                    end
+                end
+            end
+        end
+
+        if not ancientDying and not enemyAboutToDie and lethalDmg3s > 0 then
+            for _, tw in pairs(nEnemyTowers or {}) do
+                if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot then
+                    lethalDmg3s = lethalDmg3s + bot:GetActualIncomingDamage(tw:GetAttackDamage() * tw:GetAttackSpeed() * 3.0, DAMAGE_TYPE_PHYSICAL)
+                end
+            end
+            for _, cr in pairs(nEnemyLaneCreeps or {}) do
+                if J.IsValid(cr) and cr:GetAttackTarget() == bot then
+                    lethalDmg3s = lethalDmg3s + bot:GetActualIncomingDamage(cr:GetAttackDamage() * cr:GetAttackSpeed() * 3.0, DAMAGE_TYPE_PHYSICAL)
+                end
+            end
+            if lethalDmg3s > (botHealth + botHealthRegen * 3.0) * 1.10 then
+                local bceDesire = RemapValClamped(rawBotHP, 0.45, 0.20, 0.78, 0.92)
+                if nDesire < bceDesire then
+                    nDesire = bceDesire
+                end
+            end
+        end
+    end
 
     -- Siege / HG push highest-HP tank & Heart of Tarrasque rule:
     -- If this bot is the highest-current-HP ally on an active push OR holds Heart of Tarrasque
@@ -444,11 +536,15 @@ function M.GetDesire(bot, state, deps)
     local res = M.GetDesireHelper(bot, state, deps)
     -- Retreat hysteresis (laning + mid/late): prevent 0.25-0.6s RETREAT <-> LANING/PUSH/DEFEND ping-pong
     -- when stepping 80u back crosses the unseen-enemy or aggro boundary and causes a sudden desire cliff.
+    -- Immediately release hysteresis when a hard-stay combat buff (Satanic/BorrowedTime/Grave/Reincarnation) activates!
     local now = DotaTime()
-    if bot:IsAlive() and bot:DistanceFromFountain() > 1400 and not bot:HasModifier('modifier_fountain_aura_buff') then
+    if state.bHardStay then
+        state.fRetreatHoldUntil = -90
+        state.fRetreatHoldDesire = 0
+    elseif bot:IsAlive() and bot:DistanceFromFountain() > 1400 and not bot:HasModifier('modifier_fountain_aura_buff') then
         if J.IsInLaningPhase() then
-            if res >= 0.55 then
-                state.fRetreatHoldUntil = now + 1.10
+            if res >= 0.68 then
+                state.fRetreatHoldUntil = now + 0.65
                 state.fRetreatHoldDesire = math.min(res, 0.74)
             elseif bot:GetActiveMode() == BOT_MODE_RETREAT and now < state.fRetreatHoldUntil then
                 res = math.max(res, state.fRetreatHoldDesire * 0.95)

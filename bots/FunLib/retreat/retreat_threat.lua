@@ -247,20 +247,26 @@ function M.ShouldRun(bot, state)
         return 3;
     end
 
-    -- Early anti-tower-dive guard (under Lv6): ONLY trigger when actually diving under an enemy tower
-    -- or deep past enemy T1 while injured — NEVER trigger 1.1 hard-flee at 90% HP in normal mid/sidelane trades!
+    -- Early anti-tower-dive guard (under Lv6): ONLY trigger when actually inside untanked enemy tower range
+    -- or directly targeted by enemy T1 (NEVER 2.88s 1.10 lock at 850-950u outside tower range or when creeps tank!)
     if botLevel < 6
         and DotaTime() > 30
         and DotaTime() < 8 * 60
-        and ((#C.enemyTowers1200 >= 1 and J.IsValidBuilding(C.enemyTowers1200[1]) and GetUnitToUnitDistance(bot, C.enemyTowers1200[1]) <= 950)
-            or (enemyFountainDistance < 5800 and botHP < 0.65))
     then
-        if botTarget ~= nil and botTarget:IsHero()
-           and J.GetHP(botTarget) > 0.35
-           and (  not J.IsInRange(bot,botTarget,bot:GetAttackRange() + 150)
-                  or not J.CanKillTarget(botTarget, bot:GetAttackDamage() * 2.33, DAMAGE_TYPE_PHYSICAL) )
-        then
-            return 2.88;
+        local tw = C.enemyTowers1200[1]
+        local bInRealTowerDanger = J.IsValidBuilding(tw)
+            and (tw:GetAttackTarget() == bot
+                or (GetUnitToUnitDistance(bot, tw) <= 750
+                    and not Strategy.HasAlliedMeleeCreepTankingTower(bot, tw)
+                    and not Strategy.CanTankTowerDamage(bot, tw)))
+        if bInRealTowerDanger or (enemyFountainDistance < 5800 and botHP < 0.60) then
+            if botTarget ~= nil and botTarget:IsHero()
+               and J.GetHP(botTarget) > 0.35
+               and (  not J.IsInRange(bot,botTarget,bot:GetAttackRange() + 150)
+                      or not J.CanKillTarget(botTarget, bot:GetAttackDamage() * 2.33, DAMAGE_TYPE_PHYSICAL) )
+            then
+                return 1.2;
+            end
         end
     end
 
@@ -337,20 +343,20 @@ function M.ShouldRun(bot, state)
         end
     end
 
-    -- 前期谨慎冲塔
+    -- 前期谨慎冲塔 (only hard-flee if actually targeted by tower OR inside its 720u attack range untanked!)
     if botLevel <= 10 and DotaTime() > 0
     and (#hEnemyHeroList > 0 or bot:GetHealth() < 800)
     then
-        local nLongEnemyTowers = bot:GetNearbyTowers(1200, true);
-        if bot:GetAssignedLane() == LANE_MID
-        then
-            nLongEnemyTowers = bot:GetNearbyTowers(1100, true);
-            nEnemyTowers     = bot:GetNearbyTowers(980, true);
-        end
+        local nDangerTowers = bot:GetNearbyTowers(800, true)
         if ( botLevel <= 5 or DotaTime() < 5 * 60 )
-            and nEnemyTowers[1] ~= nil
+            and nDangerTowers[1] ~= nil
+            and J.IsValidBuilding(nDangerTowers[1])
+            and (nDangerTowers[1]:GetAttackTarget() == bot
+                or (GetUnitToUnitDistance(bot, nDangerTowers[1]) <= 720
+                    and not Strategy.HasAlliedMeleeCreepTankingTower(bot, nDangerTowers[1])
+                    and not Strategy.CanTankTowerDamage(bot, nDangerTowers[1])))
         then
-            return 2;
+            return 0.85;
         end
         if botLevel <= 9
             and nEnemyTowers[1] ~= nil

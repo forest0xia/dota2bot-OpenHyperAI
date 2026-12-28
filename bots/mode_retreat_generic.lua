@@ -31,7 +31,20 @@ local state = {
 	fShouldRunTime = 0,
 	fRetreatHoldUntil = -90,
 	fRetreatHoldDesire = 0,
+	bHardStay = false,
 	enemyPids = nil,
+
+	-- RetreatThink escape-vector, fountain gem-drop, and heal-regroup state
+	fLastGemDropTime = -90,
+	vEscapeDirX = nil,
+	vEscapeDirY = nil,
+	fEscapeDirTime = -90,
+	vLastEscapeTarget = nil,
+	fLastMoveOrderTime = -90,
+	hHealRegroupId = nil,
+	fHealRegroupStart = -90,
+	fHealRegroupStartHP = 0,
+	tHealIgnoreUntil = {},
 
 	-- Reusable world context built once per GetDesireHelper()
 	C = {
@@ -54,7 +67,7 @@ local deps = {
 }
 
 --------------------------------------------------------------------
--- Valve mode callbacks
+-- Valve mode callbacks (100% Lua across all 128 heroes)
 --------------------------------------------------------------------
 function GetDesire()
 	return RetreatDesire.GetDesire(bot, state, deps)
@@ -62,6 +75,14 @@ end
 
 function GetDesireHelper()
 	return RetreatDesire.GetDesireHelper(bot, state, deps)
+end
+
+function OnStart()
+	return RetreatThink.OnStart(bot, state)
+end
+
+function OnEnd()
+	return RetreatThink.OnEnd(bot, state)
 end
 
 function Think()

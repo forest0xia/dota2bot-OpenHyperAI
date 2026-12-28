@@ -21,7 +21,7 @@ function M.SetStickyTarget(bot, state, t)
     state.targetLockUntil = DotaTime() + state.TARGET_LOCK_SEC
 end
 
-function M.CapForLanePush(bot, desire)
+function M.CapForLanePush(bot, desire, state)
     -- First Tormentor hard lock: never break off for team roam!
     local torLock = Strategy.GetTormentorLockLevel()
     if torLock == "hard" then
@@ -33,16 +33,21 @@ function M.CapForLanePush(bot, desire)
             return 0.50
         end
     end
-    -- Keep "team roam" (even 0.98/1.0 HelpAlly/CarryFindTarget!) from splintering a committed
-    -- push campaign, gank squad, or tower defense — only 4+ enemy Ancient siege may override.
+    -- Allow immediate close-range teamfight defense when an ally is being jumped right beside us
+    -- during a push/defense (<=1600u); still cap distant chases so pushes don't scatter!
+    local bCloseAllyFight = state ~= nil
+        and (state.ShouldHelpWhenCoreIsTargeted or state.ShouldHelpAlly)
+        and J.IsValidHero(state.targetUnit)
+        and GetUnitToUnitDistance(bot, state.targetUnit) <= 1600
+    -- Keep "team roam" from splintering a committed push campaign, gank squad, or tower defense
     if J.IsInLaningPhase() then
-        if desire > 0.9 then return 0.72 end  -- soft ceiling
+        if not bCloseAllyFight and desire > 0.9 then return 0.72 end  -- soft ceiling
     elseif Strategy.ShouldJoinPushCampaign(bot) or Strategy.IsInGankSquad(bot) then
-        if not bot._teamRoamBaseEmergency and desire > 0.52 then
+        if not bot._teamRoamBaseEmergency and not bCloseAllyFight and desire > 0.52 then
             return 0.52
         end
     elseif J.IsPushing(bot) or J.IsDefending(bot) or Strategy.IsAssignedDefender(bot) then
-        if not bot._teamRoamBaseEmergency and desire > 0.52 then
+        if not bot._teamRoamBaseEmergency and not bCloseAllyFight and desire > 0.52 then
             return 0.52
         end
     end
@@ -56,7 +61,7 @@ function M.GetDesire(bot, state)
 
     bot._teamRoamBaseEmergency = false
     local res = M.GetDesireHelper(bot, state)
-    res = M.CapForLanePush(bot, res)
+    res = M.CapForLanePush(bot, res, state)
 
     -- J.Utils.SetCachedVars(cacheKey, res)
     return res
@@ -252,35 +257,41 @@ function M.GetDesireHelper(bot, state)
     end
 
 	local now = DotaTime()
-	-- Hysteresis for last-hit creep lock: avoid 0.3s LANING <-> TEAM_ROAM oscillation that cancels attack animations
-	if J.IsValid(state.hTargetCreep)
-	and state.hTargetCreep:IsAlive()
-	and J.CanBeAttacked(state.hTargetCreep)
-	and now < state.hTargetCreepLockUntil
-	and not J.IsRetreating(bot)
-	and not J.IsPushing(bot)
-	and not J.IsDefending(bot)
-	and not J.IsInTeamFight(bot, 1200)
-	and J.IsInRange(bot, state.hTargetCreep, bot:GetAttackRange() + 320)
-	and state.hTargetCreep:GetHealth() <= bot:GetAttackDamage() * 1.55
-	then
-		return J.IsInLaningPhase() and 0.92 or 0.52
-	elseif state.hTargetCreep ~= nil then
-		state.hTargetCreep = nil
-		state.fLastHitCooldownUntil = now + 0.45
-	end
+	-- During laning phase, native_laning.lua owns 100% of last-hits & denies with Valve creep-timeline prediction
+	-- and STOP-HOLD micro — never let team_roam hijack BOT_MODE_LANING at 0.92!
+	-- Post-laning, allow opportunistic 0.52 last-hit grab when roaming past a dying lane creep.
+	local bAllowTeamRoamLH = not J.IsInLaningPhase()
+	if bAllowTeamRoamLH then
+		if J.IsValid(state.hTargetCreep)
+		and state.hTargetCreep:IsAlive()
+		and J.CanBeAttacked(state.hTargetCreep)
+		and now < state.hTargetCreepLockUntil
+		and not J.IsRetreating(bot)
+		and not J.IsPushing(bot)
+		and not J.IsDefending(bot)
+		and not J.IsInTeamFight(bot, 1200)
+		and J.IsInRange(bot, state.hTargetCreep, bot:GetAttackRange() + 320)
+		and state.hTargetCreep:GetHealth() <= bot:GetAttackDamage() * 1.55
+		then
+			return J.IsInLaningPhase() and 0.92 or 0.52
+		elseif state.hTargetCreep ~= nil then
+			state.hTargetCreep = nil
+			state.fLastHitCooldownUntil = now + 0.45
+		end
 
-	if now >= state.fLastHitCooldownUntil then
-		state.hTargetCreep = Helpers.GetLastHitCreep(bot)
-		if J.IsValid(state.hTargetCreep) and J.CanBeAttacked(state.hTargetCreep) then
-			-- If already in LANING and actively attacking this exact creep, don't force a mode flip
-			if bot:GetActiveMode() == BOT_MODE_LANING and bot:GetAttackTarget() == state.hTargetCreep then
-				state.hTargetCreep = nil
-			else
-				state.hTargetCreepLockUntil = now + 0.70
-				return J.IsInLaningPhase() and 0.92 or 0.52
+		if now >= state.fLastHitCooldownUntil then
+			state.hTargetCreep = Helpers.GetLastHitCreep(bot)
+			if J.IsValid(state.hTargetCreep) and J.CanBeAttacked(state.hTargetCreep) then
+				if bot:GetActiveMode() == BOT_MODE_LANING and bot:GetAttackTarget() == state.hTargetCreep then
+					state.hTargetCreep = nil
+				else
+					state.hTargetCreepLockUntil = now + 0.70
+					return J.IsInLaningPhase() and 0.92 or 0.52
+				end
 			end
 		end
+	else
+		state.hTargetCreep = nil
 	end
 
     if not bot:IsAlive() or bot:GetCurrentActionType() == BOT_ACTION_TYPE_DELAY then
@@ -316,11 +327,13 @@ function M.GetDesireHelper(bot, state)
         return BOT_ACTION_DESIRE_NONE
     elseif #state.nearbyAllies >= #state.nearbyEnemies then
         if state.IsHeroCore then
+            local localFightTR = Strategy.EvaluateLocalFight(bot, 1500)
+            local minTRRatio = (localFightTR.allyCount <= 2) and 1.05 or 0.80
             local avoidBehindFight = Strategy.IsTeamBehind()
                 and J.GetPosition(bot) <= 2
                 and not Strategy.IsAssignedDefender(bot)
                 and J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) == 0
-                and Strategy.EvaluateLocalFight(bot, 1500).ratio < 1.12
+                and localFightTR.ratio < minTRRatio
             local botTarget, targetDesire = nil, 0
             if not avoidBehindFight then
                 botTarget, targetDesire = TargetSelection.CarryFindTarget(bot, state)
@@ -340,7 +353,7 @@ function M.GetDesireHelper(bot, state)
             end
         end
 
-        if bot:IsAlive() and bot:DistanceFromFountain() > 4600 then
+        if not J.IsInLaningPhase() and bot:IsAlive() and bot:DistanceFromFountain() > 4600 then
             if state.towerTime ~= 0 and Helpers.IsValid(state.towerCreep) and DotaTime() < state.towerTime + state.towerCreepTime then
                 return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, 0.9)
             else

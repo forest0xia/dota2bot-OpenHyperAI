@@ -505,9 +505,13 @@ function M.ConsiderGeneralRoamingInConditions(bot, state)
 			return BOT_ACTION_DESIRE_ABSOLUTE * 1.5
 		end
 
-		if J.GetModifierCount(bot, "modifier_nevermore_shadowraze_debuff") >= 2 then -- 7s
+		local razeStacks = J.GetModifierCount(bot, "modifier_nevermore_shadowraze_debuff")
+		if razeStacks >= 2 then -- 7s
 			local enemy = M.GetTargetEnemy(bot, state, "npc_dota_hero_nevermore")
-			if enemy ~= nil and J.GetHP(bot) < J.GetHP(enemy) and GetUnitToUnitDistance(bot, enemy) <= 1200 then
+			local botHp = J.GetHP(bot)
+			if enemy ~= nil and botHp < J.GetHP(enemy)
+			and (botHp < 0.55 or (razeStacks >= 3 and botHp < 0.75))
+			and GetUnitToUnitDistance(bot, enemy) <= 850 then
 				return BOT_ACTION_DESIRE_VERYHIGH * 1.2
 			end
 		end

@@ -213,13 +213,22 @@ function M.Init(S, State, common)
 						local eDmg = (e.GetAttackDamage and e:GetAttackDamage()) or 55
 						est3s = eDmg * 2.5 + 75 + eLv * 22
 					end
-					local weight = 0.45
-					if targetingMe or eDist <= eRange + 180 then
+					-- Ambient (non-attacking) enemies shouldn't trigger fake full-HP "critical" retreats in
+					-- even 2v2 lanes just because GetEstimatedDamageToTarget sums every off-CD spell!
+					local weight = 0.18
+					if targetingMe then
 						weight = 1.0
+					elseif eDist <= eRange + 120 then
+						weight = 0.55
 					elseif eDist <= 750 then
-						weight = 0.78
+						weight = 0.30
 					end
-					enemyBurst3s = enemyBurst3s + est3s * weight
+					local contrib = est3s * weight
+					if not targetingMe then
+						local ambientCap = math.max(120, botHealth + botRegen * 2.5) * 0.42
+						if contrib > ambientCap then contrib = ambientCap end
+					end
+					enemyBurst3s = enemyBurst3s + contrib
 				end
 			end
 		end
@@ -294,27 +303,27 @@ function M.Init(S, State, common)
 
 		local isCritical =
 			madnessCritical
-			or (enemyCount >= 1 and lethalRatio >= 0.85)
+			or (enemyCount >= 1 and lethalRatio >= 1.25 and (botHp < 0.48 or (outnumbered and botHp < 0.62) or heroAttackers >= 2))
 			or (recentlyDamagedHero and enemyCount >= 1 and (
-				lethalRatio >= 0.60
-				or botHp < 0.36
-				or (outnumbered and botHp < 0.58)
-				or (enemyLvlLead >= 2 and botHp < 0.52)
-				or (heroAttackers >= 2 and botHp < 0.65)
+				(lethalRatio >= 0.92 and botHp < 0.52)
+				or botHp < 0.30
+				or (outnumbered and botHp < 0.46)
+				or (enemyLvlLead >= 2 and botHp < 0.42)
+				or (heroAttackers >= 2 and botHp < 0.50)
 			))
 			or (recentlyDamagedCreep and not inAllyTowerAura and (
-				(creepDmg2s / effectiveHp) >= 0.28
-				or (botHp < 0.42 and creepDmg2s > 0)
+				(creepDmg2s / effectiveHp) >= 0.34
+				or (botHp < 0.32 and creepDmg2s > 0)
 			))
 
 		if isCritical then
 			posture = (enemyLowKillable and not madnessCritical) and "cautious" or "critical"
 		elseif madnessStacks >= 50 or (enemyCount >= 1 and (
-			lethalRatio >= 0.46
+			lethalRatio >= 0.68
 			or outnumbered
 			or enemyLvlLead >= 2
-			or botHp < 0.55
-			or enemyMuchHealthier
+			or botHp < 0.48
+			or (enemyCount > 0 and (avgEnemyHp - botHp) >= 0.32)
 		)) then
 			posture = "cautious"
 		end
