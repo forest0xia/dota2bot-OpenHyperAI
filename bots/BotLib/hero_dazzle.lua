@@ -12,13 +12,13 @@ if not J.Utils.GameStates.dazzleNothl then J.Utils.GameStates.dazzleNothl = {[bo
 if not J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()] then J.Utils.GameStates.dazzleNothl[bot:GetPlayerID()] = {body = bot} end
 
 local tTalentTreeList = {
-    {--pos1,2 (core: +15% Slow, +50 Poison Touch DPS, -15s Nothl Projection CD, Undispellable Poison Touch)
+    {--pos1,2,3 (core: +15% Slow, +50 Poison Touch DPS, -15s Nothl Projection CD, Undispellable Poison Touch)
         ['t25'] = {0, 10},
         ['t20'] = {10, 0},
         ['t15'] = {0, 10},
         ['t10'] = {0, 10},
     },
-    {--pos3,4,5 (support: +100 Shadow Wave Cast Range, Shadow Wave Heal/Dmg, -4s Grave CD, +1s Grave Duration)
+    {--pos4,5 (support: +100 Shadow Wave Cast Range, Shadow Wave Heal/Dmg, -4s Grave CD, +1s Grave Duration)
         ['t25'] = {10, 0},
         ['t20'] = {0, 10},
         ['t15'] = {10, 0},
@@ -27,14 +27,16 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--core (pos1/2/3: max Poison Touch + Shadow Wave)
+						{1,3,1,2,2,6,2,3,2,3,6,3,1,1,6},--support (pos4/5: early Shallow Grave scaling)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == 'pos_4' or sRole == 'pos_5') and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2])
-if sRole == 'pos_1' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
-if sRole == 'pos_2' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
+if sRole == 'pos_1' or sRole == 'pos_2' or sRole == 'pos_3' then
+    nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
+end
 
 local sRoleItemsBuyList = {}
 
@@ -138,6 +140,10 @@ X['sSellList'] = {
     "item_bottle",
     "item_travel_boots",
     "item_arcane_boots",
+    "item_glimmer_cape",
+    "item_blood_grenade",
+    "item_guardian_greaves",
+    "item_blood_grenade",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_priest' }, {} end
@@ -456,8 +462,12 @@ function X.ConsiderQ()
 	end
 
 
+	local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
+
 	-- Lane creep farming: cast Q on enemy creeps when laning/pushing with 3+ creeps and enough mana
+	-- (Pos 4/5 supports yield lane creeps when an allied core is nearby)
 	if ( J.IsLaning(bot) or J.IsPushing(bot) )
+		and not bSupYieldLane
 		and nMP > 0.4
 		and #hEnemyList == 0
 	then
@@ -541,10 +551,9 @@ function X.ConsiderQ()
 		end
 	end
 
-	--打野
+	--打野 (Trust Desire layer: once J.IsFarming(bot) is active, Pos 1-5 may cast Q to clear camps)
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
-		and #hAllyList <= 1
+		and nMP > 0.28
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
 		local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 200 )
@@ -553,9 +562,9 @@ function X.ConsiderQ()
 
 		if J.IsValid( targetCreep )
 			and not J.IsRoshan( targetCreep )
-			and #nCreeps >= 3
-			and bot:IsFacingLocation( targetCreep:GetLocation(), 40 )
-			and ( targetCreep:GetMagicResist() < 0.3 or nMP > 0.9 )
+			and J.CanBeAttacked( targetCreep )
+			and ( #nCreeps >= 2 or targetCreep:IsAncientCreep() )
+			and bot:IsFacingLocation( targetCreep:GetLocation(), 45 )
 			and not J.CanKillTarget( targetCreep, bot:GetAttackDamage() * 1.88, DAMAGE_TYPE_PHYSICAL )
 		then
 			hCastTarget = targetCreep
@@ -791,9 +800,12 @@ function X.ConsiderE()
 	end
 
 
-	--治疗小兵
+	local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
+
+	--治疗小兵 (Pos 4/5 supports yield lane creeps during laning when an allied core is nearby)
 	if #hAllyList <= 2
 		and #hEnemyList == 0
+		and not bSupYieldLane
 		and nSkillLV >= 3
 		and J.IsAllowedToSpam( bot, 90 )
 	then
@@ -817,6 +829,68 @@ function X.ConsiderE()
 				hCastTarget = nWeakestCreep
 				sCastMotive = "E-治疗兵线:"..needHealCreepCount
 				return 	BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			end
+		end
+	end
+
+	--打野 (Neutral camp heal-bomb farming across Pos 1-5 once Desire layer authorizes J.IsFarming)
+	if J.IsFarming( bot )
+		and nMP > 0.28
+		and J.IsAllowedToSpam( bot, nManaCost * 0.4 )
+	then
+		local nEffectiveRadius = nRadius > 0 and nRadius or 185
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( math.min( 1600, nCastRange + nEffectiveRadius ) )
+		if #nNeutralCreeps >= 1 then
+			local nBestHits = 0
+			local hBestHealTarget = nil
+			local bHasAncient = false
+
+			-- Check self-cast (Shadow Wave always heals Dazzle and damages enemies within nRadius around him)
+			local nSelfHits = 0
+			local bSelfAncient = false
+			for _, creep in pairs( nNeutralCreeps ) do
+				if J.IsValid( creep )
+					and not J.IsRoshan( creep )
+					and J.CanBeAttacked( creep )
+					and J.IsInRange( bot, creep, nEffectiveRadius )
+				then
+					nSelfHits = nSelfHits + 1
+					if creep:IsAncientCreep() then bSelfAncient = true end
+				end
+			end
+			if nSelfHits > nBestHits then
+				nBestHits = nSelfHits
+				hBestHealTarget = bot
+				bHasAncient = bSelfAncient
+			end
+
+			-- Check nearby allied units (summons/creeps/allies) in cast range next to neutral creeps
+			local allyCreeps = bot:GetNearbyCreeps( math.min( 1600, nCastRange ), false )
+			local allyUnits = J.CombineTwoTable( allyCreeps, nInRangeAllyList )
+			for _, ally in pairs( allyUnits ) do
+				if J.IsValid( ally ) and ally ~= bot and J.IsInRange( bot, ally, nCastRange ) then
+					local nHits = 0
+					local bAncient = false
+					for _, creep in pairs( nNeutralCreeps ) do
+						if J.IsValid( creep )
+							and not J.IsRoshan( creep )
+							and J.CanBeAttacked( creep )
+							and J.IsInRange( ally, creep, nEffectiveRadius )
+						then
+							nHits = nHits + 1
+							if creep:IsAncientCreep() then bAncient = true end
+						end
+					end
+					if nHits > nBestHits or ( nHits == nBestHits and bAncient and not bHasAncient ) then
+						nBestHits = nHits
+						hBestHealTarget = ally
+						bHasAncient = bAncient
+					end
+				end
+			end
+
+			if hBestHealTarget ~= nil and ( nBestHits >= 2 or ( bHasAncient and nBestHits >= 1 ) ) then
+				return BOT_ACTION_DESIRE_HIGH, hBestHealTarget, 'E-打野'
 			end
 		end
 	end
