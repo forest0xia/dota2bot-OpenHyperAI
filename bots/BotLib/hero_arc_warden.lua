@@ -480,11 +480,12 @@ function X.ConsiderMagneticField()
 		if J.IsValidHero(allyHero)
 		and allyHero ~= bot
 		and not allyHero:IsIllusion()
-		and not allyHero:HasModifier('modifier_arc_warden_magnetic_field')
+		and not allyHero:HasModifier('modifier_arc_warden_magnetic_field_evasion')
+		and not allyHero:HasModifier('modifier_arc_warden_magnetic_field_attack_speed')
 		and J.GetHP(allyHero) < 0.70
 		and allyHero:WasRecentlyDamagedByAnyHero(1.5)
 		then
-			local nAllyEnemies = J.GetNearbyHeroes(allyHero, 800, true, BOT_MODE_NONE)
+			local nAllyEnemies = J.GetEnemiesNearLoc(allyHero:GetLocation(), 800)
 			if nAllyEnemies ~= nil and #nAllyEnemies >= 1
 			then
 				return BOT_ACTION_DESIRE_HIGH, allyHero:GetLocation()

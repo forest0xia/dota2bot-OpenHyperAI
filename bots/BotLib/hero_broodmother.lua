@@ -161,13 +161,13 @@ end
 
 local InsatiableHunger  = bot:GetAbilityByName('broodmother_insatiable_hunger')
 local SpinWeb           = bot:GetAbilityByName('broodmother_spin_web')
-local SilkenBola        = bot:GetAbilityByName('broodmother_silken_bola')
+-- local SilkenBola        = bot:GetAbilityByName('broodmother_silken_bola')
 -- local SpinnersSnare     = bot:GetAbilityByName('broodmother_sticky_snare')
 local SpawnSpiderlings  = bot:GetAbilityByName('broodmother_spawn_spiderlings')
 
 local InsatiableHungerDesire
 local SpinWebDesire, SpinWebLocation
-local SilkenBolaDesire, SilkenBolaTarget
+-- local SilkenBolaDesire, SilkenBolaTarget
 -- local SpinnersSnareDesire, SpinnersSnareLocation -- No Unit.
 local SpawnSpiderlingsDesire, SpirderlingsTarget
 local WebGapTime = 1
@@ -178,7 +178,6 @@ function X.SkillsComplement()
 
 	InsatiableHunger = bot:GetAbilityByName('broodmother_insatiable_hunger')
 	SpinWeb = bot:GetAbilityByName('broodmother_spin_web')
-	SilkenBola = bot:GetAbilityByName('broodmother_silken_bola')
 	SpawnSpiderlings = bot:GetAbilityByName('broodmother_spawn_spiderlings')
 
     SpawnSpiderlingsDesire, SpirderlingsTarget = X.ConsiderSpawnSpiderlings()
@@ -198,12 +197,12 @@ function X.SkillsComplement()
         return
     end
 
-    SilkenBolaDesire, SilkenBolaTarget = X.ConsiderSilkenBola()
-    if SilkenBolaDesire > 0
-    then
-        bot:Action_UseAbilityOnEntity(SilkenBola, SilkenBolaTarget)
-        return
-    end
+    -- SilkenBolaDesire, SilkenBolaTarget = X.ConsiderSilkenBola()
+    -- if SilkenBolaDesire > 0
+    -- then
+    --     bot:Action_UseAbilityOnEntity(SilkenBola, SilkenBolaTarget)
+    --     return
+    -- end
 
     InsatiableHungerDesire = X.ConsiderInsatiableHunger()
     if InsatiableHungerDesire > 0
@@ -591,51 +590,6 @@ end
 
 -- 	return BOT_ACTION_DESIRE_NONE, nil
 -- end
-
-function X.ConsiderSilkenBola()
-    if SilkenBola == nil or SilkenBola:IsNull() or not J.CanCastAbility(SilkenBola)
-    then
-        return BOT_ACTION_DESIRE_NONE, nil
-    end
-
-    local nCastRange = J.GetProperCastRange(false, bot, SilkenBola:GetCastRange())
-    local botTarget = J.GetProperTarget(bot)
-
-    if J.IsGoingOnSomeone(bot)
-    then
-        if J.IsValidHero(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nCastRange)
-        and not J.IsSuspiciousIllusion(botTarget)
-        then
-            return BOT_ACTION_DESIRE_HIGH, botTarget
-        end
-    end
-
-    -- Proactive support Silken Bola slow peel for retreating ally
-    local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
-    for _, allyHero in pairs(nAllyHeroes)
-    do
-        if J.IsValidHero(allyHero)
-        and allyHero ~= bot
-        and J.IsRetreating(allyHero)
-        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
-        and not allyHero:IsIllusion()
-        then
-            local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, 1000, true, BOT_MODE_NONE)
-            if nAllyInRangeEnemy ~= nil and J.IsValidHero(nAllyInRangeEnemy[1])
-            and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
-            and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
-            and J.IsChasingTarget(nAllyInRangeEnemy[1], allyHero)
-            and not J.IsDisabled(nAllyInRangeEnemy[1])
-            then
-                return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]
-            end
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE, nil
-end
 
 function X.ConsiderSpawnSpiderlings()
 	if not J.CanCastAbility(SpawnSpiderlings)

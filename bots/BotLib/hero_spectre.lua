@@ -699,7 +699,7 @@ function X.ConsiderHaunt()
             and J.IsInTeamFight(allyHero, 1200)
             and not J.IsRetreating(bot)
             then
-                local nFightEnemies = J.GetNearbyHeroes(allyHero, 1200, true, BOT_MODE_NONE)
+                local nFightEnemies = J.GetEnemiesNearLoc(allyHero:GetLocation(), 1200)
                 if nFightEnemies ~= nil and #nFightEnemies >= 2
                 then
                     return BOT_ACTION_DESIRE_HIGH

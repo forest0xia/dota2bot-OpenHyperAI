@@ -914,8 +914,8 @@ function X.ConsiderAS()
 			and J.GetHP( npcAlly ) < 0.55
 			and npcAlly:WasRecentlyDamagedByAnyHero( 2.0 )
 		then
-			local nChasers = J.GetNearbyHeroes( npcAlly, nRadius, true, BOT_MODE_NONE )
-			if J.IsValidHero( nChasers[1] )
+			local nChasers = J.GetEnemiesNearLoc( npcAlly:GetLocation(), nRadius )
+			if nChasers ~= nil and J.IsValidHero( nChasers[1] )
 				and J.IsInRange( bot, nChasers[1], nCastRange )
 				and J.CanCastOnNonMagicImmune( nChasers[1] )
 			then

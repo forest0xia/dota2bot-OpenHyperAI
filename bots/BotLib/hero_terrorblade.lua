@@ -447,6 +447,8 @@ function X.ConsiderSunder()
 			and allyHero ~= bot
 			and not allyHero:IsIllusion()
 			and not J.IsSuspiciousIllusion(allyHero)
+			and not allyHero:IsMagicImmune()
+			and not allyHero:IsInvulnerable()
 			and J.GetHP(allyHero) < nLowestHP
 			and J.GetHP(bot) > J.GetHP(allyHero) + 0.30
 			and allyHero:WasRecentlyDamagedByAnyHero(2.0)
