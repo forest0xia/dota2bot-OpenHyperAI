@@ -17,19 +17,41 @@ local sAbilityList = J.Skill.GetAbilityList(bot)
 local sRole = J.Item.GetRoleItemsBuyList(bot)
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {10, 0},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+	{--core (pos1,2,3): [2, 3, 6, 7]
+		['t25'] = {0, 10}, -- [7] +1 Mirror Image Illusion
+		['t20'] = {10, 0}, -- [6] -6s Mirror Image Cooldown
+		['t15'] = {0, 10}, -- [3] +10% Mirror Image Damage
+		['t10'] = {10, 0}, -- [2] +30% Rip Tide Damage
+	},
+	{--support (pos4,5): [1, 4, 5, 7]
+		['t25'] = {0, 10}, -- [7] +1 Mirror Image Illusion
+		['t20'] = {0, 10}, -- [5] -20s Song of the Siren Cooldown
+		['t15'] = {10, 0}, -- [4] +3% Eelskin Evasion Per Naga
+		['t10'] = {0, 10}, -- [1] +125 Reel In Pull Speed
+	},
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,1,1,3,1,3,3,6,6,2,2,2,6},--pos1
+	{1,3,2,1,1,3,1,3,3,6,6,2,2,2,6},--pos1,2
+	{1,3,2,1,1,6,1,2,2,2,6,3,3,3,6},--pos3 (lvl-6 Song + earlier Ensnare)
+	{2,3,2,1,2,6,2,1,1,1,6,3,3,3,6},--pos4,5 (max Ensnare + lvl-6 Song)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
+local nAbilityBuildList
+local nTalentBuildList
 
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
+if sRole == "pos_4" or sRole == "pos_5"
+then
+	nAbilityBuildList = tAllAbilityBuildList[3]
+	nTalentBuildList  = J.Skill.GetTalentBuild(tTalentTreeList[2])
+elseif sRole == "pos_3"
+then
+	nAbilityBuildList = tAllAbilityBuildList[2]
+	nTalentBuildList  = J.Skill.GetTalentBuild(tTalentTreeList[1])
+else
+	nAbilityBuildList = tAllAbilityBuildList[1]
+	nTalentBuildList  = J.Skill.GetTalentBuild(tTalentTreeList[1])
+end
 
 local sRoleItemsBuyList = {}
 
@@ -48,17 +70,59 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_heart",--
 	"item_butterfly",--
 	"item_bloodthorn",--
-	"item_skadi",--
 	"item_aghanims_shard",
 	"item_travel_boots",
-	"item_travel_boots_2",--
-	"item_moon_shard",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_skadi",--
+	"item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_slippers",
+	"item_circlet",
+	"item_bottle",
+	"item_magic_wand",
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+	"item_wraith_band",
+	"item_power_treads",
+	"item_manta",--
+	"item_orchid",
+	"item_skadi",--
+	"item_aghanims_shard",
+	"item_bloodthorn",--
+	"item_butterfly",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_black_king_bar",--
+	"item_travel_boots_2",--
+}
+
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_gauntlets",
+	"item_circlet",
+	"item_magic_wand",
+
+	"item_bracer",
+	"item_power_treads",
+	"item_manta",--
+	"item_crimson_guard",--
+	"item_pipe",--
+	"item_aghanims_shard",
+	"item_assault",--
+	"item_travel_boots",
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_heart",--
+	"item_travel_boots_2",--
+}
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
@@ -72,21 +136,44 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_solar_crest",--
 	"item_aghanims_shard",
 	"item_blink",--
-	"item_sheepstick",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
+	"item_sheepstick",--
 }
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_blood_grenade",
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_boots_of_bearing",--
+	"item_aghanims_shard",
+	"item_lotus_orb",--
+	"item_aeon_disk",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_sheepstick",--
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_manta", "item_quelling_blade",
 	"item_orchid", "item_wraith_band",
+	"item_orchid", "item_bottle",
 	"item_heart", "item_magic_wand",
+	"item_skadi", "item_magic_wand",
+	"item_crimson_guard", "item_bracer",
+	"item_pipe", "item_magic_wand",
 	"item_travel_boots", "item_power_treads",
-	"item_blink", "item_magic_wand",
+	"item_guardian_greaves", "item_blood_grenade",
+	"item_solar_crest", "item_magic_wand",
+	"item_boots_of_bearing", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'],X['sSellList'] = { 'PvN_PL' }, {"item_manta",'item_quelling_blade'} end
@@ -162,6 +249,43 @@ function X.SkillsComplement()
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	abilitySR = bot:GetAbilityByName( 'naga_siren_song_of_the_siren_cancel' )
 	ReelIn = bot:GetAbilityByName( 'naga_siren_reel_in' )
+
+	-- Early-cancel controller for Reel In channel:
+	-- Only act when actively channeling naga_siren_reel_in (never cancel TP scrolls or other channels).
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and bot:IsChanneling() then
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'naga_siren_reel_in' then
+			local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
+			local bLethalThreat = curHP < 0.25 and bot:WasRecentlyDamagedByAnyHero( 1.0 )
+
+			local nPullRange = 1400
+			if ReelIn ~= nil and not ReelIn:IsNull() then
+				local nRadius = ReelIn:GetSpecialValueInt( 'radius' )
+				if nRadius ~= nil and nRadius > 0 then
+					nPullRange = nRadius
+				end
+			end
+
+			local bHasEnsnaredTarget = false
+			local tNearbyEnemies = J.GetNearbyHeroes( bot, nPullRange, true, BOT_MODE_NONE )
+			if tNearbyEnemies ~= nil then
+				for _, npcEnemy in pairs( tNearbyEnemies ) do
+					if J.IsValidHero( npcEnemy )
+						and npcEnemy:HasModifier( 'modifier_naga_siren_ensnare' )
+						and J.IsInRange( bot, npcEnemy, nPullRange )
+					then
+						bHasEnsnaredTarget = true
+						break
+					end
+				end
+			end
+
+			if bLethalThreat or not bHasEnsnaredTarget then
+				bot:Action_MoveToLocation( bot:GetLocation() )
+				return
+			end
+		end
+	end
 
 	if J.CanNotUseAbility(bot) or bot:IsInvisible() then return end
 	
@@ -275,8 +399,9 @@ function X.ConsiderQ()
 	end
 	
 	
-	--对线 
+	--对线
 	if J.IsLaning( bot )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local attackTarget = bot:GetAttackTarget()
 		if J.IsValidHero( attackTarget )
@@ -359,6 +484,7 @@ function X.ConsiderQ()
 	--通用的情况
 	if nSkillLV >= 4
 		and J.IsAllowedToSpam( bot, 80 )
+		and ( J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local enemyCreepList = bot:GetNearbyCreeps(1600, true)
 		local enemyTowerList = bot:GetNearbyTowers(1600, true)
@@ -415,17 +541,44 @@ function X.ConsiderW()
 	local sCastMotive = nil
 	
 	
-	--打断TP
-	for _,npcEnemy in pairs( nInBonusEnemyList )
+	--打断施法/TP
+	for _, npcEnemy in pairs( nInBonusEnemyList )
 	do
-		if J.IsValid(npcEnemy)
-		   and (J.CanCastOnNonMagicImmune(npcEnemy) or (J.CanCastOnMagicImmune(npcEnemy) and bot:HasScepter()))
-		   and npcEnemy:IsChanneling()
-		   and npcEnemy:HasModifier( 'modifier_teleporting' )
-	   then			
+		if J.IsValidHero( npcEnemy )
+			and ( J.CanCastOnNonMagicImmune( npcEnemy ) or ( J.CanCastOnMagicImmune( npcEnemy ) and bot:HasScepter() ) )
+			and J.CanCastOnTargetAdvanced( npcEnemy )
+			and npcEnemy:IsChanneling()
+		then
 			hCastTarget = npcEnemy
-			sCastMotive = 'W-打断TP:'..J.Chat.GetNormName( npcEnemy )
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget,sCastMotive	
+			sCastMotive = 'W-打断施法:'..J.Chat.GetNormName( npcEnemy )
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+		end
+	end
+
+	--保护低血量队友
+	for _, npcAlly in pairs( hAllyList )
+	do
+		if J.IsValidHero( npcAlly )
+			and npcAlly ~= bot
+			and not npcAlly:IsIllusion()
+			and J.GetHP( npcAlly ) < 0.55
+			and ( J.IsRetreating( npcAlly ) or npcAlly:WasRecentlyDamagedByAnyHero( 2.5 ) )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and ( J.CanCastOnNonMagicImmune( npcEnemy ) or ( J.CanCastOnMagicImmune( npcEnemy ) and bot:HasScepter() ) )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsDisabled( npcEnemy )
+					and not npcEnemy:IsDisarmed()
+					and ( npcEnemy:GetAttackTarget() == npcAlly
+						or ( J.IsInRange( npcEnemy, npcAlly, 550 ) and npcEnemy:IsFacingLocation( npcAlly:GetLocation(), 40 ) ) )
+				then
+					hCastTarget = npcEnemy
+					sCastMotive = 'W-保护队友:'..J.Chat.GetNormName( npcAlly )
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+			end
 		end
 	end
 	
@@ -541,6 +694,68 @@ function X.ConsiderR()
 	
 	
 	
+	--保护濒死队友/重开团战
+	local bAllyCastingUlt = false
+	for _, npcAlly in pairs( hAllyList )
+	do
+		if J.IsValidHero( npcAlly )
+			and npcAlly ~= bot
+			and not npcAlly:IsIllusion()
+			and ( J.IsCastingUltimateAbility( npcAlly )
+				or ( npcAlly:IsChanneling() and not npcAlly:HasModifier( 'modifier_teleporting' ) ) )
+		then
+			bAllyCastingUlt = true
+			break
+		end
+	end
+
+	if not bAllyCastingUlt
+		and #nInBonusEnemyList >= 2
+	then
+		local bEnemyAboutToDie = false
+		for _, npcEnemy in pairs( nInBonusEnemyList )
+		do
+			if J.IsValidHero( npcEnemy )
+				and J.GetHP( npcEnemy ) < 0.20
+			then
+				bEnemyAboutToDie = true
+				break
+			end
+		end
+
+		if not bEnemyAboutToDie
+		then
+			for _, npcAlly in pairs( hAllyList )
+			do
+				if J.IsValidHero( npcAlly )
+					and npcAlly ~= bot
+					and not npcAlly:IsIllusion()
+					and J.IsInRange( bot, npcAlly, nCastRange )
+					and npcAlly:WasRecentlyDamagedByAnyHero( 2.5 )
+					and ( ( J.IsCore( npcAlly ) and J.GetHP( npcAlly ) < 0.35 )
+						or J.GetHP( npcAlly ) < 0.25 )
+				then
+					local tAllyNear = J.GetAlliesNearLoc( npcAlly:GetLocation(), 900 )
+					local tEnemyNear = J.GetEnemiesNearLoc( npcAlly:GetLocation(), 900 )
+					if #tEnemyNear >= 2 and #tEnemyNear > #tAllyNear
+					then
+						for _, npcEnemy in pairs( nInBonusEnemyList )
+						do
+							if J.IsValidHero( npcEnemy )
+								and J.CanCastOnNonMagicImmune( npcEnemy )
+								and J.IsInRange( npcEnemy, npcAlly, 700 )
+							then
+								hCastTarget = npcAlly
+								sCastMotive = 'R-救队友:'..J.Chat.GetNormName( npcAlly )
+								return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
 	--逃跑时防御
 	if J.IsRetreating( bot ) 
 		and bot:WasRecentlyDamagedByAnyHero( 3.0 )
