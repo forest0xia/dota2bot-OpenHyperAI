@@ -15,6 +15,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
+    ["pos_1"]= {1,3,2,2,2,6,2,3,3,3,6,1,1,1,6},
     ["pos_2"]= {1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},
     ["pos_3"]= {1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},
     ["pos_4"]= {1,3,1,2,1,6,1,2,3,3,6,3,2,2,6},
@@ -183,6 +184,129 @@ local function GetPostBlinkSkewerLocation(blinkLoc)
     end
 
     return J.VectorTowards(blinkLoc, targetLoc, nDist)
+end
+
+local function HasBlink()
+    if bot:IsRooted() then return false end
+
+    local blink = nil
+
+    for i = 0, 5
+    do
+		local item = bot:GetItemInSlot(i)
+
+		if item ~= nil
+        and (item:GetName() == "item_blink" or item:GetName() == "item_overwhelming_blink" or item:GetName() == "item_arcane_blink" or item:GetName() == "item_swift_blink")
+        then
+			blink = item
+			break
+		end
+	end
+
+    if blink ~= nil
+    and blink:IsFullyCastable()
+	then
+        Blink = blink
+        return true
+	end
+
+    return false
+end
+
+local function CanBKB(nComboMana)
+    local bkb = nil
+
+    for i = 0, 5
+    do
+		local item = bot:GetItemInSlot(i)
+
+		if item ~= nil
+        and item:GetName() == "item_black_king_bar"
+        then
+			bkb = item
+			break
+		end
+	end
+
+    if bkb ~= nil
+    and bkb:IsFullyCastable()
+    and bot:GetMana() >= (nComboMana or 0) + bkb:GetManaCost()
+	then
+        BlackKingBar = bkb
+        return true
+	end
+
+    return false
+end
+
+local function CanDoBlinkRP()
+    if J.CanCastAbility(ReversePolarity)
+    and HasBlink()
+    then
+        local nManaCost = ReversePolarity:GetManaCost()
+
+        if bot:GetMana() >= nManaCost
+        then
+            bot.shouldBlink = true
+            return true
+        end
+    end
+
+    bot.shouldBlink = false
+    return false
+end
+
+local function CanDoBlinkSkewer()
+    if J.CanCastAbility(Skewer)
+    and HasBlink()
+    then
+        local nManaCost = Skewer:GetManaCost()
+
+        if bot:GetMana() >= nManaCost
+        then
+            bot.shouldBlink = true
+            return true
+        end
+    end
+
+    bot.shouldBlink = false
+    return false
+end
+
+local function CanDoBlinkRPSkewer()
+    if J.CanCastAbility(Skewer)
+    and J.CanCastAbility(ReversePolarity)
+    and HasBlink()
+    then
+        local nManaCost = Skewer:GetManaCost() + ReversePolarity:GetManaCost()
+
+        if bot:GetMana() >= nManaCost
+        then
+            bot.shouldBlink = true
+            return true
+        end
+    end
+
+    bot.shouldBlink = false
+    return false
+end
+
+local function CanDoBlinkHornTossSkewer()
+    if J.CanCastAbility(HornToss)
+    and J.CanCastAbility(Skewer)
+    and HasBlink()
+    then
+        local nManaCost = Skewer:GetManaCost() + HornToss:GetManaCost()
+
+        if bot:GetMana() >= nManaCost
+        then
+            bot.shouldBlink = true
+            return true
+        end
+    end
+
+    bot.shouldBlink = false
+    return false
 end
 
 function X.SkillsComplement()
@@ -381,6 +505,7 @@ function X.ConsiderShockwave()
         then
             if nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 3
             and nLocationAoE.count >= 3
+            and nMana > 0.27
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
@@ -398,6 +523,7 @@ function X.ConsiderShockwave()
 
     if J.IsLaning(bot)
     and nMana > 0.39
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
@@ -468,6 +594,7 @@ function X.ConsiderEmpower()
 
     local nCastRange = J.GetProperCastRange(false, bot, Empower:GetCastRange())
 	local nAttackRange = bot:GetAttackRange()
+    local nMana = bot:GetMana() / bot:GetMaxMana()
     local botTarget = J.GetProperTarget(bot)
 
     -- 7.41: Empower can no longer target self (Magnus always has 30% bonus passively)
@@ -532,7 +659,62 @@ function X.ConsiderEmpower()
 		end
 	end
 
-    -- 7.41: Removed farming/laning self-cast (Magnus has passive 30% bonus)
+    -- 7.41: Empower cannot target self (Magnus has passive 30% bonus); proactively buff laning/farming allied cores
+    if nMana > 0.35
+    and not J.IsRetreating(bot)
+    then
+        local bestMeleeCore = nil
+        local bestMeleeDPS = 0
+        local bestRangedCore = nil
+        local bestRangedDPS = 0
+
+        for _, allyHero in pairs(nAllyHeroes)
+        do
+            if J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and J.IsCore(allyHero)
+            and not allyHero:IsIllusion()
+            and not J.IsDisabled(allyHero)
+            and not allyHero:HasModifier('modifier_magnataur_empower')
+            then
+                local bAllyActive = false
+                if allyHero:IsBot()
+                then
+                    bAllyActive = J.IsLaning(allyHero) or J.IsFarming(allyHero)
+                else
+                    bAllyActive = J.IsLaning(bot)
+                        or J.IsFarming(bot)
+                        or J.IsAttacking(allyHero)
+                        or allyHero:GetAttackTarget() ~= nil
+                end
+
+                if bAllyActive
+                then
+                    local nDPS = allyHero:GetAttackDamage() * allyHero:GetAttackSpeed()
+                    if allyHero:GetAttackRange() <= 326
+                    then
+                        if nDPS > bestMeleeDPS
+                        then
+                            bestMeleeDPS = nDPS
+                            bestMeleeCore = allyHero
+                        end
+                    else
+                        if nDPS > bestRangedDPS
+                        then
+                            bestRangedDPS = nDPS
+                            bestRangedCore = allyHero
+                        end
+                    end
+                end
+            end
+        end
+
+        local farmAlly = bestMeleeCore or bestRangedCore
+        if farmAlly ~= nil
+        then
+            return BOT_ACTION_DESIRE_HIGH, farmAlly
+        end
+    end
 
 	if J.IsDoingRoshan(bot)
     and buffAllyUnit ~= nil
@@ -594,9 +776,25 @@ function X.ConsiderSkewer()
             if J.IsEnemyBetweenMeAndLocation(bot, J.GetEscapeLoc(), nDist)
             and J.IsInRange(bot, botTarget, nRadius)
             then
-                if #nInRangeAlly >= 1
+                local skewerAlly = nil
+                if #nInRangeAlly >= 2
                 then
-                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, nInRangeAlly[#nInRangeAlly]:GetLocation(), nDist)
+                    for i = #nInRangeAlly, 1, -1
+                    do
+                        local allyHero = nInRangeAlly[i]
+                        if J.IsValidHero(allyHero)
+                        and allyHero ~= bot
+                        and not allyHero:IsIllusion()
+                        then
+                            skewerAlly = allyHero
+                            break
+                        end
+                    end
+                end
+
+                if skewerAlly ~= nil
+                then
+                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, skewerAlly:GetLocation(), nDist)
                 else
                     return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nDist)
                 end
@@ -781,23 +979,6 @@ function X.ConsiderBlinkRP()
     return BOT_ACTION_DESIRE_NONE
 end
 
-function CanDoBlinkRP()
-    if J.CanCastAbility(ReversePolarity)
-    and HasBlink()
-    then
-        local nManaCost = ReversePolarity:GetManaCost()
-
-        if bot:GetMana() >= nManaCost
-        then
-            bot.shouldBlink = true
-            return true
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
 function X.ConsiderBlinkForSkewer()
     if CanDoBlinkSkewer()
     then
@@ -824,23 +1005,6 @@ function X.ConsiderBlinkForSkewer()
     end
 
     return BOT_ACTION_DESIRE_NONE
-end
-
-function CanDoBlinkSkewer()
-    if J.CanCastAbility(Skewer)
-    and HasBlink()
-    then
-        local nManaCost = Skewer:GetManaCost()
-
-        if bot:GetMana() >= nManaCost
-        then
-            bot.shouldBlink = true
-            return true
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
 end
 
 function X.ConsiderBlinkRPSkewer()
@@ -872,24 +1036,6 @@ function X.ConsiderBlinkRPSkewer()
     return BOT_ACTION_DESIRE_NONE
 end
 
-function CanDoBlinkRPSkewer()
-    if J.CanCastAbility(Skewer)
-    and J.CanCastAbility(ReversePolarity)
-    and HasBlink()
-    then
-        local nManaCost = Skewer:GetManaCost() + ReversePolarity:GetManaCost()
-
-        if bot:GetMana() >= nManaCost
-        then
-            bot.shouldBlink = true
-            return true
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
 function X.ConsiderBlinkForHornTossSkewer()
     if CanDoBlinkHornTossSkewer()
     then
@@ -917,77 +1063,6 @@ function X.ConsiderBlinkForHornTossSkewer()
     end
 
     return BOT_ACTION_DESIRE_NONE
-end
-
-function CanDoBlinkHornTossSkewer()
-    if J.CanCastAbility(HornToss)
-    and J.CanCastAbility(Skewer)
-    and HasBlink()
-    then
-        local nManaCost = Skewer:GetManaCost() + HornToss:GetManaCost()
-
-        if bot:GetMana() >= nManaCost
-        then
-            bot.shouldBlink = true
-            return true
-        end
-    end
-
-    bot.shouldBlink = false
-    return false
-end
-
-function HasBlink()
-    if bot:IsRooted() then return false end
-
-    local blink = nil
-
-    for i = 0, 5
-    do
-		local item = bot:GetItemInSlot(i)
-
-		if item ~= nil
-        and (item:GetName() == "item_blink" or item:GetName() == "item_overwhelming_blink" or item:GetName() == "item_arcane_blink" or item:GetName() == "item_swift_blink")
-        then
-			blink = item
-			break
-		end
-	end
-
-    if blink ~= nil
-    and blink:IsFullyCastable()
-	then
-        Blink = blink
-        return true
-	end
-
-    return false
-end
-
-function CanBKB(nComboMana)
-    local bkb = nil
-
-    for i = 0, 5
-    do
-		local item = bot:GetItemInSlot(i)
-
-		if item ~= nil
-        and item:GetName() == "item_black_king_bar"
-        then
-			bkb = item
-			break
-		end
-	end
-
-    if bkb ~= nil
-    and bkb:IsFullyCastable()
-    and bot:GetMana() >= (nComboMana or 0) + bkb:GetManaCost()
-	then
-        BlackKingBar = bkb
-        return true
-	end
-
-    return false
 end
 
 return X
