@@ -10,7 +10,7 @@ local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
     {--pos1,2
-        ['t25'] = {10, 0},
+        ['t25'] = {0, 10},
         ['t20'] = {10, 0},
         ['t15'] = {10, 0},
         ['t10'] = {0, 10},
@@ -22,7 +22,7 @@ local tTalentTreeList = {
         ['t10'] = {0, 10},
     },
     {--pos4,5
-        ['t25'] = {0, 10},
+        ['t25'] = {10, 0},
         ['t20'] = {0, 10},
         ['t15'] = {0, 10},
         ['t10'] = {10, 0},
@@ -337,8 +337,6 @@ function X.ConsiderBodyguard()
             if farmAlly ~= nil then
                 return BOT_ACTION_DESIRE_HIGH, farmAlly
             end
-
-            return BOT_ACTION_DESIRE_HIGH, bot
         end
     end
 
@@ -373,12 +371,6 @@ function X.ConsiderBodyguard()
 
         if target ~= nil then
             return BOT_ACTION_DESIRE_HIGH, target
-        end
-
-        if (J.IsGoingOnSomeone(bot) or J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot))
-        and nManaAfter > 0.2
-        then
-            return BOT_ACTION_DESIRE_HIGH, bot
         end
     end
 
