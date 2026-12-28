@@ -152,10 +152,8 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_dragon_lance", "item_bottle",
-	"item_mjollnir", "item_bracer",
 	"item_black_king_bar", "item_bracer",
 	"item_greater_crit", "item_magic_wand",
-	"item_ultimate_scepter", "item_magic_wand",
 	"item_sheepstick", "item_dragon_lance",
 	"item_travel_boots", "item_power_treads",
 	"item_blink", "item_magic_wand",
@@ -187,18 +185,23 @@ local GaleForceDesire, GaleForceLocation
 local FocusFireDesire, FocusFireTarget
 
 local botTarget
+local psChannelActive = false
 local psChannelStartTime = 0
 local psChannelStartLoc = nil
+local psChannelAimLoc = nil
 local psChannelEndLoc = nil
 local psChannelTarget = nil
 local psChannelDamage = 0
 local psChannelMaxTime = 1.0
 local psChannelWidth = 125
+local psChannelRange = 3000
+local psChannelSpeed = 3000
 
 function X.SkillsComplement()
     -- Early-release controller for Powershot (W) channel:
     -- Release early if Windrunner takes lethal incoming damage, a low-HP target
     -- on the line can die immediately, or the tracked target leaves the line.
+    local isChannelingPowershot = false
     if bot:IsAlive()
     and not bot:IsStunned()
     and not bot:IsHexed()
@@ -210,6 +213,18 @@ function X.SkillsComplement()
         and not activeAb:IsNull()
         and activeAb:GetName() == 'windrunner_powershot'
         then
+            isChannelingPowershot = true
+            if not psChannelActive then
+                psChannelActive = true
+                psChannelStartTime = DotaTime()
+                psChannelStartLoc = bot:GetLocation()
+                if psChannelAimLoc ~= nil and GetUnitToLocationDistance(bot, psChannelAimLoc) > 1 then
+                    psChannelEndLoc = psChannelStartLoc + (psChannelAimLoc - psChannelStartLoc):Normalized() * psChannelRange
+                else
+                    psChannelEndLoc = psChannelAimLoc
+                end
+            end
+
             local elapsed = DotaTime() - psChannelStartTime
             local ratio = math.min(1.0, math.max(0.0, elapsed / math.max(0.1, psChannelMaxTime)))
             local curDamage = psChannelDamage * ratio
@@ -218,29 +233,43 @@ function X.SkillsComplement()
             and J.GetHP(bot) < 0.25
             and bot:WasRecentlyDamagedByAnyHero(1.0)
             then
+                psChannelActive = false
                 psChannelTarget = nil
-                bot:Action_MoveToLocation(bot:GetLocation())
+                bot:Action_ClearActions(true)
                 return
             end
 
             if elapsed >= 0.20 then
                 if J.IsValid(psChannelTarget) and psChannelTarget:IsAlive() then
-                    if J.CanKillTarget(psChannelTarget, curDamage, DAMAGE_TYPE_MAGICAL) then
+                    local tCur = nil
+                    if psChannelStartLoc ~= nil and psChannelEndLoc ~= nil then
+                        tCur = PointToLineDistance(psChannelStartLoc, psChannelEndLoc, psChannelTarget:GetLocation())
+                    end
+                    local curHitNow = (psChannelStartLoc == nil or psChannelEndLoc == nil)
+                        or (tCur ~= nil and tCur.within and tCur.distance <= psChannelWidth)
+
+                    if curHitNow and J.CanKillTarget(psChannelTarget, curDamage, DAMAGE_TYPE_MAGICAL) then
                         local attackTarget = psChannelTarget
+                        psChannelActive = false
                         psChannelTarget = nil
                         if J.IsInRange(bot, attackTarget, bot:GetAttackRange() + 150) then
                             bot:Action_AttackUnit(attackTarget, true)
                         else
-                            bot:Action_MoveToLocation(bot:GetLocation())
+                            bot:Action_ClearActions(true)
                         end
                         return
                     end
 
-                    if psChannelStartLoc ~= nil and psChannelEndLoc ~= nil then
-                        local tResult = PointToLineDistance(psChannelStartLoc, psChannelEndLoc, psChannelTarget:GetLocation())
-                        if tResult == nil or not tResult.within or tResult.distance > psChannelWidth + 80 then
+                    if elapsed >= 0.45 and psChannelStartLoc ~= nil and psChannelEndLoc ~= nil then
+                        local curOnLine = (tCur ~= nil and tCur.within and tCur.distance <= psChannelWidth + 100)
+                        local remEta = math.max(0.0, psChannelMaxTime - elapsed)
+                            + (GetUnitToUnitDistance(bot, psChannelTarget) / math.max(1, psChannelSpeed))
+                        local tPred = PointToLineDistance(psChannelStartLoc, psChannelEndLoc, J.GetCorrectLoc(psChannelTarget, remEta))
+                        local predOnLine = (tPred ~= nil and tPred.within and tPred.distance <= psChannelWidth + 140)
+                        if not curOnLine and not predOnLine then
+                            psChannelActive = false
                             psChannelTarget = nil
-                            bot:Action_MoveToLocation(bot:GetLocation())
+                            bot:Action_ClearActions(true)
                             return
                         end
                     end
@@ -261,7 +290,8 @@ function X.SkillsComplement()
                             and tResult.distance <= psChannelWidth
                             and J.CanKillTarget(enemyHero, curDamage, DAMAGE_TYPE_MAGICAL)
                             then
-                                bot:Action_MoveToLocation(bot:GetLocation())
+                                psChannelActive = false
+                                bot:Action_ClearActions(true)
                                 return
                             end
                         end
@@ -269,6 +299,9 @@ function X.SkillsComplement()
                 end
             end
         end
+    end
+    if not isChannelingPowershot then
+        psChannelActive = false
     end
 
     if J.CanNotUseAbility(bot) then return end
@@ -299,8 +332,11 @@ function X.SkillsComplement()
     PowershotDesire, PowershotLocation, PowershotTarget = X.ConsiderPowershot()
     if PowershotDesire > 0
     then
+        psChannelActive = false
         psChannelStartTime = DotaTime()
         psChannelStartLoc = bot:GetLocation()
+        psChannelAimLoc = PowershotLocation
+        psChannelEndLoc = nil
         psChannelTarget = PowershotTarget
         psChannelDamage = Powershot:GetSpecialValueInt('powershot_damage')
         psChannelMaxTime = Powershot:GetChannelTime()
@@ -311,11 +347,13 @@ function X.SkillsComplement()
         if not psChannelWidth or psChannelWidth <= 0 then
             psChannelWidth = 125
         end
-        local nPsRange = Powershot:GetCastRange()
-        if PowershotLocation ~= nil and GetUnitToLocationDistance(bot, PowershotLocation) > 1 then
-            psChannelEndLoc = psChannelStartLoc + (PowershotLocation - psChannelStartLoc):Normalized() * nPsRange
-        else
-            psChannelEndLoc = PowershotLocation
+        psChannelRange = Powershot:GetCastRange()
+        if not psChannelRange or psChannelRange <= 0 then
+            psChannelRange = 3000
+        end
+        psChannelSpeed = Powershot:GetSpecialValueInt('arrow_speed')
+        if not psChannelSpeed or psChannelSpeed <= 0 then
+            psChannelSpeed = 3000
         end
 
         J.SetQueuePtToINT(bot, false)
