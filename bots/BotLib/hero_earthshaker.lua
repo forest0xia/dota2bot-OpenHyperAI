@@ -7,20 +7,33 @@ local sTalentList   = J.Skill.GetTalentList( bot )
 local sAbilityList  = J.Skill.GetAbilityList( bot )
 local sRole   = J.Item.GetRoleItemsBuyList( bot )
 
-local tTalentTreeList = {--pos4,5
-                        ['t25'] = {0, 10},
-                        ['t20'] = {0, 10},
-                        ['t15'] = {10, 0},
-                        ['t10'] = {10, 0},
+local tTalentTreeList = {
+    [1] = {--pos1,2,3
+        ['t25'] = {0, 10},
+        ['t20'] = {0, 10},
+        ['t15'] = {10, 0},
+        ['t10'] = {10, 0},
+    },
+    [2] = {--pos4,5
+        ['t25'] = {0, 10},
+        ['t20'] = {0, 10},
+        ['t15'] = {10, 0},
+        ['t10'] = {10, 0},
+    },
 }
 
 local tAllAbilityBuildList = {
-						{1,2,3,3,3,6,3,1,1,1,6,2,2,2,6},--pos4,5
+    {1,2,3,2,2,6,2,3,3,3,6,1,1,1,6},--pos1,2,3
+    {1,2,3,3,3,6,3,1,1,1,6,2,2,2,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
-
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
+local nAbilityBuildList = tAllAbilityBuildList[2]
+local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2])
+if sRole == 'pos_1' or sRole == 'pos_2' or sRole == 'pos_3'
+then
+    nAbilityBuildList = tAllAbilityBuildList[1]
+    nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
+end
 
 local sRoleItemsBuyList = {}
 
@@ -300,7 +313,7 @@ function X.ConsiderFissure()
             and J.CanCastOnNonMagicImmune(enemyHero)
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
-            and not enemyHero:HasModifier('modifier_faceless_void_chronosphere')
+            and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             then
                 local currDmg = enemyHero:GetEstimatedDamageToTarget(false, bot, 5, DAMAGE_TYPE_ALL)
@@ -331,7 +344,7 @@ function X.ConsiderFissure()
         and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
         and not J.IsDisabled(botTarget)
-        and not botTarget:HasModifier('modifier_faceless_void_chronosphere')
+        and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
             local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
@@ -426,6 +439,28 @@ function X.ConsiderFissure()
 		end
 	end
 
+    if J.IsLaning(bot)
+    and J.IsInLaningPhase()
+    and J.GetManaAfter(Fissure:GetManaCost()) > 0.45
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
+        for _, creep in pairs(nEnemyLaneCreeps or {})
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
+            and J.CanCastOnNonMagicImmune(creep)
+            and (J.IsKeyWordUnit('ranged', creep)
+                or J.IsKeyWordUnit('siege', creep)
+                or J.IsKeyWordUnit('flagbearer', creep))
+            and J.WillKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL, nCastPoint)
+            then
+                return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+            end
+        end
+    end
+
     return BOT_ACTION_DESIRE_NONE, 0
 end
 
@@ -507,7 +542,7 @@ function X.ConsiderEnchantTotem()
                 then
                     if J.IsInRange(bot, botTarget, nCastRange)
                     and not J.IsInRange(bot, botTarget, nRadius)
-                    and not botTarget:HasModifier('modifier_faceless_void_chronosphere')
+                    and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
                     then
                         return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nLeapDuration), true
                     else
@@ -606,6 +641,91 @@ function X.ConsiderEnchantTotem()
         end
     end
 
+    if J.IsFarming(bot)
+    and not bot:HasModifier('modifier_earthshaker_enchant_totem')
+    and J.GetManaAfter(nManaCost) > 0.30
+    then
+        local nFarmRadius = nRadius > 0 and nRadius or (bot:GetAttackRange() + 150)
+
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nFarmRadius)
+        local nValidNeutralCount = 0
+        local bHasLargeOrAncient = false
+        for _, creep in pairs(nNeutralCreeps or {})
+        do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            then
+                nValidNeutralCount = nValidNeutralCount + 1
+                if creep:IsAncientCreep() or creep:GetHealth() > 250
+                then
+                    bHasLargeOrAncient = true
+                end
+            end
+        end
+
+        if nValidNeutralCount >= 2 or (nValidNeutralCount >= 1 and bHasLargeOrAncient)
+        then
+            return BOT_ACTION_DESIRE_HIGH, 0, false
+        end
+
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(nFarmRadius, true)
+        if nLaneCreeps ~= nil and #nLaneCreeps >= 3
+        and J.CanBeAttacked(nLaneCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH, 0, false
+        end
+
+        if bot:HasScepter()
+        and not bot:IsRooted()
+        and nCastRange > nFarmRadius
+        then
+            local nLeapSearchRange = math.min(nCastRange, 1600)
+            local nFarNeutrals = bot:GetNearbyNeutralCreeps(nLeapSearchRange)
+            local tValidFarNeutrals = {}
+            local hLargeFarNeutral = nil
+            for _, creep in pairs(nFarNeutrals or {})
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                then
+                    table.insert(tValidFarNeutrals, creep)
+                    if hLargeFarNeutral == nil and (creep:IsAncientCreep() or creep:GetHealth() > 250)
+                    then
+                        hLargeFarNeutral = creep
+                    end
+                end
+            end
+
+            if #tValidFarNeutrals >= 2 or (#tValidFarNeutrals >= 1 and hLargeFarNeutral ~= nil)
+            then
+                local vTargetLoc = #tValidFarNeutrals >= 2 and J.GetCenterOfUnits(tValidFarNeutrals) or hLargeFarNeutral:GetLocation()
+                if vTargetLoc ~= nil
+                then
+                    local nDist = GetUnitToLocationDistance(bot, vTargetLoc)
+                    if nDist > nFarmRadius and nDist <= nCastRange
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, vTargetLoc, true
+                    end
+                end
+            end
+
+            local nFarLaneCreeps = bot:GetNearbyLaneCreeps(nLeapSearchRange, true)
+            if nFarLaneCreeps ~= nil and #nFarLaneCreeps >= 3
+            and J.CanBeAttacked(nFarLaneCreeps[1])
+            then
+                local vTargetLoc = J.GetCenterOfUnits(nFarLaneCreeps)
+                if vTargetLoc ~= nil
+                then
+                    local nDist = GetUnitToLocationDistance(bot, vTargetLoc)
+                    if nDist > nFarmRadius and nDist <= nCastRange
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, vTargetLoc, true
+                    end
+                end
+            end
+        end
+    end
+
     if J.IsLaning(bot)
     and J.IsInLaningPhase()
     then
@@ -618,6 +738,35 @@ function X.ConsiderEnchantTotem()
         and not nInRangeEnemy[1]:HasModifier('modifier_abaddon_borrowed_time')
         then
             return BOT_ACTION_DESIRE_HIGH, 0, false
+        end
+
+        if not bot:HasModifier('modifier_earthshaker_enchant_totem')
+        and J.GetManaAfter(nManaCost) > 0.35
+        and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+        then
+            local nTotemPct = EnchantTotem:GetSpecialValueInt('totem_damage_percentage')
+            if nTotemPct == nil or nTotemPct <= 0
+            then
+                nTotemPct = EnchantTotem:GetLevel() * 100
+            end
+            local nTotemDamage = bot:GetAttackDamage() * (1 + nTotemPct / 100)
+            local nAttackPoint = (bot.GetAttackPoint and bot:GetAttackPoint()) or 0.467
+            local nDelay = EnchantTotem:GetCastPoint() + nAttackPoint
+
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(bot:GetAttackRange() + 150, true)
+            for _, creep in pairs(nEnemyLaneCreeps or {})
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and (J.IsKeyWordUnit('ranged', creep)
+                    or J.IsKeyWordUnit('siege', creep)
+                    or J.IsKeyWordUnit('flagbearer', creep))
+                and J.WillKillTarget(creep, nTotemDamage, DAMAGE_TYPE_PHYSICAL, nDelay)
+                then
+                    return BOT_ACTION_DESIRE_HIGH, 0, false
+                end
+            end
         end
     end
 
