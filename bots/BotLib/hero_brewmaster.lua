@@ -15,10 +15,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,3,3,3,6,3,2,2,2,6,1,1,1,6},--pos3
+						{1,2,3,3,3,6,3,2,2,2,6,1,1,1,6},--core (pos1/2/3)
+						{1,2,2,3,2,6,2,1,1,1,6,3,3,3,6},--support (pos4/5: early Cinder Brew & Thunder Clap control)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -54,9 +55,10 @@ sRoleItemsBuyList['pos_2'] = {
     "item_travel_boots",
     "item_black_king_bar",--
     "item_shivas_guard",--
+    "item_ultimate_scepter_2",
+    "item_refresher",--
     "item_moon_shard",
     "item_travel_boots_2",--
-    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -81,12 +83,11 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_4'] = {
 	'item_priest_outfit',
-	"item_hand_of_midas",
 	"item_mekansm",
 	"item_glimmer_cape",--
+	"item_force_staff",--
 	"item_guardian_greaves",--
     "item_aghanims_shard",
-	"item_assault",--
 	"item_heavens_halberd",--
     "item_shivas_guard",--
     "item_ultimate_scepter_2",
@@ -96,13 +97,13 @@ sRoleItemsBuyList['pos_4'] = {
 
 sRoleItemsBuyList['pos_5'] = {
 	'item_priest_outfit',
-	"item_hand_of_midas",
+	"item_pavise",
 	"item_mekansm",
 	"item_glimmer_cape",--
 	"item_guardian_greaves",--
+	"item_solar_crest",--
 	"item_pipe",--
     "item_aghanims_shard",
-	"item_assault",--
     "item_shivas_guard",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -348,37 +349,41 @@ function X.ConsiderThunderClap()
 
     if J.IsLaning(bot)
 	then
-        local canKill = 0
-        local creepList = {}
-
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-            and J.CanBeAttacked(creep)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
-			and creep:GetHealth() <= nDamage
-			then
-				if J.IsValidHero(nEnemyHeroes[1])
-                and GetUnitToUnitDistance(nEnemyHeroes[1], creep) < 500
-                and J.GetMP(bot) > 0.35
-				then
-					return BOT_ACTION_DESIRE_HIGH
-				end
-			end
-
-            if J.IsValid(creep)
-            and creep:GetHealth() <= nDamage
-            then
-                canKill = canKill + 1
-                table.insert(creepList, creep)
-            end
-		end
-
-        if canKill >= 2
-        and J.GetMP(bot) > 0.33
-        and nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
+        local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
+        if not bSupYieldLane
         then
-            return BOT_ACTION_DESIRE_HIGH
+            local canKill = 0
+            local creepList = {}
+
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+                and creep:GetHealth() <= nDamage
+                then
+                    if J.IsValidHero(nEnemyHeroes[1])
+                    and GetUnitToUnitDistance(nEnemyHeroes[1], creep) < 500
+                    and J.GetMP(bot) > 0.35
+                    then
+                        return BOT_ACTION_DESIRE_HIGH
+                    end
+                end
+
+                if J.IsValid(creep)
+                and creep:GetHealth() <= nDamage
+                then
+                    canKill = canKill + 1
+                    table.insert(creepList, creep)
+                end
+            end
+
+            if canKill >= 2
+            and J.GetMP(bot) > 0.33
+            and nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
         end
 
         if J.IsInLaningPhase()
