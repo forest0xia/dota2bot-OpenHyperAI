@@ -107,6 +107,9 @@ X['sSellList'] = {
 
 	"item_hurricane_pike",
 	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_urn_of_shadows",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -312,16 +315,90 @@ function X.ConsiderAcornShot()
 		end
 	end
 
+	local bCore = J.IsCore(bot)
+	local nMP = J.GetMP(bot)
+
+	if J.IsLaning(bot) then
+		-- Core laning harass
+		if bCore and nMP > 0.50 then
+			for _, enemyHero in pairs(nEnemyHeroes) do
+				if J.IsValidHero(enemyHero)
+				and J.CanBeAttacked(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				then
+					local nDelay = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+					return BOT_ACTION_DESIRE_MODERATE, enemyHero:GetExtrapolatedLocation(nDelay)
+				end
+			end
+		end
+
+		-- Laning CS: Pos 4/5 supports yield when allied core is within 1200
+		if (bCore and nMP > 0.30) or (not bCore and nMP > 0.45 and not J.IsThereNonSelfCoreNearby(1200)) then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			local killable = {}
+			for _, creep in pairs(nEnemyLaneCreeps or {}) do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL)
+				then
+					if J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep) then
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+					end
+					table.insert(killable, creep)
+				end
+			end
+			if #killable >= 2 then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(killable)
+			end
+		end
+	end
+
+	-- Farming (lane wave + neutral camps; trust Desire layer for pos 1-5)
+	if J.IsFarming(bot) and nMP > 0.30 then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 then
+			local validCount = 0
+			local hasBig = false
+			for _, creep in pairs(nNeutralCreeps) do
+				if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
+					validCount = validCount + 1
+					if creep:IsAncientCreep() or creep:GetHealth() >= 500 then
+						hasBig = true
+					end
+				end
+			end
+			if validCount >= 2 or (validCount >= 1 and hasBig) then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+			end
+		end
+
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
+		and J.IsValid(nEnemyLaneCreeps[1])
+		and J.CanBeAttacked(nEnemyLaneCreeps[1])
+		and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+		then
+			local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
+			if nLocationAoE.count >= 2 then
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+			end
+			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+		end
+	end
+
 	if (J.IsPushing(bot) or J.IsDefending(bot))
-    and (J.HasItem(bot, 'item_maelstrom') or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_gungir'))
-    and nAbilityLevel >= 3
-    and not J.IsThereNonSelfCoreNearby(600)
+    and (bCore or not J.IsThereNonSelfCoreNearby(1200))
+    and nMP > 0.35
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
+        local bHasLightning = J.HasItem(bot, 'item_maelstrom') or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_gungir')
+        local minCreeps = (bCore or bHasLightning) and 3 or 4
 
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
-        and nLocationAoE.count >= 4
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= minCreeps
+        and nLocationAoE.count >= minCreeps
+        and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
@@ -464,6 +541,76 @@ function X.ConsiderBushwhack()
             then
                 return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetLocation()
             end
+		end
+	end
+
+	-- Waveclear & neutral-camp AoE clear near trees (combos with Acorn Shot's planted tree!)
+	local nMP = J.GetMP(bot)
+	local bCore = J.IsCore(bot)
+	if J.IsFarming(bot) and nMP > 0.38 then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 then
+			for _, creep in pairs(nNeutralCreeps) do
+				if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
+					local nTrees = creep:GetNearbyTrees(nRadius - 25)
+					if nTrees ~= nil and #nTrees > 0 then
+						local nearby = 0
+						for _, other in pairs(nNeutralCreeps) do
+							if J.IsValid(other) and GetUnitToUnitDistance(creep, other) <= nRadius then
+								nearby = nearby + 1
+							end
+						end
+						if nearby >= 2 or creep:IsAncientCreep() then
+							return BOT_ACTION_DESIRE_MODERATE, creep:GetLocation()
+						end
+					end
+				end
+			end
+		end
+
+		local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+		if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
+			for _, creep in pairs(nLaneCreeps) do
+				if J.IsValid(creep) and J.CanBeAttacked(creep) and not creep:HasModifier('modifier_fountain_glyph') then
+					local nTrees = creep:GetNearbyTrees(nRadius - 25)
+					if nTrees ~= nil and #nTrees > 0 then
+						local nearby = 0
+						for _, other in pairs(nLaneCreeps) do
+							if J.IsValid(other) and GetUnitToUnitDistance(creep, other) <= nRadius then
+								nearby = nearby + 1
+							end
+						end
+						if nearby >= 3 then
+							return BOT_ACTION_DESIRE_MODERATE, creep:GetLocation()
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if (J.IsPushing(bot) or J.IsDefending(bot))
+	and (bCore or not J.IsThereNonSelfCoreNearby(1200))
+	and nMP > 0.45
+	then
+		local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+		if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
+			for _, creep in pairs(nLaneCreeps) do
+				if J.IsValid(creep) and J.CanBeAttacked(creep) and not creep:HasModifier('modifier_fountain_glyph') then
+					local nTrees = creep:GetNearbyTrees(nRadius - 25)
+					if nTrees ~= nil and #nTrees > 0 then
+						local nearby = 0
+						for _, other in pairs(nLaneCreeps) do
+							if J.IsValid(other) and GetUnitToUnitDistance(creep, other) <= nRadius then
+								nearby = nearby + 1
+							end
+						end
+						if nearby >= 3 then
+							return BOT_ACTION_DESIRE_MODERATE, creep:GetLocation()
+						end
+					end
+				end
+			end
 		end
 	end
 

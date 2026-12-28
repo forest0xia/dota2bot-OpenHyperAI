@@ -405,8 +405,35 @@ function X.ConsiderCatchLick()
 
 	local nEnemyCreeps = bot:GetNearbyCreeps(Min(nCastRange + 300, 1600), true)
 
+    -- Farming (neutral camps + lane waves; trust Desire layer for pos 1-5)
+    if J.IsFarming(bot) and fManaAfter > fManaThreshold1 then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(Min(nCastRange + 300, 1600))
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 then
+            local hTarget = nil
+            local hTargetScore = 0
+            for _, creep in pairs(nNeutralCreeps) do
+                if  J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not J.IsRoshan(creep)
+                and not J.IsTormentor(creep)
+                and creep:GetHealth() > 0
+                then
+                    local creepScore = creep:GetActualIncomingDamage(nDamage, DAMAGE_TYPE_MAGICAL) / creep:GetHealth()
+                    if creepScore > hTargetScore then
+                        hTarget = creep
+                        hTargetScore = creepScore
+                    end
+                end
+            end
+
+            if hTarget then
+                return BOT_ACTION_DESIRE_HIGH, hTarget
+            end
+        end
+    end
+
     if J.IsPushing(bot) or J.IsDefending(bot) or J.IsFarming(bot) then
-        if #nAllyHeroes <= 2 and #nEnemyHeroes == 0 and bAttacking and fManaAfter > fManaThreshold1 + 0.1 then
+        if (J.IsFarming(bot) or #nAllyHeroes <= 2) and #nEnemyHeroes == 0 and bAttacking and fManaAfter > fManaThreshold1 + 0.1 then
             local hTarget = nil
             local hTargetScore = 0
             for _, creep in pairs(nEnemyCreeps) do
@@ -432,17 +459,18 @@ function X.ConsiderCatchLick()
     end
 
 	if J.IsLaning(bot) and J.IsInLaningPhase() and fManaAfter > fManaThreshold1 then
+		local bCore = J.IsCore(bot)
 		for _, creep in pairs(nEnemyCreeps) do
 			if  J.IsValid(creep)
             and J.CanBeAttacked(creep)
             and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
-			and (J.IsCore(bot) or not J.IsThereCoreNearby(800))
+			and (bCore or not J.IsThereNonSelfCoreNearby(1200))
 			and not J.IsOtherAllysTarget(creep)
 			then
                 local sCreepName = creep:GetUnitName()
-                if string.find(sCreepName, 'ranged') then
+                if string.find(sCreepName, 'ranged') or string.find(sCreepName, 'siege') or string.find(sCreepName, 'flagbearer') then
                     local nLocationAoE = bot:FindAoELocation(true, true, creep:GetLocation(), 0, 600, 0, 0)
-                    if nLocationAoE.count > 0 or J.IsUnitTargetedByTower(creep, false) then
+                    if bCore or nLocationAoE.count > 0 or J.IsUnitTargetedByTower(creep, false) then
                         return BOT_ACTION_DESIRE_HIGH, creep
                     end
                 end
@@ -532,16 +560,52 @@ function X.ConsiderFrogstomp()
         end
     end
 
-    if J.IsFarming(bot) and bAttacking and fManaAfter > fManaThreshold1 then
-        for _, creep in pairs(nEnemyCreeps) do
-            if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRunning(creep) then
-                local nLocationAoE = bot:FindAoELocation(true, false, creep:GetLocation(), 0, nRadius, 0, 0)
-                if (nLocationAoE.count >= 3)
-                or (nLocationAoE.count >= 2 and creep:IsAncientCreep())
-                or (nLocationAoE.count >= 1 and creep:GetHealth() >= 550)
-                then
-                    return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+    if J.IsFarming(bot) and fManaAfter > fManaThreshold1 then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(Min(nCastRange + 300, 1600))
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 then
+            local validCount = 0
+            local hasBig = false
+            for _, creep in pairs(nNeutralCreeps) do
+                if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
+                    validCount = validCount + 1
+                    if creep:IsAncientCreep() or creep:GetHealth() >= 500 then
+                        hasBig = true
+                    end
                 end
+            end
+            if validCount >= 2 or (validCount >= 1 and hasBig) then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+            end
+        end
+
+        if bAttacking then
+            for _, creep in pairs(nEnemyCreeps) do
+                if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRunning(creep) then
+                    local nLocationAoE = bot:FindAoELocation(true, false, creep:GetLocation(), 0, nRadius, 0, 0)
+                    if (nLocationAoE.count >= 3)
+                    or (nLocationAoE.count >= 2 and creep:IsAncientCreep())
+                    or (nLocationAoE.count >= 1 and creep:GetHealth() >= 550)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+                    end
+                end
+            end
+        end
+    end
+
+    if J.IsLaning(bot) and J.IsInLaningPhase()
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    and fManaAfter > fManaThreshold1 + 0.1
+    then
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        if nLaneCreeps ~= nil and #nLaneCreeps >= 3
+        and J.IsValid(nLaneCreeps[1])
+        and J.CanBeAttacked(nLaneCreeps[1])
+        and not nLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+        then
+            local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
+            if nLocationAoE.count >= 3 then
+                return BOT_ACTION_DESIRE_MODERATE, nLocationAoE.targetloc
             end
         end
     end

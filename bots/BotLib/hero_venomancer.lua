@@ -14,7 +14,9 @@ local tTalentTreeList = {--pos4,5
                         ['t10'] = {10, 0},
 }
 
-local tAllAbilityBuildList = {
+local tAllAbilityBuildList = ( sRole == 'pos_1' or sRole == 'pos_2' or sRole == 'pos_3' ) and {
+						{1,2,3,3,3,6,3,2,2,2,6,1,1,1,6},--pos1,2,3 Core: max Plague Ward first for lane/jungle flash-farm!
+} or {
 						{1,2,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos4,5
 }
 
@@ -346,15 +348,49 @@ function X.ConsiderVenomousGale()
         end
 	end
 
+    local bCore = J.IsCore(bot)
+    local nMP = J.GetMP(bot)
+
+    -- Farming (neutral camps + lane waves; trust Desire layer for pos 1-5)
+    if J.IsFarming(bot) and nMP > 0.40
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 then
+            local validCount = 0
+            local hasBig = false
+            for _, creep in pairs(nNeutralCreeps) do
+                if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
+                    validCount = validCount + 1
+                    if creep:IsAncientCreep() or creep:GetHealth() >= 550 then
+                        hasBig = true
+                    end
+                end
+            end
+            if validCount >= 2 or (validCount >= 1 and hasBig) then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+            end
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and J.IsValid(nEnemyLaneCreeps[1])
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+        end
+    end
+
     if (J.IsPushing(bot) or J.IsDefending(bot))
-    and not J.IsThereCoreNearby(1000)
+    and (bCore or not J.IsThereNonSelfCoreNearby(1200))
 	then
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
         and nLocationAoE.count >= 3
-        and J.GetMP(bot) > 0.5
+        and nMP > 0.45
+        and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
         then
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
         end
@@ -367,6 +403,7 @@ function X.ConsiderVenomousGale()
 	end
 
     if J.IsLaning(bot)
+    and (bCore or not J.IsThereNonSelfCoreNearby(1200))
 	then
         local canKill = 0
         local creepList = {}
@@ -376,6 +413,8 @@ function X.ConsiderVenomousGale()
 		for _, creep in pairs(nEnemyLaneCreeps)
 		do
             if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
             and creep:GetHealth() <= nInitDamage
             then
                 canKill = canKill + 1
@@ -384,10 +423,9 @@ function X.ConsiderVenomousGale()
 		end
 
         if canKill >= 2
-        and J.GetMP(bot) > 0.41
-        and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        and nMP > 0.41
+        and (bCore or (nInRangeEnemy ~= nil and #nInRangeEnemy >= 1))
         and J.CanBeAttacked(creepList[1])
-        and not J.IsThereCoreNearby(1200)
         then
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(creepList)
         end
@@ -532,7 +570,10 @@ function X.ConsiderSnakebite()
         end
     end
 
-    if J.IsLaning(bot) and J.GetMP(bot) > 0.5
+    local bCore = J.IsCore(bot)
+    local nMP = J.GetMP(bot)
+    if J.IsLaning(bot)
+    and ((bCore and nMP > 0.40) or (not bCore and nMP > 0.50 and not J.IsThereNonSelfCoreNearby(1200)))
     then
         local hBestTarget = nil
         local nBestScore = -1
@@ -542,7 +583,7 @@ function X.ConsiderSnakebite()
             and J.CanCastOnNonMagicImmune(enemyHero)
             and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsSuspiciousIllusion(enemyHero)
-            and J.IsAttacking(enemyHero)
+            and (bCore or J.IsAttacking(enemyHero))
             then
                 local nScore = enemyHero:GetAttackSpeed()
                 if nScore > nBestScore
@@ -613,13 +654,80 @@ function X.ConsiderPlagueWard()
         end
 	end
 
+    local bCore = J.IsCore(bot)
+    local nMP = J.GetMP(bot)
+    local nWardLevel = PlagueWard:GetLevel()
+
+    -- Farming (neutral camps + lane waves; trust Desire layer for pos 1-5 — Plague Wards make Veno a top-tier flash farmer!)
+    if J.IsFarming(bot) and nMP > 0.25 then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange) or {}
+        for _, creep in pairs(nNeutralCreeps) do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not J.IsRoshan(creep)
+            then
+                -- Place ward slightly toward bot from camp center so it attacks immediately without blocking spawns
+                local vCenter = J.GetCenterOfUnits(nNeutralCreeps)
+                local vSpot = J.VectorTowards(vCenter, bot:GetLocation(), 180)
+                return BOT_ACTION_DESIRE_HIGH, vSpot
+            end
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true) or {}
+        if #nEnemyLaneCreeps >= 1
+        and J.IsValid(nEnemyLaneCreeps[1])
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+        then
+            local vSpot = J.VectorTowards(nEnemyLaneCreeps[1]:GetLocation(), bot:GetLocation(), 200)
+            return BOT_ACTION_DESIRE_HIGH, vSpot
+        end
+    end
+
+    -- Laning ward placement (Core or solo support; Lv>=2 + mana reserve + safe from enemy tower/heroes to avoid feeding ward gold!)
+    if J.IsLaning(bot)
+    and nWardLevel >= 2
+    and nMP > 0.35
+    and (bCore or not J.IsThereNonSelfCoreNearby(1200))
+    then
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true) or {}
+        if #nEnemyLaneCreeps >= 2
+        and J.IsValid(nEnemyLaneCreeps[1])
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        and not nEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
+        then
+            local vSpot = J.VectorTowards(nEnemyLaneCreeps[1]:GetLocation(), bot:GetLocation(), 260)
+            local bUnsafe = false
+            local nEnemyTowers = bot:GetNearbyTowers(1600, true) or {}
+            for _, tower in pairs(nEnemyTowers) do
+                if J.IsValidBuilding(tower) and GetUnitToLocationDistance(tower, vSpot) <= 780 then
+                    bUnsafe = true
+                    break
+                end
+            end
+            if not bUnsafe then
+                for _, enemyHero in pairs(nEnemyHeroes) do
+                    if J.IsValidHero(enemyHero) and not J.IsSuspiciousIllusion(enemyHero)
+                    and GetUnitToLocationDistance(enemyHero, vSpot) <= 550
+                    then
+                        bUnsafe = true
+                        break
+                    end
+                end
+            end
+            if not bUnsafe then
+                return BOT_ACTION_DESIRE_MODERATE, vSpot
+            end
+        end
+    end
+
     if J.IsPushing(bot) or J.IsDefending(bot) then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(600, true) or {}
         if #nEnemyLaneCreeps >= 1
         and J.IsValid(nEnemyLaneCreeps[1])
         and J.CanBeAttacked(nEnemyLaneCreeps[1])
         and not J.IsRunning(nEnemyLaneCreeps[1])
-        and J.GetMP(bot) > 0.5
+        and ((bCore and nMP > 0.30) or nMP > 0.50)
         then
             return BOT_ACTION_DESIRE_HIGH, nEnemyLaneCreeps[1]:GetLocation()
         end

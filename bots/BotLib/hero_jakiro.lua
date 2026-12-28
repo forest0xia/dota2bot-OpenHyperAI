@@ -50,18 +50,22 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_mage_outfit",
-	"item_ancient_janggo",
-	"item_glimmer_cape",
+	"item_tango",
+	"item_double_branches",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_power_treads_int",
+	"item_maelstrom",
 	"item_aghanims_shard", -- Early 15m Shard: 0-mana independent Liquid Fire + Liquid Ice!
-	"item_boots_of_bearing",
 	"item_mjollnir",
-	"item_cyclone",
+	"item_dragon_lance",
+	"item_hurricane_pike",
 	"item_shivas_guard",
+	"item_black_king_bar",
 	"item_sheepstick",
-	"item_wind_waker",
-	"item_moon_shard",
+	"item_travel_boots_2",
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_4'] = {
@@ -445,13 +449,53 @@ function X.ConsiderQ()
 	end
 
 	local tEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+	local bCore = J.IsCore(bot)
+
+	if J.IsLaning(bot) then
+		-- Core laning harass
+		if bCore and J.GetManaAfter(manaCost) >= 0.45 then
+			for _, enemy in pairs(nEnemyHeroes) do
+				if J.IsValidHero(enemy)
+				and J.IsInRange(bot, enemy, nCastRange)
+				and J.CanCastOnNonMagicImmune(enemy)
+				and not J.IsSuspiciousIllusion(enemy)
+				then
+					return BOT_ACTION_DESIRE_MODERATE, J.GetCorrectLoc(enemy, nCastPoint)
+				end
+			end
+		end
+
+		-- Laning CS: Pos 4/5 supports yield when allied core is within 1200
+		if (bCore and J.GetManaAfter(manaCost) >= 0.35)
+		or (not bCore and J.GetManaAfter(manaCost) >= 0.45 and not J.IsThereNonSelfCoreNearby(1200))
+		then
+			local killable = {}
+			local nBurstDamage = nDamage * 2.5
+			for _, creep in pairs(tEnemyLaneCreeps or {}) do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and J.WillKillTarget(creep, nBurstDamage, DAMAGE_TYPE_MAGICAL, 1.5)
+				then
+					if J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep) then
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+					end
+					table.insert(killable, creep)
+				end
+			end
+			if #killable >= 2 then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(killable)
+			end
+		end
+	end
 
 	if J.IsPushing(bot)
-	and J.GetManaAfter(manaCost) >= 0.5
-	and not J.IsThereCoreNearby(1400)
+	and J.GetManaAfter(manaCost) >= 0.40
+	and (bCore or not J.IsThereNonSelfCoreNearby(1200))
 	then
-		if #tEnemyLaneCreeps > 3
+		if #tEnemyLaneCreeps >= 3
 		and J.CanBeAttacked(tEnemyLaneCreeps[1])
+		and not tEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
 		then
 			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(tEnemyLaneCreeps)
 		end
@@ -460,19 +504,39 @@ function X.ConsiderQ()
 	if J.IsDefending(bot)
 	and J.GetManaAfter(manaCost) >= 0.35
 	then
-		if #tEnemyLaneCreeps > 3
+		if #tEnemyLaneCreeps >= 3
 		and J.CanBeAttacked(tEnemyLaneCreeps[1])
+		and not tEnemyLaneCreeps[1]:HasModifier('modifier_fountain_glyph')
 		then
 			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(tEnemyLaneCreeps)
 		end
 	end
 
+	-- Farming (neutral camps + lane waves; trust Desire layer for pos 1-5)
 	if J.IsFarming(bot)
-	and J.GetManaAfter(manaCost) >= 0.4
+	and J.GetManaAfter(manaCost) >= 0.30
 	then
+		local tNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+		if tNeutralCreeps ~= nil and #tNeutralCreeps >= 1 then
+			local validCount = 0
+			local hasBig = false
+			for _, creep in pairs(tNeutralCreeps) do
+				if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
+					validCount = validCount + 1
+					if creep:IsAncientCreep() or creep:GetHealth() >= 500 then
+						hasBig = true
+					end
+				end
+			end
+			if validCount >= 2 or (validCount >= 1 and hasBig) then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(tNeutralCreeps)
+			end
+		end
+
 		local tCreeps = bot:GetNearbyCreeps(nCastRange, true)
-		if #tCreeps > 2
+		if #tCreeps >= 2
 		and J.CanBeAttacked(tCreeps[1])
+		and not tCreeps[1]:HasModifier('modifier_fountain_glyph')
 		then
 			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(tCreeps)
 		end
@@ -720,8 +784,54 @@ function X.ConsiderE()
 		end
 	end
 
-	-- Fast wave / camp clear when farming (free with Shard, very cheap without)
-	if J.IsFarming(bot) and (bot:HasModifier('modifier_item_aghanims_shard') or J.GetMP(bot) >= 0.45) then
+	-- Laning harass & CS (Liquid Fire is 0-mana orb; Pos 4/5 yield creep last hits when allied core nearby)
+	local bCore = J.IsCore(bot)
+	if J.IsLaning(bot) then
+		if bCore and #nEnemyHeroes >= 1 then
+			for _, enemy in pairs(nEnemyHeroes) do
+				if J.IsValidHero(enemy)
+				and J.CanCastOnNonMagicImmune(enemy)
+				and not J.IsSuspiciousIllusion(enemy)
+				then
+					return BOT_ACTION_DESIRE_MODERATE, enemy
+				end
+			end
+		end
+
+		if bCore or not J.IsThereNonSelfCoreNearby(1200) then
+			local laneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			for _, creep in pairs(laneCreeps or {}) do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and not creep:HasModifier('modifier_fountain_glyph')
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+				then
+					return BOT_ACTION_DESIRE_MODERATE, creep
+				end
+			end
+			if laneCreeps ~= nil and #laneCreeps >= 2 and J.IsValid(laneCreeps[1]) and J.CanBeAttacked(laneCreeps[1]) then
+				return BOT_ACTION_DESIRE_MODERATE, laneCreeps[1]
+			end
+		end
+	end
+
+	-- Fast wave / neutral camp clear when farming (free with Shard, very cheap without; trust Desire layer for pos 1-5)
+	if J.IsFarming(bot) and (bot:HasModifier('modifier_item_aghanims_shard') or J.GetMP(bot) >= 0.30) then
+		local neutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+		if neutralCreeps ~= nil and #neutralCreeps >= 1 then
+			local bestCreep = nil
+			local bestHP = 0
+			for _, c in pairs(neutralCreeps) do
+				if J.IsValid(c) and J.CanBeAttacked(c) and not J.IsRoshan(c) and c:GetHealth() > bestHP then
+					bestHP = c:GetHealth()
+					bestCreep = c
+				end
+			end
+			if bestCreep ~= nil and (#neutralCreeps >= 2 or bestHP >= 250) then
+				return BOT_ACTION_DESIRE_HIGH, bestCreep
+			end
+		end
+
 		local creeps = bot:GetNearbyCreeps(nCastRange, true)
 		if creeps ~= nil and #creeps >= 2 and J.IsValid(creeps[1]) and J.CanBeAttacked(creeps[1]) then
 			return BOT_ACTION_DESIRE_HIGH, creeps[1]
@@ -804,11 +914,52 @@ function X.ConsiderAS()
 		end
 	end
 
-	-- With Shard (0 mana, independent 4s CD): also use Liquid Ice to burst high-HP creeps when farming/pushing
-	if hasShard and (J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot )) then
-		local creeps = bot:GetNearbyCreeps( nCastRange, true )
+	-- Laning harass & CS (Core harass; Pos 4/5 yield creep CS when allied core nearby)
+	local bCore = J.IsCore(bot)
+	if J.IsLaning( bot ) and (hasShard or J.GetMP( bot ) >= 0.45) then
+		if bCore and #nEnemyHeroes >= 1 then
+			for _, enemy in pairs( nEnemyHeroes ) do
+				if J.IsValidHero( enemy )
+				and J.CanCastOnNonMagicImmune( enemy )
+				and not J.IsSuspiciousIllusion( enemy )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, enemy
+				end
+			end
+		end
+
+		if bCore or not J.IsThereNonSelfCoreNearby( 1200 ) then
+			local laneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+			for _, creep in pairs( laneCreeps or {} ) do
+				if J.IsValid( creep )
+				and J.CanBeAttacked( creep )
+				and not creep:HasModifier( 'modifier_fountain_glyph' )
+				and (J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) or J.IsKeyWordUnit( 'flagbearer', creep ))
+				then
+					return BOT_ACTION_DESIRE_MODERATE, creep
+				end
+			end
+		end
+	end
+
+	-- Neutral camp & lane wave clear when farming/pushing/defending (0 mana with Shard, cheap without; trust Desire layer for pos 1-5)
+	if (hasShard or (J.IsFarming( bot ) and J.GetMP( bot ) >= 0.40))
+	and (J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ))
+	then
+		local neutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
 		local bestCreep = nil
 		local bestHp = 0
+		for _, c in pairs( neutralCreeps or {} ) do
+			if J.IsValid( c ) and J.CanBeAttacked( c ) and not J.IsRoshan( c ) and not c:IsAncientCreep() and c:GetHealth() > bestHp then
+				bestHp = c:GetHealth()
+				bestCreep = c
+			end
+		end
+		if bestCreep ~= nil and bestHp >= 250 then
+			return BOT_ACTION_DESIRE_HIGH, bestCreep
+		end
+
+		local creeps = bot:GetNearbyCreeps( nCastRange, true )
 		for _, c in pairs( creeps or {} ) do
 			if J.IsValid( c ) and J.CanBeAttacked( c ) and not c:IsAncientCreep() and c:GetHealth() > bestHp then
 				bestHp = c:GetHealth()

@@ -437,48 +437,97 @@ function X.ConsiderQ()
 		end
 	end
 
-	--对线
+	local bCore = J.IsCore( bot )
 
-	--打野
+	--对线 (Core CS/harass; Pos 4/5 supports yield lane creeps when allied core is within 1200)
+	if J.IsLaning( bot ) then
+		-- Core laning harass
+		if bCore and nMP > 0.45 then
+			for _, npcEnemy in pairs( nInRangeEnemyList ) do
+				if J.IsValidHero( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
+				then
+					nTargetLocation = J.GetDelayCastLocation( bot, npcEnemy, nCastRange, nRadius - 40, nCastPoint )
+					if nTargetLocation ~= nil then
+						return BOT_ACTION_DESIRE_MODERATE, nTargetLocation, "Q对线消耗"..J.Chat.GetNormName( npcEnemy )
+					end
+				end
+			end
+		end
+
+		if ( bCore and nMP > 0.30 ) or ( not bCore and nMP > 0.45 and not J.IsThereNonSelfCoreNearby( 1200 ) ) then
+			local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange + nRadius * 0.5, true )
+			local killable = {}
+			for _, creep in pairs( laneCreepList or {} ) do
+				if J.IsValid( creep )
+				and J.CanBeAttacked( creep )
+				and not creep:HasModifier( "modifier_fountain_glyph" )
+				and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+				then
+					if J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) or J.IsKeyWordUnit( 'flagbearer', creep ) then
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation(), "Q对线补远程兵"
+					end
+					table.insert( killable, creep )
+				end
+			end
+			if #killable >= 2 then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( killable ), "Q对线补刀"..#killable
+			end
+		end
+	end
+
+	--打野 (Trust Desire layer: once inside J.IsFarming(bot), pos 1-5 clear neutral camps quickly)
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
+		and nSkillLV >= 2
+		and nMP > 0.28
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
-		if J.IsValid( botTarget )
-			and botTarget:GetTeam() == TEAM_NEUTRAL
-			and J.IsInRange( bot, botTarget, 1000 )
-			and ( botTarget:GetMagicResist() < 0.4 or nMP > 0.9 )
-		then
-			local nShouldHurtCount = nMP > 0.6 and 2 or 3
-			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange + 220, nRadius, 0, 0 )
-			if ( locationAoE.count >= nShouldHurtCount )
-			then
-				nTargetLocation = locationAoE.targetloc
-				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q打钱"..locationAoE.count
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 220 )
+		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 1 then
+			local validCount = 0
+			local hasBig = false
+			for _, creep in pairs( nNeutralCreeps ) do
+				if J.IsValid( creep ) and J.CanBeAttacked( creep ) and not J.IsRoshan( creep ) then
+					validCount = validCount + 1
+					if creep:IsAncientCreep() or creep:GetHealth() >= 500 then
+						hasBig = true
+					end
+				end
+			end
+			if validCount >= 2 or ( validCount >= 1 and hasBig ) then
+				local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange + 220, nRadius, 0, 0 )
+				if locationAoE.count >= 2 then
+					return BOT_ACTION_DESIRE_HIGH, locationAoE.targetloc, "Q打野"..locationAoE.count
+				end
+				return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits( nNeutralCreeps ), "Q打野"..validCount
 			end
 		end
 	end
 
 	--带线
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+	local bFarmingMode = J.IsFarming( bot )
+	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or bFarmingMode )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.32 )
-		and nSkillLV >= 3 and DotaTime() > 9 * 60
-		and #hAllyList <= 3 and #hEnemyList == 0
+		and nSkillLV >= 2
+		and ( bCore or bFarmingMode or ( DotaTime() > 9 * 60 and not J.IsThereNonSelfCoreNearby( 1200 ) ) )
+		and ( bCore or bFarmingMode or #hAllyList <= 3 ) and #hEnemyList == 0
 	then
 		local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 400, true )
-		if #laneCreepList >= 4
+		local minCreeps = ( bCore or bFarmingMode ) and 3 or 4
+		if #laneCreepList >= minCreeps
 			and J.IsValid( laneCreepList[1] )
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
 			local locationAoEKill = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange + 220, nRadius, nCastPoint, nDamage )
-			if locationAoEKill.count >= 3
+			if locationAoEKill.count >= 2
 			then
 				nTargetLocation = locationAoEKill.targetloc
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q带线补刀"..locationAoEKill.count
 			end
 
 			local locationAoEHurt = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange + 220, nRadius + 50, 0.8, 0 )
-			if locationAoEHurt.count >= 4
+			if locationAoEHurt.count >= minCreeps
 			then
 				nTargetLocation = locationAoEHurt.targetloc
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q带线清兵"..locationAoEHurt.count

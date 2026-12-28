@@ -222,6 +222,7 @@ function X.SkillsComplement()
             bot.whip_to_farm = false
             bot.whip_to_miniboss = false
             bot.whip_to_aoe_kill = false
+            bot.whip_target_loc = nil
             return
         end
     end
@@ -452,8 +453,28 @@ function X.ConsiderTameTheBeasts()
     end
 
     if J.IsFarming(bot)
-    and J.GetManaAfter(nManaCost) > 0.33
+    and J.GetManaAfter(nManaCost) > 0.30
     then
+        local tNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange + 150)
+        if tNeutralCreeps ~= nil and #tNeutralCreeps >= 1 then
+            local validCount = 0
+            local hasBig = false
+            for _, creep in pairs(tNeutralCreeps) do
+                if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
+                    validCount = validCount + 1
+                    if creep:IsAncientCreep() or creep:GetHealth() >= 500 then
+                        hasBig = true
+                    end
+                end
+            end
+            if validCount >= 2 or (validCount >= 1 and hasBig) then
+                local targetLoc = J.GetCenterOfUnits(tNeutralCreeps)
+                bot.whip_to_farm = true
+                bot.whip_target_loc = targetLoc
+                return BOT_ACTION_DESIRE_HIGH, targetLoc
+            end
+        end
+
         local tCreeps = bot:GetNearbyCreeps(nCastRange + 150, true)
         if #tCreeps >= 1
         and J.CanBeAttacked(tCreeps[1])
@@ -468,6 +489,7 @@ function X.ConsiderTameTheBeasts()
             end
 
             bot.whip_to_farm = true
+            bot.whip_target_loc = targetLoc
             return BOT_ACTION_DESIRE_HIGH, targetLoc
         end
     end
@@ -496,8 +518,8 @@ function X.ConsiderTameTheBeasts()
 		end
 	end
 
-    -- this part self-interrupts Q
-    if J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1600)
+    -- Laning / AoE kill secure (Pos 4/5 supports yield lane creeps when allied core is within 1200)
+    if J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)
     then
         local tCreeps = bot:GetNearbyCreeps(nCastRange, true)
         local tCreepsCanKill = {}
@@ -506,6 +528,7 @@ function X.ConsiderTameTheBeasts()
             if J.IsValid(creep)
             and J.CanBeAttacked(creep)
             and not J.IsRunning(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
             and J.CanKillTarget(creep, nMaxDamage, DAMAGE_TYPE_MAGICAL)
             then
                 table.insert(tCreepsCanKill, creep)
@@ -520,11 +543,11 @@ function X.ConsiderTameTheBeasts()
                 if #tCreepsCanKill >= 2
                 or (#tCreepsCanKill == 1
                     and J.GetManaAfter(nManaCost) > 0.18
-                    and string.find(tCreepsCanKill[1]:GetUnitName(), 'ranged')
-                    and J.IsValidHero(tEnemyHeroes[1])
-                    and J.IsInRange(tCreepsCanKill[1], tEnemyHeroes[1], nOuterRadius))
+                    and (string.find(tCreepsCanKill[1]:GetUnitName(), 'ranged') or string.find(tCreepsCanKill[1]:GetUnitName(), 'siege') or string.find(tCreepsCanKill[1]:GetUnitName(), 'flagbearer'))
+                    and (J.IsCore(bot) or (J.IsValidHero(tEnemyHeroes[1]) and J.IsInRange(tCreepsCanKill[1], tEnemyHeroes[1], nOuterRadius))))
                 then
                     bot.whip_to_aoe_kill = true
+                    bot.whip_target_loc = tCreepsCanKill[1]:GetLocation()
                     return BOT_ACTION_DESIRE_HIGH, tCreepsCanKill[1]:GetLocation()
                 end
             end
@@ -532,6 +555,7 @@ function X.ConsiderTameTheBeasts()
             if nLocationAoE.count >= 4 and #tCreepsCanKill >= 3
             then
                 bot.whip_to_aoe_kill = true
+                bot.whip_target_loc = nLocationAoE.targetloc
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
         end
@@ -559,11 +583,37 @@ function X.ConsiderTameTheBeastsCrack()
     local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
     local nElapsed = (TameTheBeastsCastTime or 0) > 0 and (DotaTime() - TameTheBeastsCastTime) or 0
-    local nDamageWindow = math.min(nElapsed, nChannelTime)
-    local nDamage = RemapValClamped(nDamageWindow, 0, 1, nMinDamage, nMaxDamage)
+    local nSafeChannelTime = (nChannelTime ~= nil and nChannelTime > 0) and nChannelTime or 1.0
+    local nDamageWindow = math.min(nElapsed, nSafeChannelTime)
+    local nDamage = RemapValClamped(nDamageWindow, 0, nSafeChannelTime, nMinDamage, nMaxDamage)
 
     if bot.whip_to_aoe_kill
     then
+        if J.GetHP(bot) < 0.15 then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+        local nCheckRadius = (nOuterRadius ~= nil and nOuterRadius > 0) and nOuterRadius or 350
+        local tCreeps = bot:GetNearbyCreeps(nCastRange + nCheckRadius, true)
+        local nKillableNow = 0
+        local nKillableAtMax = 0
+        for _, creep in pairs(tCreeps or {}) do
+            if J.IsValid(creep)
+            and J.CanBeAttacked(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
+            and (bot.whip_target_loc == nil or GetUnitToLocationDistance(creep, bot.whip_target_loc) <= nCheckRadius)
+            then
+                if J.CanKillTarget(creep, nMaxDamage, DAMAGE_TYPE_MAGICAL) then
+                    nKillableAtMax = nKillableAtMax + 1
+                    if J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL) then
+                        nKillableNow = nKillableNow + 1
+                    end
+                end
+            end
+        end
+        -- Release early as soon as charged damage kills all lethal target creeps!
+        if nKillableAtMax > 0 and nKillableNow >= nKillableAtMax then
+            return BOT_ACTION_DESIRE_HIGH
+        end
         return BOT_ACTION_DESIRE_NONE
     end
 
@@ -621,6 +671,39 @@ function X.ConsiderTameTheBeastsCrack()
         if J.GetHP(bot) < 0.15
         then
             return BOT_ACTION_DESIRE_HIGH
+        end
+
+        -- Early release for farm/push/defend once charged damage already kills every creep in the AoE
+        -- (keeps full channel on high-HP neutrals/ancients/Roshan/Tormentor!)
+        if bot.whip_to_farm or bot.whip_to_push or bot.whip_to_defend then
+            local nCheckRadius = (nOuterRadius ~= nil and nOuterRadius > 0) and nOuterRadius or 350
+            local tAllCreeps = bot:GetNearbyCreeps(nCastRange + nCheckRadius, true)
+            local tNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange + nCheckRadius)
+            local nTotalInAoE = 0
+            local nKillableNow = 0
+            local function CheckCreepList(list)
+                for _, creep in pairs(list or {}) do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and not J.IsRoshan(creep)
+                    and not creep:HasModifier('modifier_fountain_glyph')
+                    and (bot.whip_target_loc == nil or GetUnitToLocationDistance(creep, bot.whip_target_loc) <= nCheckRadius)
+                    then
+                        nTotalInAoE = nTotalInAoE + 1
+                        if J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL) then
+                            nKillableNow = nKillableNow + 1
+                        end
+                    end
+                end
+            end
+            if bot.whip_to_farm and tNeutralCreeps ~= nil and #tNeutralCreeps > 0 then
+                CheckCreepList(tNeutralCreeps)
+            else
+                CheckCreepList(tAllCreeps)
+            end
+            if nTotalInAoE > 0 and nKillableNow >= nTotalInAoE then
+                return BOT_ACTION_DESIRE_HIGH
+            end
         end
     end
 
