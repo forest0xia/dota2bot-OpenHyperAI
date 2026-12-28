@@ -477,8 +477,11 @@ function X.ConsiderQ()
 	end
 
 	-- 5. AoE waveclear & neutral camp clear (Q deals 120-300 AoE in 350 radius on instant tap!)
-	if ( J.IsFarming( bot ) or J.IsPushing( bot ) or J.IsDefending( bot ) )
-		and ( ( bCore and nMP > 0.28 ) or ( #hAllyList <= 2 and nMP > 0.50 ) )
+	--    Trust Desire layer: once `J.IsFarming(bot)` is active, any role (Pos 1-5) is authorized
+	--    to clear that uncontested wave/camp quickly with spells!
+	local bFarmingMode = J.IsFarming( bot )
+	if ( bFarmingMode or J.IsPushing( bot ) or J.IsDefending( bot ) )
+		and ( ( ( bCore or bFarmingMode ) and nMP > 0.28 ) or ( #hAllyList <= 2 and nMP > 0.50 ) )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.4 )
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
@@ -505,8 +508,8 @@ function X.ConsiderQ()
 					end
 				end
 			end
-			local minHits = ( bCore and nMP > 0.35 ) and 2 or 3
-			if bestCreep ~= nil and ( bestHits >= minHits or ( bCore and hasKillableRanged and bestHits >= 2 ) ) then
+			local minHits = ( ( bCore or bFarmingMode ) and nMP > 0.35 ) and 2 or 3
+			if bestCreep ~= nil and ( bestHits >= minHits or ( ( bCore or bFarmingMode ) and hasKillableRanged and bestHits >= 2 ) ) then
 				return BOT_ACTION_DESIRE_HIGH, bestCreep, "Q-WaveClearAoE:"..bestHits, "farm"
 			end
 		end
@@ -783,9 +786,11 @@ function X.ConsiderE()
 	end
 
 
-	--推进 / 清线 / 清野 (Core Oracle farms fast via E 1-shot + E->Q AoE purge combo!)
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
-		and ( ( bCore and nMP > 0.20 ) or ( #hAllyList <= 2 and nSkillLV >= 2 and nMP > 0.42 ) )
+	--推进 / 清线 / 清野 (Trust Desire layer: once in J.IsFarming(bot), ANY role Pos 1-5 uses
+	--                   fast E 1-shot + E->Q AoE purge combo to clear unclaimed waves & camps!)
+	local bFarmingMode = J.IsFarming( bot )
+	if ( bFarmingMode or J.IsPushing( bot ) or J.IsDefending( bot ) )
+		and ( ( ( bCore or bFarmingMode ) and nMP > 0.22 ) or ( #hAllyList <= 2 and nSkillLV >= 2 and nMP > 0.42 ) )
 		and J.IsAllowedToSpam( bot, 25 )
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 200, true )
@@ -796,17 +801,19 @@ function X.ConsiderE()
 				and not creep:HasModifier( 'modifier_fountain_glyph' )
 				and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
 			then
-				if J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) then
+				if ( bCore or bFarmingMode or not J.IsThereNonSelfCoreNearby( 1000 ) )
+					and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) )
+				then
 					return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀远程兵"
 				end
-				if ( bCore or nSkillLV >= 3 ) and not J.IsOtherAllysTarget( creep ) then
+				if ( bCore or bFarmingMode or nSkillLV >= 3 ) and not J.IsOtherAllysTarget( creep ) then
 					return BOT_ACTION_DESIRE_HIGH, creep, "E-补刀近战兵"
 				end
 			end
 		end
 
 		-- Priority 2: E -> Q waveclear combo on healthy lane creep (next tick Q purges heal + AoE clears wave)
-		if ( bCore or nMP > 0.55 ) and nSkillLV >= 2 and qReadyForCombo and #nLaneCreeps >= 2 then
+		if ( bCore or bFarmingMode or nMP > 0.55 ) and nSkillLV >= 2 and qReadyForCombo and #nLaneCreeps >= 2 then
 			local bestLaneCreep = nil
 			local bestLaneHP = 0
 			for _, creep in pairs( nLaneCreeps ) do
@@ -825,8 +832,8 @@ function X.ConsiderE()
 			end
 		end
 
-		-- Priority 3: Core E + quick right-click finish on lane creep (kills in 1-2 attacks before heal catches up)
-		if bCore and nSkillLV >= 2 and nMP > 0.30 then
+		-- Priority 3: E + quick right-click finish on lane creep (kills in 1-2 attacks before heal catches up)
+		if ( bCore or bFarmingMode ) and nSkillLV >= 2 and nMP > 0.30 then
 			local atkDmg = bot:GetAttackDamage()
 			for _, creep in pairs( nLaneCreeps ) do
 				if J.IsValid( creep )
@@ -842,8 +849,8 @@ function X.ConsiderE()
 			end
 		end
 
-		-- Neutral camp farming (Core farms even with a nearby ally; supports only solo)
-		if bCore or #hAllyList <= 1
+		-- Neutral camp farming (Trust Desire layer: any role in J.IsFarming(bot) clears fast!)
+		if bCore or bFarmingMode or #hAllyList <= 1
 		then
 			local nCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 150 )
 			-- 1) Instant 1-shot execute on any neutral creep
@@ -879,7 +886,7 @@ function X.ConsiderE()
 			end
 
 			-- 3) E + 1-2 auto-attack finish on neutral (dies within ~1.5s before heal outpaces DPS)
-			if nSkillLV >= 2 and ( bCore and nMP > 0.28 or nMP > 0.50 ) then
+			if nSkillLV >= 2 and ( ( bCore or bFarmingMode ) and nMP > 0.28 or nMP > 0.50 ) then
 				local atkDmg = bot:GetAttackDamage()
 				for _, creep in pairs( nCreeps ) do
 					if J.IsValid( creep )
