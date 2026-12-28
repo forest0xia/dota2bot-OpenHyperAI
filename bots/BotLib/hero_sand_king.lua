@@ -17,19 +17,32 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {10, 0},
-						['t20'] = {0, 10},
-						['t15'] = {0, 10},
-						['t10'] = {10, 0},
+	[1] = {--pos1,2,3
+		['t25'] = {10, 0},
+		['t20'] = {0, 10},
+		['t15'] = {0, 10},
+		['t10'] = {10, 0},
+	},
+	[2] = {--pos4,5
+		['t25'] = {10, 0},
+		['t20'] = {0, 10},
+		['t15'] = {0, 10},
+		['t10'] = {10, 0},
+	},
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,2,2,6,2,1,1,1,6,3,3,3,6},--pos3
+	{1,3,2,2,2,6,2,1,1,1,6,3,3,3,6},--pos1,2,3 (Sand Storm priority)
+	{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos4,5 (Burrowstrike stun uptime & range priority)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
-
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nAbilityBuildList = tAllAbilityBuildList[1]
+local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[1] )
+if sRole == 'pos_4' or sRole == 'pos_5'
+then
+	nAbilityBuildList = tAllAbilityBuildList[2]
+	nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList[2] )
+end
 
 local sCrimsonPipe = RandomInt( 1, 2 ) == 1 and "item_crimson_guard" or "item_pipe"
 
@@ -107,6 +120,12 @@ X['sSellList'] = {
 	"item_cyclone",
 	"item_bracer",
 
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_phase_boots",
+
 	"item_spirit_vessel",
 	"item_magic_wand",
 
@@ -181,6 +200,30 @@ local aetherRange = 0
 
 function X.SkillsComplement()
 
+	-- Early-cancel safety controller for Epicenter (R) channel:
+	-- Only act when actively channeling sandking_epicenter (never cancel TP scrolls or Meteor Hammer).
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and bot:IsChanneling() then
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'sandking_epicenter' then
+			local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
+			local bLethalFocus = curHP < 0.20 and bot:WasRecentlyDamagedByAnyHero( 1.0 )
+			local nNearbyEnemies = J.GetNearbyHeroes( bot, 1200, true, BOT_MODE_NONE )
+			local bHasValidEnemy = false
+			for _, npcEnemy in pairs( nNearbyEnemies or {} )
+			do
+				if J.IsValidHero( npcEnemy ) and not J.IsSuspiciousIllusion( npcEnemy )
+				then
+					bHasValidEnemy = true
+					break
+				end
+			end
+			if not bHasValidEnemy or bLethalFocus then
+				bot:Action_ClearActions( true )
+				return
+			end
+		end
+	end
+
 	if J.CanNotUseAbility( bot ) then return end
 
 	abilityQ = bot:GetAbilityByName( sAbilityList[1] )
@@ -248,7 +291,7 @@ end
 function X.ConsiderQ()
 
 
-	if not J.CanCastAbility(abilityQ) then return 0 end
+	if not J.CanCastAbility(abilityQ) or bot:IsRooted() then return 0 end
 
 	local nSkillLV = abilityQ:GetLevel()
 	local nCastRange = J.GetProperCastRange(false, bot, abilityQ:GetCastRange())
@@ -271,6 +314,18 @@ function X.ConsiderQ()
 		then
 			nTargetLocation = npcEnemy:GetLocation()
 			return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q-击杀'..J.Chat.GetNormName( npcEnemy )
+		end
+	end
+
+	--打断施法/回城
+	for _, npcEnemy in pairs( nInRangeEnemyList or {} )
+	do
+		if J.IsValidHero( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and ( npcEnemy:IsChanneling() or J.IsCastingUltimateAbility( npcEnemy ) or npcEnemy:HasModifier( 'modifier_teleporting' ) )
+		then
+			nTargetLocation = npcEnemy:GetLocation()
+			return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q-打断:'..J.Chat.GetNormName( npcEnemy )
 		end
 	end
 
@@ -310,6 +365,30 @@ function X.ConsiderQ()
 	end
 
 
+	--保护撤退队友
+	for _, npcAlly in pairs( hAllyList or {} )
+	do
+		if npcAlly ~= bot
+			and J.IsValidHero( npcAlly )
+			and ( J.IsRetreating( npcAlly ) or J.GetHP( npcAlly ) < 0.45 )
+			and J.IsInRange( bot, npcAlly, nCastRange + 300 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList or {} )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and not J.IsDisabled( npcEnemy )
+					and J.IsInRange( npcEnemy, npcAlly, 500 )
+					and ( J.IsChasingTarget( npcEnemy, npcAlly ) or npcEnemy:GetAttackTarget() == npcAlly )
+				then
+					nTargetLocation = npcEnemy:GetLocation()
+					return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q-保护队友:'..J.Chat.GetNormName( npcAlly )
+				end
+			end
+		end
+	end
+
+
 	--撤退
 	if J.IsRetreating( bot )
 		and ( nSkillLV >= 4 or nHP < 0.4 )
@@ -330,18 +409,17 @@ function X.ConsiderQ()
 
 	--Farm
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
+		and nSkillLV >= 2
 		and J.IsAllowedToSpam( bot, nManaCost )
 	then
 		if J.IsValid( botTarget )
-			and botTarget:GetTeam() == TEAM_NEUTRAL
+			and ( botTarget:GetTeam() == TEAM_NEUTRAL or botTarget:IsCreep() )
 			and J.IsInRange( bot, botTarget, 1000 )
 			and bot:IsFacingLocation( botTarget:GetLocation(), 45 )
 			and ( botTarget:GetMagicResist() < 0.4 or nMP > 0.9 )
 		then
-			local nShouldHurtCount = nMP > 0.5 and 3 or 4
 			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, 200, 0, 0 )
-			if ( locationAoE.count >= nShouldHurtCount )
+			if ( locationAoE.count >= 2 )
 			then
 				nTargetLocation = locationAoE.targetloc
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q-打钱:"..locationAoE.count
@@ -440,14 +518,13 @@ function X.ConsiderW()
 	--带线
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
 		and J.IsAllowedToSpam( bot, nManaCost )
-		and nSkillLV >= 4 and DotaTime() > 18 * 60
-		and #hAllyList <= 1 and #hEnemyList == 0
+		and nSkillLV >= 2
+		and #hAllyList <= 2 and #hEnemyList == 0
 	then
 		local laneCreepList = bot:GetNearbyLaneCreeps( 700, true )
-		if #laneCreepList >= 8
+		if laneCreepList ~= nil and #laneCreepList >= 3
 			and J.IsValid( laneCreepList[1] )
-			and J.IsValid( botTarget )
-			and J.IsInRange( botTarget, bot, 300 )
+			and J.IsInRange( laneCreepList[1], bot, math.max( nRadius, 450 ) )
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
 			return BOT_ACTION_DESIRE_HIGH, "W-推线"..#laneCreepList
@@ -457,20 +534,18 @@ function X.ConsiderW()
 
 	--打野
 	if J.IsFarming( bot )
-		and nSkillLV >= 3
+		and nSkillLV >= 2
 		and J.IsAllowedToSpam( bot, nManaCost )
 	then
 		if J.IsValid( botTarget )
 			and botTarget:GetTeam() == TEAM_NEUTRAL
-			and J.IsInRange( bot, botTarget, 300 )
-			and bot:IsFacingLocation( botTarget:GetLocation(), 20 )
+			and J.IsInRange( bot, botTarget, math.max( nRadius, 400 ) )
 			and ( botTarget:GetMagicResist() < 0.4 or nMP > 0.8 )
 		then
-			local nShouldHurtCount = nMP > 0.5 and 4 or 5
-			local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), 100, 600, 0, 0 )
-			if ( locationAoE.count >= nShouldHurtCount )
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps( math.max( nRadius, 450 ) )
+			if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
 			then
-				return BOT_ACTION_DESIRE_HIGH, "W-打钱:"..locationAoE.count
+				return BOT_ACTION_DESIRE_HIGH, "W-打钱:"..#nNeutralCreeps
 			end
 		end
 	end
@@ -599,13 +674,14 @@ function X.ConsiderStinger()
         if J.IsAttacking(bot)
         then
             local nNeutralCreeps = bot:GetNearbyNeutralCreeps(700)
-            if nNeutralCreeps ~= nil and #nNeutralCreeps >= 3
+            if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
             then
                 return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
             end
 
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(700, true)
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 2
+			and J.IsValid(nEnemyLaneCreeps[1])
 			and J.CanBeAttacked(nEnemyLaneCreeps[1])
 			and not J.IsRunning(nEnemyLaneCreeps[1])
             then
@@ -615,19 +691,50 @@ function X.ConsiderStinger()
     end
 
     if J.IsLaning(bot)
-	and nManaAfter > (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0) + (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetManaCost() or 0)
-	and nAbilityLevel >= 2
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+        local qManaCost = (abilityQ ~= nil and not abilityQ:IsNull() and abilityQ:GetManaCost() or 0)
+        local wManaCost = (abilityW ~= nil and not abilityW:IsNull() and abilityW:GetManaCost() or 0)
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange + nRadius, true)
 
-        if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-        and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
-        and J.IsAttacking(bot)
-		and J.CanBeAttacked(nEnemyLaneCreeps[1])
-		and not J.IsRunning(nEnemyLaneCreeps[1])
+        if nManaAfter > qManaCost
+        and nEnemyLaneCreeps ~= nil
         then
-            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+            local nStingerDamage = bot:GetAttackDamage() + Stinger:GetSpecialValueInt('attack_damage')
+            for _, creep in pairs(nEnemyLaneCreeps)
+            do
+                if J.IsValid(creep)
+                and J.CanBeAttacked(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                and J.IsInRange(bot, creep, nCastRange + nRadius)
+                and (J.IsKeyWordUnit('ranged', creep)
+                    or J.IsKeyWordUnit('siege', creep)
+                    or J.IsKeyWordUnit('flagbearer', creep))
+                and J.WillKillTarget(creep, nStingerDamage, DAMAGE_TYPE_PHYSICAL, Stinger:GetCastPoint())
+                then
+                    if J.IsInRange(bot, creep, nCastRange) then
+                        return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+                    else
+                        return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, creep:GetLocation(), nCastRange)
+                    end
+                end
+            end
+        end
+
+        if nManaAfter > qManaCost + wManaCost
+        and nAbilityLevel >= 2
+        then
+            local nInRangeEnemy = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+
+            if nInRangeEnemy ~= nil and #nInRangeEnemy == 0
+            and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
+            and J.IsAttacking(bot)
+            and J.IsValid(nEnemyLaneCreeps[1])
+            and J.CanBeAttacked(nEnemyLaneCreeps[1])
+            and not J.IsRunning(nEnemyLaneCreeps[1])
+            then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+            end
         end
 	end
 
