@@ -17,9 +17,9 @@ local tTalentTreeList = {
                             ['t10'] = {0, 10},
                         },
                         {--pos4, pos5
-                            ['t25'] = {0, 10},
-                            ['t20'] = {0, 10},
-                            ['t15'] = {0, 10},
+                            ['t25'] = {10, 0},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {10, 0},
                             ['t10'] = {0, 10},
                         },
 }
@@ -186,51 +186,51 @@ local mortimerStartTime = 0
 function X.SkillsComplement()
 	MortimerKisses = bot:GetAbilityByName('snapfire_mortimer_kisses')
 
-	-- Pre-lockout early-cancel controller for channeled Mortimer Kisses:
-	-- Must run before J.CanNotUseAbility(bot), which returns true during bot:IsChanneling().
-	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsNightmared() and bot:IsChanneling() then
-		local activeAb = bot:GetCurrentActiveAbility()
-		local bIsMortimer = (activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'snapfire_mortimer_kisses')
-			or bot:HasModifier('modifier_snapfire_mortimer_kisses')
+	-- Pre-lockout early-cancel controller for active Mortimer Kisses:
+	-- Runs before J.CanNotUseAbility(bot) and checks modifier_snapfire_mortimer_kisses directly
+	-- (Mortimer Kisses is not a channeled ability; Action_ClearActions(true) issues STOP to cancel).
+	if bot:IsAlive()
+		and not bot:IsStunned()
+		and not bot:IsHexed()
+		and not bot:IsNightmared()
+		and bot:HasModifier('modifier_snapfire_mortimer_kisses')
+	then
+		if mortimerStartTime == 0 then
+			mortimerStartTime = DotaTime()
+		end
 
-		if bIsMortimer then
-			if mortimerStartTime == 0 then
-				mortimerStartTime = DotaTime()
-			end
+		local nMinRange = (MortimerKisses ~= nil and not MortimerKisses:IsNull() and MortimerKisses:GetSpecialValueInt('min_range')) or 600
+		if nMinRange <= 0 then nMinRange = 600 end
+		local nMaxRange = (MortimerKisses ~= nil and not MortimerKisses:IsNull() and MortimerKisses:GetCastRange()) or 3000
+		if nMaxRange <= nMinRange then nMaxRange = 3000 end
 
-			local nMinRange = (MortimerKisses ~= nil and not MortimerKisses:IsNull() and MortimerKisses:GetSpecialValueInt('min_range')) or 600
-			if nMinRange <= 0 then nMinRange = 600 end
-			local nMaxRange = (MortimerKisses ~= nil and not MortimerKisses:IsNull() and MortimerKisses:GetCastRange()) or 3000
-			if nMaxRange <= nMinRange then nMaxRange = 3000 end
+		local curHP = J.GetHP(bot)
+		local bEnemyInsideMinRange = false
+		local bHasValidTarget = false
 
-			local curHP = J.GetHP(bot)
-			local bEnemyInsideMinRange = false
-			local bHasValidTarget = false
-
-			for _, enemyHero in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES)) do
-				if J.IsValidHero(enemyHero) and not J.IsSuspiciousIllusion(enemyHero) then
-					local dist = GetUnitToUnitDistance(bot, enemyHero)
-					if dist < nMinRange then
-						bEnemyInsideMinRange = true
-					elseif dist <= nMaxRange
-						and J.CanCastOnNonMagicImmune(enemyHero)
-						and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
-						and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-						and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
-					then
-						bHasValidTarget = true
-					end
+		for _, enemyHero in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES)) do
+			if J.IsValidHero(enemyHero) and not J.IsSuspiciousIllusion(enemyHero) then
+				local dist = GetUnitToUnitDistance(bot, enemyHero)
+				if dist < nMinRange then
+					bEnemyInsideMinRange = true
+				elseif dist <= nMaxRange
+					and J.CanCastOnNonMagicImmune(enemyHero)
+					and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+					and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+					and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+				then
+					bHasValidTarget = true
 				end
 			end
+		end
 
-			local bLethalDive = curHP < 0.30 and bEnemyInsideMinRange and bot:WasRecentlyDamagedByAnyHero(1.5)
-			local bNoValidTargets = (DotaTime() - mortimerStartTime >= 0.4) and not bHasValidTarget
+		local bLethalDive = curHP < 0.30 and bEnemyInsideMinRange and bot:WasRecentlyDamagedByAnyHero(1.5)
+		local bNoValidTargets = (DotaTime() - mortimerStartTime >= 0.6) and not bHasValidTarget
 
-			if bLethalDive or bNoValidTargets then
-				mortimerStartTime = 0
-				bot:Action_MoveToLocation(bot:GetLocation())
-				return
-			end
+		if bLethalDive or bNoValidTargets then
+			mortimerStartTime = 0
+			bot:Action_ClearActions(true)
+			return
 		end
 	elseif not bot:HasModifier('modifier_snapfire_mortimer_kisses') then
 		mortimerStartTime = 0
@@ -247,7 +247,6 @@ function X.SkillsComplement()
     MortimerKissesDesire, MortimerKissesLocation = X.ConsiderMortimerKisses()
     if MortimerKissesDesire > 0
     then
-        mortimerStartTime = DotaTime()
         bot:Action_UseAbilityOnLocation(MortimerKisses, MortimerKissesLocation)
         return
     end
