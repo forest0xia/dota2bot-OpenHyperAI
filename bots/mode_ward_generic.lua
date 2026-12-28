@@ -127,9 +127,18 @@ function GetDesireHelper()
 
 	local inTeamPush = Strategy.ShouldJoinPushCampaign(bot) or J.Utils.IsTeamPushingSecondTierOrHighGround(bot)
 	local isBehind = Strategy.IsTeamBehind()
+	local isLaning = DotaTime() >= 0 and J.IsInLaningPhase()
 	local nMaxWardDist = inTeamPush and 1400 or (isBehind and 5200 or ((DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4800 or 3200))
-	if DotaTime() >= 0 and J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
-		nMaxWardDist = math.min(nMaxWardDist, 1400)
+	if isLaning then
+		-- Keep Pos 4/5 present in lane during laning phase (stop 3200-5200u cross-map ward trips!)
+		local assignedLane = bot:GetAssignedLane()
+		if Strategy.IsOnlyAllyHoldingLane(bot, assignedLane) then
+			nMaxWardDist = math.min(nMaxWardDist, 1250)
+		elseif Strategy.IsLanePushedToEnemyTower(assignedLane, 2200) then
+			nMaxWardDist = math.min(nMaxWardDist, 2050)
+		else
+			nMaxWardDist = math.min(nMaxWardDist, 1650)
+		end
 	end
 	if inTeamPush and #bot:GetNearbyHeroes(1000, true, BOT_MODE_NONE) > 0 then
 		return BOT_MODE_DESIRE_NONE
@@ -188,8 +197,10 @@ function GetDesireHelper()
 			end
 
 			if DotaTime() > fLastWardPlantTime + 1.0 then
-				if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nMaxWardDist then
-					return inTeamPush and 0.90 or BOT_MODE_DESIRE_VERYHIGH
+				local dSpot = GetUnitToLocationDistance(bot, hTargetSpot.location)
+				if dSpot <= nMaxWardDist then
+					if inTeamPush then return 0.90 end
+					return (isLaning and dSpot > 1050) and 0.72 or BOT_MODE_DESIRE_VERYHIGH
 				end
 			end
 		end
@@ -207,8 +218,9 @@ function GetDesireHelper()
         hTargetSpot = W.GetClosestSentryWardSpot(bot, hPossibleSentryWardSpots)
 		if hTargetSpot and (not X.IsEnemyCloserToWardLocation(hTargetSpot.location) or J.IsRealInvisible(bot)) then
 			if DotaTime() > fLastWardPlantTime + 1.0 then
-				if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nMaxWardDist then
-					return BOT_MODE_DESIRE_VERYHIGH
+				local dSpot = GetUnitToLocationDistance(bot, hTargetSpot.location)
+				if dSpot <= nMaxWardDist then
+					return (isLaning and dSpot > 1050) and 0.72 or BOT_MODE_DESIRE_VERYHIGH
 				end
 			end
 		end

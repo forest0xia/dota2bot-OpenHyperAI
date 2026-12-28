@@ -373,10 +373,10 @@ local function ComputeLocationDanger(bot, target, attackPos, ctx)
 		local tw = ctx.enemyTowersAll[i]
 		if J.IsValidBuilding(tw) then
 			if GetUnitToLocationDistance(tw, attackPos) <= 850 then
-				local tanked = Strategy.HasAlliedMeleeCreepTankingTower(bot, tw) or Strategy.CanTankTowerDamage(bot, tw)
+				local tanked = Strategy.HasSafeTowerCreepCushion(bot, tw) or Strategy.CanTankTowerDamage(bot, tw)
 				cellDanger = cellDanger + towerW * (tanked and 1.0 or 3.0)
 			end
-			if GetUnitToLocationDistance(tw, midPos) <= 820 and not Strategy.HasAlliedMeleeCreepTankingTower(bot, tw) then
+			if GetUnitToLocationDistance(tw, midPos) <= 820 and not Strategy.HasSafeTowerCreepCushion(bot, tw) then
 				pathDanger = pathDanger + towerW * 2.0
 			end
 		end
@@ -961,7 +961,7 @@ function M.Think(bot, state)
 					local twName = tw:GetUnitName() or ''
 					local block = string.find(twName, 'tower3') or string.find(twName, 'tower4')
 						or (ctx.bLaning and ctx.botLevel < 6 and #ctx.alliesWithin2000 <= 2 and J.GetHP(target) >= 0.28)
-					if block and not Strategy.HasAlliedMeleeCreepTankingTower(bot, tw) and not Strategy.CanTankTowerDamage(bot, tw) then
+					if block and not Strategy.HasSafeTowerCreepCushion(bot, tw) and not Strategy.CanTankTowerDamage(bot, tw) then
 						bot:Action_MoveToLocation(J.VectorAway(ctx.botLocation, tw:GetLocation(), 900))
 						return
 					end

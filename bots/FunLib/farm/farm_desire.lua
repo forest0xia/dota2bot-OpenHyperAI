@@ -77,18 +77,65 @@ function M.GetDesireHelper(bot, state, deps)
 	local bNotClone = not bot:HasModifier('modifier_arc_warden_tempest_double') and not J.IsMeepoClone(bot)
 
 	-- Early exits first (cheap checks before expensive queries)
-	if not bAlive
-	or J.IsInLaningPhase()
-	or (J.IsDoingRoshan(bot) and bNotClone)
-	or (J.IsDoingTormentor(bot) and bNotClone)
-	or (bNotClone and (Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() or Strategy.ShouldJoinPushCampaign(bot)))
-	or DotaTime() < 50
-	or ((botActiveMode == BOT_MODE_SECRET_SHOP
-		or botActiveMode == BOT_MODE_RUNE
-		or botActiveMode == BOT_MODE_WARD
-		or botActiveMode == BOT_MODE_RETREAT
-		or botActiveMode == BOT_MODE_OUTPOST) and botActiveModeDesire > 0)
-	then
+	local blockedByPriorityMode = (not bAlive)
+		or (J.IsDoingRoshan(bot) and bNotClone)
+		or (J.IsDoingTormentor(bot) and bNotClone)
+		or (bNotClone and (Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() or Strategy.ShouldJoinPushCampaign(bot)))
+		or DotaTime() < 50
+		or ((botActiveMode == BOT_MODE_SECRET_SHOP
+			or botActiveMode == BOT_MODE_RUNE
+			or botActiveMode == BOT_MODE_WARD
+			or botActiveMode == BOT_MODE_RETREAT
+			or botActiveMode == BOT_MODE_OUTPOST) and botActiveModeDesire > 0)
+	if blockedByPriorityMode then
+		return BOT_MODE_DESIRE_NONE
+	end
+
+	-- Mid-early unclaimed lane-wave catch for Pos 4/5 (even during late laning 6:00-12:00!):
+	-- When a core is dead/absent (including on another lane the support rotated to), catch the free
+	-- lane creeps instead of letting gold & XP die to tower!
+	if J.IsInLaningPhase() then
+		local earlyCatchStart = J.IsModeTurbo() and (3.5 * 60) or (6 * 60)
+		if J.GetPosition(bot) >= 4 and DotaTime() >= earlyCatchStart and J.GetHP(bot) > 0.42
+		and not Strategy.IsAssignedDefender(bot) and not bot:WasRecentlyDamagedByAnyHero(2.5) then
+			local rawWave = bot:GetNearbyLaneCreeps(1200, true) or {}
+			if #rawWave > 0 then
+				local tw = (bot:GetNearbyTowers(1100, true) or {})[1]
+				local safeWave = {}
+				for i = 1, #rawWave do
+					local c = rawWave[i]
+					if J.IsValid(c) and (not J.IsValidBuilding(tw) or GetUnitToUnitDistance(c, tw) >= 800
+						or Strategy.HasSafeTowerCreepCushion(bot, tw) or Strategy.CanTankTowerDamage(bot, tw)) then
+						safeWave[#safeWave + 1] = c
+					end
+				end
+				if #safeWave > 0 then
+					local waveLoc = J.GetCenterOfUnits(safeWave)
+					local contested = false
+					for i = 1, 5 do
+						local m = GetTeamMember(i)
+						if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion()
+						and m:DistanceFromFountain() >= 1400
+						and not (J.IsRetreating(m) and m:GetActiveModeDesire() > 0.70) then
+							if (not m:IsBot() or J.GetPosition(m) <= 3) and GetUnitToLocationDistance(m, waveLoc) <= 1250 then
+								contested = true
+								break
+							end
+						end
+					end
+					if not contested then
+						local nearEnemies = J.GetEnemiesNearLoc(waveLoc, 950)
+						local nearAllies = J.GetAlliesNearLoc(waveLoc, 1200)
+						if #nearEnemies == 0 or (#nearAllies >= #nearEnemies and J.WeAreStronger(bot, 1200)) then
+							state.hLaneCreepList = safeWave
+							state.preferedCamp = nil
+							bot.farmLocation = waveLoc
+							return 0.56
+						end
+					end
+				end
+			end
+		end
 		return BOT_MODE_DESIRE_NONE
 	end
 
@@ -363,12 +410,15 @@ function M.GetDesireHelper(bot, state, deps)
 	-- Proximity-based yield helper: check whether a camp/spot is contested by an alive allied core
 	-- (with position <= `maxCorePos`) or a human ally. Never globally lock Pos 3/4/5 out of the
 	-- entire map while vacant camps rot uncollected far from cores!
-	local function isLocContestedByHigherPriorityAlly(vLoc, maxCorePos, coreDist, farmLocDist)
+	local function isLocContestedByHigherPriorityAlly(vLoc, maxCorePos, coreDist, farmLocDist, humanDist)
 		if vLoc == nil then return false end
+		local hDist = humanDist or 1500
 		for i = 1, 5 do
 			local m = GetTeamMember(i)
-			if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion() then
-				if not m:IsBot() and GetUnitToLocationDistance(m, vLoc) <= 1500 then
+			if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion()
+			and m:DistanceFromFountain() >= 1400
+			and not (J.IsRetreating(m) and m:GetActiveModeDesire() > 0.70) then
+				if not m:IsBot() and GetUnitToLocationDistance(m, vLoc) <= hDist then
 					return true
 				end
 				if J.GetPosition(m) <= maxCorePos then
@@ -413,14 +463,15 @@ function M.GetDesireHelper(bot, state, deps)
 	-- but may catch unclaimed pushed-in lane waves OR clear genuinely vacant nearby camps
 	-- (>= 12m, Lv >= 7) that no allied core is farming, preventing support starvation & wasted map gold.
 	if myPos >= 4 and carriesNeedFarm then
-		local unclaimedWave = bot:GetNearbyLaneCreeps(1100, true)
+		local unclaimedWave = bot:GetNearbyLaneCreeps(1200, true)
 		local waveLoc = (#unclaimedWave > 0) and J.GetCenterOfUnits(unclaimedWave) or nil
 		if waveLoc ~= nil
-		and J.GetHP(bot) > 0.45
-		and not isLocContestedByHigherPriorityAlly(waveLoc, 3, 2000, 1500) then
+		and J.GetHP(bot) > 0.42
+		and not isLocContestedByHigherPriorityAlly(waveLoc, 3, 1300, 950, 1250) then
 			state.hLaneCreepList = unclaimedWave
+			state.preferedCamp = nil
 			bot.farmLocation = waveLoc
-			return 0.42
+			return 0.58
 		end
 
 		local nSupJungleStart = J.IsModeTurbo() and 7 * 60 or 12 * 60

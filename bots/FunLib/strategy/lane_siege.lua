@@ -166,6 +166,54 @@ function M.Init(S, State, common)
 		return false
 	end
 
+	-- Early-game tower-creep cushion: during laning / early game (before bots can tank towers),
+	-- staying under enemy T1 when only 1 dying creep remains causes 2-3 free tower hits on retreat.
+	-- Require a healthy creep buffer (>=2 healthy creeps & >=480 total creep HP, or >=1 healthy
+	-- creep & >=660 total HP) inside 760u of the tower so bots pull back proactively as the wave thins!
+	function S.HasSafeTowerCreepCushion(bot, tower)
+		if bot == nil or bot:IsNull() or tower == nil or tower:IsNull() or not tower:IsAlive() then
+			return false
+		end
+		if S.CanTankTowerDamage(bot, tower) then
+			return true
+		end
+		local twTarget = tower:GetAttackTarget()
+		if twTarget == bot then
+			return false
+		end
+		local ourTeam = bot:GetTeam()
+		if twTarget ~= nil and not twTarget:IsNull() and twTarget:IsAlive() and twTarget:GetTeam() == ourTeam and twTarget:IsHero() then
+			if J.GetHP(twTarget) > 0.30 then
+				return true
+			end
+		end
+		if not S.HasAlliedMeleeCreepTankingTower(bot, tower) then
+			return false
+		end
+
+		local earlyCutoff = common.IsTurbo() and (9 * 60) or (15 * 60)
+		if DotaTime() >= earlyCutoff then
+			return true
+		end
+
+		local healthyCount = 0
+		local totalHp = 0
+		local creeps = GetUnitList(UNIT_LIST_ALLIED_CREEPS) or {}
+		for _, c in pairs(creeps) do
+			if c ~= nil and not c:IsNull() and c:IsAlive() and GetUnitToUnitDistance(c, tower) <= 760 then
+				local hp = c:GetHealth() or 0
+				totalHp = totalHp + hp
+				-- A creep actively targeted by T1 loses ~180-200 HP in 2s while bot walks out
+				if c == twTarget then
+					if hp > 260 then healthyCount = healthyCount + 1 end
+				elseif hp > 155 then
+					healthyCount = healthyCount + 1
+				end
+			end
+		end
+		return (healthyCount >= 2 and totalHp >= 480) or (healthyCount >= 1 and totalHp >= 660)
+	end
+
 	-- Count alive allied lane creeps near `loc` (used to enforce ">=3 creeps = valid creep wave"
 	-- and ">=1 creep = backdoor protection disabled").
 	function S.CountAlliedWaveCreepsNear(loc, radius)

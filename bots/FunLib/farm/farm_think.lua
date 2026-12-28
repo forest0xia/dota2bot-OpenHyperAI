@@ -1,5 +1,6 @@
 local Customize = require(GetScriptDirectory() .. '/Customize/general')
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
 local FarmMobility = require(GetScriptDirectory() .. '/FunLib/farm/farm_mobility')
 local FarmSafety = require(GetScriptDirectory() .. '/FunLib/farm/farm_safety')
 
@@ -92,7 +93,7 @@ function M.Think(bot, state, deps)
 		nEffectiveRange = InnerFire:GetSpecialValueInt('radius')
 	end
 
-	state.hLaneCreepList = bot:GetNearbyLaneCreeps(900, true) -- always refresh to avoid stale data
+	state.hLaneCreepList = bot:GetNearbyLaneCreeps(1250, true) -- always refresh to avoid stale data
 	if state.hLaneCreepList ~= nil and #state.hLaneCreepList > 0 and J.IsValid(state.hLaneCreepList[1]) then
 		-- Yield lane creeps to nearby human allies (pos 3+ unless no other core nearby)
 		local bHumanNearby = false
@@ -142,12 +143,15 @@ function M.Think(bot, state, deps)
 		local nSearchRange = bot:GetAttackRange() + 180
 		if nSearchRange > 1600 then nSearchRange = 1600 end
 		local nNeutrals = bot:GetNearbyNeutralCreeps(nSearchRange)
-		if J.IsValid(farmTarget) and #nNeutrals == 0 then
+		if J.IsValid(farmTarget) and (#nNeutrals == 0 or state.preferedCamp == nil) then
 			if farmTarget:GetTeam() ~= bot:GetTeam() then
 				local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 				if J.IsValidBuilding(nEnemyTowers[1]) then
-					if nEnemyTowers[1]:GetAttackTarget() == bot or bot:WasRecentlyDamagedByTower(5.0) then
-						bot:Action_MoveToLocation(J.VectorAway(bot:GetLocation(), nEnemyTowers[1]:GetLocation(), 1600))
+					if nEnemyTowers[1]:GetAttackTarget() == bot or bot:WasRecentlyDamagedByTower(5.0)
+					or (GetUnitToUnitDistance(farmTarget, nEnemyTowers[1]) < 800
+						and not Strategy.HasSafeTowerCreepCushion(bot, nEnemyTowers[1])
+						and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])) then
+						bot:Action_MoveToLocation(J.VectorAway(bot:GetLocation(), nEnemyTowers[1]:GetLocation(), 950))
 						return
 					end
 				end
@@ -162,6 +166,11 @@ function M.Think(bot, state, deps)
 				end
 			end
 		end
+	end
+
+	-- During early/mid-early laning unclaimed-wave catch, Pos 4/5 never fall through into jungle camps
+	if J.GetPosition(bot) >= 4 and (J.IsInLaningPhase() or DotaTime() < (J.IsModeTurbo() and 7 * 60 or 12 * 60)) then
+		return
 	end
 
 	bot._farm_repick_at = bot._farm_repick_at or 0

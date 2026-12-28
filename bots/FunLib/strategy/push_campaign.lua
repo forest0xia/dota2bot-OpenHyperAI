@@ -9,58 +9,6 @@ local Localization = require(GetScriptDirectory() .. '/FunLib/localization')
 local M = {}
 
 function M.Init(S, State, common)
-	-- ============================================================================
-	-- 4. High-Ground Economic Gate & Sticky Team Push Campaign (with Hysteresis!)
-	-- ============================================================================
-	function S.EvaluateHighGroundPush()
-		local now = DotaTime()
-		if State.hgCache ~= nil and (now - State.lastHGUpdate) < 0.5 then
-			return State.hgCache
-		end
-		State.lastHGUpdate = now
-		S.UpdateTracker()
-
-		local a = 0
-		local b = 0
-		local aliveAllies = 0
-		local aliveEnemies = 0
-
-		for _, ally in pairs(State.allies) do
-			if ally.alive then
-				a = a + ally.nw
-				aliveAllies = aliveAllies + 1
-			elseif ally.hasBoT and ally.reviveTime < 10.0 then
-				-- Dead ally with Boots of Travel reviving in <10s can TP directly onto creeps
-				a = a + ally.nw * ((10.0 - ally.reviveTime) / 10.0)
-			end
-		end
-
-		for _, enemy in pairs(State.enemies) do
-			if enemy.alive then
-				b = b + enemy.nw
-				aliveEnemies = aliveEnemies + 1
-			elseif enemy.reviveTime < 15.0 then
-				-- Dead enemy reviving in <15s spawns inside base to defend HG
-				b = b + enemy.nw * ((15.0 - enemy.reviveTime) / 15.0)
-			end
-		end
-
-		local lead = a - b
-		-- Numbers-advantage bonus: outnumbering by 2+ heroes enables chain-CC kills even at smaller NW lead
-		local numbersMargin = (aliveAllies >= aliveEnemies + 2) and 3000 or 0
-		local allowed = (lead + numbersMargin > 5000) or (b == 0 and aliveAllies >= 2)
-
-		State.hgCache = {
-			allowed = allowed,
-			allyPower = math.floor(a),
-			enemyPower = math.floor(b),
-			lead = math.floor(lead),
-			aliveAllies = aliveAllies,
-			aliveEnemies = aliveEnemies,
-		}
-		return State.hgCache
-	end
-
 	local function GetLaneObjectiveBuilding(lane, tier)
 		local enemyTeam = GetOpposingTeam()
 		if tier <= 3 then
@@ -82,6 +30,136 @@ function M.Init(S, State, common)
 		local b = GetLaneObjectiveBuilding(lane, tier)
 		if b ~= nil then return b:GetLocation() end
 		return GetLaneFrontLocation(GetTeam(), lane, 0)
+	end
+
+	-- ============================================================================
+	-- 4. High-Ground Economic Gate & Sticky Team Push Campaign (with Hysteresis!)
+	--    Evaluates ACTUAL ASSEMBLED / COMMITTABLE force (excluding absent human players,
+	--    dead/fountain/deviating cores) so 4 bots missing their carry never suicide HG!
+	-- ============================================================================
+	function S.EvaluateHighGroundPush(targetLane)
+		local now = DotaTime()
+		local effLane = targetLane or (State.pushCampaign ~= nil and State.pushCampaign.lane or nil)
+		local cacheKey = effLane or 0
+		State.hgCacheByLane = State.hgCacheByLane or {}
+		local cached = State.hgCacheByLane[cacheKey]
+		if cached ~= nil and (now - cached._ts) < 0.5 then
+			return cached
+		end
+		S.UpdateTracker()
+
+		local enemyAnc = GetAncient(GetOpposingTeam())
+		local enemyAncLoc = enemyAnc and enemyAnc:GetLocation() or nil
+		local hgLoc = (effLane ~= nil) and GetLaneObjectiveLocation(effLane, 3) or enemyAncLoc
+
+		local topCorePid = nil
+		local topCoreNW = -1
+		local alliesNearHg = 0
+		for pid, ally in pairs(State.allies) do
+			if (ally.pos or 3) <= 2 and (ally.nw or 0) > topCoreNW then
+				topCoreNW = ally.nw or 0
+				topCorePid = pid
+			end
+			if ally.alive and hgLoc ~= nil and ally.loc ~= nil and J.GetDistance(ally.loc, hgLoc) <= 3200 then
+				alliesNearHg = alliesNearHg + 1
+			end
+		end
+
+		local a = 0
+		local aAssembled = 0
+		local b = 0
+		local aliveAllies = 0
+		local assembledAllies = 0
+		local aliveEnemies = 0
+		local missingTopCore = false
+		local humanAbsent = false
+
+		for pid, ally in pairs(State.allies) do
+			local isTopCore = (pid == topCorePid) or (ally.pos == 1) or (ally.isHuman and (ally.pos or 3) <= 2)
+			if ally.alive then
+				a = a + ally.nw
+				aliveAllies = aliveAllies + 1
+
+				local dHg = (hgLoc ~= nil and ally.loc ~= nil) and J.GetDistance(ally.loc, hgLoc) or 0
+				local dAnc = (enemyAncLoc ~= nil and ally.loc ~= nil) and J.GetDistance(ally.loc, enemyAncLoc) or dHg
+				local lowHpFar = (ally.hp or 1.0) < 0.35 and dHg > 2600
+				local absentHuman = ally.isHuman and hgLoc ~= nil and dHg > 3400 and dAnc > 5000
+				local absentBotCore = (not ally.isHuman) and (
+					(pid == State.designatedDeviatorPid)
+					or (alliesNearHg >= 2 and (ally.pos or 3) <= 2 and hgLoc ~= nil and dHg > 4800 and dAnc > 5800 and not ally.hasBoT and not ally.canTP)
+				)
+
+				if absentHuman then humanAbsent = true end
+				if lowHpFar or absentHuman or absentBotCore then
+					if isTopCore then missingTopCore = true end
+				else
+					aAssembled = aAssembled + ally.nw
+					assembledAllies = assembledAllies + 1
+				end
+			else
+				if isTopCore then missingTopCore = true end
+				if ally.hasBoT and ally.reviveTime < 10.0 then
+					-- Dead ally with Boots of Travel reviving in <10s can TP directly onto creeps
+					local revFrac = (10.0 - ally.reviveTime) / 10.0
+					a = a + ally.nw * revFrac
+					if not ally.isHuman then
+						aAssembled = aAssembled + ally.nw * revFrac
+					end
+				end
+			end
+		end
+
+		for _, enemy in pairs(State.enemies) do
+			if enemy.alive then
+				b = b + enemy.nw
+				aliveEnemies = aliveEnemies + 1
+			elseif enemy.reviveTime < 15.0 then
+				-- Dead enemy reviving in <15s spawns inside base to defend HG
+				b = b + enemy.nw * ((15.0 - enemy.reviveTime) / 15.0)
+			end
+		end
+
+		local turbo = common.IsTurbo()
+		local globalLead = a - b
+		local assembledLead = aAssembled - b
+		local allowed = false
+
+		if (b == 0 and assembledAllies >= 2) or (aliveEnemies <= 1 and assembledAllies >= 2) then
+			allowed = true
+		elseif aliveEnemies == 2 and assembledAllies >= 3 and assembledLead > 500 then
+			allowed = true
+		elseif aliveEnemies == 3 and assembledAllies >= 4 and assembledLead > 2500 then
+			allowed = true
+		elseif assembledAllies >= aliveEnemies then
+			local earlyFullDef = (now < (turbo and 10 * 60 or 18 * 60)) and aliveEnemies >= 5
+			local reqLead = earlyFullDef and (J.DoesTeamHaveAegis() and 4500 or 7000)
+				or (missingTopCore and 6500 or 5000)
+			allowed = assembledLead > reqLead
+		else
+			-- Outnumbered HG climb (e.g. 4v5 missing core): NEVER before 22m (Turbo 12m);
+			-- even late game, the assembled 4 alone must crush all 5 defenders by >8500 NW!
+			local minShortHandedTime = turbo and (12 * 60) or (22 * 60)
+			allowed = (now >= minShortHandedTime) and (assembledAllies >= 4) and (assembledLead > 8500)
+		end
+
+		local res = {
+			_ts = now,
+			allowed = allowed,
+			allyPower = math.floor(a),
+			assembledAllyPower = math.floor(aAssembled),
+			enemyPower = math.floor(b),
+			lead = math.floor(assembledLead),
+			globalLead = math.floor(globalLead),
+			aliveAllies = aliveAllies,
+			assembledAllies = assembledAllies,
+			aliveEnemies = aliveEnemies,
+			missingTopCore = missingTopCore,
+			humanAbsent = humanAbsent,
+		}
+		State.hgCache = res
+		State.hgCacheByLane[cacheKey] = res
+		State.lastHGUpdate = now
+		return res
 	end
 
 	-- Check if our pushing squad is battered/low-HP after a fight AND enemy high-value cores
@@ -447,7 +525,8 @@ function M.Init(S, State, common)
 		local now = DotaTime()
 		local myTeam = GetTeam()
 		local ourAncient = GetAncient(myTeam)
-		local hgEval = S.EvaluateHighGroundPush()
+		local hgLane = (State.pushCampaign ~= nil and State.pushCampaign.lane) or preferredLane
+		local hgEval = S.EvaluateHighGroundPush(hgLane)
 		local teamPower = S.EvaluateTeamCombatPower()
 		local timeline = S.GetPushTimelineState()
 		local allRazed = S.AreAllLanesRazed()
@@ -569,10 +648,14 @@ function M.Init(S, State, common)
 						end
 					end
 				elseif camp.targetTier >= 3 then
-					-- HG Hysteresis: Entry requires +5000 lead; STAY allowed down to +1500 (or -1500 with numbers lead!)
-					local hasNumbersEdge = (hgEval.aliveAllies >= hgEval.aliveEnemies + 1) and (hgEval.lead > -1500)
-					local powerStillAhead = (teamPower.ratio >= 1.05)
-					if hgEval.lead < 1500 and not hasNumbersEdge and not powerStillAhead and hgEval.enemyPower > 0 then
+					-- HG Hysteresis: enforce assembled force so missing-core 4v5 dives abort cleanly!
+					local asmAllies = hgEval.assembledAllies or hgEval.aliveAllies
+					local shortHanded = (asmAllies < hgEval.aliveEnemies) and hgEval.enemyPower > 0
+					local hasNumbersEdge = (asmAllies >= hgEval.aliveEnemies + 1) and (hgEval.lead > -1000)
+					local powerStillAhead = (not shortHanded) and (not hgEval.missingTopCore) and (teamPower.ratio >= 1.08)
+					if (shortHanded and hgEval.lead < 6000)
+					or (asmAllies < 3 and hgEval.aliveEnemies >= 2)
+					or (hgEval.lead < 1500 and not hasNumbersEdge and not powerStillAhead and hgEval.enemyPower > 0) then
 						ecoCollapsed = true
 					end
 				else
@@ -658,9 +741,11 @@ function M.Init(S, State, common)
 					or (now >= earlyWipeTime and enemyDead >= 2)
 
 				if tier >= 3 then
-					-- Entry for HG / Final Ancient push: strict +5000 gate (with numbers margin) & >=3 alive (or wipe)
-					local enoughHeroes = (hgEval.aliveAllies >= 3) or (hgEval.enemyPower == 0 and hgEval.aliveAllies >= 2)
-					if hgEval.allowed and enoughHeroes then
+					-- Entry for HG / Final Ancient push: assembled-force gate (never 4v5 missing core without real advantage!)
+					local laneHgEval = S.EvaluateHighGroundPush(lane)
+					local asmAllies = laneHgEval.assembledAllies or laneHgEval.aliveAllies
+					local enoughHeroes = (asmAllies >= 3) or (laneHgEval.enemyPower == 0 and asmAllies >= 2)
+					if laneHgEval.allowed and enoughHeroes then
 						camp = {
 							active = true,
 							lane = lane,
@@ -792,6 +877,8 @@ function M.Init(S, State, common)
 		local now = DotaTime()
 		local aliveAllies = 0
 		local stagedAllies = 0
+		local stagedPower = 0
+		local enemyPower = 0
 		local aliveEnemies = 0
 		local humanFarAway = false
 		local enemyAncient = GetAncient(GetOpposingTeam())
@@ -804,6 +891,7 @@ function M.Init(S, State, common)
 				local nearEnemyBase = (enemyAncLoc ~= nil) and (J.GetDistance(ally.loc, enemyAncLoc) <= 4400)
 				if nearFront or nearEnemyBase then
 					stagedAllies = stagedAllies + 1
+					stagedPower = stagedPower + (ally.nw or 0)
 				elseif ally.isHuman then
 					humanFarAway = true
 				end
@@ -812,6 +900,9 @@ function M.Init(S, State, common)
 		for _, enemy in pairs(State.enemies) do
 			if enemy.alive then
 				aliveEnemies = aliveEnemies + 1
+				enemyPower = enemyPower + (enemy.nw or 0)
+			elseif (enemy.reviveTime or 999) < 15.0 then
+				enemyPower = enemyPower + (enemy.nw or 0) * ((15.0 - enemy.reviveTime) / 15.0)
 			end
 		end
 
@@ -826,14 +917,34 @@ function M.Init(S, State, common)
 			return { ready = wipeReady, aliveAllies = aliveAllies, stagedAllies = stagedAllies, aliveEnemies = aliveEnemies, waveCreeps = waveCreeps }
 		end
 
+		local stagedLead = stagedPower - enemyPower
+		local turbo = common.IsTurbo()
+		local stagedSquadCanClimbAlone = (aliveEnemies == 2 and stagedAllies >= 3 and stagedLead > 500)
+			or (aliveEnemies == 3 and stagedAllies >= 4 and stagedLead > 2500)
+			or (stagedAllies >= aliveEnemies and stagedLead > 6500)
+			or (stagedAllies >= 4 and now >= (turbo and 12 * 60 or 22 * 60) and stagedLead > 8500)
+
 		local required = aliveAllies
 		if humanFarAway and State.pushCampaign ~= nil then
 			if State.pushCampaign.hgWaitStartAt == nil then
 				State.pushCampaign.hgWaitStartAt = now
 			end
-			-- Wait up to 18s for human to join the announced HG lane; if human prefers split-pushing, proceed with 4 bots
-			if (now - State.pushCampaign.hgWaitStartAt) >= 18.0 and aliveAllies >= 4 then
-				required = aliveAllies - 1
+			if (now - State.pushCampaign.hgWaitStartAt) >= 18.0 then
+				if aliveAllies >= 4 and stagedSquadCanClimbAlone then
+					-- Staged 4-hero squad itself outnumbers or crushes the defending enemies -> climb!
+					required = aliveAllies - 1
+				else
+					-- Missing human core & staged squad has NO real HG edge -> cancel HG siege instead of feeding 4v5!
+					State.pushCampaign = nil
+					State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + 20.0)
+					return {
+						ready = false,
+						aliveAllies = aliveAllies,
+						stagedAllies = stagedAllies,
+						aliveEnemies = aliveEnemies,
+						waveCreeps = waveCreeps,
+					}
+				end
 			end
 		elseif State.pushCampaign ~= nil then
 			State.pushCampaign.hgWaitStartAt = nil

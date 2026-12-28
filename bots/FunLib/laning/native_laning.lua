@@ -31,10 +31,7 @@ local function GetState(bot, state)
 	return s
 end
 
--- ============================================================================
 -- Role, Lane & Unit Helpers
--- ============================================================================
-
 function M.GetBotTargetLane(bot, state)
 	if bot == nil or bot:IsNull() then return LANE_MID end
 	local gm = GetGameMode()
@@ -189,10 +186,7 @@ local function CanBotLastHitEnemyCreeps(bot)
 	return (pos <= 2) or not (IsHumanAllyWithin(bot, 700) and J.IsThereNonSelfCoreNearby(700))
 end
 
--- ============================================================================
--- Dynamic Lane Equilibrium Anchor (Faithful Port of Valve Laning_v14)
--- ============================================================================
-
+-- Dynamic Lane Equilibrium Anchor (Valve Laning_v14)
 local function GetLocalLaneScale(lane, amt)
 	local fallback = (lane == LANE_MID) and 14000.0 or 18500.0
 	local a1 = Clamp(amt, 0.02, 0.98)
@@ -221,7 +215,7 @@ local function EvalLocationDanger(bot, loc, enemyTowers, enemyHeroes, survivabil
 		if J.IsValidBuilding(tw) then
 			local dTw = GetUnitToLocationDistance(tw, loc)
 			if dTw < 835 then
-				local tanked = Strategy.HasAlliedMeleeCreepTankingTower(bot, tw) or Strategy.CanTankTowerDamage(bot, tw)
+				local tanked = Strategy.HasSafeTowerCreepCushion(bot, tw) or Strategy.CanTankTowerDamage(bot, tw)
 				if not tanked then danger = danger + towerWeight
 				elseif dTw < 650 and botHp < 0.55 then danger = danger + towerWeight * 0.6 end
 			end
@@ -442,10 +436,7 @@ local function PredictHpAtTime(creep, tHorizon, events)
 	return hp
 end
 
--- ============================================================================
--- Last-Hit & Deny Execution (Faithful Port of Laning_TryLastHitOrDeny)
--- ============================================================================
-
+-- Last-Hit & Deny Execution (Valve Laning_TryLastHitOrDeny)
 local function ComputeBotStrikeTiming(bot, creep, s)
 	local dist = GetUnitToUnitDistance(bot, creep)
 	local walkTime = math.max(0.0, dist - s.attackRange) / math.max(150.0, SafeNumber(bot:GetCurrentMovementSpeed(), 300.0))
@@ -486,9 +477,13 @@ end
 
 local function IsCreepPositionUnsafe(bot, creep, isImmediate, s, nEnemyTowers, threat)
 	local tw = (nEnemyTowers ~= nil) and nEnemyTowers[1] or nil
-	if J.IsValidBuilding(tw) and GetUnitToUnitDistance(creep, tw) < 780
-	and not Strategy.HasAlliedMeleeCreepTankingTower(bot, tw) and not Strategy.CanTankTowerDamage(bot, tw) then
-		return true
+	if J.IsValidBuilding(tw) and GetUnitToUnitDistance(creep, tw) < 800 then
+		local standPos = (GetUnitToUnitDistance(bot, creep) > s.attackRange)
+			and J.VectorTowards(creep:GetLocation(), bot:GetLocation(), s.attackRange) or bot:GetLocation()
+		if GetUnitToLocationDistance(tw, standPos) < 820
+		and not Strategy.HasSafeTowerCreepCushion(bot, tw) and not Strategy.CanTankTowerDamage(bot, tw) then
+			return true
+		end
 	end
 	if threat.posture == 'cautious' and threat.dangerousEnemy ~= nil and J.GetHP(bot) < 0.42 and (threat.lethalRatio or 0) >= 0.95 then
 		return (not isImmediate) and GetUnitToUnitDistance(creep, threat.dangerousEnemy) <= 300
@@ -533,7 +528,10 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, nAllyCreeps, nEnemyCreeps, n
 					and J.VectorTowards(creep:GetLocation(), laneAnchor or bot:GetLocation(), s.attackRange)
 					or bot:GetLocation()) or nil
 				local dAnchor = (attackPos ~= nil and laneAnchor ~= nil) and J.GetDistance(attackPos, laneAnchor) or 0
-				if validType and dist <= searchRadius and dAnchor <= anchorLim then
+				-- Allow catching uncontested enemy creeps right beside us when rotated to another lane
+				local rotatedCatch = isEnemy and canLastHit and dist <= 950.0 and laneAnchor ~= nil
+					and GetUnitToLocationDistance(bot, laneAnchor) > 1200.0
+				if validType and dist <= searchRadius and (dAnchor <= anchorLim or rotatedCatch) then
 					local myAct = SafeNumber(creep:GetActualIncomingDamage(rawDmg, DAMAGE_TYPE_PHYSICAL), rawDmg * 0.85)
 					if myAct <= 1 then myAct = rawDmg * 0.85 end
 
@@ -616,10 +614,7 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, nAllyCreeps, nEnemyCreeps, n
 	return false
 end
 
--- ============================================================================
 -- Preserved 7.42 Features & Laning_v4 Sub-Behaviors
--- ============================================================================
-
 local function ConsiderLaningTango(bot)
 	if bot:HasModifier('modifier_tango_heal') then return BOT_ACTION_DESIRE_NONE, nil, -1 end
 	local slot = J.FindItemSlotNotInNonbackpack(bot, 'item_tango')
@@ -705,9 +700,13 @@ local function TrySafeLaneHarass(bot, s, laneAnchor, nEnemyHeroes, nEnemyCreeps,
 			local atkSpot = (dBot > s.attackRange) and J.VectorTowards(e:GetLocation(), bot:GetLocation(), s.attackRange) or bot:GetLocation()
 			local spotToAnchor = (laneAnchor ~= nil) and math.min(GetUnitToLocationDistance(e, laneAnchor), J.GetDistance(atkSpot, laneAnchor)) or 0
 			if spotToAnchor < maxAnchorDist and J.GetDistance(atkSpot, bot:GetLocation()) < maxStepOut then
-				local underTower = J.IsValidBuilding(tw1) and GetUnitToUnitDistance(e, tw1) < 820
-					and not Strategy.HasAlliedMeleeCreepTankingTower(bot, tw1) and not Strategy.CanTankTowerDamage(bot, tw1)
 				local eHp = J.GetHP(e)
+				local canTankTw = J.IsValidBuilding(tw1) and Strategy.CanTankTowerDamage(bot, tw1)
+				local drawHeroTowerAggro = J.IsValidBuilding(tw1) and not canTankTw and eHp >= 0.20
+					and GetUnitToLocationDistance(tw1, atkSpot) < 810 and GetUnitToUnitDistance(e, tw1) < 520
+				local underTower = J.IsValidBuilding(tw1) and not canTankTw and (
+					drawHeroTowerAggro or (GetUnitToLocationDistance(tw1, atkSpot) < 820 and not Strategy.HasSafeTowerCreepCushion(bot, tw1))
+				)
 				local creepSafe = s.isRanged
 					and ((dBot > 450) or (closeEnemyCreeps < creepLimit) or (eHp < 0.35))
 					or ((closeEnemyCreeps < creepLimit) or (isZoningSupport and closeEnemyCreeps <= 2) or (eHp < 0.30))
@@ -738,7 +737,7 @@ local function TrySafeTowerChip(bot, s, laneAnchor, nAllyCreeps, nEnemyHeroes, n
 			creepsUnderTower = creepsUnderTower + 1
 		end
 	end
-	if creepsUnderTower < 3 and not Strategy.HasAlliedMeleeCreepTankingTower(bot, tw) and not canTank then return false end
+	if (creepsUnderTower < 2 or not Strategy.HasSafeTowerCreepCushion(bot, tw)) and not canTank then return false end
 
 	local dBot = GetUnitToUnitDistance(bot, tw)
 	local atkSpot = (dBot > s.attackRange) and J.VectorTowards(tw:GetLocation(), bot:GetLocation(), s.attackRange) or bot:GetLocation()
@@ -778,10 +777,7 @@ local function TryEmptyLaneNeutralClear(bot, lane, nEnemyHeroes, nEnemyCreeps, n
 	IssueAttackUnit(bot, campCreep, true); return true
 end
 
--- ============================================================================
 -- Public Mode Lifecycle API: OnStart, OnEnd, GetDesire, Think
--- ============================================================================
-
 function M.OnStart(bot, state) GetState(bot, state).lastHoldCreep = nil end
 function M.OnEnd(bot, state) GetState(bot, state).lastHoldCreep = nil end
 
@@ -921,10 +917,10 @@ function M.Think(bot, state)
 		return
 	end
 
-	-- 3. Untanked enemy tower perimeter guard
-	if J.IsValidBuilding(tw1) and GetUnitToUnitDistance(bot, tw1) < 780
-	and not Strategy.HasAlliedMeleeCreepTankingTower(bot, tw1) and not Strategy.CanTankTowerDamage(bot, tw1) then
-		bot:Action_MoveToLocation(J.VectorAway(bot:GetLocation(), tw1:GetLocation(), 860))
+	-- 3. Enemy tower perimeter guard (proactively pull out before the last tanking creep dies)
+	if J.IsValidBuilding(tw1) and GetUnitToUnitDistance(bot, tw1) < 810
+	and not Strategy.HasSafeTowerCreepCushion(bot, tw1) and not Strategy.CanTankTowerDamage(bot, tw1) then
+		bot:Action_MoveToLocation(J.VectorAway(bot:GetLocation(), tw1:GetLocation(), 880))
 		return
 	end
 

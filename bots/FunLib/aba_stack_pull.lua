@@ -54,9 +54,16 @@ local CAMPS_742 = {
 	{ name="neutralcamp_good_20", team=TEAM_RADIANT, ctype=1, loc=Vector( 6712.0, -7632.0, 280.0), stackStart=55, stackEnd=56, stackDeg=200, sdx=-0.3420, sdy= 0.9397 },
 }
 
-local SAFELANE_SMALL_CAMP_NAME = {
-	[TEAM_RADIANT] = "neutralcamp_good_1",
-	[TEAM_DIRE]    = "neutralcamp_evil_2",
+-- Official 7.42 side-lane pull camps: BOTH Safelane (Small + Side Large) and Offlane (Side Large)
+local LANE_PULL_CAMPS = {
+	[TEAM_RADIANT] = {
+		[LANE_BOT] = { "neutralcamp_good_1", "neutralcamp_good_2" }, -- Safelane Small + Large
+		[LANE_TOP] = { "neutralcamp_evil_1" },                       -- Offlane Side Large
+	},
+	[TEAM_DIRE] = {
+		[LANE_TOP] = { "neutralcamp_evil_2", "neutralcamp_evil_1" }, -- Safelane Small + Large
+		[LANE_BOT] = { "neutralcamp_good_2" },                       -- Offlane Side Large
+	},
 }
 
 local CAMP_BY_NAME = {}
@@ -236,10 +243,21 @@ local function IsAnyAllyActivelyFarmingCamp(bot, campLoc)
 end
 
 -- ============================================================================
--- Upgrade 4: Safelane Support Small-Camp Pull (when lane wave hits enemy T1)
+-- Upgrade 4: Sidelane Support Small & Large Camp Pulls (Top & Bot, Pos 4 & Pos 5)
+-- Uses official 7.42 Dota Plus pull timings & vectors for both Small and Side Large camps!
 -- ============================================================================
+local function WrapMod60(delta)
+	return ((delta % 60) + 60) % 60
+end
+
+local function IsPullWindowMissed(sec, pullEndSec)
+	local afterEnd = WrapMod60(sec - pullEndSec)
+	return afterEnd > 1.5 and afterEnd < 20.0
+end
+
 local function GetNextPullWindow(pullInfo, sec)
-	-- Pick the upcoming (or currently active) half-minute window among [p1..p1e] and [p2..p2e]
+	-- Pick the upcoming (or currently active) half-minute window among [p1..p1e] and [p2..p2e],
+	-- handling :57..:59 -> :00 minute wrap-around cleanly!
 	local windows = {
 		{ s = pullInfo.p1, e = pullInfo.p1e },
 		{ s = pullInfo.p2, e = pullInfo.p2e },
@@ -248,11 +266,11 @@ local function GetNextPullWindow(pullInfo, sec)
 	local bestWait = 999
 	for i = 1, 2 do
 		local w = windows[i]
-		if sec >= w.s - 0.8 and sec <= w.e + 0.6 then
+		local span = WrapMod60(w.e - w.s) + 1.4
+		if WrapMod60(sec - (w.s - 0.8)) <= span then
 			return w, 0
 		end
-		local wait = w.s - sec
-		if wait < 0 then wait = wait + 60 end
+		local wait = WrapMod60(w.s - sec)
 		if wait < bestWait then
 			bestWait = wait
 			bestW = w
@@ -261,27 +279,23 @@ local function GetNextPullWindow(pullInfo, sec)
 	return bestW, bestWait
 end
 
-local function EvaluateSafelanePull(bot, bs)
+local function EvaluateLanePull(bot, bs)
 	if J.GetPosition(bot) < 4 then
 		return 0
 	end
 	local now = DotaTime()
-	local maxPullTime = J.IsModeTurbo() and (7.5 * 60) or (9.5 * 60)
+	local maxPullTime = J.IsModeTurbo() and (7.5 * 60) or (10.0 * 60)
 	if now < 70 or now > maxPullTime or not J.IsInLaningPhase() then
 		return 0
 	end
 
 	local team = GetTeam()
-	local safelane = (team == TEAM_RADIANT) and LANE_BOT or LANE_TOP
-	if bot:GetAssignedLane() ~= safelane then
+	local lane = bot:GetAssignedLane()
+	local teamLanes = LANE_PULL_CAMPS[team]
+	local campNames = teamLanes and teamLanes[lane] or nil
+	if campNames == nil then
 		return 0
 	end
-
-	local campName = SAFELANE_SMALL_CAMP_NAME[team]
-	local camp = CAMP_BY_NAME[campName]
-	if camp == nil then return 0 end
-	local pullInfo = (team == TEAM_RADIANT) and camp.radiant_pull or camp.dire_pull
-	if pullInfo == nil then return 0 end
 
 	local curMin = math.floor(now / 60)
 	local sec = now % 60
@@ -300,95 +314,109 @@ local function EvaluateSafelanePull(bot, bs)
 		return 0.85
 	end
 
-	-- If already in approach/aggro and we missed this pull window, abort cleanly instead of idling 28s
-	if bs.task == "pull" and bs.phase ~= "pull_out" and sec > bs.pullEndSec + 1.5 and sec < bs.pullEndSec + 15 then
+	-- If already in approach/aggro and we missed this pull window (wrap-safe!), abort cleanly
+	if bs.task == "pull" and bs.phase ~= "pull_out" and IsPullWindowMissed(sec, bs.pullEndSec) then
 		ResetState(bs)
 		return 0
 	end
 
-	-- Cooldown between pull attempts (at most ~1 pull per minute so support keeps strong lane presence)
-	if now - bs.lastPullDoneAt < 35.0 then
+	-- Cooldown between pull attempts (24s lets support contest back-to-back pushed waves!)
+	if now - bs.lastPullDoneAt < 24.0 then
 		return 0
 	end
-	if J.GetHP(bot) < 0.55 then
-		return 0
-	end
-
-	-- Never leave safelane empty (Pos 1 must be alive & holding lane!)
-	if Strategy.IsOnlyAllyHoldingLane(bot, safelane) then
+	if J.GetHP(bot) < 0.50 then
 		return 0
 	end
 
-	-- Only pull when our safelane wave has pushed up to the enemy T1 tower
-	if not Strategy.IsLanePushedToEnemyTower(safelane, 2100) then
+	-- Never abandon lane completely if our lane partner is dead/away (stay & catch lane CS instead!)
+	if Strategy.IsOnlyAllyHoldingLane(bot, lane) then
 		return 0
 	end
 
-	-- Don't waste time if camp was already seen empty this minute
-	if SharedCampEmptyMin[camp.name] == curMin then
+	-- Trigger lane pull whenever equilibrium has pushed past river toward enemy T1
+	local isSafelane = (team == TEAM_RADIANT and lane == LANE_BOT) or (team == TEAM_DIRE and lane == LANE_TOP)
+	local frontAmt = GetLaneFrontAmount(team, lane, false) or 0.5
+	local wavePushed = Strategy.IsLanePushedToEnemyTower(lane, 2600)
+		or (isSafelane and frontAmt >= 0.55)
+		or ((not isSafelane) and frontAmt >= 0.58)
+	if not wavePushed then
 		return 0
 	end
 
-	local distToCamp = GetUnitToLocationDistance(bot, camp.loc)
-	if distToCamp > 2800 then
-		return 0
-	end
-
-	-- Check enemy ambush safety around Small Camp
-	local enemiesCamp = J.GetEnemiesNearLoc(camp.loc, 950)
-	local alliesCamp = J.GetAlliesNearLoc(camp.loc, 1000)
-	if #enemiesCamp > 0 and #enemiesCamp > #alliesCamp then
-		return 0
-	end
-	if IsAnyAllyActivelyFarmingCamp(bot, camp.loc) then
-		return 0
-	end
-
-	-- Verify live visibility if close: if camp is already empty, record & bail
-	if distToCamp <= 900 and IsLocationVisible(camp.loc) then
-		local neutrals = GetCampNeutrals(bot, camp.loc, 700)
-		if #neutrals == 0 then
-			SharedCampEmptyMin[camp.name] = curMin
-			return 0
-		end
-	end
-
-	local win, waitSec = GetNextPullWindow(pullInfo, sec)
 	local ms = math.max(270, bot:GetCurrentMovementSpeed() or 300)
-	local travelSec = math.max(0, distToCamp - 250) / ms
+	local bestCamp, bestPullInfo, bestWin = nil, nil, nil
+	local bestScore = 999
 
-	-- If already inside the pull window, ensure we can reach before window ends
-	if waitSec == 0 then
-		local remSec = (win.e + 0.5) - sec
-		if travelSec > remSec then
-			return 0
-		end
-	else
-		-- Start heading over travelSec + 4s before pull_start (capped at 11.5s early)
-		local leadBudget = math.min(11.5, travelSec + 4.0)
-		if waitSec > leadBudget then
-			return 0
+	for i = 1, #campNames do
+		local camp = CAMP_BY_NAME[campNames[i]]
+		local pullInfo = camp and ((team == TEAM_RADIANT) and camp.radiant_pull or camp.dire_pull) or nil
+		if camp ~= nil and pullInfo ~= nil and SharedCampEmptyMin[camp.name] ~= curMin then
+			local distToCamp = GetUnitToLocationDistance(bot, camp.loc)
+			local maxDist = (camp.ctype == 0) and 2800 or 2600
+			if distToCamp <= maxDist then
+				local enemiesCamp = J.GetEnemiesNearLoc(camp.loc, 950)
+				local alliesCamp = J.GetAlliesNearLoc(camp.loc, 1000)
+				local campSafe = (#enemiesCamp == 0 or #alliesCamp >= #enemiesCamp)
+					and not IsAnyAllyActivelyFarmingCamp(bot, camp.loc)
+				if campSafe and distToCamp <= 900 and IsLocationVisible(camp.loc) then
+					if #GetCampNeutrals(bot, camp.loc, 700) == 0 then
+						SharedCampEmptyMin[camp.name] = curMin
+						campSafe = false
+					end
+				end
+
+				if campSafe then
+					local win, waitSec = GetNextPullWindow(pullInfo, sec)
+					local travelSec = math.max(0, distToCamp - 250) / ms
+					local reachable = false
+					if waitSec == 0 then
+						local remSec = WrapMod60((win.e + 0.5) - sec)
+						reachable = (remSec <= 6.0 and travelSec <= remSec)
+					else
+						local leadBudget = math.min(11.5, travelSec + 4.0)
+						reachable = (waitSec <= leadBudget)
+					end
+					if reachable then
+						-- Slightly prefer Small camp on safelane when both Small & Large are ready,
+						-- while seamlessly using Large camp whenever Small is empty/blocked or Large window is sooner!
+						local score = waitSec + ((camp.ctype == 0) and -2.0 or 0.0) + (distToCamp * 0.0005)
+						if bs.task == "pull" and bs.camp == camp then
+							score = score - 3.5 -- stick to committed pull camp without flapping
+						end
+						if score < bestScore then
+							bestScore = score
+							bestCamp = camp
+							bestPullInfo = pullInfo
+							bestWin = win
+						end
+					end
+				end
+			end
 		end
 	end
 
-	if bs.task ~= "pull" then
+	if bestCamp == nil then
+		return 0
+	end
+
+	if bs.task ~= "pull" or bs.camp ~= bestCamp then
 		bs.task = "pull"
 		bs.phase = "approach"
-		bs.camp = camp
-		bs.pullStartSec = win.s
-		bs.pullEndSec = win.e
-		bs.pullDx = pullInfo.dx
-		bs.pullDy = pullInfo.dy
+		bs.camp = bestCamp
+		bs.pullStartSec = bestWin.s
+		bs.pullEndSec = bestWin.e
+		bs.pullDx = bestPullInfo.dx
+		bs.pullDy = bestPullInfo.dy
 		bs.aggroIssuedAt = -100
 		bs.pullOutAt = -100
 	else
-		bs.pullStartSec = win.s
-		bs.pullEndSec = win.e
-		bs.pullDx = pullInfo.dx
-		bs.pullDy = pullInfo.dy
+		bs.pullStartSec = bestWin.s
+		bs.pullEndSec = bestWin.e
+		bs.pullDx = bestPullInfo.dx
+		bs.pullDy = bestPullInfo.dy
 	end
 
-	return (bs.phase == "aggro") and 0.85 or 0.79
+	return (bs.phase == "aggro") and 0.85 or 0.80
 end
 
 -- ============================================================================
@@ -596,10 +624,11 @@ function SP.GetDesire(bot)
 
 	local bs = GetBotState(bot)
 
-	-- Priority 1: Safelane Support Small-Camp Pull when lane wave reaches enemy T1 (Pos 4/5 only)
-	local pullDesire = EvaluateSafelanePull(bot, bs)
+	-- Priority 1: Sidelane Support Small & Large Camp Pull (Pos 4/5 on Top & Bot)
+	local pullDesire = EvaluateLanePull(bot, bs)
 	if pullDesire > 0 then
-		return pullDesire, "safelane_small_pull"
+		local reason = (bs.camp ~= nil and bs.camp.ctype == 0) and "safelane_small_pull" or "sidelane_large_pull"
+		return pullDesire, reason
 	end
 
 	-- Priority 2: Universal Jungle Stack (Pos 1-5: active-camp self-stack & passing-by stack!)
@@ -683,13 +712,15 @@ function SP.Think(bot)
 	local triggerSec = (bs.task == "stack") and (camp.stackStart - leadTime) or (bs.pullStartSec - leadTime)
 	local stagingLoc = PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy)
 
-	-- Approach & hold at exit-side staging point until exact trigger second
+	-- Approach & hold at exit-side staging point until exact trigger second (modulo-60 wrap-safe for :57..:59!)
 	local aggroReach = math.max(580, (bot:GetAttackRange() or 150) + 150)
 	if bs.phase == "approach" then
-		local readyTime = (sec >= triggerSec)
-		-- Handle :59 -> :00 edge safely (stack triggers are always 52..56; pull triggers 19/21/49/51)
-		if bs.task == "pull" and bs.pullStartSec < 30 and sec > 40 then
-			readyTime = false
+		local readyTime
+		if bs.task == "pull" then
+			local winSpan = WrapMod60(bs.pullEndSec - bs.pullStartSec) + leadTime + 2.0
+			readyTime = WrapMod60(sec - triggerSec) <= winSpan
+		else
+			readyTime = (sec >= triggerSec)
 		end
 		if readyTime and (distToCamp <= aggroReach or (#neutrals > 0 and GetUnitToUnitDistance(bot, neutrals[1]) <= aggroReach)) then
 			bs.phase = "aggro"
@@ -697,7 +728,10 @@ function SP.Think(bot)
 			-- If trigger time is imminent (<1.2s away) and we are approaching from the non-exit side,
 			-- move directly toward camp creeps rather than detouring around trees to the far staging point!
 			local moveGoal = stagingLoc
-			if (sec >= triggerSec - 1.2) and distToCamp > aggroReach and GetUnitToLocationDistance(bot, stagingLoc) > distToCamp + 120 then
+			local imminent = (bs.task == "pull")
+				and (WrapMod60(triggerSec - sec) <= 1.2 or readyTime)
+				or (sec >= triggerSec - 1.2)
+			if imminent and distToCamp > aggroReach and GetUnitToLocationDistance(bot, stagingLoc) > distToCamp + 120 then
 				moveGoal = (#neutrals > 0) and neutrals[1]:GetLocation() or camp.loc
 			end
 			if GetUnitToLocationDistance(bot, moveGoal) > 65 then
@@ -733,9 +767,10 @@ function SP.Think(bot)
 			return true
 		end
 
-		-- If we genuinely missed the entire window before firing a single attack, abort cleanly
-		local windowEnd = (bs.task == "stack") and (camp.stackEnd + 0.8) or (bs.pullEndSec + 1.2)
-		if bs.aggroIssuedAt < 0 and sec > windowEnd and not (bs.task == "pull" and bs.pullStartSec < 30 and sec > 40) then
+		-- If we genuinely missed the entire window before firing a single attack, abort cleanly (wrap-safe!)
+		local missed = (bs.task == "pull") and IsPullWindowMissed(sec, bs.pullEndSec)
+			or (sec > camp.stackEnd + 0.8)
+		if bs.aggroIssuedAt < 0 and missed then
 			ResetState(bs)
 			return true
 		end
