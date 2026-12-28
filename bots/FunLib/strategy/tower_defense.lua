@@ -113,7 +113,8 @@ function M.Init(S, State, common)
 				local humanResponders = {}
 				local botRespondNW = 0
 				local humanRespondNW = 0
-				local humanAlreadyThere = false
+				local presentHumanNW = 0
+				local missingHumans = {}
 
 				for pid, ally in pairs(State.allies) do
 					if ally.alive and ally.loc ~= nil then
@@ -133,7 +134,9 @@ function M.Init(S, State, common)
 								humanResponders[#humanResponders + 1] = entry
 								humanRespondNW = humanRespondNW + ally.nw
 								if dist <= 2800 or isTPing then
-									humanAlreadyThere = true
+									presentHumanNW = presentHumanNW + ally.nw
+								else
+									missingHumans[#missingHumans + 1] = ally
 								end
 							else
 								botResponders[#botResponders + 1] = entry
@@ -196,16 +199,18 @@ function M.Init(S, State, common)
 					J.Utils.GameStates = J.Utils.GameStates or {}
 					J.Utils.GameStates.undefendableTowers = State.undefendable
 
-					local needHuman = (#humanResponders > 0) and (not humanAlreadyThere) and (
-						(tier <= 2 and (botRespondNW + towerAdvantage < attackerNW))
-						or (tier >= 3 and (botRespondNW < attackerNW))
+					local needHuman = (#missingHumans > 0) and (
+						(tier <= 2 and (botRespondNW + presentHumanNW + towerAdvantage < attackerNW))
+						or (tier >= 3 and (botRespondNW + presentHumanNW < attackerNW))
 					)
 
 					if needHuman then
 						local laneName = common.GetLaneDisplayName(lane)
+						local missingNames = common.FormatPositionPlayers(missingHumans)
 						local fmt = Localization.Get('say_defend_need_human')
 						if fmt then
-							if common.SendTeamChatOnce(bot, 'defend_need_human_' .. tostring(lane), string.format(fmt, laneName), 25) then
+							local okFmt, msg = pcall(string.format, fmt, missingNames, laneName)
+							if common.SendTeamChatOnce(bot, 'defend_need_human_' .. tostring(lane), okFmt and msg or fmt, 25) then
 								pcall(bot.ActionImmediate_Ping, bot, loc.x, loc.y, false)
 							end
 						end

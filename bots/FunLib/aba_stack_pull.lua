@@ -54,16 +54,31 @@ local CAMPS_742 = {
 	{ name="neutralcamp_good_20", team=TEAM_RADIANT, ctype=1, loc=Vector( 6712.0, -7632.0, 280.0), stackStart=55, stackEnd=56, stackDeg=200, sdx=-0.3420, sdy= 0.9397 },
 }
 
--- Official 7.42 side-lane pull camps: BOTH Safelane (Small + Side Large) and Offlane (Side Large)
+-- Official 7.42 side-lane pull role mapping:
+--   * Safelane (Pos 5): Small Camp pull (Radiant Bot = good_1, Dire Top = evil_2)
+--     -> Stack Small Camp to 2 waves when possible so 1 pull denies the entire wave!
+--   * Offlane (Pos 4): Side Large Camp horizontal pull (Radiant Top = evil_1 West/Left,
+--     Dire Bot = good_2 East/Right) -> 1 fresh Large Camp already wipes a full lane wave!
+--   * NEVER stack Side Large Camps (good_2 / evil_1) during laning phase (hands enemy a free stack).
 local LANE_PULL_CAMPS = {
 	[TEAM_RADIANT] = {
-		[LANE_BOT] = { "neutralcamp_good_1", "neutralcamp_good_2" }, -- Safelane Small + Large
-		[LANE_TOP] = { "neutralcamp_evil_1" },                       -- Offlane Side Large
+		[LANE_BOT] = { "neutralcamp_good_1" }, -- Safelane Small Camp
+		[LANE_TOP] = { "neutralcamp_evil_1" }, -- Offlane Side Large Camp (pull Left/West)
 	},
 	[TEAM_DIRE] = {
-		[LANE_TOP] = { "neutralcamp_evil_2", "neutralcamp_evil_1" }, -- Safelane Small + Large
-		[LANE_BOT] = { "neutralcamp_good_2" },                       -- Offlane Side Large
+		[LANE_TOP] = { "neutralcamp_evil_2" }, -- Safelane Small Camp
+		[LANE_BOT] = { "neutralcamp_good_2" }, -- Offlane Side Large Camp (pull Right/East)
 	},
+}
+
+local SAFELANE_SMALL_CAMP_NAME = {
+	[TEAM_RADIANT] = "neutralcamp_good_1",
+	[TEAM_DIRE]    = "neutralcamp_evil_2",
+}
+
+local NO_LANING_STACK_CAMPS = {
+	["neutralcamp_good_2"] = true,
+	["neutralcamp_evil_1"] = true,
 }
 
 local CAMP_BY_NAME = {}
@@ -525,9 +540,12 @@ local function EvaluateJungleStack(bot, bs)
 	-- Profile A: Active-Camp Self-Stack (ANY role Pos 1-5, including the VERY camp currently being farmed!)
 	-- Works on both allied camps AND safe enemy-side Control-Zone camps (zero enemies within 1600u).
 	-- Keeps attacking the camp right up until `stackStart - leadTime - 0.35`, then pulls out cleanly!
+	-- NEVER stack side-lane Large Camps (good_2 / evil_1) during laning phase!
+	local inLaning = J.IsInLaningPhase()
 	for i = 1, #CAMPS_742 do
 		local camp = CAMPS_742[i]
-		if SharedCampEmptyMin[camp.name] ~= curMin
+		if not (inLaning and NO_LANING_STACK_CAMPS[camp.name])
+		and SharedCampEmptyMin[camp.name] ~= curMin
 		and not IsCampClaimedByOther(camp.name, pid, nextMin, now) then
 			local dist = GetUnitToLocationDistance(bot, camp.loc)
 			if dist <= 680 then
@@ -563,20 +581,31 @@ local function EvaluateJungleStack(bot, bs)
 		return 0
 	end
 
+	local safelane = (team == TEAM_RADIANT) and LANE_BOT or LANE_TOP
+	local safeSmallName = SAFELANE_SMALL_CAMP_NAME[team]
+	local isSafelaneSup = (not bCore) and inLaning and (bot:GetAssignedLane() == safelane)
 	local maxScanDist = bCore and 850 or 1150
 	local bestCamp = nil
-	local bestDist = maxScanDist + 1
+	local bestDist = 99999
 	for i = 1, #CAMPS_742 do
 		local camp = CAMPS_742[i]
+		local isOwnSafeSmall = isSafelaneSup and (camp.name == safeSmallName)
+		local campMaxDist = isOwnSafeSmall and 1900 or maxScanDist
 		if camp.team == team
+		and not (inLaning and NO_LANING_STACK_CAMPS[camp.name])
 		and SharedCampEmptyMin[camp.name] ~= curMin
 		and not IsCampClaimedByOther(camp.name, pid, nextMin, now) then
 			local dist = GetUnitToLocationDistance(bot, camp.loc)
-			if dist <= maxScanDist and dist < bestDist then
+			if dist <= campMaxDist and dist < bestDist then
 				local travelSec = math.max(0, dist - atkRange) / ms
 				local waitBudgetOK = (not bCore) or ((camp.stackStart - leadTime - sec) <= travelSec + 2.5)
 				if waitBudgetOK and (sec + travelSec <= camp.stackEnd - 0.3) then
-					local skip = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
+					local skip, neutrals = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
+					-- Safelane Small Camp: 2 waves (~5+ creeps) already wipes a full lane wave cleanly;
+					-- don't over-stack a 2-stacked small camp during laning, save it for the next pull!
+					if not skip and isOwnSafeSmall and neutrals ~= nil and #neutrals >= 5 then
+						skip = true
+					end
 					if not skip then
 						bestDist = dist
 						bestCamp = camp
@@ -669,21 +698,27 @@ function SP.Think(bot)
 	if bs.phase == "pull_out" then
 		local dest = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 1180, 680)
 		if bs.task == "pull" then
-			-- Check if pulled neutral creeps have already met allied safelane creeps -> pull complete!
-			local neutrals = GetCampNeutrals(bot, camp.loc, 1300)
+			-- Verify lane creeps actually aggroed onto pulled neutrals (let neutrals hit hero right next
+			-- to allied lane creeps so lane creeps turn and fight them instead of walking past!)
+			local neutrals = GetCampNeutrals(bot, camp.loc, 1400)
 			local allyCreeps = bot:GetNearbyLaneCreeps(1400, false) or {}
+			local pullElapsed = now - bs.pullOutAt
 			for _, nc in ipairs(neutrals) do
 				for _, lc in ipairs(allyCreeps) do
-					if J.IsValid(lc) and lc:IsAlive() and GetUnitToUnitDistance(nc, lc) <= 360 then
-						bs.lastPullDoneAt = now
-						ResetState(bs)
-						return true
+					if J.IsValid(lc) and lc:IsAlive() then
+						local engaged = (lc:GetAttackTarget() == nc) or (nc:GetAttackTarget() == lc)
+						if engaged or (pullElapsed >= 1.5 and GetUnitToUnitDistance(nc, lc) <= 240) then
+							bs.lastPullDoneAt = now
+							ResetState(bs)
+							return true
+						end
 					end
 				end
 			end
-			-- Steer cleanly toward the nearest approaching allied lane creep near the pull exit
+			-- Steer directly onto the nearest approaching allied lane creep so chasing neutrals
+			-- strike our hero in sight of our lane wave!
 			local bestLaneCreep = nil
-			local bestDist = 1100
+			local bestDist = 1250
 			for _, lc in ipairs(allyCreeps) do
 				if J.IsValid(lc) and lc:IsAlive() then
 					local d = GetUnitToLocationDistance(lc, dest)

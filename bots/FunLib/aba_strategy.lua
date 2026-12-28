@@ -32,9 +32,12 @@ local State = {
 	hgCache = nil,
 
 	-- Sticky committed push campaign (prevents threshold flapping during grouping!)
-	pushCampaign = nil, -- { active, lane, targetTier, startedAt, hgWaitStartAt, isCounterPush }
+	pushCampaign = nil, -- { active, lane, targetTier, startedAt, hgWaitStartAt, hgWaitDeadline, hgLastCallAt, isCounterPush }
 	pushCooldownUntil = -100,
 	lowHPDisbandUntil = -100,
+	hgRallyCooldownUntil = -100,
+	hgRallyFailCount = 0,
+	lastHGPingTime = -1,
 	lastCampaignEval = -100,
 
 	-- Committed Roshan campaign (strict exit lock)

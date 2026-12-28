@@ -606,7 +606,7 @@ function M.Init(S, State, common)
 		local aliveBots = 0
 		local gatheredAllies = 0
 		local gatheredBots = 0
-		local humanGathered = false
+		local missingHumans = {}
 		local alliesAtPit = 0
 		local approachingBotNearby = false
 		local gatheredUnits = {}
@@ -622,15 +622,15 @@ function M.Init(S, State, common)
 				if atPit then alliesAtPit = alliesAtPit + 1 end
 				if (atTower or atPit) and not State.tormentorHealFlags[pid] and (ally.hp or 1.0) >= 0.45 then
 					gatheredAllies = gatheredAllies + 1
-					if ally.isHuman then
-						humanGathered = true
-					else
+					if not ally.isHuman then
 						gatheredBots = gatheredBots + 1
 					end
 					if ally.unit ~= nil and not ally.unit:IsNull() then
 						gatheredUnits[#gatheredUnits + 1] = ally.unit
 					end
-				elseif (not ally.isHuman) and (not State.tormentorHealFlags[pid]) and (dStage <= 3000 or dPit <= 3000) then
+				elseif ally.isHuman then
+					missingHumans[#missingHumans + 1] = ally
+				elseif (not State.tormentorHealFlags[pid]) and (dStage <= 3000 or dPit <= 3000) then
 					approachingBotNearby = true
 				end
 			end
@@ -663,14 +663,14 @@ function M.Init(S, State, common)
 			local gatherElapsed = now - State.tormentorGatherStartedAt
 			local towerName = common.GetTowerDisplayName(stagingTowerSlot)
 
-			-- When bots alone cannot beat Tormentor without the human player, run a 10-second countdown callout
-			-- and disband cleanly if the deadline expires without the human arriving (re-pinging Tormentor resets deadline!).
+			-- Multi-human aware (0..5 humans): if current gathered squad cannot beat Tormentor and 1+ human
+			-- players have not arrived yet, call out their exact position(s) + hero name(s) on a 10s countdown!
 			local botsInsufficientWithoutHuman = State.tormentorNeedsHuman
-				or (aliveAllies > aliveBots and aliveBots >= 2 and gatheredBots >= aliveBots)
-			local waitingForHuman = botsInsufficientWithoutHuman
-				and not humanGathered
+				or (aliveAllies > aliveBots and gatheredBots >= aliveBots)
+			local waitingForHuman = (#missingHumans > 0)
 				and not gatherSim.canKill
-				and (State.tormentorHumanTriggered or (now >= nextSpawn - 15.0 and (gatheredBots >= math.max(2, aliveBots - 1) or now >= nextSpawn)))
+				and (botsInsufficientWithoutHuman or State.tormentorHumanTriggered)
+				and (State.tormentorHumanTriggered or (now >= nextSpawn - 15.0 and (gatheredBots >= math.max(1, aliveBots - 1) or now >= nextSpawn)))
 
 			if waitingForHuman then
 				if State.tormentorHumanWaitDeadline == nil then
@@ -681,9 +681,10 @@ function M.Init(S, State, common)
 				elseif bot ~= nil and not bot:IsNull() and bot:IsAlive() then
 					if State.tormentorLastHumanCallAt == nil or (now - State.tormentorLastHumanCallAt) >= 10.0 then
 						local remSec = math.max(1, math.ceil(State.tormentorHumanWaitDeadline - now))
+						local missingNames = common.FormatPositionPlayers(missingHumans)
 						local fmt = Localization.Get('say_tormentor_call_human_countdown')
 						if fmt then
-							local okFmt, msg = pcall(string.format, fmt, remSec, towerName)
+							local okFmt, msg = pcall(string.format, fmt, missingNames, remSec, towerName)
 							if common.SendTeamChatOnce(bot, 'tormentor_human_countdown_' .. cycleTag, okFmt and msg or fmt, 9.5) then
 								pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
 							end
@@ -691,7 +692,7 @@ function M.Init(S, State, common)
 						State.tormentorLastHumanCallAt = now
 					end
 				end
-			elseif humanGathered or gatherSim.canKill then
+			elseif #missingHumans == 0 or gatherSim.canKill then
 				State.tormentorHumanWaitDeadline = nil
 				State.tormentorLastHumanCallAt = nil
 			elseif bot ~= nil and not bot:IsNull() and bot:IsAlive() and now >= nextSpawn - 45.0 and gatherElapsed >= 6.0 then

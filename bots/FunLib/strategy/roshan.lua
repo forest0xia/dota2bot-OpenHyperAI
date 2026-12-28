@@ -421,22 +421,22 @@ function M.Init(S, State, common)
 			if camp.stage ~= "attack" and roshAlive then
 				local gatheredAllies = 0
 				local gatheredBots = 0
-				local humanGathered = false
+				local missingHumans = {}
 				local gatheredUnits = {}
 				for pid, ally in pairs(State.allies) do
-					if ally.alive and ally.loc ~= nil and not camp.healFlags[pid] then
+					if ally.alive and ally.loc ~= nil then
 						local atTower = J.GetDistance(ally.loc, stagingLoc) <= 1400
 						local atPit = J.GetDistance(ally.loc, roshLoc) <= 1600
-						if atTower or atPit then
+						if (atTower or atPit) and not camp.healFlags[pid] then
 							gatheredAllies = gatheredAllies + 1
-							if ally.isHuman then
-								humanGathered = true
-							else
+							if not ally.isHuman then
 								gatheredBots = gatheredBots + 1
 							end
 							if ally.unit ~= nil and not ally.unit:IsNull() then
 								gatheredUnits[#gatheredUnits + 1] = ally.unit
 							end
+						elseif ally.isHuman then
+							missingHumans[#missingHumans + 1] = ally
 						end
 					end
 				end
@@ -449,8 +449,9 @@ function M.Init(S, State, common)
 				local gatherEval = S.EvaluateRoshanSquadCanKill(gatheredUnits, now, turbo, false)
 				local roshDamaged = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and J.GetHP(State.roshanLiveUnit) < 0.95)
 
-				-- If bots alone cannot beat Roshan without the human, run a 10s countdown callout & disband on expiry!
-				if camp.needsHuman and not humanGathered and not gatherEval.canKill and not roshDamaged then
+				-- Multi-human aware (0..5 humans): if current squad cannot beat Roshan and 1+ humans are absent,
+				-- call them by exact position + hero name on a 10s countdown & disband on expiry!
+				if (camp.needsHuman or #missingHumans > 0) and #missingHumans > 0 and not gatherEval.canKill and not roshDamaged then
 					if camp.humanWaitDeadline == nil then
 						camp.humanWaitDeadline = now + humanWaitSec
 					end
@@ -465,9 +466,10 @@ function M.Init(S, State, common)
 					elseif bot ~= nil and not bot:IsNull() and bot:IsAlive() then
 						if camp.lastHumanCallAt == nil or (now - camp.lastHumanCallAt) >= 10.0 then
 							local remSec = math.max(1, math.ceil(camp.humanWaitDeadline - now))
+							local missingNames = common.FormatPositionPlayers(missingHumans)
 							local fmt = Localization.Get('say_roshan_call_human_countdown')
 							if fmt then
-								local okFmt, msg = pcall(string.format, fmt, remSec, towerName)
+								local okFmt, msg = pcall(string.format, fmt, missingNames, remSec, towerName)
 								if common.SendTeamChatOnce(bot, 'roshan_human_countdown', okFmt and msg or fmt, 9.5) then
 									pcall(bot.ActionImmediate_Ping, bot, stagingLoc.x, stagingLoc.y, true)
 								end
@@ -476,7 +478,7 @@ function M.Init(S, State, common)
 						end
 					end
 				else
-					if humanGathered or gatherEval.canKill then
+					if #missingHumans == 0 or gatherEval.canKill then
 						camp.humanWaitDeadline = nil
 						camp.lastHumanCallAt = nil
 					end

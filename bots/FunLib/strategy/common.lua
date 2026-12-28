@@ -187,6 +187,58 @@ function M.Init(State)
 		return Localization.Get('tower_ancient') or "己方基地"
 	end
 
+	local function FormatShortHeroName(unit)
+		if unit == nil or unit:IsNull() or not unit.GetUnitName then return nil end
+		local raw = unit:GetUnitName()
+		if type(raw) ~= "string" then return nil end
+		local stripped = string.gsub(raw, "^npc_dota_hero_", "")
+		stripped = string.gsub(stripped, "_", " ")
+		stripped = string.gsub(stripped, "(%a)([%w]*)", function(first, rest)
+			return string.upper(first) .. rest
+		end)
+		return (#stripped > 0) and stripped or nil
+	end
+
+	-- Format 1..5 specific players (e.g. missing humans) with exact position number + hero name,
+	-- supporting 0..5 human players in a match cleanly in every locale (e.g. "1号位(Juggernaut)、3号位(Axe)").
+	local function FormatPositionPlayers(alliesList)
+		if alliesList == nil or #alliesList == 0 then
+			return Localization.Get('team_allies_fallback') or "allies"
+		end
+		local sorted = {}
+		for i = 1, #alliesList do
+			sorted[i] = alliesList[i]
+		end
+		table.sort(sorted, function(x, y)
+			local px, py = x.pos or 9, y.pos or 9
+			if px ~= py then return px < py end
+			return (x.pid or 0) < (y.pid or 0)
+		end)
+		local posFmt = Localization.Get('pos_label_fmt') or "Pos %d"
+		local sep = Localization.Get('list_sep') or ", "
+		local parts = {}
+		for i = 1, #sorted do
+			local a = sorted[i]
+			local posStr = string.format(posFmt, a.pos or 3)
+			local heroName = FormatShortHeroName(a.unit)
+			if heroName ~= nil then
+				parts[#parts + 1] = posStr .. "(" .. heroName .. ")"
+			else
+				parts[#parts + 1] = posStr
+			end
+		end
+		return table.concat(parts, sep)
+	end
+
+	local function GetFirstAliveAllyBot()
+		for _, ally in pairs(State.allies) do
+			if ally.alive and not ally.isHuman and ally.unit ~= nil and not ally.unit:IsNull() then
+				return ally.unit
+			end
+		end
+		return nil
+	end
+
 	local function SendTeamChatOnce(bot, cooldownKey, msg, cooldownSec)
 		if bot == nil or not msg or #msg == 0 then return false end
 		local gt = GameTime()
@@ -276,6 +328,9 @@ function M.Init(State)
 	common.UnitCanTeleportSoon = UnitCanTeleportSoon
 	common.GetLaneDisplayName = GetLaneDisplayName
 	common.GetTowerDisplayName = GetTowerDisplayName
+	common.FormatShortHeroName = FormatShortHeroName
+	common.FormatPositionPlayers = FormatPositionPlayers
+	common.GetFirstAliveAllyBot = GetFirstAliveAllyBot
 	common.SendTeamChatOnce = SendTeamChatOnce
 	common.DetectNewHumanPingNear = DetectNewHumanPingNear
 	common.TrackRespawn = TrackRespawn

@@ -81,7 +81,7 @@ function M.GetDesireHelper(bot, state, deps)
 		or (J.IsDoingRoshan(bot) and bNotClone)
 		or (J.IsDoingTormentor(bot) and bNotClone)
 		or (bNotClone and (Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() or Strategy.ShouldJoinPushCampaign(bot)))
-		or DotaTime() < 50
+		or DotaTime() < 25
 		or ((botActiveMode == BOT_MODE_SECRET_SHOP
 			or botActiveMode == BOT_MODE_RUNE
 			or botActiveMode == BOT_MODE_WARD
@@ -91,12 +91,11 @@ function M.GetDesireHelper(bot, state, deps)
 		return BOT_MODE_DESIRE_NONE
 	end
 
-	-- Mid-early unclaimed lane-wave catch for Pos 4/5 (even during late laning 6:00-12:00!):
-	-- When a core is dead/absent (including on another lane the support rotated to), catch the free
-	-- lane creeps instead of letting gold & XP die to tower!
+	-- Minute-0+ unclaimed lane-wave catch for Pos 4/5 (even during laning phase!):
+	-- Whenever no alive non-fountain/non-retreating core or human ally is nearby, take the free
+	-- lane gold & XP instead of letting creeps die unclaimed!
 	if J.IsInLaningPhase() then
-		local earlyCatchStart = J.IsModeTurbo() and (3.5 * 60) or (6 * 60)
-		if J.GetPosition(bot) >= 4 and DotaTime() >= earlyCatchStart and J.GetHP(bot) > 0.42
+		if J.GetPosition(bot) >= 4 and J.GetHP(bot) > 0.42
 		and not Strategy.IsAssignedDefender(bot) and not bot:WasRecentlyDamagedByAnyHero(2.5) then
 			local rawWave = bot:GetNearbyLaneCreeps(1200, true) or {}
 			if #rawWave > 0 then
