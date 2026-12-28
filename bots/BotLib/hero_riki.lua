@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--pos1
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--core (pos1/2/3)
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: Smoke Screen silence max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -57,9 +58,46 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_spirit_vessel",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
@@ -75,6 +113,24 @@ X['sSellList'] = {
 	"item_wraith_band",
 
 	"item_basher",
+	"item_magic_wand",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
 	"item_magic_wand",
 }
 
@@ -245,6 +301,33 @@ function X.ConsiderQ()
 		end
 	end
 
+
+	-- Defensive Smoke Screen silence peel over threatened allies (especially strong for Pos 4/5 Riki)
+	if #hAllyList >= 2
+	then
+		for _, npcAlly in pairs( hAllyList )
+		do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and J.GetHP( npcAlly ) < 0.55
+				and npcAlly:WasRecentlyDamagedByAnyHero( 1.5 )
+			then
+				for _, npcEnemy in pairs( nInRangeEnemyList )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and J.IsInRange( npcAlly, npcEnemy, nRadius + 150 )
+					then
+						nCastTarget = J.GetDelayCastLocation( bot, npcEnemy, nCastRange, nRadius, nCastPoint )
+						if nCastTarget ~= nil
+						then
+							return BOT_ACTION_DESIRE_HIGH, nCastTarget, "Q-掩护队友:"..J.Chat.GetNormName( npcAlly )
+						end
+					end
+				end
+			end
+		end
+	end
 
 	--团战Aoe
 	if J.IsInTeamFight( bot, 1200 )
@@ -472,6 +555,7 @@ function X.ConsiderW()
 
 	--带线期间补刀远程兵
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		and J.IsAllowedToSpam( bot, nManaCost )
 		and ( bot:GetAttackDamage() < 300 or nMP > 0.7 )
 		and nSkillLV >= 2 and DotaTime() > 8 * 60

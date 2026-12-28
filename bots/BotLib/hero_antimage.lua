@@ -15,10 +15,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,6,2,2,2,1,6,3,3,3,6},--pos1
+						{1,2,1,3,1,6,2,2,2,1,6,3,3,3,6},--core (pos1/2/3)
+						{2,3,2,1,2,6,2,3,3,3,6,1,1,1,6},--support (pos4/5: Blink & Counterspell max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -48,9 +49,46 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_spirit_vessel",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
@@ -64,6 +102,24 @@ X['sSellList'] = {
 
 	"item_abyssal_blade",
 	"item_bfury",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -315,6 +371,7 @@ function X.ConsiderBlink()
 
 	if J.IsPushing(bot)
 	and bot:GetActiveModeDesire() > BOT_MODE_DESIRE_HIGH
+	and not (J.IsInLaningPhase() and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
 	then
         local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 600)
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
@@ -528,6 +585,20 @@ function X.ConsiderCounterSpellAlly()
 				if J.IsWillBeCastUnitTargetSpell(allyHero, nCastRange)
 				then
 					return BOT_ACTION_DESIRE_HIGH, allyHero
+				end
+			end
+
+			-- Proactive support Counterspell Ally shield for focused/low-HP allies
+			if not J.IsCore(bot)
+			and not allyHero:IsMagicImmune()
+			and not allyHero:HasModifier('modifier_antimage_counterspell')
+			and J.GetHP(allyHero) < 0.45
+			and allyHero:WasRecentlyDamagedByAnyHero(1.0)
+			then
+				local nEnemyNearAlly = J.GetNearbyHeroes(allyHero, 800, true, BOT_MODE_NONE)
+				if nEnemyNearAlly ~= nil and #nEnemyNearAlly >= 1
+				then
+					return BOT_ACTION_DESIRE_MODERATE, allyHero
 				end
 			end
 		end

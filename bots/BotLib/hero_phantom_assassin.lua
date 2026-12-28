@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-	{1,2,1,5,1,6,2,2,2,1,6,5,5,5,6},--pos1
+	{1,2,1,5,1,6,2,2,2,1,6,5,5,5,6},--core (pos1/2/3)
+	{1,5,1,2,1,6,1,5,5,5,6,2,2,2,6},--support (pos4/5: Stifling Dagger & Blur max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -55,9 +56,46 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_spirit_vessel",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
@@ -66,6 +104,12 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_black_king_bar", "item_orb_of_corrosion",
 	"item_basher", "item_magic_wand",
+	"item_solar_crest", "item_blood_grenade",
+	"item_solar_crest", "item_magic_wand",
+	"item_lotus_orb", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
+	"item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_PA' }, {"item_power_treads", 'item_quelling_blade'} end
@@ -311,57 +355,60 @@ function X.ConsiderQ()
 	if ( bot:GetActiveMode() == BOT_MODE_LANING or ( nLV <= 14 and not J.IsGoingOnSomeone( bot ) ) )
 		and not J.IsValid( botTarget )
 	then
-		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 168, true )
-		local keyWord = "ranged"
-		for _, creep in pairs( nLaneCreeps )
-		do
-			if J.IsValid( creep )
-				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and J.IsKeyWordUnit( keyWord, creep )
-				and ( GetUnitToUnitDistance( creep, bot ) > 300 or nDamage + nBonusDamage - 10 > nAttackDamage + 24 )
-			then
-				local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep ) / nSpeed
-				if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.94 )
-				then
-					lastSkillCreep = creep
-					return BOT_ACTION_DESIRE_HIGH, creep
-				end
-			end
-		end
-
-		if bot:GetMana() > 80 + nLV * 10
-			and ( nLV <= 9 or #nEnemysHerosInBonus == 0 )
+		-- Pos 4/5 supports yield lane creep last hits when an allied core is nearby
+		if not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		then
-			local keyWord = "melee"
+			local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 168, true )
+			local keyWord = "ranged"
 			for _, creep in pairs( nLaneCreeps )
 			do
 				if J.IsValid( creep )
 					and not creep:HasModifier( "modifier_fountain_glyph" )
 					and J.IsKeyWordUnit( keyWord, creep )
-					and GetUnitToUnitDistance( creep, bot ) > 240 + nLV * 20
+					and ( GetUnitToUnitDistance( creep, bot ) > 300 or nDamage + nBonusDamage - 10 > nAttackDamage + 24 )
 				then
 					local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep ) / nSpeed
-					if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.9 )
+					if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.94 )
 					then
 						lastSkillCreep = creep
 						return BOT_ACTION_DESIRE_HIGH, creep
 					end
 				end
 			end
+
+			if bot:GetMana() > 80 + nLV * 10
+				and ( nLV <= 9 or #nEnemysHerosInBonus == 0 )
+			then
+				local keyWord = "melee"
+				for _, creep in pairs( nLaneCreeps )
+				do
+					if J.IsValid( creep )
+						and not creep:HasModifier( "modifier_fountain_glyph" )
+						and J.IsKeyWordUnit( keyWord, creep )
+						and GetUnitToUnitDistance( creep, bot ) > 240 + nLV * 20
+					then
+						local nTime = nCastPoint + GetUnitToUnitDistance( bot, creep ) / nSpeed
+						if J.WillKillTarget( creep, nDamage + nBonusDamage, nDamageType, nTime * 0.9 )
+						then
+							lastSkillCreep = creep
+							return BOT_ACTION_DESIRE_HIGH, creep
+						end
+					end
+				end
+			end
 		end
 
-		--对线期间对敌人使用
+		--对线期间对敌人使用 (Support PA also pokes enemy heroes with Dagger slow)
 		local nWeakestEnemyLaneCreep = J.GetVulnerableWeakestUnit( bot, false, true, nCastRange + 100 )
 		local nWeakestEnemyLaneHero = J.GetVulnerableWeakestUnit( bot, true , true, nCastRange + 40 )
-		if nWeakestEnemyLaneCreep == nil
-			or not J.CanKillTarget( nWeakestEnemyLaneCreep, ( nDamage + nBonusDamage ) * 2, nDamageType )
+		if nWeakestEnemyLaneHero ~= nil
+			and ( ( not J.IsCore( bot ) and nMP > 0.35 )
+				or ( ( nWeakestEnemyLaneCreep == nil
+					or not J.CanKillTarget( nWeakestEnemyLaneCreep, ( nDamage + nBonusDamage ) * 2, nDamageType ) )
+					and ( J.GetHP( nWeakestEnemyLaneHero ) <= 0.48
+						or J.IsInRange( bot, nWeakestEnemyLaneHero, 400 ) ) ) )
 		then
-			if nWeakestEnemyLaneHero ~= nil
-				and ( J.GetHP( nWeakestEnemyLaneHero ) <= 0.48
-					  or J.IsInRange( bot, nWeakestEnemyLaneHero, 400 ) )
-			then
-				return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyLaneHero
-			end
+			return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyLaneHero
 		end
 
 		--打断回复
@@ -403,6 +450,7 @@ function X.ConsiderQ()
 
 	--推进时对小兵用
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		and J.IsAllowedToSpam( bot, nManaCost )
 		and ( bot:GetAttackDamage() >= 90 or nLV >= 15 )
 		and #nEnemysHerosInView == 0
@@ -604,8 +652,9 @@ function X.ConsiderW()
 	end
 
 
-	--对线期间对线上小兵使用
+	--对线期间对线上小兵使用 (Pos 4/5 supports yield lane CS when an allied core is nearby)
 	if bot:GetActiveMode() == BOT_MODE_LANING and #nEnemysHerosInView == 0 and #nEnemysTowers == 0
+		and not ( not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange + 80, true )
 		local keyWord = "ranged"
@@ -665,6 +714,7 @@ function X.ConsiderW()
 
 	--推进时对小兵用
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		and nLV >= 8
 		and #nEnemysHerosInView == 0
 		and #nAllies <= 2
@@ -744,6 +794,17 @@ function X.ConsiderE()
 		if #nEnemies == 0 and #nAllies <= 2 and #nEnemyTowers == 0
 		then
 			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	-- Support PA Blur scouting during roaming/warding
+	if not J.IsCore( bot )
+		and ( bot:GetActiveMode() == BOT_MODE_WARD or bot:GetActiveMode() == BOT_MODE_ROAM )
+	then
+		local nEnemysHerosInRange = J.GetNearbyHeroes( bot, 750, true, BOT_MODE_NONE )
+		if #nEnemysHerosInRange == 0
+		then
+			return BOT_ACTION_DESIRE_MODERATE
 		end
 	end
 

@@ -25,6 +25,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						{1,4,2,2,2,6,2,1,1,1,6,4,4,4,6},--pos1
                         {4,1,4,2,2,6,2,2,1,1,6,1,4,4,6},--pos2
+                        {1,2,1,2,1,6,1,2,2,4,6,4,4,4,6},--support (pos4/5: Boundless Strike & Tree Dance max)
 }
 
 local nAbilityBuildList
@@ -34,6 +35,10 @@ if sRole == "pos_1"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -90,9 +95,46 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_urn_of_shadows",
+    "item_ancient_janggo",
+    "item_glimmer_cape",--
+    "item_spirit_vessel",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_blink",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -107,6 +149,24 @@ X['sSellList'] = {
     "item_orb_of_corrosion",
     "item_satanic",
     "item_radiance",
+    "item_travel_boots",
+    "item_power_treads",
+    "item_blink",
+    "item_blood_grenade",
+    "item_blink",
+    "item_magic_wand",
+    "item_solar_crest",
+    "item_blood_grenade",
+    "item_solar_crest",
+    "item_magic_wand",
+    "item_lotus_orb",
+    "item_blood_grenade",
+    "item_lotus_orb",
+    "item_magic_wand",
+    "item_sheepstick",
+    "item_blood_grenade",
+    "item_sheepstick",
+    "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -300,6 +360,7 @@ function X.ConsiderBoundlessStrike()
     end
 
     if (J.IsPushing(bot) or J.IsDefending(bot))
+    and not (J.IsInLaningPhase() and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
     then
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
@@ -341,6 +402,7 @@ function X.ConsiderBoundlessStrike()
     end
 
     if J.IsLaning(bot)
+    and not (not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
 	then
         local canKill = 0
         local creepList = {}
@@ -404,17 +466,17 @@ function X.ConsiderBoundlessStrike()
     do
         local nAllyInRangeEnemy = J.GetNearbyHeroes(allyHero, nCastRange, true, BOT_MODE_NONE)
 
-        if J.IsRetreating(allyHero)
+        if (J.IsRetreating(allyHero) or (not J.IsCore(bot) and J.GetHP(allyHero) < 0.55))
         and allyHero:WasRecentlyDamagedByAnyHero(2.1)
         and not allyHero:IsIllusion()
-        and J.GetMP(bot) > 0.59
+        and (J.GetMP(bot) > 0.59 or (not J.IsCore(bot) and J.GetMP(bot) > 0.25))
         then
             if nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1
             and J.IsValidHero(nAllyInRangeEnemy[1])
             and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
             and J.IsInRange(allyHero, nAllyInRangeEnemy[1], 400)
             and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
-            and J.IsRunning(allyHero)
+            and (J.IsRunning(allyHero) or not J.IsCore(bot))
             and nAllyInRangeEnemy[1]:IsFacingLocation(allyHero:GetLocation(), 30)
             and not J.IsDisabled(nAllyInRangeEnemy[1])
             and not J.IsTaunted(nAllyInRangeEnemy[1])
@@ -579,6 +641,24 @@ function X.ConsiderTreeDance()
         end
     end
 
+    -- Support Monkey King tree-perch scouting during roaming/warding
+    if not J.IsCore(bot)
+    and not J.IsInLaningPhase()
+    and (bot:GetActiveMode() == BOT_MODE_ROAM or bot:GetActiveMode() == BOT_MODE_WARD)
+    and #nEnemyHeroes == 0
+    then
+        local nTrees = bot:GetNearbyTrees(nCastRange)
+        if nTrees ~= nil and #nTrees >= 1
+        then
+            local treeLoc = GetTreeLocation(nTrees[1])
+            if GetUnitToLocationDistance(bot, treeLoc) <= nCastRange
+            and (IsLocationVisible(treeLoc) or IsLocationPassable(treeLoc))
+            then
+                return BOT_ACTION_DESIRE_MODERATE, nTrees[1]
+            end
+        end
+    end
+
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
@@ -659,6 +739,7 @@ function X.ConsiderPrimalSpring()
     end
 
     if (J.IsPushing(bot) or J.IsDefending(bot))
+    and not (J.IsInLaningPhase() and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
     then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nMaxDistance, nRadius, nChannelTime, 0)
@@ -694,6 +775,7 @@ function X.ConsiderPrimalSpring()
     end
 
     if J.IsLaning(bot)
+    and not (not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
     then
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nMaxDistance, nRadius, nChannelTime, 0)
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nMaxDistance, true)

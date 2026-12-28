@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-							{1,3,2,3,3,6,3,1,1,1,6,2,2,2,6},--pos1
+							{1,3,2,3,3,6,3,1,1,1,6,2,2,2,6},--core (pos1/2/3)
+							{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: Spirit Lance & Doppelganger max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -59,9 +60,46 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_spirit_vessel",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
@@ -71,6 +109,30 @@ X['sSellList'] = {
 
 	"item_manta",
 	"item_quelling_blade",
+
+	"item_skadi",
+	"item_wraith_band",
+
+	"item_heart",
+	"item_magic_wand",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
 
 }
 
@@ -246,19 +308,38 @@ function X.ConsiderQ()
 	if bot:GetActiveMode() == BOT_MODE_LANING
 		and #hAllyList <= 2
 	then
-		local hLaneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 90, true )
-		for _, creep in pairs( hLaneCreepList )
-		do
-			if J.IsValid( creep )
-				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and J.IsKeyWordUnit( "ranged", creep )
-				and not J.IsAllysTarget( creep )
-				and not J.IsInRange( bot, creep, 300 )
-			then
-				local nDelay = nCastPoint + GetUnitToUnitDistance( bot, creep )/1000
-				if J.WillKillTarget( creep, nDamage, nDamageType, nDelay * 0.95 )
+		-- Support Spirit Lance poke & slow on enemy heroes in lane
+		if not J.IsCore( bot ) and nMP > 0.40
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
 				then
-					return BOT_ACTION_DESIRE_HIGH, creep, 'Q对线'
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy, 'Q对线消耗'
+				end
+			end
+		end
+
+		-- Pos 4/5 supports yield lane creep last hits when an allied core is nearby
+		if not ( not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
+		then
+			local hLaneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 90, true )
+			for _, creep in pairs( hLaneCreepList )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and J.IsKeyWordUnit( "ranged", creep )
+					and not J.IsAllysTarget( creep )
+					and not J.IsInRange( bot, creep, 300 )
+				then
+					local nDelay = nCastPoint + GetUnitToUnitDistance( bot, creep )/1000
+					if J.WillKillTarget( creep, nDamage, nDamageType, nDelay * 0.95 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep, 'Q对线'
+					end
 				end
 			end
 		end
@@ -325,6 +406,7 @@ function X.ConsiderQ()
 
 	--推线
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		and #hAllyList <= 2 and nLV >= 8
 		and J.IsAllowedToSpam( bot, 30 )
 	then

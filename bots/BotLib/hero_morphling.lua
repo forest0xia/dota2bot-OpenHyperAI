@@ -27,6 +27,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						{4,1,1,2,1,4,1,6,2,2,6,2,4,4,6},--pos1
                         {4,1,1,2,1,4,1,6,2,2,6,2,4,4,6},--pos2
+                        {4,2,2,1,2,6,2,4,4,4,6,1,1,1,6},--support (pos4/5: Adaptive Strike stun & STR shift)
 }
 
 local nAbilityBuildList
@@ -36,6 +37,10 @@ if sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
 else
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
@@ -83,9 +88,46 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_urn_of_shadows",
+    "item_ancient_janggo",
+    "item_glimmer_cape",--
+    "item_spirit_vessel",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_force_staff",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -98,6 +140,33 @@ X['sSellList'] = {
 
 	"item_skadi",
 	"item_dragon_lance",
+
+	"item_satanic",
+	"item_magic_wand",
+
+	"item_disperser",
+	"item_power_treads",
+
+	"item_force_staff",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -487,7 +556,7 @@ function X.ConsiderAdaptiveStrikeAGI()
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
         then
-            if enemyHero:HasModifier('modifier_teleporting') then
+            if enemyHero:HasModifier('modifier_teleporting') or enemyHero:IsChanneling() then
                 return BOT_ACTION_DESIRE_HIGH, enemyHero
             end
 
@@ -551,6 +620,29 @@ function X.ConsiderAdaptiveStrikeAGI()
 		end
 	end
 
+    -- Support high-STR Adaptive Strike stun peel for threatened allies
+    if not bUsingMax and (not J.IsCore(bot) or nCurrSTR > nCurrAGI * 1.2) then
+        for _, allyHero in pairs(nAllyHeroes) do
+            if J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and J.GetHP(allyHero) < 0.55
+            and allyHero:WasRecentlyDamagedByAnyHero(1.5)
+            then
+                for _, enemyHero in pairs(nEnemyHeroes) do
+                    if J.IsValidHero(enemyHero)
+                    and J.IsInRange(bot, enemyHero, nCastRange)
+                    and J.IsInRange(allyHero, enemyHero, 500)
+                    and J.CanCastOnNonMagicImmune(enemyHero)
+                    and J.CanCastOnTargetAdvanced(enemyHero)
+                    and not J.IsDisabled(enemyHero)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, enemyHero
+                    end
+                end
+            end
+        end
+    end
+
     if J.IsRetreating(bot) and not J.IsRealInvisible(bot) and not bUsingMax then
 		for _, enemyHero in pairs(nEnemyHeroes) do
 			if  J.IsValidHero(enemyHero)
@@ -589,7 +681,9 @@ function X.ConsiderAdaptiveStrikeAGI()
         end
     end
 
-    if J.IsLaning(bot) and nManaAfter > nManaThreshold then
+    if J.IsLaning(bot) and nManaAfter > nManaThreshold
+    and not (not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
+    then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
 		for _, creep in pairs(nEnemyLaneCreeps) do
@@ -703,7 +797,7 @@ function X.ConsiderAtttributeShift()
         and J.IsInRange(bot, botTarget, botAttackRange + 300)
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         then
-            local ratio = RemapValClamped(botNetworth, 5000, 25000, 0.5, 0.85)
+            local ratio = J.IsCore(bot) and RemapValClamped(botNetworth, 5000, 25000, 0.5, 0.85) or 0.25
 
             if #nInRangeEnemy > #nInRangeAlly and not bStronger then
                 ratio = ratio * 0.75
@@ -726,7 +820,7 @@ function X.ConsiderAtttributeShift()
     end
 
     if J.IsPushing(bot) then
-        local ratio = RemapValClamped(botNetworth, 5000, 20000, 0.5, 0.75)
+        local ratio = J.IsCore(bot) and RemapValClamped(botNetworth, 5000, 20000, 0.5, 0.75) or 0.25
         if #nInRangeEnemy > #nInRangeAlly and not bStronger then
             ratio = ratio * 0.75
         end
@@ -747,7 +841,7 @@ function X.ConsiderAtttributeShift()
     end
 
     if J.IsLaning(bot) and J.IsInLaningPhase() then
-        local ratio = RemapValClamped(bot:GetLevel(), 1, 6, 0.55, 0.6)
+        local ratio = J.IsCore(bot) and RemapValClamped(bot:GetLevel(), 1, 6, 0.55, 0.6) or 0.25
 
         if nAGIRatio < ratio then
             if bToggleState__AGI == false then

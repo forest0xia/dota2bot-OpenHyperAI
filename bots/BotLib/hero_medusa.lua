@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,3,2,1,2,1,2,6,1,1,3,3,3,6,6},--pos1
+						{2,3,2,1,2,1,2,6,1,1,3,3,3,6,6},--core (pos1/2/3)
+						{2,3,2,3,2,6,2,3,3,1,6,1,1,1,6},--support (pos4/5: Mystic Snake & Mana Shield max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -69,9 +70,45 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_2']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_pipe",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_force_staff",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_pipe",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 
@@ -81,6 +118,13 @@ X['sSellList'] = {
 	"item_butterfly", "item_null_talisman",
 	"item_skadi", "item_magic_wand",
 	"item_travel_boots", "item_power_treads",
+	"item_pipe", "item_blood_grenade",
+	"item_pipe", "item_magic_wand",
+	"item_force_staff", "item_blood_grenade",
+	"item_lotus_orb", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
+	"item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -324,8 +368,9 @@ function X.ConsiderQ()
 	local nAllyLaneCreepList = bot:GetNearbyLaneCreeps(800, false)
 	local botTarget = J.GetProperTarget(bot)
 	
-	--关闭分裂的情况
+	--关闭分裂的情况 (Pos 4/5 supports keep Split Shot off during laning when an allied core is nearby)
 	if J.IsLaning( bot )
+		or ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		or ( #nInRangeEnemyHeroList == 1 )
 		or ( J.IsGoingOnSomeone(bot) and J.IsValidHero(botTarget) and nSkillLv <= 2 and #nInRangeEnemyHeroList == 2 )
 		or ( #nInRangeEnemyHeroList == 0 and #nInRangeEnemyCreepList <= 1 )
@@ -445,6 +490,27 @@ function X.ConsiderW()
 		end
 	end
 
+	-- Support Medusa lane poke on enemy heroes directly (avoids stealing core creep CS)
+	local bSupYieldLane = J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 )
+	if bSupYieldLane
+	then
+		if J.GetMP( bot ) > 0.40
+		then
+			local tableNearbyEnemyHeroes = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
+			for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
+			do
+				if J.IsValidHero( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+				then
+					return BOT_ACTION_DESIRE_MODERATE, npcEnemy
+				end
+			end
+		end
+		return BOT_ACTION_DESIRE_NONE, 0
+	end
+
 	local snakeTarget, possibleTargets = GetBestSnakeTarget(nCastRange, nSnakeJumpRadius, nSnakeJumps)
 	if snakeTarget
 	and J.IsInRange( snakeTarget, bot, nCastRange + 50 ) then
@@ -528,6 +594,22 @@ function X.ConsiderR()
 		end
 	end
 
+
+	-- Tanky Stone Gaze peel for threatened nearby allies (especially strong for Pos 4/5 Medusa)
+	if not J.IsCore( bot )
+	then
+		local tableNearbyAllyHeroes = J.GetNearbyHeroes( bot, 700, false, BOT_MODE_NONE )
+		for _, npcAlly in pairs( tableNearbyAllyHeroes )
+		do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and J.GetHP( npcAlly ) < 0.50
+				and npcAlly:WasRecentlyDamagedByAnyHero( 1.5 )
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+		end
+	end
 
 	if J.IsInTeamFight( bot, 1200 ) or J.IsGoingOnSomeone( bot )
 	then

@@ -25,6 +25,7 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
                         {2,3,2,3,3,6,2,2,1,1,6,1,1,3,6},--pos1
                         {2,3,2,3,3,6,2,2,1,1,6,1,1,3,6},--pos2
+                        {3,1,3,2,3,6,3,1,1,1,6,2,2,2,6},--support (pos4/5: Skeleton Walk & Strafe utility)
 }
 
 local nAbilityBuildList
@@ -34,6 +35,10 @@ if sRole == "pos_1"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -78,9 +83,46 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+    "item_magic_wand",
+    "item_tranquil_boots",
+    "item_urn_of_shadows",
+    "item_ancient_janggo",
+    "item_glimmer_cape",--
+    "item_spirit_vessel",--
+    "item_aghanims_shard",
+    "item_boots_of_bearing",--
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+    "item_tango",
+    "item_blood_grenade",
+    "item_double_branches",
+    "item_magic_stick",
+
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_mekansm",
+    "item_glimmer_cape",--
+    "item_force_staff",--
+    "item_guardian_greaves",--
+    "item_aghanims_shard",
+    "item_solar_crest",--
+    "item_lotus_orb",--
+    "item_sheepstick",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -96,6 +138,24 @@ X['sSellList'] = {
 
     "item_greater_crit",
     "item_falcon_blade",
+
+    "item_solar_crest",
+    "item_blood_grenade",
+
+    "item_solar_crest",
+    "item_magic_wand",
+
+    "item_lotus_orb",
+    "item_blood_grenade",
+
+    "item_lotus_orb",
+    "item_magic_wand",
+
+    "item_sheepstick",
+    "item_blood_grenade",
+
+    "item_sheepstick",
+    "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -252,7 +312,8 @@ function X.ConsiderStrafe()
         end
     end
 
-    if J.IsPushing(bot) or J.IsDefending(bot)
+    if (J.IsPushing(bot) or J.IsDefending(bot))
+    and not (J.IsInLaningPhase() and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
     then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true)
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
@@ -298,6 +359,7 @@ function X.ConsiderDeathPact()
     if J.IsInLaningPhase()
     then
         if J.IsLaning(bot)
+        and not (not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
         then
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
@@ -441,6 +503,16 @@ function X.ConsiderSkeletonWalk()
 			end
 		end
 	end
+
+    -- Support roaming/scouting vision and pickoff setups
+    if not J.IsCore(bot)
+    and not J.IsInLaningPhase()
+    and J.GetManaAfter(SkeletonWalk:GetManaCost()) > 0.55
+    and (bot:GetActiveMode() == BOT_MODE_WARD or bot:GetActiveMode() == BOT_MODE_ROAM)
+    and (nEnemyHeroes == nil or #nEnemyHeroes == 0)
+    then
+        return BOT_ACTION_DESIRE_MODERATE
+    end
 
     if J.IsDoingRoshan(bot)
     then
@@ -617,7 +689,8 @@ function X.ConsiderBurningBarrage()
 		end
     end
 
-    if J.IsPushing(bot) or J.IsDefending(bot)
+    if (J.IsPushing(bot) or J.IsDefending(bot))
+    and not (J.IsInLaningPhase() and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
     then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true)
 		if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4

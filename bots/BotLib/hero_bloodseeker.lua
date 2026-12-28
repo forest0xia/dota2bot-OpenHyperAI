@@ -26,12 +26,14 @@ local tTalentTreeList = {
 local tAllAbilityBuildList = {
 						{3,2,3,1,3,6,1,1,1,3,6,2,2,2,6},--pos1,2
 						{2,3,3,1,3,6,3,1,1,1,6,2,2,2,6},--pos3
+						{2,3,2,1,2,6,2,1,1,1,6,3,3,3,6},--support (pos4/5: Blood Rite silence max)
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[2]
 if sRole == 'pos_1' then nAbilityBuildList = tAllAbilityBuildList[1] end
 if sRole == 'pos_2' then nAbilityBuildList = tAllAbilityBuildList[1] end
 if sRole == 'pos_3' then nAbilityBuildList = tAllAbilityBuildList[2] end
+if sRole == 'pos_4' or sRole == 'pos_5' then nAbilityBuildList = tAllAbilityBuildList[3] end
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2])
 if sRole == 'pos_1' then nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1]) end
@@ -116,9 +118,46 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_3']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_spirit_vessel",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_force_staff",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
@@ -162,6 +201,27 @@ X['sSellList'] = {
 
 	"item_travel_boots",
 	"item_phase_boots",
+
+	"item_force_staff",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_blood_grenade",
+
+	"item_solar_crest",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
 
 }
 
@@ -252,12 +312,22 @@ function X.ConsiderQ()
 
 	local nDamage = bot:GetAttackDamage()
 
-	--团战
+	--团战 (Support Bloodseeker also buffs self for spell amp before Blood Rite/Rupture when healthy)
 	if J.IsInTeamFight( bot, 1200 ) or J.IsPushing( bot ) or J.IsDefending( bot )
 	then
 		local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE )
-		if #tableNearbyEnemyHeroes >= 1 then
+		if #tableNearbyEnemyHeroes >= 1 and ( J.IsCore( bot ) or nHP > 0.45 ) then
 			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	-- Support skirmish spell-amp buff when allies are fighting nearby
+	if not J.IsCore( bot ) and nHP > 0.50 and J.CanCastAbility( abilityW )
+	then
+		local tableNearbyEnemyHeroes = J.GetNearbyHeroes( bot, 1100, true, BOT_MODE_NONE )
+		local tableNearbyAllyHeroes = J.GetNearbyHeroes( bot, 1000, false, BOT_MODE_NONE )
+		if #tableNearbyEnemyHeroes >= 1 and #tableNearbyAllyHeroes >= 2 then
+			return BOT_ACTION_DESIRE_MODERATE
 		end
 	end
 
@@ -334,8 +404,9 @@ function X.ConsiderW()
 		end
 	end
 
-	--对线期补兵
+	--对线期补兵 (Pos 4/5 supports yield lane CS when an allied core is nearby)
 	if bot:GetActiveMode() == BOT_MODE_LANING and J.IsAllowedToSpam( bot, nManaCost )
+		and not ( not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 	then
 		local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), 1000, nRadius/2, nCastPoint, nDamage )
 		if ( locationAoE.count >= 4 )
@@ -344,8 +415,19 @@ function X.ConsiderW()
 		end
 	end
 
+	--清线/打野 (Trust Desire layer: once in J.IsFarming(bot), any role clears uncontested waves/camps)
+	if J.IsFarming( bot ) and J.IsAllowedToSpam( bot, nManaCost )
+	then
+		local locationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), 1000, nRadius/2, nCastPoint, nDamage )
+		if ( locationAoE.count >= 3 )
+		then
+			return BOT_ACTION_DESIRE_MODERATE, locationAoE.targetloc
+		end
+	end
+
 	--推进带线
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) ) and J.IsAllowedToSpam( bot, nManaCost )
+		and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		and ( tableNearbyEnemyHeroes == nil or #tableNearbyEnemyHeroes == 0 )
 		and #tableNearbyAllyHeroes <= 2
 	then
@@ -354,6 +436,26 @@ function X.ConsiderW()
 		if ( locationAoE.count >= 4 and #lanecreeps >= 4 )
 		then
 			return BOT_ACTION_DESIRE_MODERATE, locationAoE.targetloc
+		end
+	end
+
+	-- Support Blood Rite silence peel for threatened allies
+	if not J.IsCore( bot ) and #tableNearbyAllyHeroes >= 2
+	then
+		for _, npcAlly in pairs( tableNearbyAllyHeroes )
+		do
+			if J.IsValidHero( npcAlly ) and npcAlly ~= bot and J.GetHP( npcAlly ) < 0.55 and npcAlly:WasRecentlyDamagedByAnyHero( 1.5 )
+			then
+				for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and J.IsInRange( npcAlly, npcEnemy, 600 )
+					then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation()
+					end
+				end
+			end
 		end
 	end
 

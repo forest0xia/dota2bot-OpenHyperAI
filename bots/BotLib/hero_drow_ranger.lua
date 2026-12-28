@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,3,6,3,3,1,1,6,2,2,2,6},--pos1
+						{1,3,1,2,3,6,3,3,1,1,6,2,2,2,6},--core (pos1/2/3)
+						{1,2,2,1,2,6,2,1,1,3,6,3,3,3,6},--support (pos4/5: Gust silence & Frost Arrows max)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local RandomItem = RandomInt(1, 2) == 1 and "item_black_king_bar" or "item_sphere"
@@ -60,9 +61,46 @@ sRoleItemsBuyList['pos_1'] = {
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
-sRoleItemsBuyList['pos_4'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_1']
+	"item_magic_wand",
+	"item_tranquil_boots",
+	"item_urn_of_shadows",
+	"item_ancient_janggo",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_boots_of_bearing",--
+	"item_spirit_vessel",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
+
+	"item_magic_wand",
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_glimmer_cape",--
+	"item_force_staff",--
+	"item_guardian_greaves",--
+	"item_aghanims_shard",
+	"item_solar_crest",--
+	"item_lotus_orb",--
+	"item_sheepstick",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
@@ -71,6 +109,15 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_hurricane_pike", "item_magic_wand",
 	"item_butterfly", "item_wraith_band",
+	"item_travel_boots", "item_power_treads",
+	"item_spirit_vessel", "item_blood_grenade",
+	"item_spirit_vessel", "item_magic_wand",
+	"item_solar_crest", "item_blood_grenade",
+	"item_solar_crest", "item_magic_wand",
+	"item_lotus_orb", "item_blood_grenade",
+	"item_lotus_orb", "item_magic_wand",
+	"item_sheepstick", "item_blood_grenade",
+	"item_sheepstick", "item_magic_wand",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_ranged_carry' }, {} end
@@ -263,6 +310,7 @@ function X.ConsiderE()
 
 	--推线
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
+		and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		and J.IsAllowedToSpam( bot, 90 )
 		and DotaTime() > 8 * 60
 		and #hAllyList <= 2 and #hEnemyList == 0
@@ -386,6 +434,31 @@ function X.ConsiderW()
 		then
 			nTargetLocation = npcEnemy:GetLocation()
 			return BOT_ACTION_DESIRE_HIGH, nTargetLocation
+		end
+	end
+
+	-- Defensive Gust peel for threatened allies (especially valuable for Pos 4/5 Drow)
+	if #hAllyList >= 2
+	then
+		for _, npcAlly in pairs( hAllyList )
+		do
+			if J.IsValidHero( npcAlly )
+				and npcAlly ~= bot
+				and J.GetHP( npcAlly ) < 0.55
+				and npcAlly:WasRecentlyDamagedByAnyHero( 1.5 )
+			then
+				for _, npcEnemy in pairs( nEnemyHeroes )
+				do
+					if J.IsValidHero( npcEnemy )
+						and J.CanCastOnNonMagicImmune( npcEnemy )
+						and J.IsInRange( bot, npcEnemy, nCastRange )
+						and J.IsInRange( npcAlly, npcEnemy, 500 )
+						and not J.IsDisabled( npcEnemy )
+					then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetExtrapolatedLocation( nCastPoint )
+					end
+				end
+			end
 		end
 	end
 
@@ -618,6 +691,7 @@ function X.ConsiderQ()
 
 		if J.IsWithoutTarget( bot )
 			and not J.IsAttacking( bot )
+			and not ( not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 		then
 			local nLaneCreepList = bot:GetNearbyLaneCreeps( 1100, true )
 			for _, creep in pairs( nLaneCreepList )
@@ -699,6 +773,7 @@ function X.ConsiderQ()
 
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( 1600, true )
 		if npcMode ~= BOT_MODE_LANING
+			and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereNonSelfCoreNearby( 1200 ) )
 			and nLV >= 6
 			and nHP > 0.25
 			and J.IsValid( nLaneCreeps[1] )
