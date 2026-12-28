@@ -16,11 +16,11 @@ local tTalentTreeList = {
 							['t15'] = {0, 10},
 							['t10'] = {10, 0},
 						},
-						{--pos4,5
-							['t25'] = {10, 0},
-							['t20'] = {10, 0},
-							['t15'] = {0, 10},
-							['t10'] = {10, 0},
+						{--pos4,5 (Support): [1, 4, 5, 8]
+							['t25'] = {10, 0}, -- [8] -35s Dark Ascension Cooldown
+							['t20'] = {0, 10}, -- [5] +75 Crippling Fear Radius
+							['t15'] = {10, 0}, -- [4] +20% Hunter in the Night Status Resistance
+							['t10'] = {0, 10}, -- [1] -1s Void Cooldown
 						},
 }
 
@@ -106,12 +106,6 @@ X['sSellList'] = {
 
 	"item_harpoon",
 	"item_bracer",
-
-	"item_overwhelming_blink",
-	"item_phase_boots",
-
-	"item_pipe",
-	"item_null_talisman",
 
 	"item_lotus_orb",
 	"item_magic_wand",
@@ -724,6 +718,8 @@ function X.ConsiderMidnightFeast()
             for _, creep in pairs(nCreeps)
             do
                 if J.IsValid(creep)
+                and J.CanCastOnNonMagicImmune(creep)
+                and not creep:IsConsideredHero()
                 and not creep:IsAncientCreep()
                 and not J.IsRoshan(creep)
                 and not J.IsTormentor(creep)
@@ -745,6 +741,8 @@ function X.ConsiderMidnightFeast()
                 for _, creep in pairs(nLaneCreeps)
                 do
                     if J.IsValid(creep)
+                    and J.CanCastOnNonMagicImmune(creep)
+                    and not creep:IsConsideredHero()
                     and not creep:IsAncientCreep()
                     and not J.IsRoshan(creep)
                     and not J.IsTormentor(creep)
@@ -761,6 +759,8 @@ function X.ConsiderMidnightFeast()
             for _, creep in pairs(nNeutralCreeps)
             do
                 if J.IsValid(creep)
+                and J.CanCastOnNonMagicImmune(creep)
+                and not creep:IsConsideredHero()
                 and not creep:IsAncientCreep()
                 and not J.IsRoshan(creep)
                 and not J.IsTormentor(creep)
