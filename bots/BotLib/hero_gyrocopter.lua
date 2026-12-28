@@ -124,7 +124,7 @@ function X.SkillsComplement()
     if HomingMissileDesire > 0
     then
         J.SetQueuePtToINT(bot, false)
-        bot:Action_UseAbilityOnEntity(HomingMissile, HomingMissileTarget)
+        bot:ActionQueue_UseAbilityOnEntity(HomingMissile, HomingMissileTarget)
         return
     end
 
@@ -132,7 +132,7 @@ function X.SkillsComplement()
     if FlakCannonDesire > 0
     then
         J.SetQueuePtToINT(bot, false)
-        bot:Action_UseAbility(FlakCannon)
+        bot:ActionQueue_UseAbility(FlakCannon)
         return
     end
 
@@ -147,7 +147,7 @@ function X.SkillsComplement()
     if RocketBarrageDesire > 0
     then
         J.SetQueuePtToINT(bot, false)
-        bot:Action_UseAbility(RocketBarrage)
+        bot:ActionQueue_UseAbility(RocketBarrage)
         return
     end
 end
@@ -237,13 +237,45 @@ function X.ConsiderRocketBarrage()
 		end
 	end
 
+    if J.IsLaning(bot)
+    and nMana > 0.45
+    then
+        local nCreeps = bot:GetNearbyCreeps(nRadius, true)
+        if nCreeps ~= nil and #nCreeps <= 1
+        then
+            for _, enemyHero in pairs(nEnemyHeroes or {})
+            do
+                if J.IsValidHero(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+                and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+                and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+                and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+                then
+                    bot:SetTarget(enemyHero)
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        end
+    end
+
     if J.IsFarming(bot)
     and nMana > 0.5
     and nAbilityLevel >= 2
     then
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
-
         if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        and J.IsValid(nNeutralCreeps[1])
+        and J.CanBeAttacked(nNeutralCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and J.IsValid(nEnemyLaneCreeps[1])
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -361,22 +393,45 @@ function X.ConsiderHomingMissile()
 	end
 
     if J.IsLaning(bot)
-    and nMana > 0.45
 	then
-		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+		if nMana > 0.45
+		and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+		then
+			local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 
-		for _, creep in pairs(nEnemyLaneCreeps)
-		do
-			if J.IsValid(creep)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
-			and creep:GetHealth() <= nDamage
-			then
-				local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
-
-				if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-				and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 500
+			for _, creep in pairs(nEnemyLaneCreeps or {})
+			do
+				if J.IsValid(creep)
+				and J.CanBeAttacked(creep)
+				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+				and creep:GetHealth() <= nDamage
 				then
-					return BOT_ACTION_DESIRE_HIGH, creep
+					local nInRangeEnemy = J.GetNearbyHeroes(bot,1600, true, BOT_MODE_NONE)
+
+					if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+					and GetUnitToUnitDistance(creep, nInRangeEnemy[1]) <= 500
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep
+					end
+				end
+			end
+		end
+
+		if nMana > 0.55
+		then
+			for _, enemyHero in pairs(nEnemyHeroes or {})
+			do
+				if J.IsValidHero(enemyHero)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and not J.IsDisabled(enemyHero)
+				and not J.IsTaunted(enemyHero)
+				and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+				and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+				and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+				and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+				then
+					return BOT_ACTION_DESIRE_HIGH, enemyHero
 				end
 			end
 		end
@@ -470,15 +525,26 @@ function X.ConsiderFlakCannon()
     and nAbilityLevel >= 2
     and nMana > 0.35
     then
-        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
         nEnemyHeroes = J.GetNearbyHeroes(bot,600, true, BOT_MODE_NONE)
-
-        if nNeutralCreeps ~= nil
-        and (#nNeutralCreeps >= 3
-            or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
-        and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
+        if nEnemyHeroes ~= nil and #nEnemyHeroes == 0
         then
-            return BOT_ACTION_DESIRE_HIGH
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+            if nNeutralCreeps ~= nil
+            and J.IsValid(nNeutralCreeps[1])
+            and J.CanBeAttacked(nNeutralCreeps[1])
+            and (#nNeutralCreeps >= 3
+                or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+            and J.IsValid(nEnemyLaneCreeps[1])
+            and J.CanBeAttacked(nEnemyLaneCreeps[1])
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
         end
     end
 
