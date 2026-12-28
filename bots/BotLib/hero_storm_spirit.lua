@@ -10,21 +10,55 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {10, 0},
-						['t15'] = {10, 0},
-						['t10'] = {10, 0},
+						{--core (pos_1, pos_2, pos_3)
+							['t25'] = {0, 10},
+							['t20'] = {10, 0},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
+						},
+						{--support (pos_4, pos_5)
+							['t25'] = {10, 0},
+							['t20'] = {0, 10},
+							['t15'] = {0, 10},
+							['t10'] = {0, 10},
+						},
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,1,1,6,1,3,3,3,6,2,2,2,6},--pos2
+						{1,3,2,1,1,6,1,3,3,3,6,2,2,2,6},--core (pos_1, pos_2, pos_3)
+						{1,3,2,2,1,6,2,2,1,1,6,3,3,3,6},--support (pos_4, pos_5)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local bIsCore = J.IsCore( bot )
+local nAbilityBuildList = bIsCore and tAllAbilityBuildList[1] or tAllAbilityBuildList[2]
 
-local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
+local nTalentBuildList = J.Skill.GetTalentBuild( bIsCore and tTalentTreeList[1] or tTalentTreeList[2] )
 
 local sRoleItemsBuyList = {}
+
+sRoleItemsBuyList['pos_1'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_circlet",
+	"item_mantle",
+
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_power_treads",
+	"item_falcon_blade",
+	"item_witch_blade",
+	"item_kaya_and_sange",--
+	"item_black_king_bar",--
+	"item_devastator",--
+	"item_orchid",
+	"item_aghanims_shard",
+	"item_bloodthorn",--
+	"item_sheepstick",--
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_ultimate_scepter_2",
+	"item_travel_boots_2",--
+}
 
 sRoleItemsBuyList['pos_2'] = {
 	"item_tango",
@@ -52,20 +86,19 @@ sRoleItemsBuyList['pos_2'] = {
 sRoleItemsBuyList['pos_3'] = {
 	"item_crystal_maiden_outfit",
 	"item_falcon_blade",
-    "item_witch_blade",
-    "item_kaya_and_sange",--
+	"item_witch_blade",
+	"item_kaya_and_sange",--
 	"item_devastator",--
-    "item_black_king_bar",--
-    "item_ultimate_scepter",
-    "item_shivas_guard",--
-    "item_aghanims_shard",
-    "item_sheepstick",--
-    "item_moon_shard",
-    "item_ultimate_scepter_2",
-    "item_travel_boots_2",--
+	"item_black_king_bar",--
+	"item_ultimate_scepter",
+	"item_shivas_guard",--
+	"item_aghanims_shard",
+	"item_ultimate_scepter_2",
+	"item_sheepstick",--
+	"item_travel_boots",
+	"item_moon_shard",
+	"item_travel_boots_2",--
 }
-
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
@@ -78,15 +111,14 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_magic_wand",
 	"item_arcane_boots",
 	"item_glimmer_cape",--
-	"item_guardian_greaves",--
-	"item_orchid",
-    "item_shivas_guard",--
-    "item_kaya_and_sange",--
+	"item_force_staff",--
 	"item_aghanims_shard",
+	"item_guardian_greaves",--
+	"item_lotus_orb",--
+	"item_cyclone",--
 	"item_sheepstick",--
-	"item_moon_shard",
-	"item_bloodthorn",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
@@ -99,17 +131,16 @@ sRoleItemsBuyList['pos_5'] = {
 
 	"item_magic_wand",
 	"item_arcane_boots",
-	"item_orchid",
 	"item_glimmer_cape",--
-    "item_pavise",
-	"item_pipe",
-    "item_solar_crest",--
+	"item_pavise",
+	"item_solar_crest",--
 	"item_aghanims_shard",
-    "item_shivas_guard",--
+	"item_guardian_greaves",--
+	"item_pipe",--
+	"item_lotus_orb",--
 	"item_sheepstick",--
-	"item_moon_shard",
-	"item_bloodthorn",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
 }
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
@@ -121,11 +152,38 @@ X['sSellList'] = {
 	"item_black_king_bar",
 	"item_bottle",
 
+	"item_black_king_bar",
+	"item_null_talisman",
+
+	"item_devastator",
+	"item_falcon_blade",
+
 	"item_ultimate_scepter",
 	"item_soul_ring",
 
+	"item_pipe",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_magic_wand",
+
+	"item_lotus_orb",
+	"item_blood_grenade",
+
+	"item_sheepstick",
+	"item_magic_wand",
+
+	"item_sheepstick",
+	"item_blood_grenade",
+
 	"item_travel_boots",
 	"item_power_treads",
+
+	"item_travel_boots",
+	"item_arcane_boots",
+
+	"item_travel_boots_2",
+	"item_arcane_boots",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_mid' }, {} end
@@ -355,9 +413,37 @@ function X.ConsiderStaticRemnant()
         end
     end
 
+	if J.IsLaning(bot)
+	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+	and nManaAfter > 0.25
+	then
+		if J.IsCore(bot) then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps(math.min(nCastRange, 1600), true)
+			if nLaneCreeps ~= nil then
+				for _, creep in pairs(nLaneCreeps) do
+					if J.IsValid(creep)
+					and J.CanBeAttacked(creep)
+					and not creep:HasModifier('modifier_fountain_glyph')
+					and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+					and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+					then
+						return BOT_ACTION_DESIRE_HIGH, creep:GetLocation()
+					end
+				end
+			end
+		end
+
+		local nLaneAoE = bot:FindAoELocation(true, false, bot:GetLocation(), bPointTargeted and nCastRange or 0, nRadius, 0, nDamage)
+		if nLaneAoE.count >= 2 then
+			return BOT_ACTION_DESIRE_HIGH, nLaneAoE.targetloc
+		end
+	end
+
 	local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), bPointTargeted and nCastRange or 0, nRadius, 0, nDamage)
 	if J.IsInLaningPhase() then
-		if nLocationAoE.count >= 2 then
+		if (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+		and nLocationAoE.count >= 2
+		then
 			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
 		end
 	else
@@ -378,7 +464,9 @@ function X.ConsiderElectricVortex()
 	local nCastRange = J.GetProperCastRange(false, bot, ElectricVortex:GetCastRange())
 	local hasScepter = bot:HasScepter()
 	local nRadius = hasScepter and 475 or 0
+	local nEffectiveRange = hasScepter and nRadius or nCastRange
 
+	local nAllyHeroes = bot:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
 	for _, enemyHero in pairs(nEnemyHeroes)
@@ -428,6 +516,60 @@ function X.ConsiderElectricVortex()
 		end
 	end
 
+	if J.IsRetreating(bot) and not J.IsRealInvisible(bot)
+	then
+		for _, enemyHero in pairs(nEnemyHeroes)
+		do
+			if  J.IsValidHero(enemyHero)
+			and J.IsInRange(bot, enemyHero, nEffectiveRange)
+			and J.CanCastOnNonMagicImmune(enemyHero)
+			and (hasScepter or J.CanCastOnTargetAdvanced(enemyHero))
+			and not J.IsDisabled(enemyHero)
+			and not J.IsSuspiciousIllusion(enemyHero)
+			then
+				local bChasing = J.IsChasingTarget(enemyHero, bot)
+				if (bChasing and (#nAllyHeroes < #nEnemyHeroes or J.GetHP(bot) < 0.65))
+				or (J.GetHP(bot) < 0.45 and bot:WasRecentlyDamagedByHero(enemyHero, 3.0))
+				then
+					if hasScepter then
+						return BOT_ACTION_DESIRE_HIGH, nil
+					else
+						return BOT_ACTION_DESIRE_HIGH, enemyHero
+					end
+				end
+			end
+		end
+	end
+
+	for _, allyHero in pairs(nAllyHeroes)
+	do
+		if  J.IsValidHero(allyHero)
+		and allyHero ~= bot
+		and not allyHero:IsIllusion()
+		and (J.IsRetreating(allyHero) or J.GetHP(allyHero) < 0.45)
+		and allyHero:WasRecentlyDamagedByAnyHero(3.0)
+		then
+			for _, enemyHero in pairs(nEnemyHeroes)
+			do
+				if  J.IsValidHero(enemyHero)
+				and J.IsInRange(bot, enemyHero, nEffectiveRange)
+				and J.IsInRange(allyHero, enemyHero, 650)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and (hasScepter or J.CanCastOnTargetAdvanced(enemyHero))
+				and not J.IsDisabled(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and (J.IsChasingTarget(enemyHero, allyHero) or enemyHero:GetAttackTarget() == allyHero)
+				then
+					if hasScepter then
+						return BOT_ACTION_DESIRE_HIGH, nil
+					else
+						return BOT_ACTION_DESIRE_HIGH, enemyHero
+					end
+				end
+			end
+		end
+	end
+
 	return BOT_ACTION_DESIRE_NONE, 0
 end
 
@@ -438,6 +580,8 @@ function X.ConsiderOverload()
 	end
 
 	local nActivationRadius = 750
+	local nAttackRange = bot:GetAttackRange()
+	local nManaAfter = J.GetManaAfter(Overload:GetManaCost())
 
 	if J.IsGoingOnSomeone(bot)
 	then
@@ -450,9 +594,59 @@ function X.ConsiderOverload()
 
 		if J.IsValidTarget(botTarget)
 		and J.CanBeAttacked(botTarget)
-		and J.IsInRange(bot, botTarget, bot:GetAttackRange())
+		and J.IsInRange(bot, botTarget, nAttackRange)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and not bot:IsDisarmed()
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	if J.IsFarming(bot)
+	and nManaAfter > 0.25
+	and J.IsAttacking(bot)
+	and not bot:IsDisarmed()
+	then
+		local nEnemyCreeps = bot:GetNearbyCreeps(nAttackRange + 150, true)
+		if nEnemyCreeps ~= nil
+		and (#nEnemyCreeps >= 2 or (#nEnemyCreeps == 1 and J.IsValid(nEnemyCreeps[1]) and nEnemyCreeps[1]:IsAncientCreep()))
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	if J.IsPushing(bot)
+	and nManaAfter > 0.25
+	and J.IsAttacking(bot)
+	and not bot:IsDisarmed()
+	then
+		local nInRangeAlly = bot:GetNearbyHeroes(nActivationRadius, false, BOT_MODE_NONE)
+		local nEnemyCreeps = bot:GetNearbyCreeps(nAttackRange + 150, true)
+		if (nEnemyCreeps ~= nil and #nEnemyCreeps >= 3)
+		or (J.IsValidBuilding(botTarget) and J.IsInRange(bot, botTarget, nAttackRange + 100))
+		or (#nInRangeAlly >= 2 and J.IsValid(botTarget) and J.IsInRange(bot, botTarget, nAttackRange + 100))
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	if J.IsDoingRoshan(bot)
+	and not bot:IsDisarmed()
+	then
+		if J.IsRoshan(botTarget)
+		and J.IsInRange(bot, botTarget, nAttackRange + 100)
+		and J.IsAttacking(bot)
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
+
+	if J.IsDoingTormentor(bot)
+	and not bot:IsDisarmed()
+	then
+		if J.IsTormentor(botTarget)
+		and J.IsInRange(bot, botTarget, nAttackRange + 100)
+		and J.IsAttacking(bot)
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -474,6 +668,7 @@ function X.ConsiderBallLightning()
 	local nCastPoint = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetCastPoint() or 0)
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 	local nSpeed = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetSpecialValueInt('ball_lightning_move_speed') or 0)
+	nSpeed = math.max(nSpeed, 1250)
 	local botAttackRange = bot:GetAttackRange()
 	local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
@@ -544,6 +739,7 @@ function X.ConsiderBallVortex()
 		local nRadius = 475
 		local nCastPoint = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetCastPoint() or 0)
 		local nSpeed = (BallLightning ~= nil and not BallLightning:IsNull() and BallLightning:GetSpecialValueInt('ball_lightning_move_speed') or 0)
+		nSpeed = math.max(nSpeed, 1250)
 
 		local nTeamFightLocation = J.GetTeamFightLocation(bot)
 
