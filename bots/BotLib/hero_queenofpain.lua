@@ -17,19 +17,32 @@ local sAbilityList = J.Skill.GetAbilityList(bot)
 local sRole = J.Item.GetRoleItemsBuyList(bot)
 
 local tTalentTreeList = {
-						['t25'] = {0, 10},
-						['t20'] = {0, 10},
-						['t15'] = {10, 0},
-						['t10'] = {0, 10},
+	[1] = {--pos1,2,3
+		['t25'] = {0, 10},
+		['t20'] = {0, 10},
+		['t15'] = {10, 0},
+		['t10'] = {0, 10},
+	},
+	[2] = {--pos4,5
+		['t25'] = {0, 10},
+		['t20'] = {0, 10},
+		['t15'] = {10, 0},
+		['t10'] = {0, 10},
+	},
 }
 
 local tAllAbilityBuildList = {
-						{3,1,1,2,3,6,3,3,2,2,6,2,1,1,6},--pos2
+	{3,1,1,2,3,6,3,3,2,2,6,2,1,1,6},--pos1,2,3
+	{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
-
-local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
+local nAbilityBuildList = tAllAbilityBuildList[2]
+local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[2])
+if sRole == 'pos_1' or sRole == 'pos_2' or sRole == 'pos_3'
+then
+	nAbilityBuildList = tAllAbilityBuildList[1]
+	nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList[1])
+end
 
 local sRoleItemsBuyList = {}
 
@@ -131,6 +144,15 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_kaya_and_sange",
 	"item_bottle",
+
+	"item_ultimate_scepter",
+	"item_null_talisman",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_guardian_greaves",
+	"item_magic_wand",
 
 	"item_boots_of_bearing",
 	"item_magic_wand",
@@ -356,6 +378,31 @@ function X.ConsiderQ()
 			end
 		end
 	end
+
+	for _, allyHero in pairs( hAllyList )
+	do
+		if J.IsValidHero( allyHero )
+			and allyHero ~= bot
+			and not allyHero:IsIllusion()
+			and ( J.IsRetreating( allyHero ) or J.GetHP( allyHero ) < 0.5 )
+			and allyHero:WasRecentlyDamagedByAnyHero( 3.0 )
+		then
+			for _, npcEnemy in pairs( nInRangeEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and not npcEnemy:HasModifier( 'modifier_queenofpain_shadow_strike' )
+					and J.IsInRange( allyHero, npcEnemy, 600 )
+					and J.IsInRange( bot, npcEnemy, nCastRange )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+				then
+					hCastTarget = npcEnemy
+					sCastMotive = 'Q-掩护队友'..J.Chat.GetNormName( allyHero )
+					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+				end
+			end
+		end
+	end
 	
 	
 	
@@ -531,11 +578,12 @@ function X.ConsiderW()
 	
 
 	local nAttackAllys = J.GetNearbyHeroes(bot, 1600, false, BOT_MODE_ATTACK )
-	if #hEnemyList == 0 
-		and not bot:WasRecentlyDamagedByAnyHero( 3.0 ) 
+	if #hEnemyList == 0
+		and not bot:WasRecentlyDamagedByAnyHero( 3.0 )
 		and nLV >= 9
-		and #nAttackAllys == 0 
+		and #nAttackAllys == 0
 		and #hAllyList <= 3
+		and ( not J.IsLaning( bot ) or J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) )
 		--and abilityE:IsFullyCastable()
 		and ( botTarget ~= nil and not botTarget:IsHero() )
 	then
@@ -653,42 +701,56 @@ function X.ConsiderE()
 
 	if J.IsLaning( bot ) and J.IsAllowedToSpam(bot, nManaCost)
 	then
-		local nCanKillMeleeCount = 0
-		local nCanKillRangedCount = 0
 		local hLaneCreepList = bot:GetNearbyLaneCreeps( nRadius, true )
-		for _, creep in pairs( hLaneCreepList )
-		do
-			if J.IsValid( creep )
-				and not creep:HasModifier( "modifier_fountain_glyph" )
-				and not J.IsOtherAllysTarget( creep )
-			then
-				local lastHitDamage = nDamage
-				local nDelay = nCastPoint + GetUnitToUnitDistance( bot, creep )/900
-						
-				if J.WillKillTarget( creep, lastHitDamage, nDamageType, nDelay )
+		if J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 )
+		then
+			local nCanKillMeleeCount = 0
+			local nCanKillRangedCount = 0
+			local nCanKillSiegeCount = 0
+			for _, creep in pairs( hLaneCreepList )
+			do
+				if J.IsValid( creep )
+					and not creep:HasModifier( "modifier_fountain_glyph" )
+					and not J.IsOtherAllysTarget( creep )
 				then
-					if J.IsKeyWordUnit( 'ranged', creep )
-					then
-						nCanKillRangedCount = nCanKillRangedCount + 1
-					end
+					local lastHitDamage = nDamage
+					local nDelay = nCastPoint + GetUnitToUnitDistance( bot, creep )/900
 
-					if J.IsKeyWordUnit( 'melee', creep )
+					if J.WillKillTarget( creep, lastHitDamage, nDamageType, nDelay )
 					then
-						nCanKillMeleeCount = nCanKillMeleeCount + 1
+						if J.IsKeyWordUnit( 'siege', creep )
+						then
+							nCanKillSiegeCount = nCanKillSiegeCount + 1
+						elseif J.IsKeyWordUnit( 'ranged', creep )
+						then
+							nCanKillRangedCount = nCanKillRangedCount + 1
+						elseif J.IsKeyWordUnit( 'melee', creep )
+						then
+							nCanKillMeleeCount = nCanKillMeleeCount + 1
+						end
 					end
-
 				end
 			end
-		end
 
-		if nCanKillMeleeCount + nCanKillRangedCount >= 3
-		then
-			return BOT_ACTION_DESIRE_HIGH, bot, 'E对线1'
-		end
+			if nCanKillSiegeCount >= 1
+			then
+				return BOT_ACTION_DESIRE_HIGH, bot, 'E对线补攻城车'
+			end
 
-		if nCanKillRangedCount >= 1 and nCanKillMeleeCount >= 1
-		then
-			return BOT_ACTION_DESIRE_HIGH, bot, 'E对线2'
+			if nCanKillRangedCount >= 1 and #nInBonusEnemyList >= 1
+			then
+				return BOT_ACTION_DESIRE_HIGH, bot, 'E对线补远程兵'
+			end
+
+			if nCanKillMeleeCount + nCanKillRangedCount + nCanKillSiegeCount >= 3
+			then
+				return BOT_ACTION_DESIRE_HIGH, bot, 'E对线1'
+			end
+
+			if nCanKillRangedCount >= 1 and nCanKillMeleeCount >= 1
+			then
+				return BOT_ACTION_DESIRE_HIGH, bot, 'E对线2'
+			end
 		end
 
 		if #hLaneCreepList == 0
@@ -696,7 +758,7 @@ function X.ConsiderE()
 			and J.CanCastOnNonMagicImmune( nInRangeEnemyList[1] )
 			and nMP > 0.5
 		then
-			return BOT_ACTION_DESIRE_HIGH, bot, 'E消耗'	
+			return BOT_ACTION_DESIRE_HIGH, bot, 'E消耗'
 		end
 	end
 	
@@ -728,7 +790,25 @@ function X.ConsiderE()
 			hCastTarget = botTarget
 			sCastMotive = 'E-打野AOE'..(#creepList)
 			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-	    end
+		end
+
+		local laneCreepList = bot:GetNearbyLaneCreeps( nRadius, true )
+		local nValidLaneCreepCount = 0
+		for _, creep in pairs( laneCreepList )
+		do
+			if J.IsValid( creep )
+				and not creep:HasModifier( "modifier_fountain_glyph" )
+			then
+				nValidLaneCreepCount = nValidLaneCreepCount + 1
+			end
+		end
+
+		if nValidLaneCreepCount >= 2
+		then
+			hCastTarget = bot
+			sCastMotive = 'E-打钱清线AOE'..nValidLaneCreepCount
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+		end
 	end
 	
 	if J.IsDoingRoshan(bot)
