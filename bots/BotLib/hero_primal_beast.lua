@@ -13,18 +13,25 @@ local tTalentTreeList = {
                             ['t20'] = {0, 10},
                             ['t15'] = {0, 10},
                             ['t10'] = {10, 0},
-                        },--pos3
-                        {
+                        },
+                        {--pos1, pos3
                             ['t25'] = {10, 0},
                             ['t20'] = {10, 0},
                             ['t15'] = {0, 10},
                             ['t10'] = {10, 0},
-                        }
+                        },
+                        {--pos4, pos5
+                            ['t25'] = {10, 0},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {0, 10},
+                            ['t10'] = {10, 0},
+                        },
 }
 
 local tAllAbilityBuildList = {
 						{2,3,1,2,1,6,2,2,1,1,6,3,3,3,6},--pos2
-                        {1,2,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos3
+                        {1,2,2,3,2,6,2,3,3,3,6,1,1,1,6},--pos1, pos3
+                        {1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4, pos5
 }
 
 local nAbilityBuildList
@@ -34,6 +41,10 @@ if sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[3])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -87,7 +98,29 @@ sRoleItemsBuyList['pos_3'] = {
     "item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_quelling_blade",
+    "item_magic_stick",
+
+    "item_bracer",
+    "item_magic_wand",
+    "item_phase_boots",
+    "item_echo_sabre",
+    "item_blink",
+    "item_black_king_bar",--
+    "item_aghanims_shard",
+    "item_harpoon",--
+    "item_ultimate_scepter",
+    "item_heart",--
+    "item_ultimate_scepter_2",
+    "item_satanic",--
+    "item_overwhelming_blink",--
+    "item_travel_boots",
+    "item_moon_shard",
+    "item_travel_boots_2",--
+}
 
 sRoleItemsBuyList['pos_4'] = {
     'item_priest_outfit',
@@ -111,6 +144,7 @@ sRoleItemsBuyList['pos_5'] = {
     "item_aghanims_shard",
     "item_pipe",--
     "item_lotus_orb",--
+    "item_boots_of_bearing",--
     "item_shivas_guard",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
@@ -124,6 +158,18 @@ X['sSellList'] = {
 
     "item_ultimate_scepter",
     "item_magic_wand",
+
+    "item_heart",
+    "item_bottle",
+
+    "item_crimson_guard",
+    "item_bracer",
+
+    "item_harpoon",
+    "item_bracer",
+
+    "item_travel_boots",
+    "item_phase_boots",
 
     "item_lotus_orb",
     "item_magic_wand",
@@ -162,6 +208,7 @@ local PulverizeDesire, PulverizeTarget
 
 local OnslaughtStartTime = 0
 local OnslaughtETA = 0
+local pulverizeTarget = nil
 
 function X.SkillsComplement()
 
@@ -180,15 +227,59 @@ function X.SkillsComplement()
         bot.trample_status = {'', 0, nil}
     end
 
+    -- Channel controllers MUST run before J.CanNotUseAbility(bot), which returns true during bot:IsChanneling().
+    if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsNightmared() then
+        -- 1. Onslaught release: fire BeginOnslaught sub-ability directly (never Action_ClearActions).
+        if bot:IsChanneling() and not bot:IsSilenced() and J.CanCastAbility(BeginOnslaught) then
+            BeginOnslaughtDesire = X.ConsiderBeginOnslaughtDesire()
+            if BeginOnslaughtDesire > 0 then
+                bot:Action_UseAbility(BeginOnslaught)
+                OnslaughtETA = 0
+                return
+            end
+        end
+
+        -- 2. Pulverize early-cancel safety (do not gate on IsSilenced so stop/clear still works).
+        if bot:HasModifier('modifier_primal_beast_pulverize_self') then
+            local curHP = J.GetHP(bot)
+            local bLethalDanger = (curHP < 0.22 and bot:WasRecentlyDamagedByAnyHero(1.0))
+                or (J.IsRetreating(bot) and curHP < 0.30 and bot:WasRecentlyDamagedByAnyHero(1.0))
+            local bNoValidTarget = false
+            if pulverizeTarget ~= nil then
+                if not J.IsValid(pulverizeTarget)
+                or not pulverizeTarget:IsAlive()
+                or pulverizeTarget:IsInvulnerable()
+                or not J.IsInRange(bot, pulverizeTarget, 500)
+                then
+                    bNoValidTarget = true
+                end
+            end
+            if bLethalDanger or bNoValidTarget then
+                pulverizeTarget = nil
+                bot:Action_ClearActions(true)
+                return
+            end
+        end
+    end
+
+    if not bot:HasModifier('modifier_primal_beast_pulverize_self')
+    and not bot:IsChanneling()
+    and not bot:IsUsingAbility()
+    and not bot:IsCastingAbility()
+    and not J.HasQueuedAction(bot)
+    then
+        pulverizeTarget = nil
+    end
+
     if J.CanNotUseAbility(bot)
     or bot:HasModifier('modifier_prevent_taunts')
     or bot:HasModifier('modifier_primal_beast_onslaught_movement_adjustable')
-    or bot:HasModifier('modifier_primal_beast_trample')
     or bot:HasModifier('modifier_primal_beast_pulverize_self')
     then
         return
     end
 
+    -- Uproar is instant-cast and usable during Trample without interrupting Trample movement.
     UproarDesire = X.ConsiderUproar()
     if UproarDesire > 0
     then
@@ -196,9 +287,15 @@ function X.SkillsComplement()
         return
     end
 
+    -- Block other spells while actively Trampling.
+    if bot:HasModifier('modifier_primal_beast_trample') then
+        return
+    end
+
     PulverizeDesire, PulverizeTarget = X.ConsiderPulverize()
     if PulverizeDesire > 0
     then
+        pulverizeTarget = PulverizeTarget
         if J.CanBlackKingBar(bot) and bot.BlackKingBar ~= nil then
             bot:Action_ClearActions(false)
             bot:ActionQueue_UseAbility(bot.BlackKingBar)
@@ -214,14 +311,6 @@ function X.SkillsComplement()
     if TrampleDesire > 0
     then
         bot:Action_UseAbility(Trample)
-        return
-    end
-
-    BeginOnslaughtDesire = X.ConsiderBeginOnslaughtDesire()
-    if BeginOnslaughtDesire > 0
-    then
-        bot:Action_UseAbility(BeginOnslaught)
-        OnslaughtETA = 0
         return
     end
 
@@ -340,6 +429,20 @@ function X.ConsiderBeginOnslaughtDesire()
         return BOT_ACTION_DESIRE_HIGH
     end
 
+    -- Release early if the engage target died or moved outside maximum charge range.
+    if bot.onslaught_status ~= nil and bot.onslaught_status[1] == 'engage' then
+        local hTarget = bot.onslaught_status[2]
+        local nMaxDistance = (Onslaught ~= nil) and Onslaught:GetSpecialValueInt('max_distance') or 1600
+        if hTarget ~= nil then
+            if not J.IsValidHero(hTarget)
+            or not hTarget:IsAlive()
+            or GetUnitToUnitDistance(bot, hTarget) > nMaxDistance + 200
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
+    end
+
     return BOT_ACTION_DESIRE_NONE
 end
 
@@ -402,17 +505,53 @@ function X.ConsiderTrample()
         end
     end
 
-    if J.IsLaning(bot) and #nEnemyHeroes == 0 then
-        if #nCreeps >= 3
-        and J.IsValid(nCreeps[1])
-        and not J.IsRunning(nCreeps[1])
-        and J.CanBeAttacked(nCreeps[1])
-        and J.IsAttacking(bot)
-        then
-            if #nEnemyTowers == 0
-            or J.IsValidBuilding(nEnemyTowers[1]) and GetUnitToUnitDistance(nCreeps[1], nEnemyTowers[1]) > 900 then
-                bot.trample_status = {'laning', 0, nil}
-                return BOT_ACTION_DESIRE_HIGH
+    if J.IsLaning(bot)
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    and J.GetManaAfter(Trample:GetManaCost()) > 0.30
+    then
+        local nLaneCreeps = bot:GetNearbyLaneCreeps(nRadius + 200, true)
+        local nCloseEnemies = J.GetNearbyHeroes(bot, 700, true, BOT_MODE_NONE)
+
+        if J.IsCore(bot) then
+            -- Core laning: secure ranged/siege creep last hits or clear waves when safe.
+            if J.GetHP(bot) > 0.55 and #nCloseEnemies <= 1 then
+                for _, creep in pairs(nLaneCreeps) do
+                    if J.IsValid(creep)
+                    and J.CanBeAttacked(creep)
+                    and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                    and J.CanKillTarget(creep, nDamagePerStep * 2, DAMAGE_TYPE_MAGICAL)
+                    and (#nEnemyTowers == 0 or (J.IsValidBuilding(nEnemyTowers[1]) and GetUnitToUnitDistance(creep, nEnemyTowers[1]) > 850))
+                    then
+                        bot.trample_status = {'laning', 0, nil}
+                        return BOT_ACTION_DESIRE_HIGH
+                    end
+                end
+
+                if #nLaneCreeps >= 3
+                and J.GetHP(bot) > 0.60
+                and J.IsValid(nLaneCreeps[1])
+                and not J.IsRunning(nLaneCreeps[1])
+                and J.CanBeAttacked(nLaneCreeps[1])
+                and J.IsAttacking(bot)
+                and (#nEnemyTowers == 0 or (J.IsValidBuilding(nEnemyTowers[1]) and GetUnitToUnitDistance(nLaneCreeps[1], nEnemyTowers[1]) > 850))
+                then
+                    bot.trample_status = {'laning', 0, nil}
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+        elseif #nEnemyHeroes == 0 then
+            -- Support alone in lane (no allied core within 1200): clear uncontested wave.
+            if #nCreeps >= 3
+            and J.IsValid(nCreeps[1])
+            and not J.IsRunning(nCreeps[1])
+            and J.CanBeAttacked(nCreeps[1])
+            and J.IsAttacking(bot)
+            then
+                if #nEnemyTowers == 0
+                or (J.IsValidBuilding(nEnemyTowers[1]) and GetUnitToUnitDistance(nCreeps[1], nEnemyTowers[1]) > 900) then
+                    bot.trample_status = {'laning', 0, nil}
+                    return BOT_ACTION_DESIRE_HIGH
+                end
             end
         end
     end
@@ -466,15 +605,24 @@ function X.ConsiderUproar()
     local nRadius = Uproar:GetSpecialValueInt('radius')
     local nStacks = J.GetModifierCount(bot, 'modifier_primal_beast_uproar')
 
+    local uproarTarget = botTarget
+    if not J.IsValidTarget(uproarTarget)
+    and bot:HasModifier('modifier_primal_beast_trample')
+    and bot.trample_status ~= nil
+    and J.IsValidHero(bot.trample_status[3])
+    then
+        uproarTarget = bot.trample_status[3]
+    end
+
     if J.IsGoingOnSomeone(bot)
     then
-        if J.IsValidTarget(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius)
-        and not J.IsDisabled(botTarget)
-        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+        if J.IsValidTarget(uproarTarget)
+        and J.IsInRange(bot, uproarTarget, nRadius)
+        and not J.IsDisabled(uproarTarget)
+        and not uproarTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         then
             if nStacks >= 4
-            or J.IsChasingTarget(bot, botTarget) and nStacks >= 2
+            or J.IsChasingTarget(bot, uproarTarget) and nStacks >= 2
             or J.GetHP(bot) < 0.5 and nStacks >= 3
             or J.GetHP(bot) < 0.25 and nStacks >= 1
             then
@@ -536,6 +684,32 @@ function X.ConsiderRockThrow()
         end
     end
 
+    -- Support ally peel: stun enemies jumping low-HP allied cores.
+    if not J.IsCore(bot) then
+        for _, allyHero in pairs(nInRangeAlly) do
+            if J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and J.IsCore(allyHero)
+            and J.GetHP(allyHero) < 0.55
+            and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+            then
+                for _, enemyHero in pairs(nEnemyHeroes) do
+                    if J.IsValidHero(enemyHero)
+                    and J.IsInRange(allyHero, enemyHero, 500)
+                    and J.IsInRange(bot, enemyHero, nCastRange)
+                    and not J.IsInRange(bot, enemyHero, nMinDistance)
+                    and J.CanCastOnNonMagicImmune(enemyHero)
+                    and not J.IsDisabled(enemyHero)
+                    and not J.IsSuspiciousIllusion(enemyHero)
+                    and (enemyHero:GetAttackTarget() == allyHero or J.IsChasingTarget(enemyHero, allyHero))
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(enemyHero, nCastPoint + nMaxTime * 0.5)
+                    end
+                end
+            end
+        end
+    end
+
     if J.IsInTeamFight(bot, 1200) then
         local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
@@ -577,6 +751,34 @@ function X.ConsiderPulverize()
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             then
                 return BOT_ACTION_DESIRE_HIGH, enemyHero
+            end
+        end
+    end
+
+    -- Support ally peel: BKB-piercing Pulverize on enemies jumping low-HP allied cores.
+    if not J.IsCore(bot) then
+        for _, allyHero in pairs(nInRangeAlly) do
+            if J.IsValidHero(allyHero)
+            and allyHero ~= bot
+            and J.IsCore(allyHero)
+            and J.GetHP(allyHero) < 0.50
+            and allyHero:WasRecentlyDamagedByAnyHero(2.0)
+            then
+                for _, enemyHero in pairs(nEnemyHeroes) do
+                    if J.IsValidHero(enemyHero)
+                    and J.IsInRange(allyHero, enemyHero, 450)
+                    and J.IsInRange(bot, enemyHero, nCastRange * 2)
+                    and J.CanCastOnMagicImmune(enemyHero)
+                    and J.CanCastOnTargetAdvanced(enemyHero)
+                    and not J.IsDisabled(enemyHero)
+                    and not J.IsSuspiciousIllusion(enemyHero)
+                    and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+                    and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+                    and (enemyHero:GetAttackTarget() == allyHero or J.IsChasingTarget(enemyHero, allyHero))
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, enemyHero
+                    end
+                end
             end
         end
     end
