@@ -526,22 +526,28 @@ function X.ConsiderW2()
 		end
 	end
 
-	local enemyPids = GetTeamPlayers( GetOpposingTeam() )
-	for _, id in pairs( enemyPids )
-	do
-		if IsHeroAlive( id )
-		then
-			local info = GetHeroLastSeenInfo( id )
-			if info ~= nil and info[1] ~= nil
+	if bot:GetActiveMode() ~= BOT_MODE_RETREAT
+		and nManaPercentage > 0.30
+	then
+		local bInCombat = J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot, 1200 )
+		local enemyPids = GetTeamPlayers( GetOpposingTeam() )
+		for _, id in pairs( enemyPids )
+		do
+			if IsHeroAlive( id )
+				and ( bInCombat or bot:WasRecentlyDamagedByPlayer( id, 2.0 ) )
 			then
-				local dInfo = info[1]
-				if dInfo.time_since_seen > 0.1
-					and dInfo.time_since_seen < 1.5
-					and GetUnitToLocationDistance( bot, dInfo.location ) <= nCastRange
-					and IsLocationVisible( dInfo.location )
-					and not J.Site.IsLocationHaveTrueSight( dInfo.location )
+				local info = GetHeroLastSeenInfo( id )
+				if info ~= nil and info[1] ~= nil
 				then
-					return BOT_ACTION_DESIRE_HIGH, dInfo.location
+					local dInfo = info[1]
+					if dInfo.time_since_seen > 0.1
+						and dInfo.time_since_seen < 1.5
+						and GetUnitToLocationDistance( bot, dInfo.location ) <= nCastRange
+						and IsLocationVisible( dInfo.location )
+						and not J.Site.IsLocationHaveTrueSight( dInfo.location )
+					then
+						return BOT_ACTION_DESIRE_HIGH, dInfo.location
+					end
 				end
 			end
 		end
