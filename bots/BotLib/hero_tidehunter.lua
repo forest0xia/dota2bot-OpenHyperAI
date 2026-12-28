@@ -27,9 +27,9 @@ local tTalentTreeList = {
 						},
 						{--pos4,5 (Support)
 							['t25'] = {0, 10},
-							['t20'] = {0, 10},
-							['t15'] = {0, 10},
-							['t10'] = {0, 10},
+							['t20'] = {10, 0},
+							['t15'] = {10, 0},
+							['t10'] = {10, 0},
 						},
 }
 
@@ -168,7 +168,7 @@ X['sSellList'] = {
 	"item_satanic",
 	"item_vladmir",
 
-	"item_lotus_orb",
+	"item_force_staff",
 	"item_wind_lace",
 
 	"item_lotus_orb",
@@ -247,7 +247,7 @@ local aetherRange = 0
 
 local function IsWithoutSpellShield( npcEnemy )
 	return not npcEnemy:HasModifier( "modifier_item_sphere_target" )
-			and not npcEnemy:HasModifier( "modifier_antimage_spell_shield" )
+			and not npcEnemy:HasModifier( "modifier_antimage_counterspell" )
 			and not npcEnemy:HasModifier( "modifier_item_lotus_orb_active" )
 end
 
