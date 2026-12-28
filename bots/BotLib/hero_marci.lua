@@ -9,7 +9,7 @@ local sAbilityList = J.Skill.GetAbilityList( bot )
 local sRole = J.Item.GetRoleItemsBuyList( bot )
 
 local tTalentTreeList = {
-    {--pos1
+    {--pos1,2
         ['t25'] = {10, 0},
         ['t20'] = {10, 0},
         ['t15'] = {10, 0},
@@ -20,21 +20,32 @@ local tTalentTreeList = {
         ['t20'] = {10, 0},
         ['t15'] = {10, 0},
         ['t10'] = {0, 10},
-    }
+    },
+    {--pos4,5
+        ['t25'] = {0, 10},
+        ['t20'] = {0, 10},
+        ['t15'] = {0, 10},
+        ['t10'] = {10, 0},
+    },
 }
 
 local tAllAbilityBuildList = {
-    {1,3,2,2,2,6,2,3,3,3,1,6,1,1,6},--pos1
+    {1,3,2,2,2,6,2,3,3,3,1,6,1,1,6},--pos1,2
     {1,3,3,2,3,6,3,2,2,2,6,1,1,1,6},--pos3
+    {1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_1"
+if sRole == "pos_1" or sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[3])
 else
     nAbilityBuildList   = tAllAbilityBuildList[2]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
@@ -47,7 +58,6 @@ sRoleItemsBuyList['pos_1'] = {
     "item_faerie_fire",
     "item_double_branches",
     "item_quelling_blade",
-    "item_circlet",
     "item_magic_wand",
 
     "item_phase_boots",
@@ -58,6 +68,27 @@ sRoleItemsBuyList['pos_1'] = {
     "item_abyssal_blade",--
     "item_satanic",--
     "item_monkey_king_bar",--
+    "item_moon_shard",
+    "item_travel_boots",
+    "item_travel_boots_2",--
+    "item_ultimate_scepter_2",
+}
+
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
+    "item_faerie_fire",
+    "item_double_branches",
+    "item_bottle",
+    "item_magic_wand",
+
+    "item_phase_boots",
+    "item_blink",--
+    "item_black_king_bar",--
+    "item_basher",
+    "item_aghanims_shard",
+    "item_greater_crit",--
+    "item_abyssal_blade",--
+    "item_satanic",--
     "item_moon_shard",
     "item_travel_boots",
     "item_travel_boots_2",--
@@ -86,8 +117,6 @@ sRoleItemsBuyList['pos_3'] = {
     "item_travel_boots_2",--
     "item_ultimate_scepter_2",
 }
-
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_4'] = {
     "item_tango",
@@ -130,6 +159,7 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
     "item_black_king_bar", "item_quelling_blade",
+    "item_black_king_bar", "item_bottle",
     "item_black_king_bar", "item_soul_ring",
     "item_black_king_bar", "item_bracer",
     "item_black_king_bar", "item_magic_wand",
@@ -222,6 +252,19 @@ function X.ConsiderSpecialDelivery()
     return 0
 end
 
+local function GetCreepsNearUnit(tSourceCreeps, hUnit, nRadius)
+    local tResult = {}
+    if tSourceCreeps == nil or not J.IsValid(hUnit) then
+        return tResult
+    end
+    for _, creep in pairs(tSourceCreeps) do
+        if J.IsValid(creep) and J.IsInRange(hUnit, creep, nRadius) then
+            tResult[#tResult + 1] = creep
+        end
+    end
+    return tResult
+end
+
 function X.ConsiderBodyguard()
     if not J.CanCastAbility(Bodyguard)
     or bot:HasModifier('modifier_marci_bodyguarded')
@@ -230,6 +273,74 @@ function X.ConsiderBodyguard()
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, Bodyguard:GetCastRange())
+    local nManaAfter = J.GetManaAfter(Bodyguard:GetManaCost())
+    local nAllyHeroes = bot:GetNearbyHeroes(nCastRange, false, BOT_MODE_NONE)
+
+    -- Support defensive priority: protect a low-HP allied core under attack
+    if not J.IsCore(bot) then
+        local saveTarget = nil
+        local lowestCoreHP = 0.55
+        for _, ally in pairs(nAllyHeroes) do
+            if J.IsValidHero(ally)
+            and bot ~= ally
+            and J.IsCore(ally)
+            and J.IsInRange(bot, ally, nCastRange)
+            and not ally:IsIllusion()
+            and not J.IsMeepoClone(ally)
+            and not ally:HasModifier('modifier_faceless_void_chronosphere_freeze')
+            and not ally:HasModifier('modifier_marci_bodyguarded')
+            and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
+            and (ally:WasRecentlyDamagedByAnyHero(2.0) or J.IsRetreating(ally))
+            then
+                local allyHP = J.GetHP(ally)
+                if allyHP < lowestCoreHP then
+                    lowestCoreHP = allyHP
+                    saveTarget = ally
+                end
+            end
+        end
+
+        if saveTarget ~= nil then
+            return BOT_ACTION_DESIRE_HIGH, saveTarget
+        end
+    end
+
+    -- Trust Desire layer: in J.IsFarming(bot), any role (pos 1-5) can use Bodyguard
+    if J.IsFarming(bot) and nManaAfter > 0.25 then
+        local tCreeps = bot:GetNearbyCreeps(800, true)
+        if #tCreeps >= 1
+        and J.IsValid(tCreeps[1])
+        and J.CanBeAttacked(tCreeps[1])
+        and J.IsAttacking(bot)
+        and (#tCreeps >= 2 or tCreeps[1]:IsAncientCreep() or J.GetHP(bot) < 0.7)
+        then
+            local farmAlly = nil
+            local farmAllyDPS = 0
+            for _, ally in pairs(nAllyHeroes) do
+                if J.IsValidHero(ally)
+                and bot ~= ally
+                and J.IsInRange(bot, ally, nCastRange)
+                and not ally:IsIllusion()
+                and not J.IsMeepoClone(ally)
+                and not ally:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                and not ally:HasModifier('modifier_marci_bodyguarded')
+                and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
+                then
+                    local allyDPS = ally:GetAttackDamage() * ally:GetAttackSpeed()
+                    if allyDPS > farmAllyDPS then
+                        farmAllyDPS = allyDPS
+                        farmAlly = ally
+                    end
+                end
+            end
+
+            if farmAlly ~= nil then
+                return BOT_ACTION_DESIRE_HIGH, farmAlly
+            end
+
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
+    end
 
     local tEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1200, true)
 
@@ -237,11 +348,9 @@ function X.ConsiderBodyguard()
     or J.IsPushing(bot)
     or J.IsDefending(bot)
     or (J.IsLaning(bot) and #tEnemyLaneCreeps >= 3)
-    or (J.IsDoingRoshan(bot) and J.IsRoshan(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
-    or (J.IsDoingTormentor(bot) and J.IsTormentor(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
+    or (J.IsDoingRoshan(bot) and J.IsValid(botTarget) and J.IsRoshan(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
+    or (J.IsDoingTormentor(bot) and J.IsValid(botTarget) and J.IsTormentor(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
     then
-        local nAllyHeroes = bot:GetNearbyHeroes(nCastRange, false, BOT_MODE_NONE)
-
         local target = nil
         local targetAttackDamage = 0
         for _, ally in pairs(nAllyHeroes) do
@@ -264,6 +373,12 @@ function X.ConsiderBodyguard()
 
         if target ~= nil then
             return BOT_ACTION_DESIRE_HIGH, target
+        end
+
+        if (J.IsGoingOnSomeone(bot) or J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot))
+        and nManaAfter > 0.2
+        then
+            return BOT_ACTION_DESIRE_HIGH, bot
         end
     end
 
@@ -344,7 +459,51 @@ function X.ConsiderDispose()
         end
 	end
 
-    -- ally save ..
+    -- Ally save peel: throw enemies attacking or chasing a low-HP ally
+    local nAllyHeroes = bot:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
+    for _, allyHero in pairs(nAllyHeroes) do
+        if J.IsValidHero(allyHero)
+        and bot ~= allyHero
+        and not allyHero:IsIllusion()
+        and J.GetHP(allyHero) < 0.45
+        and (J.IsRetreating(allyHero) or allyHero:WasRecentlyDamagedByAnyHero(2.0))
+        then
+            for _, enemyHero in pairs(nEnemyHeroes) do
+                if J.IsValidHero(enemyHero)
+                and J.IsInRange(bot, enemyHero, nCastRange)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                and not J.IsDisabled(enemyHero)
+                and (enemyHero:GetAttackTarget() == allyHero or J.IsChasingTarget(enemyHero, allyHero))
+                and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')
+                and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
+                then
+                    return BOT_ACTION_DESIRE_HIGH, enemyHero
+                end
+            end
+        end
+    end
+
+    local nManaAfter = J.GetManaAfter(Dispose:GetManaCost())
+    if J.IsLaning(bot)
+    and nManaAfter > 0.35
+    and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
+    then
+        local tEnemyLaneCreeps = bot:GetNearbyLaneCreeps(math.min(1600, nCastRange + 300), true)
+        for _, creep in pairs(tEnemyLaneCreeps) do
+            if J.IsValid(creep)
+            and J.IsInRange(bot, creep, nCastRange)
+            and J.CanBeAttacked(creep)
+            and J.CanCastOnNonMagicImmune(creep)
+            and not creep:HasModifier('modifier_fountain_glyph')
+            and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
+            and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
+            and not J.IsOtherAllysTarget(creep)
+            then
+                return BOT_ACTION_DESIRE_HIGH, creep
+            end
+        end
+    end
 
     return BOT_ACTION_DESIRE_NONE
 end
@@ -365,6 +524,8 @@ function X.ConsiderRebound()
 
     local nAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
     local nEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
+    local tBotLaneCreeps = bot:GetNearbyLaneCreeps(1600, true)
+    local tBotCreeps = bot:GetNearbyCreeps(1600, true)
 
     for _, ally in pairs(GetUnitList(UNIT_LIST_ALLIES)) do
         if J.IsValid(ally)
@@ -412,7 +573,7 @@ function X.ConsiderRebound()
             end
 
             if ally:IsHero() then
-                local tEnemyLaneCreeps = ally:GetNearbyLaneCreeps(nRadius, true)
+                local tEnemyLaneCreeps = GetCreepsNearUnit(tBotLaneCreeps, ally, nRadius)
 
                 if J.IsPushing(bot) and nManaAfter > 0.3 then
                     if #tEnemyLaneCreeps >= 4
@@ -422,7 +583,7 @@ function X.ConsiderRebound()
                         return BOT_ACTION_DESIRE_HIGH, ally
                     end
                 end
-    
+
                 if J.IsDefending(bot) and nManaAfter > 0.3 then
                     if #tEnemyLaneCreeps >= 3
                     and J.CanBeAttacked(tEnemyLaneCreeps[1])
@@ -431,21 +592,21 @@ function X.ConsiderRebound()
                         return BOT_ACTION_DESIRE_HIGH, ally
                     end
                 end
-    
-                local tCreeps = ally:GetNearbyCreeps(nRadius, true)
-    
+
+                local tCreeps = GetCreepsNearUnit(tBotCreeps, ally, nRadius)
+
                 if J.IsFarming(bot) and nManaAfter > 0.25 then
-                    if (#tCreeps >= 3 or #tCreeps >= 2 and tCreeps[1]:IsAncientCreep())
+                    if (#tCreeps >= 3 or (#tCreeps >= 2 and tCreeps[1]:IsAncientCreep()))
                     and J.CanBeAttacked(tCreeps[1])
                     and not J.IsRunning(tCreeps[1])
                     then
                         return BOT_ACTION_DESIRE_HIGH, ally
                     end
                 end
-    
+
                 if J.IsLaning(bot) and nManaAfter > 0.25 then
                     local nCanKillCreeps = 0
-                    if J.IsCore(bot) or (not J.IsCore(bot) and not J.IsThereNonSelfCoreNearby(1200)) then
+                    if J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200) then
                         for _, creep in pairs(tCreeps) do
                             if J.IsValid(creep)
                             and J.CanBeAttacked(creep)
@@ -454,7 +615,7 @@ function X.ConsiderRebound()
                                 nCanKillCreeps = nCanKillCreeps + 1
                             end
                         end
-    
+
                         if nCanKillCreeps >= 3 then
                             return BOT_ACTION_DESIRE_HIGH, ally
                         end
@@ -463,7 +624,8 @@ function X.ConsiderRebound()
             end
 
             if J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot) then
-                if (J.IsRoshan(botTarget) or J.IsTormentor(botTarget))
+                if J.IsValid(botTarget)
+                and (J.IsRoshan(botTarget) or J.IsTormentor(botTarget))
                 and J.CanBeAttacked(botTarget)
                 and J.IsInRange(ally, botTarget, nRadius)
                 and J.IsAttacking(bot)
