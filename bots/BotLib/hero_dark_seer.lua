@@ -15,17 +15,15 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-    {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6}, -- pos3 (Ult at idx 6,11,15 = Lv6,12,18)
+    {2,3,2,1,2,6,2,3,3,3,6,1,1,1,6}, -- core (pos1/2/3: Ion Shell max -> Surge -> Vacuum; Ult at idx 6,11,15 = Lv6,12,18)
+    {2,3,1,3,1,6,1,3,1,3,6,2,2,2,6}, -- support (pos4/5: earlier Vacuum & Surge utility; Ult at idx 6,11,15 = Lv6,12,18)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
 local sRoleItemsBuyList = {}
-
-local sUtility = {"item_crimson_guard", "item_lotus_orb", "item_heavens_halberd"}
-local nUtility = sUtility[RandomInt(1, #sUtility)]
 
 sRoleItemsBuyList['pos_3'] = {
     "item_tango",
@@ -63,7 +61,7 @@ sRoleItemsBuyList['pos_4'] = {
     "item_arcane_boots",
     "item_guardian_greaves",
     "item_blink",
-    nUtility,
+    "item_lotus_orb",
     "item_ultimate_scepter",
     "item_black_king_bar",
     "item_shivas_guard",
@@ -424,36 +422,69 @@ function X.ConsiderIonShell()
 
     if J.IsLaning(bot)
     then
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
-        local nEnemyTowers = bot:GetNearbyTowers(700, true)
+        local bSupYieldLane = J.IsLaning(bot) and not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200)
 
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-        and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-        and nEnemyTowers ~= nil and #nEnemyTowers == 0
-        and nAbilityLevel >= 2
+        if bSupYieldLane
         then
-            if J.IsAttacking(bot)
-            and J.CanBeAttacked(nEnemyLaneCreeps[1])
-            and not bot:HasModifier('modifier_dark_seer_ion_shell')
+            if J.GetMP(bot) > 0.45
             then
-                return BOT_ACTION_DESIRE_HIGH, bot
+                local nAllyHeroes = J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)
+                if nAllyHeroes ~= nil
+                then
+                    for _, allyHero in pairs(nAllyHeroes)
+                    do
+                        if allyHero ~= bot
+                        and J.IsValidHero(allyHero)
+                        and not allyHero:IsIllusion()
+                        and J.IsCore(allyHero)
+                        and allyHero:GetAttackRange() <= 326
+                        and not allyHero:HasModifier('modifier_dark_seer_ion_shell')
+                        and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+                        then
+                            local nAllyEnemyHeroes = J.GetNearbyHeroes(allyHero, nRadius + 150, true, BOT_MODE_NONE)
+                            local allyTarget = allyHero:GetAttackTarget()
+                            if (nAllyEnemyHeroes ~= nil and #nAllyEnemyHeroes >= 1)
+                            or (J.IsValidHero(allyTarget) and not J.IsSuspiciousIllusion(allyTarget))
+                            or allyHero:WasRecentlyDamagedByAnyHero(2.0)
+                            then
+                                return BOT_ACTION_DESIRE_HIGH, allyHero
+                            end
+                        end
+                    end
+                end
             end
-        end
+        else
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+            local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
+            local nEnemyTowers = bot:GetNearbyTowers(700, true)
 
-        if J.GetMP(bot) > 0.45
-        then
-            local nAllyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, false)
-            if nAllyLaneCreeps ~= nil and #nAllyLaneCreeps >= 1
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+            and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
+            and nEnemyTowers ~= nil and #nEnemyTowers == 0
+            and nAbilityLevel >= 2
             then
-                for _, creep in pairs(nAllyLaneCreeps)
-                do
-                    if J.IsValid(creep)
-                    and J.GetHP(creep) > 0.7
-                    and creep:GetAttackRange() <= 326
-                    and not creep:HasModifier('modifier_dark_seer_ion_shell')
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, creep
+                if J.IsAttacking(bot)
+                and J.CanBeAttacked(nEnemyLaneCreeps[1])
+                and not bot:HasModifier('modifier_dark_seer_ion_shell')
+                then
+                    return BOT_ACTION_DESIRE_HIGH, bot
+                end
+            end
+
+            if J.GetMP(bot) > 0.45
+            then
+                local nAllyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, false)
+                if nAllyLaneCreeps ~= nil and #nAllyLaneCreeps >= 1
+                then
+                    for _, creep in pairs(nAllyLaneCreeps)
+                    do
+                        if J.IsValid(creep)
+                        and J.GetHP(creep) > 0.7
+                        and creep:GetAttackRange() <= 326
+                        and not creep:HasModifier('modifier_dark_seer_ion_shell')
+                        then
+                            return BOT_ACTION_DESIRE_HIGH, creep
+                        end
                     end
                 end
             end
