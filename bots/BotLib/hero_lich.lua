@@ -24,10 +24,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},
+	{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6}, -- core (pos1/2/3: max Frost Blast -> Frost Shield, early value Sinister Gaze)
+	{1,3,1,2,1,6,1,3,2,3,6,3,2,2,6}, -- support (pos4/5: max Frost Blast -> Sinister Gaze / Frost Shield utility)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
+local nAbilityBuildList = ( sRole == 'pos_4' or sRole == 'pos_5' ) and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -75,19 +76,18 @@ sRoleItemsBuyList['pos_5'] = {
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	'item_mage_outfit',
-	"item_glimmer_cape",
-	"item_boots_of_bearing",
+	"item_crystal_maiden_outfit",
+	"item_kaya",
+	"item_kaya_and_sange",--
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
-	"item_veil_of_discord",--
-	"item_cyclone",
 	"item_shivas_guard",--
-	"item_refresher",--
-	"item_ultimate_scepter_2",
+	"item_black_king_bar",--
 	"item_sheepstick",--
-	"item_wind_waker",--
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
+	"item_travel_boots",
+	"item_refresher",--
 	"item_travel_boots_2",--
 }
 
@@ -213,6 +213,20 @@ local castSacrificeDesire, castSacrificeTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
+local eChannelTarget = nil
+
+local function GetNearbyCreepsAroundUnit( hSourceCreeps, hUnit, nRadius )
+	local tResult = {}
+	if hSourceCreeps == nil or not J.IsValid( hUnit ) then return tResult end
+	for _, creep in pairs( hSourceCreeps )
+	do
+		if J.IsValid( creep ) and GetUnitToUnitDistance( hUnit, creep ) <= nRadius
+		then
+			tResult[#tResult + 1] = creep
+		end
+	end
+	return tResult
+end
 
 
 function X.SkillsComplement()
@@ -227,6 +241,34 @@ function X.SkillsComplement()
 	talent1 = bot:GetAbilityByName( sTalentList[1] )
 	talent2 = bot:GetAbilityByName( sTalentList[2] )
 	talent7 = bot:GetAbilityByName( sTalentList[7] )
+
+	-- Early-cancel controller for Sinister Gaze (E) channel:
+	-- Only act when actively channeling lich_sinister_gaze (never cancel TP scrolls or Meteor Hammer).
+	if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and not bot:IsSilenced() and bot:IsChanneling() then
+		local activeAb = bot:GetCurrentActiveAbility()
+		if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'lich_sinister_gaze' then
+			local curHP = bot:GetHealth() / math.max( 1, bot:GetMaxHealth() )
+			local bLethalThreat = ( J.IsRetreating( bot ) or curHP < 0.25 )
+				and curHP < 0.35
+				and bot:WasRecentlyDamagedByAnyHero( 1.0 )
+			local bTargetInvalid = false
+			if not bot:HasScepter() and eChannelTarget ~= nil then
+				if not J.IsValid( eChannelTarget )
+					or not eChannelTarget:IsAlive()
+					or not J.CanCastOnNonMagicImmune( eChannelTarget )
+				then
+					bTargetInvalid = true
+				end
+			end
+			if bLethalThreat or bTargetInvalid then
+				eChannelTarget = nil
+				bot:Action_ClearActions( true )
+				return
+			end
+		end
+	elseif not bot:IsChanneling() then
+		eChannelTarget = nil
+	end
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
@@ -299,6 +341,7 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
+		eChannelTarget = castETarget
 		if bot:HasScepter()
 		then
 			bot:ActionQueue_UseAbilityOnLocation( abilityE, castETarget:GetLocation() )
@@ -361,7 +404,8 @@ function X.ConsiderQ()
 				local nAllEnemyUnits = J.CombineTwoTable( nInRangeEnemyList, nEmemysCreepsInRange )
 				for _, enemy in pairs( nAllEnemyUnits )
 				do
-					if J.IsValidHero( enemy )
+					if J.IsValid( enemy )
+						and enemy ~= npcEnemy
 						and J.IsInRange( npcEnemy, enemy, nRadius )
 						and J.CanCastOnNonMagicImmune( enemy )
 						and J.CanCastOnTargetAdvanced( enemy )
@@ -446,23 +490,26 @@ function X.ConsiderQ()
 			end
 		end
 
-		if #hAllyList <= 1 or J.IsCore(bot) then
+		if J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 ) then
 			local nEnemyCreeps = bot:GetNearbyLaneCreeps( 800, true )
+			local nRangedManaThreshold = J.IsCore( bot ) and 0.35 or 0.45
+			local nMeleeManaThreshold = J.IsCore( bot ) and 0.50 or 0.60
 			for _, creep in pairs( nEnemyCreeps )
 			do
 				if J.IsValid( creep )
 					and not creep:HasModifier( 'modifier_fountain_glyph' )
 				then
-					if J.IsKeyWordUnit( 'ranged', creep )
-						and bot:GetMana() > 330
-						--and not J.IsOtherAllysTarget( creep )
+					if ( J.IsKeyWordUnit( 'ranged', creep )
+						or J.IsKeyWordUnit( 'siege', creep )
+						or J.IsKeyWordUnit( 'flagbearer', creep ) )
+						and nMP > nRangedManaThreshold
 						and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
 						and not J.IsAllysTarget( creep )
 					then
 						return BOT_ACTION_DESIRE_HIGH, creep, "Q-对线补刀远程"
 					end
-	
-					if bot:GetMana() > 400
+
+					if nMP > nMeleeManaThreshold
 						and J.IsKeyWordUnit( 'melee', creep )
 						and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
 						and not J.WillKillTarget( creep, nDamage * 0.5, nDamageType, nCastPoint )
@@ -510,22 +557,21 @@ function X.ConsiderQ()
 	end
 
 	--打钱
-	if J.IsFarming( bot ) and nSkillLV >= 3
+	if J.IsFarming( bot ) and nSkillLV >= 2
 		and J.IsAllowedToSpam( bot, nManaCost )
 		and #hEnemyList == 0
-		and (#hAllyList <= 1 or J.IsCore(bot))
 		and not ( J.IsPushing( bot ) or J.IsDefending( bot ) )
 	then
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange + 100 )
-		if #nNeutralCreeps >= 3
+		if #nNeutralCreeps >= 2
 		then
 			for _, creep in pairs( nNeutralCreeps )
 			do
 				if J.IsValid( creep )
 					and bot:IsFacingLocation( creep:GetLocation(), 30 )
-					and creep:GetHealth() >= 600
+					and creep:GetHealth() >= 300
 					and creep:GetMagicResist() < 0.3
-					and J.GetAroundTargetEnemyUnitCount( creep, nRadius ) >= 3
+					and J.GetAroundTargetEnemyUnitCount( creep, nRadius ) >= 2
 				then
 					return BOT_ACTION_DESIRE_HIGH, creep, "Q-打野:"..( #nNeutralCreeps )
 				end
@@ -539,7 +585,6 @@ function X.ConsiderQ()
 		and J.IsAllowedToSpam( bot, 30 )
 		and nSkillLV >= 3
 		and #hEnemyList == 0
-		and ( #hAllyList <= 1 or J.IsCore(bot) )
 	then
 		local nEnemyCreeps = bot:GetNearbyLaneCreeps( 999, true )
 		local nAllyCreeps = bot:GetNearbyLaneCreeps( 888, false )
@@ -557,7 +602,9 @@ function X.ConsiderQ()
 					return BOT_ACTION_DESIRE_HIGH, creep, "Q-推线AoE"
 				end
 
-				if J.IsKeyWordUnit( 'ranged', creep )
+				if ( J.IsKeyWordUnit( 'ranged', creep )
+					or J.IsKeyWordUnit( 'siege', creep )
+					or J.IsKeyWordUnit( 'flagbearer', creep ) )
 					and J.WillKillTarget( creep, nDamage, nDamageType, nCastPoint )
 				then
 					return BOT_ACTION_DESIRE_HIGH, creep, "Q-推线补刀远程"
@@ -659,11 +706,12 @@ function X.ConsiderW()
 	then
 		local nTargetAlly = nil
 		local nMostScore = 39
+		local nBotEnemyCreepList = bot:GetNearbyCreeps( 1600, true )
 
 		for _, npcAlly in pairs( nInRangeAllyList )
 		do
 			local nEnemyHeroList = J.GetNearbyHeroes(npcAlly,  1600, true, BOT_MODE_NONE )
-			local nEnemyCreepList = npcAlly:GetNearbyCreeps( 1000, true )
+			local nEnemyCreepList = GetNearbyCreepsAroundUnit( nBotEnemyCreepList, npcAlly, 1000 )
 			local nAllyScore = 0
 
 			for _, npcEnemy in pairs( nEnemyHeroList )
@@ -781,7 +829,7 @@ function X.ConsiderW()
 				if J.IsValidHero( npcEnemy )
 					and J.CanCastOnMagicImmune( npcEnemy )
 					and ( npcAlly == npcEnemy:GetAttackTarget()
-							or npcAlly:GetActiveModeDesire() > 0.85
+							or ( npcAlly:IsBot() and npcAlly:GetActiveModeDesire() > 0.85 )
 							or npcAlly:WasRecentlyDamagedByHero( npcEnemy, 4.0 ) )
 				then
 					return BOT_ACTION_DESIRE_HIGH, npcAlly, "W-保护队友:"..J.Chat.GetNormName( npcEnemy )
@@ -819,7 +867,7 @@ function X.ConsiderW()
 		if J.IsPushing( npcAlly ) and nSkillLV >= 4 and J.IsAllowedToSpam( bot, nManaCost )
 			and #hAllyList <= 2 and #hEnemyList == 0
 		then
-			local nCreeps = npcAlly:GetNearbyLaneCreeps( nRadius, true )
+			local nCreeps = GetNearbyCreepsAroundUnit( bot:GetNearbyLaneCreeps( 1600, true ), npcAlly, nRadius )
 			if #nCreeps >= 4
 				and not nCreeps[1]:HasModifier( "modifier_fountain_glyph" )
 			then
@@ -832,7 +880,7 @@ function X.ConsiderW()
 		if J.IsFarming( npcAlly ) and nSkillLV >= 4 and J.IsAllowedToSpam( bot, nManaCost )
 			and #hAllyList <= 3 and #hEnemyList == 0
 		then
-			local nCreeps = npcAlly:GetNearbyNeutralCreeps( nRadius )
+			local nCreeps = GetNearbyCreepsAroundUnit( bot:GetNearbyNeutralCreeps( 1600 ), npcAlly, nRadius )
 			if #nCreeps >= 4
 				and nCreeps[1]:GetMagicResist() < 0.3
 			then
@@ -1034,7 +1082,7 @@ function X.ConsiderR()
 			and J.CanCastOnTargetAdvanced( botTarget )
 			and J.IsInRange( bot, botTarget, nCastRange )
 		then
-			local nEnemyCreepList = botTarget:GetNearbyCreeps( nRadius * 1.9, false )
+			local nEnemyCreepList = GetNearbyCreepsAroundUnit( bot:GetNearbyCreeps( 1600, true ), botTarget, nRadius * 1.9 )
 			local nEnemyHeroList = J.GetNearbyHeroes(botTarget,  nRadius * 1.9, false, BOT_MODE_NONE )
 			local bHasNearbySpire = false
 			for _, unit in pairs( GetUnitList( UNIT_LIST_ALLIES ) or {} )
@@ -1065,7 +1113,7 @@ function X.ConsiderR()
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 				and bot:WasRecentlyDamagedByHero( npcEnemy, 4.0 )
 			then
-				local nEnemyCreepList = npcEnemy:GetNearbyCreeps( nRadius * 1.9, false )
+				local nEnemyCreepList = GetNearbyCreepsAroundUnit( bot:GetNearbyCreeps( 1600, true ), npcEnemy, nRadius * 1.9 )
 				local nEnemyHeroList = J.GetNearbyHeroes(npcEnemy,  nRadius * 1.9, false, BOT_MODE_NONE )
 				if #nEnemyCreepList + #nEnemyHeroList >= 2 or nHP < 0.38
 				then
@@ -1111,7 +1159,7 @@ function X.ConsiderAS()
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
 			then
-				local nNearbyCreeps = npcEnemy:GetNearbyCreeps( nJumpRange * 0.95, false )
+				local nNearbyCreeps = GetNearbyCreepsAroundUnit( bot:GetNearbyCreeps( 1600, true ), npcEnemy, nJumpRange * 0.95 )
 				local nNearbyHeroes = J.GetNearbyHeroes( npcEnemy, nJumpRange * 0.95, false, BOT_MODE_NONE )
 				local bHasNearbySpire = false
 				for _, unit in pairs( GetUnitList( UNIT_LIST_ALLIES ) or {} )
