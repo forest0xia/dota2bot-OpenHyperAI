@@ -33,19 +33,24 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{2,3,3,1,3,6,3,2,2,2,6,1,1,1,6},--pos1
-						{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos2
+						{1,3,1,2,1,6,1,2,2,2,6,3,3,3,6},--pos2/pos3
+						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4/pos5
 }
 
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_2"
+if sRole == "pos_1"
 then
-    nAbilityBuildList   = tAllAbilityBuildList[2]
-    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
-else
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
+elseif sRole == "pos_4" or sRole == "pos_5"
+then
+    nAbilityBuildList   = tAllAbilityBuildList[3]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
+else
+    nAbilityBuildList   = tAllAbilityBuildList[2]
+    nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[2])
 end
 
 local sRoleItemsBuyList = {}
@@ -352,13 +357,35 @@ function X.ConsiderQ()
 		end
 
 		--对线补刀
-		if #hAllyList == 1 and nMP > 0.38
+		if J.IsCore( bot ) or not J.IsThereNonSelfCoreNearby( 1200 )
 		then
-			local locationAoEKill = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 50, 0, nDamage )
-			if locationAoEKill.count >= 3
+			if nMP > 0.35
 			then
-				nTargetLocation = locationAoEKill.targetloc
-				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q对线补刀"..locationAoEKill.count
+				local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
+				if nLaneCreeps ~= nil
+				then
+					for _, creep in pairs( nLaneCreeps )
+					do
+						if J.IsValid( creep )
+							and not creep:HasModifier( "modifier_fountain_glyph" )
+							and ( J.IsKeyWordUnit( 'ranged', creep ) or J.IsKeyWordUnit( 'siege', creep ) or J.IsKeyWordUnit( 'flagbearer', creep ) )
+							and J.WillMagicKillTarget( bot, creep, nDamage, nCastPoint )
+						then
+							nTargetLocation = J.GetCorrectLoc( creep, nCastPoint )
+							if J.IsInLocRange( bot, nTargetLocation, nCastRange )
+							then
+								return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q对线补远程兵"
+							end
+						end
+					end
+				end
+
+				local locationAoEKill = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 50, 0, nDamage )
+				if locationAoEKill.count >= 2
+				then
+					nTargetLocation = locationAoEKill.targetloc
+					return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q对线补刀"..locationAoEKill.count
+				end
 			end
 		end
 	end
@@ -415,6 +442,7 @@ function X.ConsiderQ()
 	--打钱
 	if J.IsFarming( bot )
 		and nSkillLV >= 3
+		and nMP > 0.35
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
 		if J.IsValid( botTarget )
@@ -436,8 +464,9 @@ function X.ConsiderQ()
 	--推进时对小兵用
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.32 )
+		and nMP > 0.35
 		and nSkillLV >= 2 and DotaTime() > 8 * 60
-		and #hAllyList <= 2 and #hEnemyList == 0
+		and ( J.IsFarming( bot ) or #hAllyList <= 2 ) and #hEnemyList == 0
 	then
 		local laneCreepList = bot:GetNearbyLaneCreeps( 1400, true )
 		if #laneCreepList >= 3
@@ -446,7 +475,6 @@ function X.ConsiderQ()
 		then
 			local locationAoEKill = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, nDamage )
 			if locationAoEKill.count >= 2
-	 			and #hAllyList == 1
 			then
 				nTargetLocation = locationAoEKill.targetloc
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q带线1"..locationAoEKill.count
@@ -633,6 +661,7 @@ function X.ConsiderW()
 	--打野
 	if J.IsFarming( bot )
 		and nSkillLV >= 3
+		and nMP > 0.35
 		and J.IsAllowedToSpam( bot, nManaCost * 0.25 )
 	then
 		if J.IsValid( botTarget )
@@ -653,8 +682,9 @@ function X.ConsiderW()
 	--带线
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
 		and J.IsAllowedToSpam( bot, nManaCost * 0.32 )
+		and nMP > 0.35
 		and nSkillLV >= 3 and DotaTime() > 9 * 60
-		and #hAllyList <= 1 and #hEnemyList == 0
+		and ( J.IsFarming( bot ) or #hAllyList <= 2 ) and #hEnemyList == 0
 	then
 		local laneCreepList = bot:GetNearbyLaneCreeps( nCastRange + 200, true )
 		if #laneCreepList >= 4
@@ -789,7 +819,11 @@ end
 function X.CanCastAbilityROnTarget( nTarget )
 
 	if J.CanCastOnTargetAdvanced( nTarget )
+		and not J.IsSuspiciousIllusion( nTarget )
 		and not nTarget:HasModifier( "modifier_arc_warden_tempest_double" )
+		and not nTarget:HasModifier( "modifier_abaddon_borrowed_time" )
+		and not nTarget:HasModifier( "modifier_dazzle_shallow_grave" )
+		and not nTarget:HasModifier( "modifier_oracle_false_promise_timer" )
 	then
 		return J.CanCastOnNonMagicImmune( nTarget )
 	end
