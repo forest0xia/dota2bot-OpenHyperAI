@@ -331,7 +331,7 @@ function X.ConsiderMagicMissile()
 				and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
 				and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_MAGICAL)
 				then
-					local nCreepInRangeHero = creep:GetNearbyHeroes(500, false, BOT_MODE_NONE)
+					local nCreepInRangeHero = J.GetEnemiesNearLoc(creep:GetLocation(), 500)
 					if bCore or (nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1)
 					then
 						return BOT_ACTION_DESIRE_HIGH, creep

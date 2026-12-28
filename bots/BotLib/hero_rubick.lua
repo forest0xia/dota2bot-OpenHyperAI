@@ -120,13 +120,10 @@ sRoleItemsBuyList['pos_3'] = {
     "item_tango",
     "item_double_branches",
     "item_magic_stick",
-    "item_ring_of_protection",
 
-    "item_helm_of_iron_will",
     "item_boots",
     "item_magic_wand",
     "item_phase_boots",
-    "item_veil_of_discord",
     "item_lotus_orb",--
     "item_ultimate_scepter",
     "item_blink",

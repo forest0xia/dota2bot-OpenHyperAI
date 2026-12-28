@@ -422,6 +422,7 @@ function X.ConsiderTameTheBeasts()
             end
 
             bot.whip_to_push = true
+            bot.whip_target_loc = targetLoc
             return BOT_ACTION_DESIRE_HIGH, targetLoc
         end
     end
@@ -448,6 +449,7 @@ function X.ConsiderTameTheBeasts()
             end
 
             bot.whip_to_defend = true
+            bot.whip_target_loc = targetLoc
             return BOT_ACTION_DESIRE_HIGH, targetLoc
         end
     end
@@ -698,6 +700,9 @@ function X.ConsiderTameTheBeastsCrack()
             end
             if bot.whip_to_farm and tNeutralCreeps ~= nil and #tNeutralCreeps > 0 then
                 CheckCreepList(tNeutralCreeps)
+                if nTotalInAoE == 0 then
+                    CheckCreepList(tAllCreeps)
+                end
             else
                 CheckCreepList(tAllCreeps)
             end

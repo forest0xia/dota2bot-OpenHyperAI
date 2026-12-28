@@ -107,9 +107,6 @@ X['sSellList'] = {
 
 	"item_hurricane_pike",
 	"item_magic_wand",
-
-	"item_sheepstick",
-	"item_urn_of_shadows",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_antimage' }, {} end
@@ -547,13 +544,24 @@ function X.ConsiderBushwhack()
 	-- Waveclear & neutral-camp AoE clear near trees (combos with Acorn Shot's planted tree!)
 	local nMP = J.GetMP(bot)
 	local bCore = J.IsCore(bot)
+	local function HasTreeNearUnit(trees, unit, radius)
+		for _, tree in pairs(trees) do
+			if GetUnitToLocationDistance(unit, GetTreeLocation(tree)) <= radius then
+				return true
+			end
+		end
+		return false
+	end
+
 	if J.IsFarming(bot) and nMP > 0.38 then
-		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
-		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 then
-			for _, creep in pairs(nNeutralCreeps) do
-				if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep) then
-					local nTrees = creep:GetNearbyTrees(nRadius - 25)
-					if nTrees ~= nil and #nTrees > 0 then
+		local nTrees = bot:GetNearbyTrees(math.min(nCastRange + nRadius, 1600))
+		if nTrees ~= nil and #nTrees > 0 then
+			local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+			if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 then
+				for _, creep in pairs(nNeutralCreeps) do
+					if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRoshan(creep)
+					and HasTreeNearUnit(nTrees, creep, nRadius - 25)
+					then
 						local nearby = 0
 						for _, other in pairs(nNeutralCreeps) do
 							if J.IsValid(other) and GetUnitToUnitDistance(creep, other) <= nRadius then
@@ -566,14 +574,13 @@ function X.ConsiderBushwhack()
 					end
 				end
 			end
-		end
 
-		local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-		if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
-			for _, creep in pairs(nLaneCreeps) do
-				if J.IsValid(creep) and J.CanBeAttacked(creep) and not creep:HasModifier('modifier_fountain_glyph') then
-					local nTrees = creep:GetNearbyTrees(nRadius - 25)
-					if nTrees ~= nil and #nTrees > 0 then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
+				for _, creep in pairs(nLaneCreeps) do
+					if J.IsValid(creep) and J.CanBeAttacked(creep) and not creep:HasModifier('modifier_fountain_glyph')
+					and HasTreeNearUnit(nTrees, creep, nRadius - 25)
+					then
 						local nearby = 0
 						for _, other in pairs(nLaneCreeps) do
 							if J.IsValid(other) and GetUnitToUnitDistance(creep, other) <= nRadius then
@@ -593,12 +600,14 @@ function X.ConsiderBushwhack()
 	and (bCore or not J.IsThereNonSelfCoreNearby(1200))
 	and nMP > 0.45
 	then
-		local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-		if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
-			for _, creep in pairs(nLaneCreeps) do
-				if J.IsValid(creep) and J.CanBeAttacked(creep) and not creep:HasModifier('modifier_fountain_glyph') then
-					local nTrees = creep:GetNearbyTrees(nRadius - 25)
-					if nTrees ~= nil and #nTrees > 0 then
+		local nTrees = bot:GetNearbyTrees(math.min(nCastRange + nRadius, 1600))
+		if nTrees ~= nil and #nTrees > 0 then
+			local nLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
+			if nLaneCreeps ~= nil and #nLaneCreeps >= 3 then
+				for _, creep in pairs(nLaneCreeps) do
+					if J.IsValid(creep) and J.CanBeAttacked(creep) and not creep:HasModifier('modifier_fountain_glyph')
+					and HasTreeNearUnit(nTrees, creep, nRadius - 25)
+					then
 						local nearby = 0
 						for _, other in pairs(nLaneCreeps) do
 							if J.IsValid(other) and GetUnitToUnitDistance(creep, other) <= nRadius then
