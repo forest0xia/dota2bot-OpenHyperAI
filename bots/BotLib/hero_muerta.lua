@@ -16,11 +16,11 @@ local tTalentTreeList = {
 		['t15'] = {0, 10},
 		['t10'] = {10, 0},
 	},
-	{--pos4,5 (Support)
-		['t25'] = {10, 0},
-		['t20'] = {0, 10},
-		['t15'] = {10, 0},
-		['t10'] = {10, 0},
+	{--pos4,5 (Support): [1, 3, 6, 8]
+		['t25'] = {10, 0}, -- [8] 2 Dead Shot Charges
+		['t20'] = {10, 0}, -- [6] +20% The Calling Movement Slow
+		['t15'] = {0, 10}, -- [3] The Calling +2 Additional Revenants
+		['t10'] = {0, 10}, -- [1] +300 Dead Shot Cast Range
 	},
 }
 
