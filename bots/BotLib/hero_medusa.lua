@@ -80,9 +80,9 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_tranquil_boots",
 	"item_ancient_janggo",
 	"item_glimmer_cape",--
-	"item_pipe",--
 	"item_aghanims_shard",
 	"item_boots_of_bearing",--
+	"item_pipe",--
 	"item_force_staff",--
 	"item_lotus_orb",--
 	"item_sheepstick",--

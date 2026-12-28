@@ -595,7 +595,7 @@ function X.ConsiderCounterSpellAlly()
 			and J.GetHP(allyHero) < 0.45
 			and allyHero:WasRecentlyDamagedByAnyHero(1.0)
 			then
-				local nEnemyNearAlly = J.GetNearbyHeroes(allyHero, 800, true, BOT_MODE_NONE)
+				local nEnemyNearAlly = J.GetEnemiesNearLoc(allyHero:GetLocation(), 800)
 				if nEnemyNearAlly ~= nil and #nEnemyNearAlly >= 1
 				then
 					return BOT_ACTION_DESIRE_MODERATE, allyHero
