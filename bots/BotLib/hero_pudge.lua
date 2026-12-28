@@ -200,6 +200,7 @@ local MeatShieldDesire
 local DismemberDesire, DismemberTarget
 local dismemberChannelTarget = nil
 local dismemberChannelIsAlly = false
+local dismemberChannelStartTime = nil
 
 function X.SkillsComplement()
     local Eject = bot:GetAbilityByName('pudge_eject')
@@ -210,10 +211,14 @@ function X.SkillsComplement()
     if bot:IsAlive() and not bot:IsStunned() and not bot:IsHexed() and bot:IsChanneling() then
         local activeAb = bot:GetCurrentActiveAbility()
         if activeAb ~= nil and not activeAb:IsNull() and activeAb:GetName() == 'pudge_dismember' then
+            if dismemberChannelStartTime == nil then
+                dismemberChannelStartTime = DotaTime()
+            end
             local curHP = J.GetHP(bot)
             if dismemberChannelIsAlly then
                 local bAllyDone = false
-                if not J.IsValidHero(dismemberChannelTarget) or not dismemberChannelTarget:IsAlive() then
+                local bAllyAlive = (dismemberChannelTarget ~= nil and not dismemberChannelTarget:IsNull() and dismemberChannelTarget:IsAlive())
+                if not bAllyAlive then
                     bAllyDone = true
                 else
                     local nEnemiesNearBot = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
@@ -226,25 +231,30 @@ function X.SkillsComplement()
                 if bAllyDone then
                     dismemberChannelTarget = nil
                     dismemberChannelIsAlly = false
+                    dismemberChannelStartTime = nil
                     bot:Action_ClearActions(true)
                     return
                 end
             else
                 local bTargetInvalid = false
                 if dismemberChannelTarget ~= nil then
-                    if not J.IsValid(dismemberChannelTarget)
+                    if dismemberChannelTarget:IsNull()
                     or not dismemberChannelTarget:IsAlive()
                     or dismemberChannelTarget:IsInvulnerable()
                     then
                         bTargetInvalid = true
                     end
                 end
-                local bLethalThreat = curHP < 0.18
+                local nEnemiesNearBot = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
+                local bLethalThreat = (DotaTime() - dismemberChannelStartTime >= 0.5)
+                    and curHP < 0.12
                     and bot:WasRecentlyDamagedByAnyHero(1.0)
-                    and (bTargetInvalid or not J.IsValidHero(dismemberChannelTarget) or J.GetHP(dismemberChannelTarget) > 0.35)
+                    and nEnemiesNearBot ~= nil and #nEnemiesNearBot >= 2
+                    and (bTargetInvalid or dismemberChannelTarget == nil or J.GetHP(dismemberChannelTarget) > 0.35)
                 if bTargetInvalid or bLethalThreat then
                     dismemberChannelTarget = nil
                     dismemberChannelIsAlly = false
+                    dismemberChannelStartTime = nil
                     bot:Action_ClearActions(true)
                     return
                 end
@@ -253,6 +263,7 @@ function X.SkillsComplement()
     elseif not bot:IsChanneling() and not bot:IsUsingAbility() and not bot:IsCastingAbility() and not J.HasQueuedAction(bot) and not bSwallowingAlly then
         dismemberChannelTarget = nil
         dismemberChannelIsAlly = false
+        dismemberChannelStartTime = nil
     end
 
     if J.CanNotUseAbility(bot) then return end
@@ -261,10 +272,12 @@ function X.SkillsComplement()
     if bSwallowingAlly and J.CanCastAbility(Eject) then
         local curHP = J.GetHP(bot)
         local nEnemiesNearBot = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
-        local bAllySafe = (not J.IsValidHero(dismemberChannelTarget) or J.GetHP(dismemberChannelTarget) > 0.75) and #nEnemiesNearBot == 0
+        local bAllyAlive = (dismemberChannelTarget ~= nil and not dismemberChannelTarget:IsNull() and dismemberChannelTarget:IsAlive())
+        local bAllySafe = (not bAllyAlive or J.GetHP(dismemberChannelTarget) > 0.75) and #nEnemiesNearBot == 0
         if bAllySafe or (curHP < 0.15 and bot:WasRecentlyDamagedByAnyHero(1.0)) then
             dismemberChannelTarget = nil
             dismemberChannelIsAlly = false
+            dismemberChannelStartTime = nil
             bot:Action_UseAbility(Eject)
             return
         end
@@ -309,6 +322,7 @@ function X.SkillsComplement()
         local bIsAllyTarget = J.IsValidHero(DismemberTarget) and DismemberTarget:GetTeam() == bot:GetTeam()
         dismemberChannelTarget = DismemberTarget
         dismemberChannelIsAlly = bIsAllyTarget
+        dismemberChannelStartTime = nil
         -- [Fix #1] Use ActionQueue to properly sequence Rot -> Flesh Heap -> Dismember
         bot:Action_ClearActions(false)
         if not bIsAllyTarget and botHP > 0.3 and J.CanCastAbility(Rot) and not Rot:GetToggleState() then
