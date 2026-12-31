@@ -337,30 +337,36 @@ export function WhichLaneToPush(_bot: Unit, _lane: Lane): Lane {
         }
     }
 
-    topLaneScore *= 0.05 * countTop + 1;
-    midLaneScore *= 0.05 * countMid + 1;
-    botLaneScore *= 0.05 * countBot + 1;
-
-    // Prefer lanes with lower-tier outer buildings first, strongly enforcing
-    // the 14m T1 and 20m T2 (Turbo 10m / 14m) elimination timeline.
     const topTier = GetLaneBuildingTier(Lane.Top);
     const midTier = GetLaneBuildingTier(Lane.Mid);
     const botTier = GetLaneBuildingTier(Lane.Bot);
+    // Stronger defender penalty on outer lanes so 4 bots don't abandon an empty T2 to chase a 3-enemy split-push lane!
+    topLaneScore *= (topTier <= 2 && countTop >= 2 ? 0.22 : 0.05) * countTop + 1;
+    midLaneScore *= (midTier <= 2 && countMid >= 2 ? 0.22 : 0.05) * countMid + 1;
+    botLaneScore *= (botTier <= 2 && countBot >= 2 ? 0.22 : 0.05) * countBot + 1;
+
+    // Prefer lanes with lower-tier outer buildings first, strongly enforcing
+    // Invariant I-16 (>=2 enemy T2s destroyed before normal HG) & outer tower timeline.
     const timeline = Strategy.GetPushTimelineState();
     const hgEval = Strategy.EvaluateHighGroundPush();
+    let aliveEnemyT2 = 0;
+    for (const tSlot of [Tower.Top2, Tower.Mid2, Tower.Bot2]) {
+        const tw = GetTower(gameState.enemyTeam, tSlot);
+        if (tw !== null && tw.IsAlive()) aliveEnemyT2++;
+    }
 
     if (timeline.pushT1Now) {
         if (topTier === 1) topLaneScore *= 0.25;
         if (midTier === 1) midLaneScore *= 0.25;
         if (botTier === 1) botLaneScore *= 0.25;
-    } else if (timeline.pushT2Now) {
-        if (topTier === 2) topLaneScore *= 0.3;
-        if (midTier === 2) midLaneScore *= 0.3;
-        if (botTier === 2) botLaneScore *= 0.3;
+    } else if (timeline.pushT2Now || (aliveEnemyT2 >= 2 && !hgEval.allowed)) {
+        if (topTier <= 2) topLaneScore *= 0.3;
+        if (midTier <= 2) midLaneScore *= 0.3;
+        if (botTier <= 2) botLaneScore *= 0.3;
     }
 
-    // If high-ground NW gate is not yet met, heavily penalize T3+ lanes so team clears outer T1/T2 first
-    if (!hgEval.allowed) {
+    // If high-ground gate (NW or I-16 >=2 T2s) is not yet met, heavily penalize T3+ lanes so team clears outer T1/T2 first
+    if (!hgEval.allowed || (aliveEnemyT2 >= 2 && gameState.aliveEnemyCount > 1)) {
         if (topTier >= 3) topLaneScore *= 4.0;
         if (midTier >= 3) midLaneScore *= 4.0;
         if (botTier >= 3) botLaneScore *= 4.0;

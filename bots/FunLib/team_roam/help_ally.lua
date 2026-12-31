@@ -14,6 +14,11 @@ local function IsAllyInRealLaningDanger(ally, nInRangeAlly, nInRangeEnemy)
 end
 
 local function IsEnemySafeUnderUntankedTower(bot, enemyHero)
+    if enemyHero == nil or enemyHero:IsNull() then return false end
+    -- SSOT HG discipline (Invariant I-3): never dive past enemy Barracks Line to help-chase!
+    if Strategy.IsPastEnemyBarracksLine(enemyHero:GetLocation()) then
+        return true
+    end
     if J.GetHP(enemyHero) <= 0.30 then return false end
     local enTowers = bot:GetNearbyTowers(1200, true) or {}
     for i = 1, #enTowers do
@@ -31,7 +36,10 @@ end
 -- Desire Helpers
 -- ==============================
 function M.ConsiderHelpAlly(bot)
-    if J.GetHP(bot) < 0.3 then return nil, false end
+    if J.GetHP(bot) < 0.42 then return nil, false end
+    if J.IsRetreating(bot) and J.GetHP(bot) < 0.55 then return nil, false end
+    -- Yield during an active Push Campaign (HG / T2 siege) so push/think + native_attack enforce T3/T4 anti-dive!
+    if Strategy.ShouldJoinPushCampaign(bot) then return nil, false end
 
     local bLaning = J.IsInLaningPhase()
     local isBehindFarmCarry = Strategy.IsTeamBehind() and J.GetPosition(bot) <= 2 and not Strategy.IsAssignedDefender(bot)
@@ -63,7 +71,7 @@ function M.ConsiderHelpAlly(bot)
             if J.IsValidHero(enemyHero)
             and GetUnitToUnitDistance(enemyHero, nClosestAlly) <= 1600
             and (#nInRangeAlly + 1 >= #nInRangeEnemy)
-            and (not bLaning or not IsEnemySafeUnderUntankedTower(bot, enemyHero)) then
+            and not IsEnemySafeUnderUntankedTower(bot, enemyHero) then
                 if (enemyHero:GetAttackTarget() == nClosestAlly or J.IsChasingTarget(enemyHero, nClosestAlly))
                 or nClosestAlly:WasRecentlyDamagedByHero(enemyHero, 2.5) then
                     return enemyHero, true
@@ -79,6 +87,9 @@ end
 -- Help when core targeted
 -- ==============================
 function M.ConsiderHelpWhenCoreIsTargeted(bot)
+    if J.GetHP(bot) < 0.45 then return nil, false end
+    if J.IsRetreating(bot) and J.GetHP(bot) < 0.55 then return nil, false end
+    if Strategy.ShouldJoinPushCampaign(bot) then return nil, false end
     local bLaning = J.IsInLaningPhase()
     local nRadius = 3500
     if bLaning and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
@@ -107,7 +118,7 @@ function M.ConsiderHelpWhenCoreIsTargeted(bot)
             if  J.IsValidHero(enemyHero)
             and GetUnitToUnitDistance(enemyHero, nClosestCore) <= 1600
             and (#nInRangeAlly + 1 >= #nInRangeEnemy)
-            and (not bLaning or not IsEnemySafeUnderUntankedTower(bot, enemyHero)) then
+            and not IsEnemySafeUnderUntankedTower(bot, enemyHero) then
                 if (enemyHero:GetAttackTarget() == nClosestCore or J.IsChasingTarget(enemyHero, nClosestCore))
                 or nClosestCore:WasRecentlyDamagedByHero(enemyHero, 2.5) then
                     return enemyHero, true

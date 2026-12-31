@@ -4,7 +4,7 @@ import { BotMode, BotModeDesire, Lane, Tower, Unit } from "bots/ts_libs/dota";
 import { autoCleanupCache, getCachedAlliesNearLoc, getCachedEnemiesNearLoc, getGlobalGameState, getGlobalLocationState } from "../global_cache";
 import { BOT_MODE_DESIRE_EXTRA_LOW, getEnemyAncient, pingTimeDelta, setEnemyAncient, setPushReason, StartToPushTime } from "./cache";
 import { GetLaneBuildingTier, HasBackdoorProtect, ShouldWaitForImportantItemsSpells } from "./helpers";
-import { BASE_ANC_RADIUS, WhichLaneToPush } from "./objectives";
+import { BASE_ANC_RADIUS, GetCurrentLaneObjectiveBuilding, WhichLaneToPush } from "./objectives";
 
 /* -----------------------------------------------------------------------------
  * Desire front-door
@@ -92,8 +92,16 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const ourAncient = gameState.ourAncient;
     const enemiesAtAncient = jmz.Utils.CountEnemyHeroesNear(ourAncient!.GetLocation(), BASE_ANC_RADIUS);
     const enemiesOnOurHG = jmz.Utils.CountEnemyHeroesOnHighGround(team);
-    // If Ancient or High Ground under direct pressure → yield to base defense
-    if (enemiesAtAncient >= 1 || enemiesOnOurHG >= 1) {
+    // C-02 / C-03 / Global Rule: Organic 3-lane local-outnumber push, immediate opposite-2-lane counter-push,
+    // mass enemy TP peel, and >1500u active neutral camp finish!
+    const organicPush = Strategy.EvaluateOrganicLanePush !== undefined ? Strategy.EvaluateOrganicLanePush(bot, lane) : null;
+    if (organicPush && organicPush.mustPeel) {
+        setPushReason(bot, lane, organicPush.reason || "ret_mass_enemy_tp");
+        return BotModeDesire.None;
+    }
+
+    // If Ancient under direct attack -> ALWAYS defend; on T3 HG threat allow an exempted TP-ready core to keep pushing a threat lane!
+    if (enemiesAtAncient >= 1 || (enemiesOnOurHG >= 1 && (!organicPush || organicPush.mode !== "counter_push"))) {
         setPushReason(bot, lane, "ret_enemies_at_ancient");
         return BotModeDesire.ExtraLow;
     }
@@ -105,8 +113,15 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     // --- Push safety gates (anti-deadlock!) ---
-    // Never push with 2+ hero count disadvantage
-    if (gameState.aliveAllyCount <= gameState.aliveEnemyCount - 2) {
+    // Active uncontested opposite-lane counter-push while 3-5 enemies are confirmed showing on another lane:
+    // NEVER abort the threat lane for solo-overextension or distant 3v5 deaths across the map (if enemies TP,
+    // mustPeel / RETREAT >= 0.95 peels immediately!).
+    const activeUncontestedCounterPush =
+        organicPush !== null && organicPush.allow && organicPush.mode === "counter_push" && enemiesHere.length === 0;
+    const distToOurAncient = ourAncient !== null ? GetUnitToLocationDistance(bot, ourAncient.GetLocation()) : 0;
+
+    // Never push with 2+ hero count disadvantage (unless already >4800u out on an uncontested opposite threat lane!)
+    if (gameState.aliveAllyCount <= gameState.aliveEnemyCount - 2 && !(activeUncontestedCounterPush && distToOurAncient > 4800)) {
         setPushReason(bot, lane, "ret_down_2plus_heroes");
         return BotModeDesire.None;
     }
@@ -118,7 +133,15 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // Dynamic safe-line solo overextension check (anchored to our nearest standing tower,
     // NOT static half-map!): never overextend solo past our safe lane boundary with enemies missing.
-    if (!laneFrontSafe && distBotToLaneFront < 2000 && alliesHere.length <= 1 && alliesAtLaneFront <= 1 && gameState.aliveEnemyCount >= 3) {
+    // Bypass when actively counter-pushing an uncontested opposite lane while 3-5 enemies show elsewhere!
+    if (
+        !activeUncontestedCounterPush &&
+        !laneFrontSafe &&
+        distBotToLaneFront < 2000 &&
+        alliesHere.length <= 1 &&
+        alliesAtLaneFront <= 1 &&
+        gameState.aliveEnemyCount >= 3
+    ) {
         setPushReason(bot, lane, "ret_overextended_solo");
         return BotModeDesire.None;
     }
@@ -130,6 +153,88 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const campaign = Strategy.EvaluatePushCampaign(bot, preferredLane);
     const shouldJoinCamp = campaign.active && Strategy.ShouldJoinPushCampaign(bot);
     const isCampaignLane = shouldJoinCamp && campaign.lane === lane;
+
+    // C-02 Mid-Camp Finish ('超过1500码就接着打目前的野，从打野自然转到推线'):
+    // Never force a hero hitting a neutral camp >1500u away to abandon mid-camp for an outer push.
+    const campTargetObj = GetCurrentLaneObjectiveBuilding(lane, laneTier);
+    const campTargetLoc = campTargetObj ? campTargetObj.GetLocation() : laneFront;
+    if (
+        laneTier <= 2 &&
+        Strategy.IsBotFinishingDistantCamp &&
+        Strategy.IsBotFinishingDistantCamp(bot, campTargetLoc, laneTier)
+    ) {
+        setPushReason(bot, lane, "ret_finish_camp_1500");
+        return BotModeDesire.None;
+    }
+
+    // Global Rule / C-02 Fast-Path: Immediate opposite-2-lane counter-push OR natural local-outnumber push on ANY lane!
+    // Once live combat actually starts right next to an organic pusher (ally enters Attack or bot takes hero damage)
+    // with local numbers, hand off cleanly (<=0.55) so BOT_MODE_ATTACK(0.95) fires immediately instead of locking
+    // cores inside PBOT(0.84*1.10=0.924) while teammates brawl 600u away!
+    if (organicPush && organicPush.allow) {
+        // Non-counter-push forward organic pushes must NOT override sticky fountain refill on a <40% HP
+        // non-sustain core far from an uncontested tower (keeps uncontested counter_push 100% HP-ungated!).
+        if (organicPush.mode !== "counter_push") {
+            const hpOrg = jmz.GetHP(bot);
+            const hasItemFn = (jmz as any).HasItem as ((u: Unit, n: string) => boolean) | undefined;
+            const regenOrg = bot.GetHealthRegen();
+            const hasOrgSustain =
+                regenOrg >= 12 ||
+                (hasItemFn !== undefined &&
+                    (hasItemFn(bot, "item_lifesteal") ||
+                        hasItemFn(bot, "item_mask_of_madness") ||
+                        hasItemFn(bot, "item_satanic") ||
+                        hasItemFn(bot, "item_vladmir") ||
+                        hasItemFn(bot, "item_heart") ||
+                        hasItemFn(bot, "item_tranquil_boots")));
+            if (hpOrg < 0.4 && !hasOrgSustain) {
+                const lfOrg = GetLaneFrontLocation(team, lane, 0);
+                const nearUncontested = lfOrg !== null && GetUnitToLocationDistance(bot, lfOrg) <= 1300 && enemiesHere.length === 0;
+                if (!nearUncontested) {
+                    setPushReason(bot, lane, "skip_low_hp_refill");
+                    return BotModeDesire.None;
+                }
+            }
+        }
+        const closeEnemiesOrg = getCachedEnemiesNearLoc(bot.GetLocation(), 1350);
+        let allyInAttackHere = false;
+        if (closeEnemiesOrg.length > 0) {
+            for (const al of alliesHere) {
+                if (al !== bot && al.GetActiveMode() === BotMode.Attack) {
+                    allyInAttackHere = true;
+                    break;
+                }
+            }
+        }
+        const combatStartedHere =
+            closeEnemiesOrg.length > 0 &&
+            (bot.WasRecentlyDamagedByAnyHero(2.5) || allyInAttackHere) &&
+            alliesHere.length >= closeEnemiesOrg.length;
+        setPushReason(bot, lane, combatStartedHere ? "ok_organic_combat_handoff" : organicPush.reason || "ok_organic_push");
+        return (combatStartedHere ? Math.min(organicPush.desire, 0.55) : organicPush.desire) as BotModeDesire;
+    }
+
+    // Invariant I-14: NEVER solo-push across the river into enemy half without high-escape!
+    // Even during an active push campaign, a lone hero arriving first with 0 allies within 1800u of laneFront
+    // and >=3 enemies alive must NOT walk solo past enemy outer tower range!
+    const soloDeepCampaignRisk =
+        isCampaignLane &&
+        alliesHere.length <= 1 &&
+        alliesAtLaneFront <= 1 &&
+        gameState.aliveEnemyCount >= 3 &&
+        Strategy.GetLocationControlInfo != null &&
+        Strategy.GetLocationControlInfo(laneFront).isEnemySide &&
+        distBotToLaneFront < 2200;
+    if (
+        (!isCampaignLane || soloDeepCampaignRisk) &&
+        alliesHere.length <= 1 &&
+        alliesAtLaneFront <= 1 &&
+        Strategy.CanSoloCrossHalfCourt &&
+        !Strategy.CanSoloCrossHalfCourt(bot, laneFront)
+    ) {
+        setPushReason(bot, lane, "ret_solo_half_court");
+        return BotModeDesire.None;
+    }
 
     // Mid-game unified Team Objective discipline: never split-push another lane during a REAL (non-default)
     // team push objective unless this bot holds the single allowed deviator slot!
@@ -158,15 +263,15 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     if (isHighGroundPush) {
         if (!isCampaignLane && !campaign.hgAllowed) {
             setPushReason(bot, lane, "ret_hg_nw_gate");
-            return BotModeDesire.VeryLow;
+            return BotModeDesire.None;
         }
         if (isCampaignLane) {
             nMaxDesire = math.max(nMaxDesire, 0.92);
         }
     } else if (!isCampaignLane && teamPower.ratio < 0.82 && 5 - gameState.aliveEnemyCount < 2) {
-        // Do NOT force a vastly outgunned team to march out and feed at enemy T1/T2
+        // Do NOT force a vastly outgunned team to zombie-walk at 0.25 desire into enemy T1/T2
         setPushReason(bot, lane, "ret_team_too_weak");
-        return BotModeDesire.VeryLow;
+        return BotModeDesire.None;
     } else if (isCampaignLane) {
         nMaxDesire = math.max(nMaxDesire, 0.88);
     }
@@ -177,26 +282,49 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         nMaxDesire = math.min(nMaxDesire, 0.25);
     }
 
-    // When all 5 enemies are alive: keep committed campaign push strong (0.78-0.92),
-    // while capping casual non-campaign pushes at 0.48 (below core farm_desire 0.60-0.74!)
+    // Unified push discipline: committed Strategy PushCampaign (or full-wipe eAlive<=1) drives real
+    // pushes (0.84-0.95). NEVER let non-campaign push desire jump to 0.85+ when campaign.active==false
+    // (fixes 2v5 rogue T2 dives while Strategy rejected pushing due to enemy respawns!).
     const timelineUrgent =
         (laneTier === 1 && timeline.pushT1Now) ||
         (laneTier === 2 && timeline.pushT2Now);
-    if (gameState.aliveEnemyCount >= 5) {
+    if (!isCampaignLane && gameState.aliveEnemyCount >= 2) {
+        if (laneTier >= 2) {
+            // Hard stop: NEVER zombie-walk into a standing enemy T2/T3 at 0.17 desire when PushCampaign said DO NOT PUSH!
+            setPushReason(bot, lane, "ret_no_campaign_t2plus");
+            return BotModeDesire.None;
+        } else {
+            nMaxDesire = math.min(nMaxDesire, 0.42);
+        }
+    } else if (gameState.aliveEnemyCount >= 5) {
         if (isHighGroundPush && isCampaignLane) {
             nMaxDesire = math.min(nMaxDesire, 0.92);
         } else if (isCampaignLane) {
             nMaxDesire = math.min(nMaxDesire, 0.84);
-        } else {
-            nMaxDesire = math.min(nMaxDesire, 0.48);
         }
     }
 
-    // Tightened 600u threat handoff: ignore enemies hovering 650-1600u away so advantaged teams keep hitting towers;
-    // once an enemy enters 600u (spell/initiation range), Focus-Fire / ATTACK engages immediately!
-    const closeEnemies600 = getCachedEnemiesNearLoc(bot.GetLocation(), 600);
-    if (closeEnemies600.length > 0 && alliesHere.length >= closeEnemies600.length) {
-        nMaxDesire = math.min(nMaxDesire, 0.62);
+    // Responsive combat handoff (covers 600-670u ranged heroes AND trailing supports 1200-1550u behind frontline!):
+    // whenever enemy heroes contest our push within 1550u OR a nearby ally is actively fighting/taking hero damage
+    // (and we are staged or >=4 grouped), drop push desire below BOT_MODE_ATTACK (0.95) so ALL allies cast spells!
+    const stagingObj = isCampaignLane && laneTier === 2 ? GetCurrentLaneObjectiveBuilding(lane, laneTier) : null;
+    const outerUnstaged = stagingObj !== null && !Strategy.GetOuterPushStagingReady(lane, laneTier, stagingObj.GetLocation());
+    const closeEnemies = getCachedEnemiesNearLoc(bot.GetLocation(), 1550);
+    let nearbyAllyFighting = false;
+    if (closeEnemies.length > 0) {
+        for (const al of alliesHere) {
+            if (al !== bot && (al.GetActiveMode() === BotMode.Attack || al.WasRecentlyDamagedByAnyHero(2.5))) {
+                nearbyAllyFighting = true;
+                break;
+            }
+        }
+    }
+    if (
+        closeEnemies.length > 0 &&
+        (alliesHere.length >= closeEnemies.length || nearbyAllyFighting) &&
+        (!outerUnstaged || alliesHere.length >= 4 || closeEnemies.length <= 1 || nearbyAllyFighting)
+    ) {
+        nMaxDesire = math.min(nMaxDesire, 0.55);
     }
 
     // Sync lane selection with hard bot modes
@@ -212,9 +340,9 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // Use raw DotaTime() (NOT gameState.currentTime which is 2x in Turbo!) so Turbo thresholds are never double-halved
     const currentTime = DotaTime();
 
-    // Ignore push if someone just pinged "defend" recently
+    // Ignore push if someone just pinged "defend" recently (Pitfall #6 / Bug #1 fix: initialize to -100, NEVER GameTime()!)
     (jmz.Utils as any)["GameStates"] = (jmz.Utils as any)["GameStates"] || {};
-    (jmz.Utils as any)["GameStates"]["defendPings"] = (jmz.Utils as any)["GameStates"]["defendPings"] || { pingedTime: GameTime() };
+    (jmz.Utils as any)["GameStates"]["defendPings"] = (jmz.Utils as any)["GameStates"]["defendPings"] || { pingedTime: -100 };
     if (GameTime() - (jmz.Utils as any)["GameStates"]["defendPings"].pingedTime <= 5.0) {
         return BotModeDesire.None;
     }
@@ -250,9 +378,9 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BOT_MODE_DESIRE_EXTRA_LOW as BotModeDesire;
     }
 
-    // If we are actively defending, cap the max desire slightly lower
+    // If we are actively defending, cap the max desire slightly lower (NEVER raise above earlier caps!)
     if (jmz.IsDefending(bot) && nModeDesire >= 0.8) {
-        nMaxDesire = 0.75;
+        nMaxDesire = Math.min(nMaxDesire, 0.75);
     }
 
     // Respect allied "attack here" human ping on a tower if it matches lane
@@ -289,7 +417,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const nEffAlliesNearAncient = jmz.GetAlliesNearLoc(teamAncientLoc, 4500).length + jmz.Utils.GetAllyIdsInTpToLocation(teamAncientLoc, 4500).length;
     const nEnemiesAroundAncient = jmz.GetEnemiesAroundLoc(teamAncientLoc, 4500);
     if (nEnemiesAroundAncient > 0 && nEffAlliesNearAncient < 1) {
-        nMaxDesire = 0.65;
+        nMaxDesire = Math.min(nMaxDesire, 0.65);
     }
 
     // Enhanced local threat assessment - consider team advantages
@@ -298,17 +426,20 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const levelAdvantage = gameState.averageLevel - enemyAverageLevel;
     const hasSignificantAdvantage = networthAdvantage > 15000 || levelAdvantage > 2;
 
-    // Powerplay boost: immediately convert 1-2+ enemy kills into coordinated tower push AFTER laning phase
+    // Powerplay boost: ONLY elevate push desire when this lane IS our active Strategy PushCampaign
+    // (or >=4 enemies dead / base-ending wipe) — NEVER bypass BuildPushSquad when campaign.active == false!
     const enemyDeadCount = 5 - gameState.aliveEnemyCount;
     const pickoffMinTime = timeline.isTurbo ? 6 * 60 : 12 * 60;
     const hasPickoffAdvantage = enemyDeadCount >= 1 && aAliveCount > eAliveCount && currentTime >= pickoffMinTime;
     let powerplayBonus = 0;
-    if (enemyDeadCount >= 2 && currentTime >= (timeline.isTurbo ? 5.5 * 60 : 11 * 60)) {
-        powerplayBonus = RemapValClamped(enemyDeadCount, 2, 4, 0.4, 1.0);
-        nMaxDesire = 0.95;
-    } else if (hasPickoffAdvantage) {
-        powerplayBonus = 0.28;
-        nMaxDesire = math.max(nMaxDesire, 0.85);
+    if (isCampaignLane || eAliveCount <= 1) {
+        if (enemyDeadCount >= 2 && currentTime >= (timeline.isTurbo ? 5.5 * 60 : 11 * 60)) {
+            powerplayBonus = RemapValClamped(enemyDeadCount, 2, 4, 0.4, 1.0);
+            nMaxDesire = 0.95;
+        } else if (hasPickoffAdvantage) {
+            powerplayBonus = 0.28;
+            nMaxDesire = math.max(nMaxDesire, 0.85);
+        }
     }
 
     // If outnumbered in *local* area, desire is very low (avoid feed)
@@ -408,7 +539,14 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
             }
 
             const maxPushScale = powerplayBonus > 0 ? 1.5 : 1.1;
-            const resDesire = RemapValClamped((nPushDesire + powerplayBonus) * jmz.GetHP(bot), 0, maxPushScale, 0, nMaxDesire) as BotModeDesire;
+            const finalCap = !isCampaignLane && eAliveCount >= 2 ? Math.min(nMaxDesire, laneTier >= 2 ? 0.18 : 0.42) : nMaxDesire;
+            let resDesire = RemapValClamped((nPushDesire + powerplayBonus) * jmz.GetHP(bot), 0, maxPushScale, 0, finalCap) as BotModeDesire;
+            // Committed PushCampaign members with healthy HP must beat FARM hysteresis (0.81-0.84) so cores never
+            // peel off mid-siege to hit a jungle camp while supports die 2v5 at enemy T2!
+            if (isCampaignLane && finalCap >= 0.84 && jmz.GetHP(bot) >= 0.45) {
+                const campFloor = RemapValClamped(jmz.GetHP(bot), 0.45, 0.65, 0.82, finalCap);
+                resDesire = Math.max(resDesire, campFloor) as BotModeDesire;
+            }
             setPushReason(
                 bot,
                 lane,

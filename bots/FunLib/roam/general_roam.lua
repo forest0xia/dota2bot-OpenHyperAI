@@ -46,7 +46,7 @@ function M.ThinkGeneralRoaming(bot, state)
 
 	if state.shouldGoBackToFountain then
 		if bot:HasModifier('modifier_fountain_aura_buff')
-		   or (J.GetHP(bot) > 0.8 and J.GetMP(bot) > 0.7) then
+		   or (J.GetHP(bot) > 0.55 and J.GetMP(bot) > 0.45) then
 			state.shouldGoBackToFountain = false
 		end
 	end
@@ -72,20 +72,6 @@ function M.ThinkGeneralRoaming(bot, state)
 	then
 		bot:Action_MoveToLocation(J.GetTeamFountain())
 		return
-	end
-
-	if bot:HasModifier("modifier_item_mask_of_madness_berserk") then
-		local botTarget = J.GetProperTarget(bot)
-		if J.IsValid(botTarget) then
-			if GetUnitToUnitDistance(bot, botTarget) > bot:GetAttackRange() + 200
-			then
-				bot:Action_MoveToLocation(botTarget:GetLocation())
-				return
-			else
-				bot:Action_AttackUnit(botTarget, false)
-				return
-			end
-		end
 	end
 
 	if J.GetModifierTime(bot, "modifier_flask_healing") >= 1 then
@@ -180,8 +166,13 @@ function M.ThinkGeneralRoaming(bot, state)
 		return
 	end
 
-	if J.GetModifierCount(bot, "modifier_bristleback_quill_spray") >= 3 then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+	if J.GetModifierCount(bot, "modifier_bristleback_quill_spray") >= 5 and J.GetHP(bot) < 0.55 then
+		local bbEnemy = M.GetTargetEnemy(bot, state, "npc_dota_hero_bristleback")
+		if bbEnemy ~= nil then
+			M.MoveAwayFromTarget(bot, state, bbEnemy, 850)
+		else
+			bot:Action_MoveToLocation(J.GetTeamFountain())
+		end
 		return
 	end
 
@@ -237,7 +228,6 @@ function M.ConsiderUseTango(bot, state)
 		then
 			local targetTreeLoc = GetTreeLocation( targetTree )
 			if IsLocationVisible( targetTreeLoc )
-				and IsLocationPassable( targetTreeLoc )
 				-- and ( #nearEnemyList == 0 or not J.IsInRange( bot, nearestEnemy, 800 ) )
 				and ( #nearEnemyList == 0 or GetUnitToLocationDistance( bot, targetTreeLoc ) * 1.6 < GetUnitToUnitDistance( bot, nearestEnemy ) )
 				and ( #nearTowerList == 0 or GetUnitToLocationDistance( nearestTower, targetTreeLoc ) > 920 )
@@ -349,15 +339,6 @@ function M.ConsiderGeneralRoamingInConditions(bot, state)
 	-- 	bot:SetTarget( state.botTarget )
 	-- end
 
-	if bot:HasModifier("modifier_item_mask_of_madness_berserk")
-	and not J.IsPushing(bot)
-	and not J.IsDefending(bot)
-	and not J.IsRetreating(bot) then
-		if J.IsValidHero(state.botTarget) and J.GetHP(bot) > 0.3 then
-			return BOT_ACTION_DESIRE_ABSOLUTE
-		end
-	end
-
 	if J.GetModifierTime(bot, "modifier_flask_healing") >= 1.5 then
 		if #state.nInCloseRangeEnemy >= 1 and J.GetHP(bot) < 0.8 then
 			return BOT_ACTION_DESIRE_ABSOLUTE
@@ -402,14 +383,14 @@ function M.ConsiderGeneralRoamingInConditions(bot, state)
 	end
 
 	local quillSparyStack = J.GetModifierCount(bot, "modifier_bristleback_quill_spray")
-	if quillSparyStack >= 3 then -- 14s
+	if quillSparyStack >= 5 and J.GetHP(bot) < 0.55 then -- 14s
 		local enemy = M.GetTargetEnemy(bot, state, "npc_dota_hero_bristleback")
 		if enemy ~= nil
 		and (#state.nInRangeEnemy >= #state.nInRangeAlly or enemy:GetLevel() >= bot:GetLevel())
-		and J.GetHP(bot) < J.GetHP(enemy) + 0.2
-		and GetUnitToUnitDistance(bot, enemy) <= 900
+		and J.GetHP(bot) < J.GetHP(enemy) + 0.1
+		and GetUnitToUnitDistance(bot, enemy) <= 780
 		and GetUnitToLocationDistance(bot, J.GetTeamFountain()) > 1000 then
-			return RemapValClamped(quillSparyStack / J.GetHP(bot), 10, 50, BOT_ACTION_DESIRE_LOW, BOT_ACTION_DESIRE_ABSOLUTE)
+			return RemapValClamped(quillSparyStack / J.GetHP(bot), 12, 45, BOT_ACTION_DESIRE_LOW, BOT_ACTION_DESIRE_HIGH)
 		end
 	end
 
@@ -496,10 +477,11 @@ function M.ConsiderGeneralRoamingInConditions(bot, state)
 		-- 状态不好 回泉水补给
 		if not bot:WasRecentlyDamagedByAnyHero(1.5)
 		and not J.HasHealingItem(bot)
+		and bot:GetHealthRegen() < 12
 		and state.botName ~= 'npc_dota_hero_huskar'
 		and (
 			(state.shouldGoBackToFountain and not GankSquad.IsInHealthyState(bot, state))
-			or (J.GetHP(bot) < 0.22 or (J.GetHP(bot) < 0.3 and J.GetMP(bot) < 0.22))
+			or (J.GetHP(bot) < 0.18 or (J.GetHP(bot) < 0.24 and J.GetMP(bot) < 0.18))
 		) then
 			state.shouldGoBackToFountain = true
 			return BOT_ACTION_DESIRE_ABSOLUTE * 1.5
@@ -610,7 +592,7 @@ function M.ConsiderGeneralRoamingInConditions(bot, state)
 					and J.IsInRange(bot, enemy, enemy:GetAttackRange() * 1.5 + 550)
 					and J.GetHP(enemy) > J.GetHP(bot) - 0.15
 					and bot:WasRecentlyDamagedByAnyHero(5)
-					and J.GetHP(bot) < 0.75 and J.GetHP(bot) > 0.3 -- don't block real retreat action
+					and J.GetHP(bot) < 0.50 and J.GetHP(bot) > 0.30 -- don't bail out of lane at 74% HP!
 					then
 						foundSeduce = true
 						break

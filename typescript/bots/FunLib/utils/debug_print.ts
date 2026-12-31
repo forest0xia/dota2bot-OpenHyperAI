@@ -39,8 +39,8 @@ export function PrintPings(pingTimeGap: number): void {
     //     PrintTable(zone);
     // }
 
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const allyHero = GetTeamMember(playerId);
+    for (let i = 1; i <= 5; i++) {
+        const allyHero = GetTeamMember(i);
         if (allyHero === null || allyHero.IsIllusion()) {
             continue;
         }

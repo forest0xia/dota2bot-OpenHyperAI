@@ -37,6 +37,7 @@ local HasBackdoorProtect = ____helpers.HasBackdoorProtect
 local ShouldWaitForImportantItemsSpells = ____helpers.ShouldWaitForImportantItemsSpells
 local ____objectives = require(GetScriptDirectory().."/FunLib/push/objectives")
 local BASE_ANC_RADIUS = ____objectives.BASE_ANC_RADIUS
+local GetCurrentLaneObjectiveBuilding = ____objectives.GetCurrentLaneObjectiveBuilding
 local WhichLaneToPush = ____objectives.WhichLaneToPush
 function ____exports.GetPushDesireHelper(bot, lane)
     if bot.laneToPush == nil then
@@ -87,7 +88,12 @@ function ____exports.GetPushDesireHelper(bot, lane)
         BASE_ANC_RADIUS
     )
     local enemiesOnOurHG = jmz.Utils.CountEnemyHeroesOnHighGround(team)
-    if enemiesAtAncient >= 1 or enemiesOnOurHG >= 1 then
+    local organicPush = Strategy.EvaluateOrganicLanePush ~= nil and Strategy.EvaluateOrganicLanePush(bot, lane) or nil
+    if organicPush and organicPush.mustPeel then
+        setPushReason(bot, lane, organicPush.reason or "ret_mass_enemy_tp")
+        return BotModeDesire.None
+    end
+    if enemiesAtAncient >= 1 or enemiesOnOurHG >= 1 and (not organicPush or organicPush.mode ~= "counter_push") then
         setPushReason(bot, lane, "ret_enemies_at_ancient")
         return BotModeDesire.ExtraLow
     end
@@ -95,7 +101,12 @@ function ____exports.GetPushDesireHelper(bot, lane)
         setPushReason(bot, lane, "ret_assigned_defender")
         return BotModeDesire.ExtraLow
     end
-    if gameState.aliveAllyCount <= gameState.aliveEnemyCount - 2 then
+    local activeUncontestedCounterPush = organicPush ~= nil and organicPush.allow and organicPush.mode == "counter_push" and #enemiesHere == 0
+    local distToOurAncient = ourAncient ~= nil and GetUnitToLocationDistance(
+        bot,
+        ourAncient:GetLocation()
+    ) or 0
+    if gameState.aliveAllyCount <= gameState.aliveEnemyCount - 2 and not (activeUncontestedCounterPush and distToOurAncient > 4800) then
         setPushReason(bot, lane, "ret_down_2plus_heroes")
         return BotModeDesire.None
     end
@@ -103,7 +114,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local distBotToLaneFront = GetUnitToLocationDistance(bot, laneFront)
     local alliesAtLaneFront = #jmz.GetAlliesNearLoc(laneFront, 2200)
     local laneFrontSafe = Strategy.IsLaneLocationSafeToFarm(lane, laneFront)
-    if not laneFrontSafe and distBotToLaneFront < 2000 and #alliesHere <= 1 and alliesAtLaneFront <= 1 and gameState.aliveEnemyCount >= 3 then
+    if not activeUncontestedCounterPush and not laneFrontSafe and distBotToLaneFront < 2000 and #alliesHere <= 1 and alliesAtLaneFront <= 1 and gameState.aliveEnemyCount >= 3 then
         setPushReason(bot, lane, "ret_overextended_solo")
         return BotModeDesire.None
     end
@@ -112,6 +123,49 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local campaign = Strategy.EvaluatePushCampaign(bot, preferredLane)
     local shouldJoinCamp = campaign.active and Strategy.ShouldJoinPushCampaign(bot)
     local isCampaignLane = shouldJoinCamp and campaign.lane == lane
+    local campTargetObj = GetCurrentLaneObjectiveBuilding(lane, laneTier)
+    local campTargetLoc = campTargetObj and campTargetObj:GetLocation() or laneFront
+    if laneTier <= 2 and Strategy.IsBotFinishingDistantCamp and Strategy.IsBotFinishingDistantCamp(bot, campTargetLoc, laneTier) then
+        setPushReason(bot, lane, "ret_finish_camp_1500")
+        return BotModeDesire.None
+    end
+    if organicPush and organicPush.allow then
+        if organicPush.mode ~= "counter_push" then
+            local hpOrg = jmz.GetHP(bot)
+            local hasItemFn = jmz.HasItem
+            local regenOrg = bot:GetHealthRegen()
+            local hasOrgSustain = regenOrg >= 12 or hasItemFn ~= nil and (hasItemFn(bot, "item_lifesteal") or hasItemFn(bot, "item_mask_of_madness") or hasItemFn(bot, "item_satanic") or hasItemFn(bot, "item_vladmir") or hasItemFn(bot, "item_heart") or hasItemFn(bot, "item_tranquil_boots"))
+            if hpOrg < 0.4 and not hasOrgSustain then
+                local lfOrg = GetLaneFrontLocation(team, lane, 0)
+                local nearUncontested = lfOrg ~= nil and GetUnitToLocationDistance(bot, lfOrg) <= 1300 and #enemiesHere == 0
+                if not nearUncontested then
+                    setPushReason(bot, lane, "skip_low_hp_refill")
+                    return BotModeDesire.None
+                end
+            end
+        end
+        local closeEnemiesOrg = getCachedEnemiesNearLoc(
+            bot:GetLocation(),
+            1350
+        )
+        local allyInAttackHere = false
+        if #closeEnemiesOrg > 0 then
+            for ____, al in ipairs(alliesHere) do
+                if al ~= bot and al:GetActiveMode() == BotMode.Attack then
+                    allyInAttackHere = true
+                    break
+                end
+            end
+        end
+        local combatStartedHere = #closeEnemiesOrg > 0 and (bot:WasRecentlyDamagedByAnyHero(2.5) or allyInAttackHere) and #alliesHere >= #closeEnemiesOrg
+        setPushReason(bot, lane, combatStartedHere and "ok_organic_combat_handoff" or (organicPush.reason or "ok_organic_push"))
+        return combatStartedHere and math.min(organicPush.desire, 0.55) or organicPush.desire
+    end
+    local soloDeepCampaignRisk = isCampaignLane and #alliesHere <= 1 and alliesAtLaneFront <= 1 and gameState.aliveEnemyCount >= 3 and Strategy.GetLocationControlInfo ~= nil and Strategy.GetLocationControlInfo(laneFront).isEnemySide and distBotToLaneFront < 2200
+    if (not isCampaignLane or soloDeepCampaignRisk) and #alliesHere <= 1 and alliesAtLaneFront <= 1 and Strategy.CanSoloCrossHalfCourt and not Strategy.CanSoloCrossHalfCourt(bot, laneFront) then
+        setPushReason(bot, lane, "ret_solo_half_court")
+        return BotModeDesire.None
+    end
     if teamObj.active and teamObj.type == "push" and not teamObj.isDefaultFocus and teamObj.lane ~= nil and teamObj.lane ~= lane then
         if not Strategy.CanBotDeviateFromTeamObjective(bot) then
             setPushReason(bot, lane, "ret_team_obj_other_lane")
@@ -126,14 +180,14 @@ function ____exports.GetPushDesireHelper(bot, lane)
     if isHighGroundPush then
         if not isCampaignLane and not campaign.hgAllowed then
             setPushReason(bot, lane, "ret_hg_nw_gate")
-            return BotModeDesire.VeryLow
+            return BotModeDesire.None
         end
         if isCampaignLane then
             nMaxDesire = math.max(nMaxDesire, 0.92)
         end
     elseif not isCampaignLane and teamPower.ratio < 0.82 and 5 - gameState.aliveEnemyCount < 2 then
         setPushReason(bot, lane, "ret_team_too_weak")
-        return BotModeDesire.VeryLow
+        return BotModeDesire.None
     elseif isCampaignLane then
         nMaxDesire = math.max(nMaxDesire, 0.88)
     end
@@ -145,21 +199,47 @@ function ____exports.GetPushDesireHelper(bot, lane)
         nMaxDesire = math.min(nMaxDesire, 0.25)
     end
     local timelineUrgent = laneTier == 1 and timeline.pushT1Now or laneTier == 2 and timeline.pushT2Now
-    if gameState.aliveEnemyCount >= 5 then
+    if not isCampaignLane and gameState.aliveEnemyCount >= 2 then
+        if laneTier >= 2 then
+            setPushReason(bot, lane, "ret_no_campaign_t2plus")
+            return BotModeDesire.None
+        else
+            nMaxDesire = math.min(nMaxDesire, 0.42)
+        end
+    elseif gameState.aliveEnemyCount >= 5 then
         if isHighGroundPush and isCampaignLane then
             nMaxDesire = math.min(nMaxDesire, 0.92)
         elseif isCampaignLane then
             nMaxDesire = math.min(nMaxDesire, 0.84)
-        else
-            nMaxDesire = math.min(nMaxDesire, 0.48)
         end
     end
-    local closeEnemies600 = getCachedEnemiesNearLoc(
-        bot:GetLocation(),
-        600
+    local ____temp_0
+    if isCampaignLane and laneTier == 2 then
+        ____temp_0 = GetCurrentLaneObjectiveBuilding(lane, laneTier)
+    else
+        ____temp_0 = nil
+    end
+    local stagingObj = ____temp_0
+    local outerUnstaged = stagingObj ~= nil and not Strategy.GetOuterPushStagingReady(
+        lane,
+        laneTier,
+        stagingObj:GetLocation()
     )
-    if #closeEnemies600 > 0 and #alliesHere >= #closeEnemies600 then
-        nMaxDesire = math.min(nMaxDesire, 0.62)
+    local closeEnemies = getCachedEnemiesNearLoc(
+        bot:GetLocation(),
+        1550
+    )
+    local nearbyAllyFighting = false
+    if #closeEnemies > 0 then
+        for ____, al in ipairs(alliesHere) do
+            if al ~= bot and (al:GetActiveMode() == BotMode.Attack or al:WasRecentlyDamagedByAnyHero(2.5)) then
+                nearbyAllyFighting = true
+                break
+            end
+        end
+    end
+    if #closeEnemies > 0 and (#alliesHere >= #closeEnemies or nearbyAllyFighting) and (not outerUnstaged or #alliesHere >= 4 or #closeEnemies <= 1 or nearbyAllyFighting) then
+        nMaxDesire = math.min(nMaxDesire, 0.55)
     end
     if botActiveMode == BotMode.PushTowerTop then
         bot.laneToPush = Lane.Top
@@ -170,7 +250,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
     end
     local currentTime = DotaTime()
     jmz.Utils.GameStates = jmz.Utils.GameStates or ({})
-    jmz.Utils.GameStates.defendPings = jmz.Utils.GameStates.defendPings or ({pingedTime = GameTime()})
+    jmz.Utils.GameStates.defendPings = jmz.Utils.GameStates.defendPings or ({pingedTime = -100})
     if GameTime() - jmz.Utils.GameStates.defendPings.pingedTime <= 5 then
         return BotModeDesire.None
     end
@@ -195,7 +275,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
         return BOT_MODE_DESIRE_EXTRA_LOW
     end
     if jmz.IsDefending(bot) and nModeDesire >= 0.8 then
-        nMaxDesire = 0.75
+        nMaxDesire = math.min(nMaxDesire, 0.75)
     end
     local human, humanPing = jmz.GetHumanPing()
     if human ~= nil and humanPing ~= nil and not humanPing.normal_ping and DotaTime() > 0 then
@@ -224,7 +304,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local nEffAlliesNearAncient = #jmz.GetAlliesNearLoc(teamAncientLoc, 4500) + #jmz.Utils.GetAllyIdsInTpToLocation(teamAncientLoc, 4500)
     local nEnemiesAroundAncient = jmz.GetEnemiesAroundLoc(teamAncientLoc, 4500)
     if nEnemiesAroundAncient > 0 and nEffAlliesNearAncient < 1 then
-        nMaxDesire = 0.65
+        nMaxDesire = math.min(nMaxDesire, 0.65)
     end
     local networthAdvantage = gameState.teamNetworth - gameState.enemyNetworth
     local enemyAverageLevel = jmz.GetAverageLevel(true)
@@ -234,18 +314,20 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local pickoffMinTime = timeline.isTurbo and 6 * 60 or 12 * 60
     local hasPickoffAdvantage = enemyDeadCount >= 1 and aAliveCount > eAliveCount and currentTime >= pickoffMinTime
     local powerplayBonus = 0
-    if enemyDeadCount >= 2 and currentTime >= (timeline.isTurbo and 5.5 * 60 or 11 * 60) then
-        powerplayBonus = RemapValClamped(
-            enemyDeadCount,
-            2,
-            4,
-            0.4,
-            1
-        )
-        nMaxDesire = 0.95
-    elseif hasPickoffAdvantage then
-        powerplayBonus = 0.28
-        nMaxDesire = math.max(nMaxDesire, 0.85)
+    if isCampaignLane or eAliveCount <= 1 then
+        if enemyDeadCount >= 2 and currentTime >= (timeline.isTurbo and 5.5 * 60 or 11 * 60) then
+            powerplayBonus = RemapValClamped(
+                enemyDeadCount,
+                2,
+                4,
+                0.4,
+                1
+            )
+            nMaxDesire = 0.95
+        elseif hasPickoffAdvantage then
+            powerplayBonus = 0.28
+            nMaxDesire = math.max(nMaxDesire, 0.85)
+        end
     end
     if #alliesHere < #enemiesHere and #alliesHere <= eAliveCount - 1 and aAliveCount < eAliveCount then
         if hasSignificantAdvantage and #alliesHere >= #enemiesHere - 1 then
@@ -329,13 +411,24 @@ function ____exports.GetPushDesireHelper(bot, lane)
                 nPushDesire = nPushDesire + groupBonus
             end
             local maxPushScale = powerplayBonus > 0 and 1.5 or 1.1
+            local finalCap = not isCampaignLane and eAliveCount >= 2 and math.min(nMaxDesire, laneTier >= 2 and 0.18 or 0.42) or nMaxDesire
             local resDesire = RemapValClamped(
                 (nPushDesire + powerplayBonus) * jmz.GetHP(bot),
                 0,
                 maxPushScale,
                 0,
-                nMaxDesire
+                finalCap
             )
+            if isCampaignLane and finalCap >= 0.84 and jmz.GetHP(bot) >= 0.45 then
+                local campFloor = RemapValClamped(
+                    jmz.GetHP(bot),
+                    0.45,
+                    0.65,
+                    0.82,
+                    finalCap
+                )
+                resDesire = math.max(resDesire, campFloor)
+            end
             setPushReason(
                 bot,
                 lane,

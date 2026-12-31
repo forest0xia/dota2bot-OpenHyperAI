@@ -404,14 +404,21 @@ function ____exports.WhichLaneToPush(_bot, _lane)
             end
         end
     end
-    topLaneScore = topLaneScore * (0.05 * countTop + 1)
-    midLaneScore = midLaneScore * (0.05 * countMid + 1)
-    botLaneScore = botLaneScore * (0.05 * countBot + 1)
     local topTier = GetLaneBuildingTier(Lane.Top)
     local midTier = GetLaneBuildingTier(Lane.Mid)
     local botTier = GetLaneBuildingTier(Lane.Bot)
+    topLaneScore = topLaneScore * ((topTier <= 2 and countTop >= 2 and 0.22 or 0.05) * countTop + 1)
+    midLaneScore = midLaneScore * ((midTier <= 2 and countMid >= 2 and 0.22 or 0.05) * countMid + 1)
+    botLaneScore = botLaneScore * ((botTier <= 2 and countBot >= 2 and 0.22 or 0.05) * countBot + 1)
     local timeline = Strategy.GetPushTimelineState()
     local hgEval = Strategy.EvaluateHighGroundPush()
+    local aliveEnemyT2 = 0
+    for ____, tSlot in ipairs({Tower.Top2, Tower.Mid2, Tower.Bot2}) do
+        local tw = GetTower(gameState.enemyTeam, tSlot)
+        if tw ~= nil and tw:IsAlive() then
+            aliveEnemyT2 = aliveEnemyT2 + 1
+        end
+    end
     if timeline.pushT1Now then
         if topTier == 1 then
             topLaneScore = topLaneScore * 0.25
@@ -422,18 +429,18 @@ function ____exports.WhichLaneToPush(_bot, _lane)
         if botTier == 1 then
             botLaneScore = botLaneScore * 0.25
         end
-    elseif timeline.pushT2Now then
-        if topTier == 2 then
+    elseif timeline.pushT2Now or aliveEnemyT2 >= 2 and not hgEval.allowed then
+        if topTier <= 2 then
             topLaneScore = topLaneScore * 0.3
         end
-        if midTier == 2 then
+        if midTier <= 2 then
             midLaneScore = midLaneScore * 0.3
         end
-        if botTier == 2 then
+        if botTier <= 2 then
             botLaneScore = botLaneScore * 0.3
         end
     end
-    if not hgEval.allowed then
+    if not hgEval.allowed or aliveEnemyT2 >= 2 and gameState.aliveEnemyCount > 1 then
         if topTier >= 3 then
             topLaneScore = topLaneScore * 4
         end

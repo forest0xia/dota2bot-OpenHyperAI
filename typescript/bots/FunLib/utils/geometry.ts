@@ -265,19 +265,18 @@ export function IsTeamPushingSecondTierOrHighGround(bot: Unit): boolean {
     }
     const enemyAncient = GetAncient(GetOpposingTeam());
     if (enemyAncient !== null) {
-        for (let playerdId of GetTeamPlayers(bot.GetTeam())) {
-            if (IsHeroAlive(playerdId)) {
-                const teamMember = GetTeamMember(playerdId);
-                if (
-                    teamMember !== null &&
-                    teamMember.GetNearbyHeroes(2000, false, BotMode.None).length >= 2 &&
-                    (IsNearEnemySecondTierTower(teamMember, 2000) ||
-                        IsNearEnemyHighGroundTower(teamMember, 3000) ||
-                        GetUnitToUnitDistance(teamMember, enemyAncient) < 3000)
-                ) {
-                    SetCachedVars(cacheKey, true);
-                    return true;
-                }
+        for (let i = 1; i <= 5; i++) {
+            const teamMember = GetTeamMember(i);
+            if (
+                teamMember !== null &&
+                teamMember.IsAlive() &&
+                teamMember.GetNearbyHeroes(2000, false, BotMode.None).length >= 2 &&
+                (IsNearEnemySecondTierTower(teamMember, 2000) ||
+                    IsNearEnemyHighGroundTower(teamMember, 3000) ||
+                    GetUnitToUnitDistance(teamMember, enemyAncient) < 3000)
+            ) {
+                SetCachedVars(cacheKey, true);
+                return true;
             }
         }
     }

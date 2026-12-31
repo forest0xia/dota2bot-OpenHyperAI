@@ -307,6 +307,86 @@ function M.Init(S, State, common)
 
 		return bestLoc
 	end
+
+	-- Universal staging-wait farm helper for ALL team rallies (Push / Roshan / Tormentor / Gank):
+	-- While waiting at `anchorLoc` for missing cores or teammates, clear safe nearby lane waves,
+	-- adjacent neutral camps, or fogged camps right beside the rally instead of pacing idly!
+	local function IsNearAliveEnemyTower(loc, pad)
+		if loc == nil then return false end
+		local enTeam = GetOpposingTeam()
+		for _, sl in ipairs({
+			TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3,
+			TOWER_MID_1, TOWER_MID_2, TOWER_MID_3,
+			TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3,
+			TOWER_BASE_1, TOWER_BASE_2,
+		}) do
+			local tw = GetTower(enTeam, sl)
+			if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, loc) <= (pad or 920) then
+				return true
+			end
+		end
+		return false
+	end
+
+	function S.TryFarmDuringStagingWait(bot, anchorLoc, maxCampDist, maxClearSec, allowSafeWave)
+		if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsIllusion() or anchorLoc == nil then
+			return false
+		end
+		if bot:HasModifier('modifier_smoke_of_deceit') then return false end
+		if J.GetHP(bot) < 0.52 then return false end
+		if bot:WasRecentlyDamagedByAnyHero(2.5) or bot:WasRecentlyDamagedByTower(2.0) then return false end
+		if GetUnitToLocationDistance(bot, anchorLoc) > 1650 then return false end
+		if #(J.GetEnemiesNearLoc(bot:GetLocation(), 1350) or {}) > 0
+		or #(J.GetEnemiesNearLoc(anchorLoc, 1450) or {}) > 0 then
+			return false
+		end
+
+		local campRad = maxCampDist or 1300
+		local clearLim = maxClearSec or 10.5
+		local myPos = J.GetPosition(bot)
+
+		-- 1) Clear safe nearby enemy lane wave (respecting core/human last-hit yield for Pos 4/5)
+		if allowSafeWave ~= false then
+			local yieldLH = (myPos >= 4) and J.IsThereNonSelfCoreNearby(1200)
+			local laneCreeps = bot:GetNearbyLaneCreeps(1350, true) or {}
+			local bestC, bestScore = nil, 99999
+			for _, c in ipairs(laneCreeps) do
+				if J.IsValid(c) and J.CanBeAttacked(c)
+				and GetUnitToLocationDistance(c, anchorLoc) <= 1700
+				and not IsNearAliveEnemyTower(c:GetLocation(), 920) then
+					local chp = c:GetHealth() or 9999
+					if (not yieldLH) or chp > 240 then
+						local sc = yieldLH and (-chp) or chp
+						if sc < bestScore then bestScore, bestC = sc, c end
+					end
+				end
+			end
+			if bestC ~= nil then
+				bot:SetTarget(bestC)
+				bot:Action_AttackUnit(bestC, false)
+				return true
+			end
+		end
+
+		-- 2) Clear visible adjacent neutral camp near the staging anchor
+		local fastNeutral = S.FindFastOpportunisticNeutralTarget(bot, campRad, clearLim)
+		if fastNeutral ~= nil and J.IsValid(fastNeutral)
+		and GetUnitToLocationDistance(fastNeutral, anchorLoc) <= math.max(1850, campRad + 450)
+		and not IsNearAliveEnemyTower(fastNeutral:GetLocation(), 920) then
+			bot:SetTarget(fastNeutral)
+			bot:Action_AttackUnit(fastNeutral, true)
+			return true
+		end
+
+		-- 3) Peek & clear a nearby fogged neutral camp right next to the rally anchor
+		local peekLoc = S.FindQuickPushGapCampToPeek(bot, anchorLoc, math.min(1200, campRad))
+		if peekLoc ~= nil and not IsNearAliveEnemyTower(peekLoc, 920) then
+			bot:Action_MoveToLocation(peekLoc)
+			return true
+		end
+
+		return false
+	end
 end
 
 return M

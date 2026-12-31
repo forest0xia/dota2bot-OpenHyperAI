@@ -159,6 +159,35 @@ function T.Think(bot)
 		return true
 	end
 
+	-- 2b. Phase 0 ("pre_shove"): push out current nearby lane wave BEFORE leaving/TPing to Tormentor!
+	if dec.phase == "pre_shove" then
+		ClearEnemyHeroTarget(bot)
+		local enemyTw = (bot:GetNearbyTowers(1000, true) or {})[1]
+		if J.IsValidBuilding(enemyTw) and enemyTw:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, enemyTw) then
+			bot:Action_MoveToLocation(J.VectorAway(bot:GetLocation(), enemyTw:GetLocation(), 950))
+			return true
+		end
+		local creeps = bot:GetNearbyLaneCreeps(1350, true) or {}
+		local bestC, bestHp = nil, 99999
+		for _, c in ipairs(creeps) do
+			if J.IsValid(c) and J.CanBeAttacked(c)
+			and (not J.IsValidBuilding(enemyTw) or GetUnitToUnitDistance(c, enemyTw) >= 820
+				or Strategy.HasSafeTowerCreepCushion(bot, enemyTw) or Strategy.CanTankTowerDamage(bot, enemyTw)) then
+				local hp = c:GetHealth() or 9999
+				if hp < bestHp then bestHp, bestC = hp, c end
+			end
+		end
+		if bestC ~= nil then
+			bot:SetTarget(bestC)
+			bot:Action_AttackUnit(bestC, false)
+			return true
+		end
+		if dec.shoveLoc ~= nil and GetUnitToLocationDistance(bot, dec.shoveLoc) > 350 then
+			bot:Action_AttackMove(dec.shoveLoc)
+			return true
+		end
+	end
+
 	-- 3. Phase 1 ("gather"): rally full squad safely at our NEAREST ALLIED TOWER first!
 	if dec.phase == "gather" then
 		-- Defend ourselves / fight enemy heroes trying to jump our staging tower (within 1600u of stagingLoc)
@@ -184,8 +213,13 @@ function T.Think(bot)
 		end
 		ClearEnemyHeroTarget(bot)
 
-		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
 		local distStage = GetUnitToLocationDistance(bot, stagingLoc)
+		-- While gathered & waiting for missing teammates at staging tower, farm safe nearby wave / neutral camps!
+		if #(nearEnemies or {}) == 0 and Strategy.TryFarmDuringStagingWait ~= nil
+		and Strategy.TryFarmDuringStagingWait(bot, stagingLoc, 1450, 11.0, true) then
+			return true
+		end
+		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "tormentor") then return true end
 		if distStage > 360 then
 			bot:Action_MoveToLocation(stagingLoc)
 		elseif DotaTime() >= bs.nextWaitJitter then

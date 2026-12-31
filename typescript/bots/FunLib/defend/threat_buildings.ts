@@ -86,6 +86,11 @@ export function GetThreatenedLane(): Lane {
     const lanes: Lane[] = [Lane.Top, Lane.Mid, Lane.Bot];
     let bestLane = lanes[0];
     let bestScore = -1;
+    let anyLaneHasHGEnemies = false;
+
+    const ourAncient = GetAncient(nTeam);
+    const enemiesAtBase = ourAncient !== null ? jmz.GetLastSeenEnemiesNearLoc(ourAncient.GetLocation(), 2600) : [];
+    const laneHgCounts: Record<number, number> = {};
 
     for (const ln of lanes) {
         const [bld, _urgent, tier] = GetFurthestBuildingOnLane(ln);
@@ -96,24 +101,24 @@ export function GetThreatenedLane(): Lane {
         const enemyHeroCnt = _recentHeroCountNear(anchor, 1800);
         let score = enemyHeroCnt * 10; // heroes dominate the score
 
-        // High-ground / Ancient threat overrides outer-lane scoring
+        // High-ground threat: strictly count enemies at THIS lane's HG edge (never add global
+        // enemiesAtBase to all 3 lanes, which let 0-enemy Lane.Top tie-win during a Bot HG siege!)
         const hgEdge = GetHighGroundEdgeWaitPoint(nTeam, ln);
         const enemiesAtHGBuilding = jmz.GetLastSeenEnemiesNearLoc(hgEdge, 2000);
-        const ourAncient = GetAncient(nTeam);
-        const enemiesAtBase = ourAncient !== null ? jmz.GetLastSeenEnemiesNearLoc(ourAncient.GetLocation(), 2600) : [];
-        const threatCount = enemiesAtHGBuilding.length + enemiesAtBase.length;
-        if (threatCount >= 1) {
-            score = 999 + threatCount;
+        laneHgCounts[ln] = enemiesAtHGBuilding.length;
+        if (enemiesAtHGBuilding.length >= 1) {
+            anyLaneHasHGEnemies = true;
+            score = 999 + enemiesAtHGBuilding.length * 10 + enemyHeroCnt + (tier >= 3 ? 5 : 0);
         }
 
-        if (enemyHeroCnt === 0) {
+        if (enemyHeroCnt === 0 && enemiesAtHGBuilding.length === 0) {
             // don’t let creeps fully tie heroes; smaller radius + cap
             const creepEq = math.min(WeightedEnemiesAroundLocation(anchor, 1200) * 0.4, 0.9);
             score += creepEq;
         }
 
         // Slight strategic priority for mid when no HG threat short-circuits
-        if (ln === Lane.Mid && threatCount === 0) score *= 1.2;
+        if (ln === Lane.Mid && enemiesAtHGBuilding.length === 0) score *= 1.2;
 
         if (score > bestScore) {
             bestScore = score;
@@ -121,8 +126,43 @@ export function GetThreatenedLane(): Lane {
         }
     }
 
-    // short stickiness to avoid oscillation
-    if (DotaTime() <= _threatLaneSticky.until) {
+    // If enemies are inside our Ancient 2600u ring without matching a specific HG edge, pick the
+    // lane whose HG edge is closest to those base attackers (preferring tier>=3), never defaulting to Top!
+    if (!anyLaneHasHGEnemies && enemiesAtBase.length >= 1) {
+        let bx = 0;
+        let by = 0;
+        let bCnt = 0;
+        const gameState = updateDefendGameStateCache();
+        for (const id of GetTeamPlayers(gameState.enemyTeam)) {
+            if (!IsHeroAlive(id)) continue;
+            const info = GetHeroLastSeenInfo(id);
+            if (info && info[0] && info[0].location && info[0].time_since_seen <= CACHE_LASTSEEN_WINDOW) {
+                if (ourAncient !== null && GetLocationToLocationDistance(info[0].location, ourAncient.GetLocation()) <= 2600) {
+                    bx += info[0].location.x;
+                    by += info[0].location.y;
+                    bCnt += 1;
+                }
+            }
+        }
+        if (bCnt > 0) {
+            const baseCent = Vector(bx / bCnt, by / bCnt, 256);
+            let closestLn = bestLane;
+            let closestD = math.huge;
+            for (const ln of lanes) {
+                const [_b, _u, tLn] = GetFurthestBuildingOnLane(ln);
+                const d = GetLocationToLocationDistance(baseCent, GetHighGroundEdgeWaitPoint(nTeam, ln)) - (tLn >= 3 ? 600 : 0);
+                if (d < closestD) {
+                    closestD = d;
+                    closestLn = ln;
+                }
+            }
+            bestLane = closestLn;
+        }
+    }
+
+    // Break sticky immediately if a real HG siege appears on a different lane than sticky!
+    const stickyStillValid = !anyLaneHasHGEnemies || (laneHgCounts[_threatLaneSticky.lane] || 0) >= 1;
+    if (DotaTime() <= _threatLaneSticky.until && stickyStillValid) {
         return _threatLaneSticky.lane;
     }
     _threatLaneSticky = { lane: bestLane, until: DotaTime() + 1.8 };

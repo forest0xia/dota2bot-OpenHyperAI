@@ -183,39 +183,47 @@ export const IsSuitableFarmMode = function (mode: number): boolean {
 
 export const IsModeSuitableToFarm = function (bot: Unit): boolean {
     const mode = bot.GetActiveMode();
+    const modeDesire = bot.GetActiveModeDesire();
     const botLevel = bot.GetLevel();
+    const pos = GetPosition(bot);
+    const pastLaning = DotaTime() >= (IsModeTurbo() ? 5.5 * 60 : 9 * 60);
+    const allowFromLaning = pastLaning || (pos === 2 && botLevel >= 5) || (pos <= 2 && botLevel >= 7);
+    const isLowDesireDefOrRoam = modeDesire < 0.70;
+    const isResidualUtilityMode = modeDesire < 0.50;
+    const isModeSuitable =
+        IsSuitableFarmMode(mode) ||
+        (isResidualUtilityMode && (mode === BotMode.Rune || mode === BotMode.SecretShop || mode === BotMode.SideShop));
 
-    if (botLevel <= 8 && (mode === BotMode.PushTowerTop || mode === BotMode.PushTowerMid || mode === BotMode.PushTowerBot || mode === BotMode.Laning)) {
+    if (!pastLaning && !(pos === 2 && botLevel >= 5) && botLevel <= 7 && (mode === BotMode.PushTowerTop || mode === BotMode.PushTowerMid || mode === BotMode.PushTowerBot || mode === BotMode.Laning)) {
         const enemyAncient = GetAncient(GetOpposingTeam());
         if (GetUnitToUnitDistance(bot, enemyAncient) > 6300) {
             return false;
         }
     }
 
+    const minCoreLevel = pastLaning ? 6 : (pos === 2 ? 5 : 8);
     if (
         IsSpecialFarmer(bot) &&
-        botLevel >= 8 &&
-        botLevel <= 24 &&
-        IsSuitableFarmMode(mode) &&
+        botLevel >= minCoreLevel &&
+        botLevel <= 30 &&
+        isModeSuitable &&
         mode != BotMode.Roshan &&
-        mode != BotMode.TeamRoam &&
-        mode != BotMode.Laning &&
-        mode != BotMode.Ward
+        (isLowDesireDefOrRoam || mode != BotMode.TeamRoam) &&
+        (allowFromLaning || mode != BotMode.Laning) &&
+        (isResidualUtilityMode || mode != BotMode.Ward)
     ) {
         return true;
     }
 
     if (
-        IsSuitableFarmMode(mode) &&
-        mode !== BotMode.Ward && // BOT_MODE_WARD
-        mode !== BotMode.Laning && // BOT_MODE_LANING
-        mode !== BotMode.DefendTowerTop && // BOT_MODE_DEFEND_TOWER_TOP
-        mode !== BotMode.DefendTowerMid && // BOT_MODE_DEFEND_TOWER_MID
-        mode !== BotMode.DefendTowerBot && // BOT_MODE_DEFEND_TOWER_BOT
-        mode !== BotMode.Assemble && // BOT_MODE_ASSEMBLE
-        mode !== BotMode.TeamRoam && // BOT_MODE_TEAM_ROAM
+        isModeSuitable &&
+        (isResidualUtilityMode || mode !== BotMode.Ward) && // BOT_MODE_WARD
+        (allowFromLaning || mode !== BotMode.Laning) && // Allow smooth Laning -> Farm handoff at 9-10m!
+        (isLowDesireDefOrRoam || (mode !== BotMode.DefendTowerTop && mode !== BotMode.DefendTowerMid && mode !== BotMode.DefendTowerBot)) &&
+        (isResidualUtilityMode || mode !== BotMode.Assemble) && // BOT_MODE_ASSEMBLE
+        (isLowDesireDefOrRoam || mode !== BotMode.TeamRoam) && // BOT_MODE_TEAM_ROAM
         mode !== BotMode.Roshan && // BOT_MODE_ROSHAN
-        botLevel >= 8
+        botLevel >= (pos <= 3 ? minCoreLevel : 7)
     ) {
         return true;
     }

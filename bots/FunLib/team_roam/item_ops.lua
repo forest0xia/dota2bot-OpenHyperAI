@@ -71,7 +71,7 @@ function M.ItemOpsThink(bot, state)
         end
         if not hasMainSpace then
             local isHighPrio = (itemName == 'item_aegis' or itemName == 'item_rapier' or itemName == 'item_gem'
-                or itemName == 'item_roshans_banner' or itemName == 'item_cheese' or itemName == 'item_refresher_shard')
+                or itemName == 'item_cheese' or itemName == 'item_refresher_shard')
             if isHighPrio then
                 local emptyBack = J.Item.GetEmptyBackpackSlot(bot)
                 local lessValItem = J.Item.GetMainInvLessValItemSlot(bot)
@@ -287,30 +287,9 @@ function M.TrySwapInvItemForRefresherShard(bot, state)
 end
 
 function M.TrySellOrDropItem(bot, state)
-	if DotaTime() > 0 and DotaTime() - state.lastCheckBotToDropTime > 3
-	then
-		state.lastCheckBotToDropTime = DotaTime()
-
-		-- 再尝试丢/卖掉
-		if bot:GetLevel() >= 6 and bot:GetNetWorth() >= 14000 and Utils.CountBackpackEmptySpace(bot) <= 1 then
-			for i = 1, #Item['tEarlyConsumableItem']
-			do
-				local itemName = Item['tEarlyConsumableItem'][i]
-				local itemSlot = bot:FindItemSlot( itemName )
-				if itemSlot >= 6 and itemSlot <= 8
-				then
-					local hItem = bot:GetItemInSlot( itemSlot )
-					if bot:IsAlive() and hItem ~= nil and not hItem:IsNull() and bot:DistanceFromFountain() == 0
-					and (GetItemCost(itemName) or 0) > 0
-					and itemName ~= 'item_tango_single' and itemName ~= 'item_tpscroll'
-					and not string.find(itemName, 'famango') and not string.find(itemName, 'foragers')
-					and not string.find(itemName, 'token') and itemName ~= 'item_grisgris' then
-						bot:ActionImmediate_SellItem( hItem )
-					end
-				end
-			end
-		end
-	end
+	-- Disabled: all inventory adjustments & selling are strictly managed by FunLib/purchase/sell_manager.lua
+	-- between major items (NEVER sell consumables mid-recipe!).
+	return
 end
 
 function M.FindLeastExpensiveItemSlot(bot)

@@ -253,49 +253,152 @@ local function TryMoveSmokeToMain(unit)
 	return smokeItem, false
 end
 
+local ENEMY_TOWER_SLOTS = {
+	TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1,
+	TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2,
+	TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3,
+}
+
+local function IsLocUnderAliveEnemyTower(bot, loc, margin)
+	if loc == nil then return false, nil end
+	local r = margin or 880
+	local enTeam = GetOpposingTeam()
+	for i = 1, #ENEMY_TOWER_SLOTS do
+		local tw = GetTower(enTeam, ENEMY_TOWER_SLOTS[i])
+		if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(loc, tw:GetLocation()) <= r then
+			if not Strategy.CanTankTowerDamage(bot, tw) and not Strategy.HasSafeTowerCreepCushion(bot, tw) then
+				return true, tw
+			end
+		end
+	end
+	return false, nil
+end
+
+-- Detour cleanly around any alive enemy tower along the march segment so gank squads never walk under T1/T2!
+local function ComputeTowerSafeMoveLoc(bot, dest)
+	if dest == nil then return nil end
+	local bLoc = bot:GetLocation()
+	local ftn = J.GetTeamFountain()
+	local enTeam = GetOpposingTeam()
+	local dx, dy = dest.x - bLoc.x, dest.y - bLoc.y
+	local segLen = math.sqrt(dx * dx + dy * dy)
+	if segLen < 120 then return dest end
+	for i = 1, #ENEMY_TOWER_SLOTS do
+		local tw = GetTower(enTeam, ENEMY_TOWER_SLOTS[i])
+		if tw ~= nil and not tw:IsNull() and tw:IsAlive()
+		and not Strategy.CanTankTowerDamage(bot, tw) and not Strategy.HasSafeTowerCreepCushion(bot, tw) then
+			local tLoc = tw:GetLocation()
+			if J.GetDistance(dest, tLoc) <= 920 then
+				return J.VectorAway(dest, tLoc, 1020)
+			end
+			-- Closest point on segment [bLoc -> dest] to tower tLoc
+			local proj = ((tLoc.x - bLoc.x) * dx + (tLoc.y - bLoc.y) * dy) / (segLen * segLen)
+			if proj > 0.05 and proj < 0.95 then
+				local cx, cy = bLoc.x + proj * dx, bLoc.y + proj * dy
+				local cd = J.GetDistance(Vector(cx, cy, tLoc.z), tLoc)
+				if cd <= 930 then
+					-- Step around perpendicular toward our fountain side of the tower
+					local nx, ny = -dy / segLen, dx / segLen
+					local candA = Vector(tLoc.x + nx * 1120, tLoc.y + ny * 1120, tLoc.z)
+					local candB = Vector(tLoc.x - nx * 1120, tLoc.y - ny * 1120, tLoc.z)
+					local pickA = (ftn == nil) or (J.GetDistance(candA, ftn) <= J.GetDistance(candB, ftn))
+					local wp = pickA and candA or candB
+					if not IsLocationPassable(wp) then wp = pickA and candB or candA end
+					if IsLocationPassable(wp) then return wp end
+				end
+			end
+		end
+	end
+	return dest
+end
+
 function M.ThinkStrategyGankSquad(bot, state)
 	local order = state.activeGankOrder
 	if order == nil or not order.active or order.targetLoc == nil then return end
+	local now = DotaTime()
 
-	-- Engage visible enemy hero if combat power favors us or they are low
-	local localFight = Strategy.EvaluateLocalFight(bot, 1400)
-	local nearbyEnemies = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
+	-- Immediate tower-aggro peel during ganks/invades (fixes 18:00 dying under alive enemy T1/T2!)
+	for _, tw in ipairs(bot:GetNearbyTowers(920, true) or {}) do
+		if J.IsValidBuilding(tw) and tw:GetAttackTarget() == bot and not Strategy.CanTankTowerDamage(bot, tw) then
+			bot:Action_MoveToLocation(J.VectorAway(bot:GetLocation(), tw:GetLocation(), 1020))
+			return
+		end
+	end
+
+	-- Engage visible enemy hero if squad is synchronized (or clear solo advantage / free kill);
+	-- expanded 1500u sight acquisition so Blink initiators lock J.SetCombatTarget the very frame target appears!
+	local localFight = Strategy.EvaluateLocalFight(bot, 1500)
+	local nearbyEnemies = bot:GetNearbyHeroes(1500, true, BOT_MODE_NONE)
 	if nearbyEnemies ~= nil and #nearbyEnemies > 0 then
-		if (order.kind == "space_push" or (order.isBehind and #nearbyEnemies >= 3)) and localFight.ratio < 0.78 then
-			-- Enemy team rotated/baited -> disengage cleanly without feeding!
-			local safeBack = J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 900)
+		if (order.kind == "space_push"
+			or (#nearbyEnemies >= 2 and localFight.ratio < 0.85)
+			or (order.isBehind and #nearbyEnemies > localFight.allyCount and localFight.ratio < 0.90)) then
+			-- Enemy team rotated/baited with superior force -> disengage cleanly without feeding!
+			local safeBack = J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 950)
 			bot:Action_MoveToLocation(safeBack)
 			return
 		end
 		local bestEnemy = nil
 		local bestDist = 99999
 		for _, e in ipairs(nearbyEnemies) do
-			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
-				if order.targetPid ~= nil and e:GetPlayerID() == order.targetPid then
-					bestEnemy = e
-					break
-				end
-				local d = GetUnitToUnitDistance(bot, e)
-				if d < bestDist then
-					bestDist = d
-					bestEnemy = e
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e)
+			and not Strategy.IsPastEnemyBarracksLine(e:GetLocation()) then
+				local underTw = IsLocUnderAliveEnemyTower(bot, e:GetLocation(), 860)
+				if not underTw or J.GetHP(e) < 0.20 then
+					if order.targetPid ~= nil and e:GetPlayerID() == order.targetPid then
+						bestEnemy = e
+						break
+					end
+					local d = GetUnitToUnitDistance(bot, e)
+					if d < bestDist then
+						bestDist = d
+						bestEnemy = e
+					end
 				end
 			end
 		end
-		if bestEnemy ~= nil and (localFight.ratio >= 0.82 or J.GetHP(bestEnemy) < 0.35) then
-			bot:SetTarget(bestEnemy)
-			bot:Action_AttackUnit(bestEnemy, true)
+		if bestEnemy ~= nil then
+			local bFreeKill = J.GetHP(bestEnemy) < 0.35
+			-- Remember recently spotted gank target for 4.2s so Drow Gust / brief fog NEVER makes us farm neutrals!
+			bot._gankChasePid = bestEnemy:GetPlayerID()
+			bot._gankChaseLoc = bestEnemy:GetLocation()
+			bot._gankChaseUntil = now + 4.2
+			if order.shouldWaitForSquad and not bFreeKill and localFight.ratio < 1.15 then
+				local stageLoc = J.VectorTowards(bestEnemy:GetLocation(), J.GetTeamFountain(), 1150)
+				bot:Action_MoveToLocation(ComputeTowerSafeMoveLoc(bot, stageLoc))
+				return
+			end
+			if localFight.ratio >= 0.72 or bFreeKill or (#nearbyEnemies == 1 and localFight.allyCount >= 2) then
+				J.SetCombatTarget(bot, bestEnemy, 4.5)
+				bot:Action_AttackUnit(bestEnemy, true)
+				return
+			end
+			-- NEVER fall through into camp farming while an enemy hero is right in front of us!
+			bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 850))
 			return
 		end
+	elseif bot._gankChasePid ~= nil and now <= (bot._gankChaseUntil or -1) and IsHeroAlive(bot._gankChasePid) then
+		-- Short 4s fog-chase continuation (fixes 16:00 Drow Gust -> ducking into trees -> bots farming camp in place!)
+		local info = GetHeroLastSeenInfo(bot._gankChasePid)
+		local dInfo = info and info[1] or nil
+		local chaseLoc = (dInfo ~= nil and dInfo.location ~= nil and dInfo.time_since_seen <= 3.8) and dInfo.location or bot._gankChaseLoc
+		if chaseLoc ~= nil and GetUnitToLocationDistance(bot, chaseLoc) <= 1350
+		and not Strategy.IsPastEnemyBarracksLine(chaseLoc) and not IsLocUnderAliveEnemyTower(bot, chaseLoc, 860) then
+			if GetUnitToLocationDistance(bot, chaseLoc) > 140 then
+				bot:Action_MoveToLocation(ComputeTowerSafeMoveLoc(bot, chaseLoc))
+				return
+			end
+		end
+		bot._gankChasePid = nil
 	end
 
-	-- Pos 3/4/5 three-man Smoke of Deceit staging & coordinated pop out of enemy vision!
+	-- Pos 3/4/5 three-man Smoke of Deceit staging & coordinated pop out of enemy vision (>=14m, >=3 gathered)!
 	if order.wantSmoke and not order.isSmoked and order.smokeRallyLoc ~= nil then
 		local smokeItem, smokeInMain = nil, false
 		if order.smokeCarrierPid == bot:GetPlayerID() then
 			smokeItem, smokeInMain = TryMoveSmokeToMain(bot)
 		end
-		local neededGroup = math.min(order.squadCount or 2, 3)
+		local neededGroup = math.max(3, math.min(order.squadCount or 3, 3))
 		local groupedEnough = (order.squadNearCarrier or 0) >= neededGroup
 		if groupedEnough and smokeItem ~= nil and smokeInMain and DotaTime() >= (bot._smokeSwapReadyAt or 0) then
 			local nearEn = bot:GetNearbyHeroes(1150, true, BOT_MODE_NONE) or {}
@@ -358,16 +461,128 @@ function M.ThinkStrategyGankSquad(bot, state)
 		return
 	end
 
-	-- Stage just outside vision until at least one squadmate closes in
+	-- Stage on OUR safe side of the river until the squad actually gathers (NEVER send 1-2 heroes solo into enemy deathball!)
+	-- While waiting at rallyLoc (when unsmoked), farm any nearby neutral camp or safe lane wave instead of standing idle with 0 LH!
 	local dist = GetUnitToLocationDistance(bot, order.targetLoc)
-	if order.shouldWaitForSquad and dist < 1100 then
-		local holdLoc = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 1050)
-		bot:Action_MoveToLocation(holdLoc)
+	if order.shouldWaitForSquad then
+		if (order.kind == "invade_jungle" or order.kind == "hunt_hero" or order.kind == "counter_gank") and order.rallyLoc ~= nil then
+			if not order.isSmoked and Strategy.TryFarmDuringStagingWait ~= nil
+			and Strategy.TryFarmDuringStagingWait(bot, order.rallyLoc, 1350, 10.5, true) then
+				return
+			end
+			if GetUnitToLocationDistance(bot, order.rallyLoc) > 300 then
+				bot:Action_MoveToLocation(order.rallyLoc + RandomVector(90))
+			else
+				bot:Action_MoveToLocation(order.rallyLoc + RandomVector(120))
+			end
+			return
+		elseif dist < 1100 then
+			local holdLoc = J.VectorTowards(order.targetLoc, J.GetTeamFountain(), 1050)
+			bot:Action_MoveToLocation(holdLoc)
+			return
+		end
+	end
+
+	-- Persistent Enemy-Jungle Farm-Invasion (`invade_jungle`):
+	-- When no enemy hero is spotted here, Pos 3/4/5 DO NOT disband! Pos 3 clears enemy neutral camps
+	-- continuously (taking gold/XP & starving enemy carries), Pos 4/5 bodyguard + chip high-HP neutrals
+	-- (>180 HP so Pos 3 gets last hits!) + plant offensive wards, then rotate camp-to-camp across enemy jungle!
+	if order.kind == "invade_jungle" then
+		local myPos = J.GetPosition(bot)
+		local planStamp = order.createdAt or 0
+		if bot._invadePlanStamp ~= planStamp then
+			bot._invadePlanStamp = planStamp
+			bot._invadeWpIdx = 1
+		end
+		local nearNeutrals = {}
+		if not order.isSmoked then
+			for _, nc in ipairs(bot:GetNearbyNeutralCreeps(950) or {}) do
+				if J.IsValid(nc) and nc:IsAlive() and J.CanBeAttacked(nc)
+				and not J.IsRoshan(nc) and not J.IsTormentor(nc)
+				and (bot:GetLevel() >= 10 or not nc:IsAncientCreep()) then
+					nearNeutrals[#nearNeutrals + 1] = nc
+				end
+			end
+		end
+		if #nearNeutrals > 0 then
+			if myPos <= 3 then
+				local farmT = J.Site.FindFarmNeutralTarget(nearNeutrals) or nearNeutrals[1]
+				if J.IsValid(farmT) then
+					bot:SetTarget(farmT)
+					bot:Action_AttackUnit(farmT, false)
+					return
+				end
+			else
+				-- Pos 4/5: help damage high-HP neutrals while yielding last hits to nearby Pos 3!
+				local pos3Near = false
+				for _, a in ipairs(J.GetAlliesNearLoc(bot:GetLocation(), 1100) or {}) do
+					if a ~= bot and J.IsValidHero(a) and J.GetPosition(a) == 3 then pos3Near = true break end
+				end
+				local bestChip, maxHp = nil, 0
+				for _, nc in ipairs(nearNeutrals) do
+					local hp = nc:GetHealth() or 0
+					if (not pos3Near or hp > 180) and hp > maxHp then
+						maxHp, bestChip = hp, nc
+					end
+				end
+				if J.IsValid(bestChip) then
+					bot:Action_AttackUnit(bestChip, false)
+					return
+				end
+				bot:Action_MoveToLocation(ComputeTowerSafeMoveLoc(bot, order.targetLoc + RandomVector(180)))
+				return
+			end
+		end
+		if not order.isSmoked then
+			local invLaneCreeps = bot:GetNearbyLaneCreeps(700, true) or {}
+			if #invLaneCreeps > 0 and J.IsValid(invLaneCreeps[1]) and J.CanBeAttacked(invLaneCreeps[1])
+			and not IsLocUnderAliveEnemyTower(bot, invLaneCreeps[1]:GetLocation(), 900) then
+				bot:Action_AttackUnit(invLaneCreeps[1], true)
+				return
+			end
+		end
+		-- C-08 Safe Geometric Highground Waypoints: step cleanly through ordered highground waypoints before deep sweep!
+		if not order.isSmoked and order.routeWaypoints ~= nil and #order.routeWaypoints >= 2 then
+			local wpIdx = bot._invadeWpIdx or 1
+			if wpIdx <= #order.routeWaypoints then
+				local wp = order.routeWaypoints[wpIdx]
+				if wp ~= nil and GetUnitToLocationDistance(bot, wp) <= 520 then
+					bot._invadeWpIdx = wpIdx + 1
+				elseif wp ~= nil and dist > 750 then
+					bot:Action_MoveToLocation(ComputeTowerSafeMoveLoc(bot, wp))
+					return
+				end
+			end
+		elseif not order.isSmoked and order.flankWaypoint ~= nil then
+			local dFlank = GetUnitToLocationDistance(bot, order.flankWaypoint)
+			if dFlank <= 550 then
+				bot._passedFlankAt = now
+			elseif now > (bot._passedFlankAt or -100) + 18.0 and dist > 750
+			and dFlank < dist + 950 then
+				bot:Action_MoveToLocation(ComputeTowerSafeMoveLoc(bot, order.flankWaypoint))
+				return
+			end
+		end
+		if dist <= 520 and IsLocationVisible(order.targetLoc) then
+			-- Enemy camp cleared -> immediately step to the NEXT uncleared enemy jungle camp!
+			local nextCamp = Strategy.AdvanceInvadeJungleCamp(bot)
+			if nextCamp ~= nil then
+				bot:Action_MoveToLocation(ComputeTowerSafeMoveLoc(bot, nextCamp))
+				return
+			end
+		end
+		-- Travel cleanly via tower-safe path (MoveToLocation to avoid agroing random lane creeps and revealing!)
+		local moveDest = ComputeTowerSafeMoveLoc(bot, order.targetLoc)
+		if order.isSmoked or dist > 900 then
+			bot:Action_MoveToLocation(moveDest)
+		else
+			bot:Action_AttackMove(moveDest)
+		end
 		return
 	end
 
 	-- Fast en-route neutral camp clear for cores rotating across map (<=480u & clearSec <= 3.8s)
-	if dist > 2200 and not order.shouldWaitForSquad and J.IsCore(bot) and #(state.nInRangeEnemy or {}) == 0 and J.GetHP(bot) >= 0.65 then
+	if dist > 2200 and not order.shouldWaitForSquad and not order.isSmoked and J.IsCore(bot) and #(state.nInRangeEnemy or {}) == 0 and J.GetHP(bot) >= 0.65 then
 		local fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 480, 3.8)
 		if fastNeutral ~= nil then
 			bot:Action_AttackUnit(fastNeutral, true)
@@ -375,10 +590,13 @@ function M.ThinkStrategyGankSquad(bot, state)
 		end
 	end
 
-	if dist > 450 then
-		bot:Action_AttackMove(order.targetLoc)
+	local safeDest = ComputeTowerSafeMoveLoc(bot, order.targetLoc)
+	if order.isSmoked then
+		bot:Action_MoveToLocation(safeDest)
+	elseif dist > 450 then
+		bot:Action_MoveToLocation(safeDest)
 	else
-		bot:Action_AttackMove(order.targetLoc + RandomVector(350))
+		bot:Action_AttackMove(safeDest + RandomVector(260))
 	end
 end
 

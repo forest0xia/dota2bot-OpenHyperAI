@@ -85,11 +85,18 @@ function M.ShouldRun(bot, state)
 		return 2
 	end
 
-	-- Never let legacy farm ShouldRun (desire=1.1!) hijack committed team push campaigns, Roshan, or Tormentor!
+	-- Never let legacy farm ShouldRun (desire=1.1!) hijack active teamfights, tower defense, pushes, ganks, Roshan, or Tormentor!
 	-- High-ground push safety, tower tanking, and fountain refills are governed directly by aba_strategy / mode_retreat / mode_roshan.
+	local bActiveCombatOrTeamMode = (botMode == BOT_MODE_ATTACK
+		or botMode == BOT_MODE_DEFEND_TOWER_TOP or botMode == BOT_MODE_DEFEND_TOWER_MID or botMode == BOT_MODE_DEFEND_TOWER_BOT
+		or botMode == BOT_MODE_PUSH_TOWER_TOP or botMode == BOT_MODE_PUSH_TOWER_MID or botMode == BOT_MODE_PUSH_TOWER_BOT
+		or botMode == BOT_MODE_ROAM or botMode == BOT_MODE_TEAM_ROAM)
 	if Strategy.ShouldJoinPushCampaign(bot)
+	or Strategy.IsAssignedDefender(bot)
 	or Strategy.IsRoshanCommitted()
 	or Strategy.GetTormentorLockLevel() ~= "none"
+	or bActiveCombatOrTeamMode
+	or #J.GetAlliesNearLoc(bot:GetLocation(), 2200) >= 2
 	then
 		return 0
 	end
@@ -125,40 +132,12 @@ function M.ShouldRun(bot, state)
 	if nEnemyTowers[1] ~= nil and botLevel < 16
 		and botMode ~= BOT_MODE_LANING
 		and botMode ~= BOT_MODE_RETREAT
+		and #hAllyHeroList <= 1
+		and (nEnemyTowers[1]:GetAttackTarget() == bot or J.GetHP(bot) < 0.45)
 	then
 		if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1
 		then
-			return 2.5
-		end
-
-		if enemyAncientDistance > 2100
-			and enemyAncientDistance < GetUnitToUnitDistance(nEnemyTowers[1], enemyAncient) - rushEnemyTowerDistance
-		then
-			local nTarget = J.GetProperTarget(bot)
-			if nTarget == nil
-			then
-				return 3.9
-			end
-
-			if J.IsValidHero(nTarget) and aliveEnemyCount > 2
-			then
-				local assistAlly = false
-
-				for _, ally in pairs(hAllyHeroList)
-				do
-					if GetUnitToUnitDistance(ally, nTarget) <= ally:GetAttackRange() + 100
-						and (ally:GetAttackTarget() == nTarget or ally:GetTarget() == nTarget)
-					then
-						assistAlly = true
-						break
-					end
-				end
-
-				if not assistAlly
-				then
-					return 2.5
-				end
-			end
+			return 1.5
 		end
 	end
 
@@ -186,43 +165,8 @@ function M.ShouldRun(bot, state)
 	   and (botLevel <= 1 or botLevel > 5)
 	   and bot:DistanceFromFountain() > 1400
 	then
-		if state.enemyPids == nil then
-			state.enemyPids = GetTeamPlayers(GetOpposingTeam())
-		end
-		local enemyCount = 0
-		for i = 1, #state.enemyPids do
-			local info = GetHeroLastSeenInfo(state.enemyPids[i])
-			if info ~= nil then
-				local dInfo = info[1]
-				if dInfo ~= nil and dInfo.time_since_seen < 2.0
-					and GetUnitToLocationDistance(bot, dInfo.location) < 1000
-				then
-					enemyCount = enemyCount + 1
-				end
-			end
-		end
-		if (enemyCount >= 4 or #hEnemyHeroList >= 4)
-			and botMode ~= BOT_MODE_ATTACK
-			and botMode ~= BOT_MODE_TEAM_ROAM
-			and bot:GetCurrentMovementSpeed() > 300
-		then
-			local nNearByHeroes = bot:GetNearbyHeroes(700, true, BOT_MODE_NONE)
-			if #nNearByHeroes < 2
-			then
-				return 4
-			end
-		end
-		if botLevel >= 9 and botLevel <= 17
-			and (enemyCount >= 3 or #hEnemyHeroList >= 3)
-			and botMode ~= BOT_MODE_LANING
-			and bot:GetCurrentMovementSpeed() > 300
-		then
-			local nNearByHeroes = bot:GetNearbyHeroes(700, true, BOT_MODE_NONE)
-			if #nNearByHeroes < 2
-			then
-				return 3
-			end
-		end
+		-- Let mode_retreat_generic handle general multi-enemy escapes (with BKB/Glimmer/Force + proper priority <=1.0)
+		-- instead of locking bots in FARM(1.10) for 3-4s right next to live teamfights! Keep only Necro Reaper dodge.
 		local nEnemy = bot:GetNearbyHeroes(800, true, BOT_MODE_NONE)
 		for _, enemy in pairs(nEnemy)
 		do

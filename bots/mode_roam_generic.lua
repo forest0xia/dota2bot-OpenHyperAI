@@ -177,15 +177,38 @@ function GetDesireHelper()
 		return spDesire
 	end
 
-	-- Coordinated 2-3 hero gank & opposite-lane space-push / enemy-jungle invasion squad
+	-- Only yield roam/gank orders to REAL active defense (>=0.72 or assigned defender) or real retreat (>=0.70 / <45% HP).
+	-- NEVER deadlock on idle DTOP(0.11) / RET(0.10) fallback desires while farm_desire yields to IsInGankSquad!
+	local bRealDefend = Strategy.IsAssignedDefender(bot) or (J.IsDefending(bot) and bot:GetActiveModeDesire() >= 0.72)
+	local bRealRetreat = J.IsRetreating(bot) and (bot:GetActiveModeDesire() >= 0.70 or J.GetHP(bot) < 0.45)
+
+	-- Laning-phase sidelane CC support rotation to help losing Mid / punish overextended enemy Mid
+	if J.IsInLaningPhase()
+	and not bRealDefend
+	and not bRealRetreat then
+		local midHelpOrder = Strategy.GetLaningMidHelpOrder and Strategy.GetLaningMidHelpOrder(bot) or nil
+		if midHelpOrder ~= nil and midHelpOrder.active then
+			state.activeGankOrder = midHelpOrder
+			bot._roamReason = "laning_mid_help"
+			return midHelpOrder.desire
+		end
+	end
+
+	-- Coordinated gank & opposite-lane space-push / enemy-jungle invasion squad
 	if not J.IsInLaningPhase()
-	and not J.IsDefending(bot)
-	and not J.IsRetreating(bot)
+	and not bRealDefend
+	and not bRealRetreat
 	and not Strategy.ShouldJoinPushCampaign(bot) then
 		local gankOrder = Strategy.GetBotGankOrder(bot)
 		if gankOrder ~= nil and gankOrder.active then
 			state.activeGankOrder = gankOrder
 			bot._roamReason = gankOrder.kind or "gank_squad"
+			-- Once visible enemies enter live combat range (<=1200u, not waiting/smoked), yield ROAM below
+			-- BOT_MODE_ATTACK (0.95) & RETREAT (0.80+) so active-mode *1.10 hysteresis NEVER traps a 4v3 brawl in ROAM!
+			if not gankOrder.shouldWaitForSquad and not gankOrder.isSmoked
+			and #(state.nInRangeEnemy or {}) >= 1 then
+				return math.min(gankOrder.desire, 0.72)
+			end
 			return gankOrder.desire
 		end
 	end
@@ -206,13 +229,20 @@ end
 
 function Think()
 	if J.CanNotUseActionExceptQueue(bot) then return end
-	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roam") then return end
+	local sideLoc = Strategy.GetLineHazardSidestepLocation and Strategy.GetLineHazardSidestepLocation(bot) or nil
+	if sideLoc ~= nil then
+		bot:Action_MoveToLocation(sideLoc)
+		return
+	end
 
 	state.nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
 
-	if state.activeStackPull and StackPull.HasActiveTask(bot) and StackPull.Think(bot) then
+	-- Stack & lane-pull actions require frame-accurate :15/:45 and :52..:55 execution; NEVER throttle via ThinkLess!
+	if (state.activeStackPull or StackPull.HasActiveTask(bot)) and StackPull.Think(bot) then
 		return
 	end
+
+	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roam") then return end
 
 	HeroRoamThink.ThinkIndividualRoaming(bot, state) -- unit special abilities
 	GeneralRoam.ThinkGeneralRoaming(bot, state) -- general items or conditions.

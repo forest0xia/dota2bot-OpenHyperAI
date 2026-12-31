@@ -319,6 +319,13 @@ function ____exports.GetThreatenedLane()
     local lanes = {Lane.Top, Lane.Mid, Lane.Bot}
     local bestLane = lanes[1]
     local bestScore = -1
+    local anyLaneHasHGEnemies = false
+    local ourAncient = GetAncient(nTeam)
+    local enemiesAtBase = ourAncient ~= nil and jmz.GetLastSeenEnemiesNearLoc(
+        ourAncient:GetLocation(),
+        2600
+    ) or ({})
+    local laneHgCounts = {}
     for ____, ln in ipairs(lanes) do
         local bld, _urgent, tier = unpack(____exports.GetFurthestBuildingOnLane(ln))
         local anchor = IsValidBuildingTarget(bld) and tier < 3 and bld:GetLocation() or GetHighGroundEdgeWaitPoint(nTeam, ln)
@@ -326,23 +333,19 @@ function ____exports.GetThreatenedLane()
         local score = enemyHeroCnt * 10
         local hgEdge = GetHighGroundEdgeWaitPoint(nTeam, ln)
         local enemiesAtHGBuilding = jmz.GetLastSeenEnemiesNearLoc(hgEdge, 2000)
-        local ourAncient = GetAncient(nTeam)
-        local enemiesAtBase = ourAncient ~= nil and jmz.GetLastSeenEnemiesNearLoc(
-            ourAncient:GetLocation(),
-            2600
-        ) or ({})
-        local threatCount = #enemiesAtHGBuilding + #enemiesAtBase
-        if threatCount >= 1 then
-            score = 999 + threatCount
+        laneHgCounts[ln] = #enemiesAtHGBuilding
+        if #enemiesAtHGBuilding >= 1 then
+            anyLaneHasHGEnemies = true
+            score = 999 + #enemiesAtHGBuilding * 10 + enemyHeroCnt + (tier >= 3 and 5 or 0)
         end
-        if enemyHeroCnt == 0 then
+        if enemyHeroCnt == 0 and #enemiesAtHGBuilding == 0 then
             local creepEq = math.min(
                 ____exports.WeightedEnemiesAroundLocation(anchor, 1200) * 0.4,
                 0.9
             )
             score = score + creepEq
         end
-        if ln == Lane.Mid and threatCount == 0 then
+        if ln == Lane.Mid and #enemiesAtHGBuilding == 0 then
             score = score * 1.2
         end
         if score > bestScore then
@@ -350,7 +353,57 @@ function ____exports.GetThreatenedLane()
             bestLane = ln
         end
     end
-    if DotaTime() <= _threatLaneSticky["until"] then
+    if not anyLaneHasHGEnemies and #enemiesAtBase >= 1 then
+        local bx = 0
+        local by = 0
+        local bCnt = 0
+        local gameState = updateDefendGameStateCache()
+        for ____, id in ipairs(GetTeamPlayers(gameState.enemyTeam)) do
+            do
+                local __continue28
+                repeat
+                    if not IsHeroAlive(id) then
+                        __continue28 = true
+                        break
+                    end
+                    local info = GetHeroLastSeenInfo(id)
+                    if info and info[1] and info[1].location and info[1].time_since_seen <= CACHE_LASTSEEN_WINDOW then
+                        if ourAncient ~= nil and GetLocationToLocationDistance(
+                            info[1].location,
+                            ourAncient:GetLocation()
+                        ) <= 2600 then
+                            bx = bx + info[1].location.x
+                            by = by + info[1].location.y
+                            bCnt = bCnt + 1
+                        end
+                    end
+                    __continue28 = true
+                until true
+                if not __continue28 then
+                    break
+                end
+            end
+        end
+        if bCnt > 0 then
+            local baseCent = Vector(bx / bCnt, by / bCnt, 256)
+            local closestLn = bestLane
+            local closestD = math.huge
+            for ____, ln in ipairs(lanes) do
+                local _b, _u, tLn = unpack(____exports.GetFurthestBuildingOnLane(ln))
+                local d = GetLocationToLocationDistance(
+                    baseCent,
+                    GetHighGroundEdgeWaitPoint(nTeam, ln)
+                ) - (tLn >= 3 and 600 or 0)
+                if d < closestD then
+                    closestD = d
+                    closestLn = ln
+                end
+            end
+            bestLane = closestLn
+        end
+    end
+    local stickyStillValid = not anyLaneHasHGEnemies or (laneHgCounts[_threatLaneSticky.lane] or 0) >= 1
+    if DotaTime() <= _threatLaneSticky["until"] and stickyStillValid then
         return _threatLaneSticky.lane
     end
     _threatLaneSticky = {

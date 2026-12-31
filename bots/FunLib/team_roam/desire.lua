@@ -22,9 +22,9 @@ function M.SetStickyTarget(bot, state, t)
 end
 
 function M.CapForLanePush(bot, desire, state)
-    -- First Tormentor hard lock: never break off for team roam!
+    -- First Tormentor hard lock or post-rax clean exit: never break off for team roam!
     local torLock = Strategy.GetTormentorLockLevel()
-    if torLock == "hard" then
+    if torLock == "hard" or (Strategy.ShouldExitEnemyBaseAfterRax and Strategy.ShouldExitEnemyBaseAfterRax(bot)) then
         return BOT_MODE_DESIRE_NONE
     end
     -- Committed Roshan or subsequent Tormentor: cap unless Ancient is under 4+ hero siege
@@ -114,7 +114,7 @@ function M.GetDesireHelper(bot, state)
                         vInvasionCenter = vInvasionCenter + enemy:GetLocation()
                     end
                 end
-                if distAlly < 4000 then
+                if distAlly < 2900 then
                     nEnemiesNearBase = nEnemiesNearBase + 1
                 end
             end
@@ -150,15 +150,24 @@ function M.GetDesireHelper(bot, state)
             if J.GetHP(bot) < 0.28 and bot:WasRecentlyDamagedByAnyHero(2.0) then
                 return BOT_MODE_DESIRE_NONE
             end
+            local baseFight2 = Strategy.EvaluateAreaFight(vInvasionCenter or ancLocPre, 2000, bot)
+            -- Let defend/think.ts handle outmatched HG defense instead of TROAM(0.86) charging 1v5 into enemies!
+            if enemiesAtAncPre == 0 and baseFight2.suicide then
+                return BOT_MODE_DESIRE_NONE
+            end
             if hAllyAncient then
                 bot.ohaInvasionUntil = GameTime() + 6
                 bot.ohaInvasionLoc = vInvasionCenter or hAllyAncient:GetLocation()
             end
-            return 0.86
+            return 0.78
         end
 
         if GameTime() < (bot.ohaInvasionUntil or -1) and bot.ohaInvasionLoc ~= nil and not hg3ManSkipRoam then
-            return 0.65
+            if enemiesAtAncPre == 0 and Strategy.EvaluateAreaFight(bot.ohaInvasionLoc, 1800, bot).suicide then
+                bot.ohaInvasionUntil = -1
+            else
+                return 0.65
+            end
         end
         if not J.IsInLaningPhase() and nEnemiesInOurHalf >= 2 and vInvasionCenter ~= nil and not hg3ManSkipRoam then
             local invFight = Strategy.EvaluateAreaFight(vInvasionCenter, 1800, bot)
@@ -233,10 +242,16 @@ function M.GetDesireHelper(bot, state)
 
     local target
     target, state.ShouldHelpWhenCoreIsTargeted = HelpAlly.ConsiderHelpWhenCoreIsTargeted(bot)
-    if state.ShouldHelpWhenCoreIsTargeted then
-        M.SetStickyTarget(bot, state, target)
-        state.targetUnit = target
-        return RemapValClamped(J.GetHP(bot), 0, 0.5, BOT_MODE_DESIRE_NONE, 0.98)
+    if state.ShouldHelpWhenCoreIsTargeted and J.IsValidHero(target) then
+        local tLocH = target:GetLocation()
+        local hf1 = Strategy.EvaluateAreaFight(tLocH, 1600, bot)
+        if Strategy.IsPastEnemyBarracksLine(tLocH) or hf1.suicide or hf1.ratio < 0.72 or (hf1.enemyCount >= hf1.allyCount + 2 and hf1.ratio < 0.85) then
+            state.ShouldHelpWhenCoreIsTargeted = false
+        else
+            M.SetStickyTarget(bot, state, target)
+            state.targetUnit = target
+            return RemapValClamped(J.GetHP(bot), 0, 0.5, BOT_MODE_DESIRE_NONE, 0.86)
+        end
     end
 
     state.nearbyAllies = J.GetAlliesNearLoc(bot:GetLocation(), 2200)
@@ -246,14 +261,20 @@ function M.GetDesireHelper(bot, state)
     if not onCooldown then
         target, state.ShouldHelpAlly = HelpAlly.ConsiderHelpAlly(bot)
     end
-    if state.ShouldHelpAlly then
-        bot.helpAllyActive = true
-        bot.helpAllyStartTime = DotaTime()
-        bot.helpAllyTargetUnit = target
-        bot.helpAllyCooldown = nil
-        M.SetStickyTarget(bot, state, target)
-        state.targetUnit = target
-        return RemapValClamped(J.GetHP(bot), 0, 0.6, BOT_MODE_DESIRE_NONE, 0.98)
+    if state.ShouldHelpAlly and J.IsValidHero(target) then
+        local tLocH2 = target:GetLocation()
+        local hf2 = Strategy.EvaluateAreaFight(tLocH2, 1600, bot)
+        if Strategy.IsPastEnemyBarracksLine(tLocH2) or hf2.suicide or hf2.ratio < 0.72 or (hf2.enemyCount >= hf2.allyCount + 2 and hf2.ratio < 0.85) then
+            state.ShouldHelpAlly = false
+        else
+            bot.helpAllyActive = true
+            bot.helpAllyStartTime = DotaTime()
+            bot.helpAllyTargetUnit = target
+            bot.helpAllyCooldown = nil
+            M.SetStickyTarget(bot, state, target)
+            state.targetUnit = target
+            return RemapValClamped(J.GetHP(bot), 0, 0.6, BOT_MODE_DESIRE_NONE, 0.86)
+        end
     end
 
 	local now = DotaTime()
@@ -309,8 +330,16 @@ function M.GetDesireHelper(bot, state)
         return BOT_ACTION_DESIRE_VERYHIGH + 0.1
     end
 
+    local hazardSide = Strategy.GetLineHazardSidestepLocation and Strategy.GetLineHazardSidestepLocation(bot) or nil
+    if hazardSide ~= nil then
+        state.IsAvoidingAbilityZone = true
+        state.avoidanceMoveLoc = hazardSide
+        return BOT_ACTION_DESIRE_HIGH
+    end
+
     if Helpers.HasModifierThatNeedToAvoidEffects(bot) then
         state.IsAvoidingAbilityZone = true
+        state.avoidanceMoveLoc = nil
         return RemapValClamped(J.GetHP(bot), 0.3, 1, BOT_ACTION_DESIRE_VERYHIGH, BOT_ACTION_DESIRE_NONE)
     end
 
@@ -325,49 +354,73 @@ function M.GetDesireHelper(bot, state)
     and bot:GetActiveMode() ~= BOT_MODE_ROAM
     and bot:GetActiveMode() ~= BOT_MODE_TEAM_ROAM then
         return BOT_ACTION_DESIRE_NONE
-    elseif #state.nearbyAllies >= #state.nearbyEnemies then
+    elseif #state.nearbyAllies >= #state.nearbyEnemies and not Strategy.IsInGankSquad(bot) then
         if state.IsHeroCore then
             local localFightTR = Strategy.EvaluateLocalFight(bot, 1500)
+            local staggerTR = (localFightTR.enemyCount >= 3 and localFightTR.allyCount < math.min(localFightTR.enemyCount - 1, 3))
             local minTRRatio = (localFightTR.allyCount <= 2) and 1.05 or 0.80
-            local avoidBehindFight = Strategy.IsTeamBehind()
+            local avoidBehindFight = staggerTR or (Strategy.IsTeamBehind()
                 and J.GetPosition(bot) <= 2
                 and not Strategy.IsAssignedDefender(bot)
                 and J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) == 0
-                and localFightTR.ratio < minTRRatio
+                and localFightTR.ratio < minTRRatio)
             local botTarget, targetDesire = nil, 0
             if not avoidBehindFight then
                 botTarget, targetDesire = TargetSelection.CarryFindTarget(bot, state)
             end
+            if botTarget ~= nil and botTarget:IsHero() and botTarget:GetTeam() ~= bot:GetTeam()
+            and Strategy.IsPastEnemyBarracksLine(botTarget:GetLocation()) then
+                botTarget = nil
+            end
             if botTarget ~= nil then
                 state.targetUnit = botTarget
-                bot:SetTarget(botTarget)
-                return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, targetDesire)
+                if botTarget:IsHero() and botTarget:GetTeam() ~= bot:GetTeam() then
+                    J.SetCombatTarget(bot, botTarget)
+                else
+                    bot:SetTarget(botTarget)
+                end
+                local cappedD = (botTarget:IsCourier() or botTarget:GetTeam() == bot:GetTeam()) and targetDesire or math.min(targetDesire, 0.86)
+                return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, cappedD)
             end
         end
         if state.IsSupport then
             local botTarget, targetDesire = TargetSelection.SupportFindTarget(bot, state)
+            if botTarget ~= nil and botTarget:IsHero() and botTarget:GetTeam() ~= bot:GetTeam()
+            and Strategy.IsPastEnemyBarracksLine(botTarget:GetLocation()) then
+                botTarget = nil
+            end
             if botTarget ~= nil then
                 state.targetUnit = botTarget
-                bot:SetTarget(botTarget)
-                return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, targetDesire)
+                if botTarget:IsHero() and botTarget:GetTeam() ~= bot:GetTeam() then
+                    J.SetCombatTarget(bot, botTarget)
+                else
+                    bot:SetTarget(botTarget)
+                end
+                local cappedD = (botTarget:IsCourier() or botTarget:GetTeam() == bot:GetTeam()) and targetDesire or math.min(targetDesire, 0.86)
+                return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, cappedD)
             end
         end
 
         if not J.IsInLaningPhase() and bot:IsAlive() and bot:DistanceFromFountain() > 4600 then
-            if state.towerTime ~= 0 and Helpers.IsValid(state.towerCreep) and DotaTime() < state.towerTime + state.towerCreepTime then
-                return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, 0.9)
-            else
+            local tcFight = Strategy.EvaluateLocalFight(bot, 1800)
+            if tcFight.suicide or (tcFight.enemyCount >= 3 and tcFight.allyCount < tcFight.enemyCount) then
                 state.towerTime, state.towerCreepMode = 0, false
-            end
-
-            state.towerCreepTime, state.towerCreep = Helpers.ShouldAttackTowerCreep(bot, state)
-            if state.towerCreepTime ~= 0 and state.towerCreep ~= nil then
-                if state.towerTime == 0 then
-                    state.towerTime = DotaTime()
-                    state.towerCreepMode = true
+            else
+                if state.towerTime ~= 0 and Helpers.IsValid(state.towerCreep) and DotaTime() < state.towerTime + state.towerCreepTime then
+                    return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, 0.9)
+                else
+                    state.towerTime, state.towerCreepMode = 0, false
                 end
-                bot:SetTarget(state.towerCreep)
-                return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, 0.9)
+
+                state.towerCreepTime, state.towerCreep = Helpers.ShouldAttackTowerCreep(bot, state)
+                if state.towerCreepTime ~= 0 and state.towerCreep ~= nil then
+                    if state.towerTime == 0 then
+                        state.towerTime = DotaTime()
+                        state.towerCreepMode = true
+                    end
+                    bot:SetTarget(state.towerCreep)
+                    return RemapValClamped(J.GetHP(bot), 0, 0.4, BOT_MODE_DESIRE_NONE, 0.9)
+                end
             end
         end
     end
@@ -393,6 +446,13 @@ end
 -- ==============================
 function M.Think(bot, state)
     if J.CanNotUseActionExceptQueue(bot) then return end
+    if bot._eulComboTarget ~= nil and DotaTime() <= (bot._eulComboUntil or -1) then
+        local cTgt = bot._eulComboTarget
+        if cTgt ~= nil and not cTgt:IsNull() and cTgt:IsAlive() and cTgt:CanBeSeen()
+        and (cTgt:HasModifier("modifier_eul_cyclone") or cTgt:HasModifier("modifier_wind_waker")) then
+            return
+        end
+    end
 	-- diabled think less to avoid failing to last hit
     -- if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "team_roam") then return end
 
@@ -403,10 +463,11 @@ function M.Think(bot, state)
 		return
 	end
 
-	-- Leash & validity guard to prevent pacing back and forth
+	-- Leash & validity guard to prevent pacing back and forth or chasing past enemy Barracks Line
 	if state.targetUnit ~= nil then
 		if (not J.Utils.IsValidUnit(state.targetUnit))
 		or (not Helpers.CanBeAttacked(state.targetUnit, state))
+		or (state.targetUnit:IsHero() and state.targetUnit:GetTeam() ~= bot:GetTeam() and Strategy.IsPastEnemyBarracksLine(state.targetUnit:GetLocation()))
 		or (GetUnitToUnitDistance(bot, state.targetUnit) > 1800)  -- too far = drop it
 		or (bot:GetActiveMode() == BOT_MODE_LANING and GetUnitToUnitDistance(bot, state.targetUnit) > bot:GetAttackRange() + 250)
 		then
@@ -415,7 +476,12 @@ function M.Think(bot, state)
 	end
 
     if state.IsAvoidingAbilityZone then
-        bot:Action_MoveToLocation(Utils.GetOffsetLocationTowardsTargetLocation(bot:GetLocation(), J.GetTeamFountain(), 600) + RandomVector(200))
+        local avoidLoc = (Strategy.GetLineHazardSidestepLocation and Strategy.GetLineHazardSidestepLocation(bot)) or state.avoidanceMoveLoc
+        if avoidLoc ~= nil then
+            bot:Action_MoveToLocation(avoidLoc)
+        else
+            bot:Action_MoveToLocation(Utils.GetOffsetLocationTowardsTargetLocation(bot:GetLocation(), J.GetTeamFountain(), 600) + RandomVector(200))
+        end
         return
     end
 

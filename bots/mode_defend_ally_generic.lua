@@ -16,6 +16,26 @@ local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
 local targetAlly = nil
 local targetAttacker = nil
 
+local ENEMY_TOWER_SLOTS = {
+	TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3,
+	TOWER_MID_1, TOWER_MID_2, TOWER_MID_3,
+	TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3,
+	TOWER_BASE_1, TOWER_BASE_2,
+}
+
+local function IsLocUnderEnemyTower(loc, radius)
+	if loc == nil then return false end
+	local enTeam = GetOpposingTeam()
+	local r = radius or 920
+	for i = 1, #ENEMY_TOWER_SLOTS do
+		local tw = GetTower(enTeam, ENEMY_TOWER_SLOTS[i])
+		if tw ~= nil and not tw:IsNull() and tw:IsAlive() and GetUnitToLocationDistance(tw, loc) <= r then
+			return true
+		end
+	end
+	return false
+end
+
 function GetDesire()
 	if not bot:IsAlive() or bot:IsInvulnerable() or bot:IsIllusion()
 	or J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
@@ -72,9 +92,19 @@ function GetDesire()
 					end
 
 					if worstEnemy ~= nil then
-						-- Gate by real combat power (includes stun/silence disable multiplier!) so we don't suicide 1v5
+						-- Gate by real combat power (includes stun/silence disable multiplier!) + enemy-tower & outnumbered guards
 						local fight = Strategy.EvaluateAreaFight(allyLoc, 1500, bot)
-						if not fight.suicide or (not ally:IsBot() and fight.ratio >= 0.58) then
+						local allyIsBot = ally:IsBot()
+						local underEnTower = IsLocUnderEnemyTower(allyLoc, 920) or IsLocUnderEnemyTower(worstEnemy:GetLocation(), 860)
+						local droppingHG = Strategy.IsDroppingOffOwnHighGround ~= nil
+							and Strategy.IsDroppingOffOwnHighGround(bot, worstEnemy:GetLocation())
+						local doomedRetreat = allyIsBot and ally:GetActiveMode() == BOT_MODE_RETREAT
+							and allyHp < 0.35 and (fight.enemyCount >= 3 or fight.ratio < 1.05)
+						local towerDiveBlocked = allyIsBot and underEnTower and (fight.enemyCount >= 2 or fight.ratio < 1.25)
+						local outnumberedBlocked = allyIsBot and fight.enemyCount > fight.allyCount and fight.ratio < 0.90
+						local hgDropBlocked = allyIsBot and droppingHG and fight.enemyCount >= 2
+						if not doomedRetreat and not towerDiveBlocked and not outnumberedBlocked and not hgDropBlocked
+						and (not fight.suicide or (not allyIsBot and fight.ratio >= 0.58)) then
 							local base = 0.5 + (allyHp < 0.45 and 0.30 or 0.20)
 							local distFactor = RemapValClamped(dist, 600, 3000, 1.0, 0.72)
 							local desire = Clamp(base * (1.0 - allyHp) * botHp * distFactor * 1.25, 0.0, 0.86)
@@ -112,8 +142,10 @@ function Think()
 		for _, tw in ipairs(enTowers) do
 			if J.IsValidBuilding(tw) and GetUnitToUnitDistance(targetAttacker, tw) <= 820
 			and not Strategy.CanTankTowerDamage(bot, tw) and J.GetHP(targetAttacker) > 0.20 then
-				if targetAlly ~= nil and J.IsValidHero(targetAlly) then
+				if targetAlly ~= nil and J.IsValidHero(targetAlly) and GetUnitToUnitDistance(targetAlly, tw) > 950 then
 					bot:Action_MoveToLocation(targetAlly:GetLocation())
+				else
+					bot:Action_MoveToLocation(J.GetTeamFountain())
 				end
 				return
 			end

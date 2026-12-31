@@ -3,6 +3,7 @@ if GetBot():IsInvulnerable() or not GetBot():IsHero() or not string.find(GetBot(
 end
 
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
 local FarmMobility = require(GetScriptDirectory() .. '/FunLib/farm/farm_mobility')
 local FarmSafety = require(GetScriptDirectory() .. '/FunLib/farm/farm_safety')
 local FarmAnnouncer = require(GetScriptDirectory() .. '/FunLib/farm/farm_announcer')
@@ -27,6 +28,10 @@ local state = {
 	preferedCamp = nil,
 	availableCamp = {},
 	hLaneCreepList = {},
+	farmTargetKind = "none",
+	targetLane = nil,
+	farmCommitUntil = -100,
+	farmCommitFloor = 0,
 	farmState = FARM_STATE_NONE,
 	runMode = false,
 	runTime = 0,
@@ -73,11 +78,40 @@ local deps = {
 if bot.farmLocation == nil then bot.farmLocation = bot:GetLocation() end
 
 function GetDesire()
-	-- local cacheKey = 'GetFarmDesire'..tostring(bot:GetPlayerID())
-	-- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.4)
-	-- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
 	local res = GetDesireHelper()
-	-- J.Utils.SetCachedVars(cacheKey, res)
+	local now = DotaTime()
+	-- Smooth 3.0s farm commit floor for Pos 1/2 so cores finish routes instead of mode-jittering;
+	-- immediately cleared whenever a real push campaign, defense, Roshan/Tormentor, gank squad, or threat interrupts!
+	local isDefAssigned = Strategy.IsAssignedDefender(bot)
+	local tfLoc = J.GetTeamFightLocation(bot)
+	local nearLiveFight = (tfLoc ~= nil and GetUnitToLocationDistance(bot, tfLoc) <= 2600)
+	local activeCamp = Strategy.GetActivePushCampaign and Strategy.GetActivePushCampaign() or nil
+	local campLoc = (activeCamp ~= nil and activeCamp.active and activeCamp.lane ~= nil)
+		and GetLaneFrontLocation(GetTeam(), activeCamp.lane, 0) or nil
+	local finishDistantCamp = (activeCamp ~= nil and activeCamp.active and (activeCamp.targetTier or 2) <= 2)
+		and Strategy.IsBotFinishingDistantCamp ~= nil
+		and Strategy.IsBotFinishingDistantCamp(bot, campLoc, activeCamp.targetTier)
+	local hardInterrupt = (not bot:IsAlive())
+		or J.IsInLaningPhase()
+		or Strategy.GetTormentorLockLevel() ~= "none"
+		or Strategy.IsRoshanCommitted()
+		or (Strategy.ShouldJoinPushCampaign(bot) and not finishDistantCamp)
+		or isDefAssigned
+		or Strategy.IsInGankSquad(bot)
+		or nearLiveFight
+		or (bot:GetActiveMode() == BOT_MODE_RETREAT and bot:GetActiveModeDesire() >= 0.65)
+		or bot:WasRecentlyDamagedByAnyHero(2.0)
+	if hardInterrupt then
+		state.farmCommitUntil = -100
+		state.farmCommitFloor = 0
+	elseif J.GetPosition(bot) <= 2 then
+		if res >= 0.55 then
+			state.farmCommitUntil = now + 2.5
+			state.farmCommitFloor = res * 0.75
+		elseif now <= (state.farmCommitUntil or -100) and res > 0.05 then
+			res = math.max(res, state.farmCommitFloor or 0)
+		end
+	end
 	return res
 end
 
@@ -91,6 +125,10 @@ end
 
 function OnEnd()
 	state.preferedCamp = nil
+	state.farmTargetKind = "none"
+	state.targetLane = nil
+	state.farmCommitUntil = -100
+	state.farmCommitFloor = 0
 	state.farmState = FARM_STATE_NONE
 	state.hLaneCreepList = {}
 	state.runMode = false

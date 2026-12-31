@@ -515,6 +515,7 @@ function M.IsModeSuitToHitCreep(b)
         return true
     end
     return botMode ~= BOT_MODE_ATTACK
+        and botMode ~= BOT_MODE_FARM
         and botMode ~= BOT_MODE_EVASIVE_MANEUVERS
         and (botMode ~= BOT_MODE_RETREAT or (botMode == BOT_MODE_RETREAT and b:GetActiveModeDesire() < 0.68))
 end

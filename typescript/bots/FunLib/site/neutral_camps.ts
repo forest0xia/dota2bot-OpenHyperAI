@@ -27,7 +27,6 @@ export const IsCampDangerous = function (bot: Unit, camp: any): boolean {
     const loc: Vector | undefined = attr.location;
     if (!loc) return false;
 
-    const myTeam = GetTeam();
     const enemyTeam = GetOpposingTeam();
 
     // Never repick into a camp right next to a standing enemy tower
@@ -50,9 +49,10 @@ export const IsCampDangerous = function (bot: Unit, camp: any): boolean {
     }
 
     // Count nearby allies vs visible/recently-seen enemies around this camp
+    // NOTE: GetTeamMember expects 1..5 team slot index, NOT playerID (Dire playerIDs are 5..9!).
     let allyCount = 0;
-    for (const pid of GetTeamPlayers(myTeam)) {
-        const ally = GetTeamMember(pid);
+    for (let i = 1; i <= 5; i++) {
+        const ally = GetTeamMember(i);
         if (ally && !ally.IsNull() && ally.IsAlive() && GetUnitToLocationDistance(ally, loc) <= 1300) {
             allyCount += 1;
         }
@@ -73,8 +73,8 @@ export const IsCampDangerous = function (bot: Unit, camp: any): boolean {
         return true;
     }
 
-    // Early game: avoid switching into deep enemy-side jungle camps
-    if (IsEnemyCamp(camp) && DotaTime() < (IsModeTurbo() ? 7 * 60 : 14 * 60) && allyCount <= 1) {
+    // Laning phase only: avoid switching into deep enemy-side jungle camps (mid-game invasion governed by ControlZone)
+    if (IsEnemyCamp(camp) && DotaTime() < (IsModeTurbo() ? 6 * 60 : 10 * 60) && allyCount <= 1) {
         return true;
     }
 
@@ -154,6 +154,8 @@ export const HasArmorReduction = function (nUnit: Unit): boolean {
 export const GetClosestNeutralSpwan = function (bot: Unit, availableCampList: any[]): any | null {
     let minDist = 15000;
     let closestCamp: any | null = null;
+    let fallbackDist = 15000;
+    let fallbackCamp: any | null = null;
     const botLevel = bot.GetLevel();
     const botDmg = bot.GetAttackDamage();
 
@@ -167,22 +169,29 @@ export const GetClosestNeutralSpwan = function (bot: Unit, availableCampList: an
         let dist = GetUnitToLocationDistance(bot, camp.cattr.location);
         if (isEnemy) dist *= 1.5;
 
+        if (dist < fallbackDist) {
+            fallbackDist = dist;
+            fallbackCamp = camp;
+        }
         if (IsTheClosestOne(bot, camp.cattr.location) && dist < minDist) {
             minDist = dist;
             closestCamp = camp;
         }
     }
 
-    return closestCamp;
+    return closestCamp || fallbackCamp;
 };
 
 export const IsTheClosestOne = function (bot: Unit, loc: Vector): boolean {
     let minDist = GetUnitToLocationDistance(bot, loc);
     let closestMember = bot;
+    const myPos = GetPosition(bot);
 
-    for (const id of GetTeamPlayers(GetTeam())) {
-        const member = GetTeamMember(id);
+    for (let i = 1; i <= 5; i++) {
+        const member = GetTeamMember(i);
         if (member && member.IsAlive() && member.GetActiveMode() === BotMode.Farm) {
+            // Pos 1/2 carries only yield a camp to another Pos 1/2 core (or human), never to a Pos 3/4/5!
+            if (myPos <= 2 && member.IsBot() && GetPosition(member) > 2) continue;
             const memberDist = GetUnitToLocationDistance(member, loc);
             if (memberDist < minDist) {
                 minDist = memberDist;
@@ -234,5 +243,5 @@ export const GetAroundAllyCount = function (bot: Unit, nRadius: number): number 
 };
 
 export const IsInLaningPhase = function (): boolean {
-    return DotaTime() < (IsModeTurbo() ? 6 * 60 : 12 * 60);
+    return DotaTime() < (IsModeTurbo() ? 6 * 60 : 10 * 60);
 };

@@ -197,10 +197,14 @@ function ____exports.SetFrameProcessTime(bot)
     end
 end
 function ____exports.GetHumanPing()
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and not teamMember:IsBot() then
-            return teamMember, teamMember:GetMostRecentPing()
+    do
+        local i = 1
+        while i <= 5 do
+            local teamMember = GetTeamMember(i)
+            if teamMember ~= nil and not teamMember:IsBot() then
+                return teamMember, teamMember:GetMostRecentPing()
+            end
+            i = i + 1
         end
     end
     return nil, nil
@@ -212,24 +216,28 @@ function ____exports.IsPingedByAnyPlayer(bot, pingTimeGap, minDistance, maxDista
     local pings = {}
     minDistance = minDistance or 1500
     maxDistance = maxDistance or 10000
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        do
-            local __continue10
-            repeat
-                local teamMember = GetTeamMember(playerId)
-                if teamMember == nil or teamMember:IsIllusion() or teamMember == bot then
-                    __continue10 = true
+    do
+        local i = 1
+        while i <= 5 do
+            do
+                local __continue9
+                repeat
+                    local teamMember = GetTeamMember(i)
+                    if teamMember == nil or teamMember:IsIllusion() or teamMember == bot then
+                        __continue9 = true
+                        break
+                    end
+                    local ping = teamMember:GetMostRecentPing()
+                    if ping and ping.time and GameTime() - ping.time < pingTimeGap then
+                        pings[#pings + 1] = ping
+                    end
+                    __continue9 = true
+                until true
+                if not __continue9 then
                     break
                 end
-                local ping = teamMember:GetMostRecentPing()
-                if ping and ping.time and GameTime() - ping.time < pingTimeGap then
-                    pings[#pings + 1] = ping
-                end
-                __continue10 = true
-            until true
-            if not __continue10 then
-                break
             end
+            i = i + 1
         end
     end
     for ____, ping in ipairs(pings) do

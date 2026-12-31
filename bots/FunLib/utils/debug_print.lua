@@ -55,33 +55,37 @@ function ____exports.PrintUnitModifiers(unit)
 end
 function ____exports.PrintPings(pingTimeGap)
     local listPings = {}
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        do
-            local __continue13
-            repeat
-                local allyHero = GetTeamMember(playerId)
-                if allyHero == nil or allyHero:IsIllusion() then
-                    __continue13 = true
-                    break
-                end
-                local ping = allyHero:GetMostRecentPing()
-                if ping.time ~= 0 and GameTime() - ping.time < pingTimeGap then
-                    listPings[#listPings + 1] = ping
-                    for ____, unit in ipairs(GetUnitList(UnitType.All)) do
-                        if IsValidHero(unit) and GetLocationToLocationDistance(
-                            ping.location,
-                            unit:GetLocation()
-                        ) < 400 then
-                            print(unit:GetUnitName())
-                            ____exports.PrintUnitModifiers(unit)
+    do
+        local i = 1
+        while i <= 5 do
+            do
+                local __continue13
+                repeat
+                    local allyHero = GetTeamMember(i)
+                    if allyHero == nil or allyHero:IsIllusion() then
+                        __continue13 = true
+                        break
+                    end
+                    local ping = allyHero:GetMostRecentPing()
+                    if ping.time ~= 0 and GameTime() - ping.time < pingTimeGap then
+                        listPings[#listPings + 1] = ping
+                        for ____, unit in ipairs(GetUnitList(UnitType.All)) do
+                            if IsValidHero(unit) and GetLocationToLocationDistance(
+                                ping.location,
+                                unit:GetLocation()
+                            ) < 400 then
+                                print(unit:GetUnitName())
+                                ____exports.PrintUnitModifiers(unit)
+                            end
                         end
                     end
+                    __continue13 = true
+                until true
+                if not __continue13 then
+                    break
                 end
-                __continue13 = true
-            until true
-            if not __continue13 then
-                break
             end
+            i = i + 1
         end
     end
     if #listPings > 0 then

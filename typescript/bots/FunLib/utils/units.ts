@@ -108,14 +108,14 @@ export function NumHumanBotPlayersInTeam(team: Team): LuaMultiReturn<[number, nu
 export function GetNearbyAllyAverageHpPercent(bot: Unit, radius: number): number {
     let sum = 0,
         cnt = 0;
-    for (const playerId of GetTeamPlayers(bot.GetTeam())) {
-        const ally = GetTeamMember(playerId);
+    for (let i = 1; i <= 5; i++) {
+        const ally = GetTeamMember(i);
         if (ally && ally.IsAlive() && GetUnitToUnitDistance(ally, bot) <= radius) {
             sum += ally.GetHealth() / ally.GetMaxHealth();
             cnt++;
         }
     }
-    return cnt != null ? sum / cnt : 0;
+    return cnt > 0 ? sum / cnt : 0;
 }
 
 export function IsWithoutSpellShield(npcEnemy: Unit): boolean {
@@ -325,8 +325,8 @@ export function FindAllyWithAtLeastDistanceAway(bot: Unit, nDistance: number) {
         return null;
     }
 
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    for (let i = 1; i <= 5; i++) {
+        const teamMember = GetTeamMember(i);
         if (teamMember !== null && teamMember.IsAlive() && GetUnitToUnitDistance(teamMember, bot) >= nDistance) {
             return teamMember;
         }
@@ -483,8 +483,8 @@ export function HasTeamMemberWithCriticalSpellInCooldown(targetLoc: Vector): boo
     // if (cachedRes !== null) {
     //     return cachedRes;
     // }
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    for (let i = 1; i <= 5; i++) {
+        const teamMember = GetTeamMember(i);
         if (teamMember !== null && teamMember.IsAlive()) {
             const nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember.GetCurrentMovementSpeed();
             if (HasCriticalSpellWithCooldown(teamMember, nDuration)) {
@@ -509,8 +509,8 @@ export function HasTeamMemberWithCriticalItemInCooldown(targetLoc: Vector): bool
     // if (cachedRes !== null) {
     //     return cachedRes;
     // }
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    for (let i = 1; i <= 5; i++) {
+        const teamMember = GetTeamMember(i);
         if (teamMember !== null && teamMember.IsAlive()) {
             const nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember.GetCurrentMovementSpeed();
             for (const itemName of ImportantItems) {

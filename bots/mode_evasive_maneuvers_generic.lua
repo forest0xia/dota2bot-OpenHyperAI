@@ -215,13 +215,19 @@ function GetDesire()
 	end
 
 	-- 2. evadeType = 1: Crash-safe stationary ground AOE evasion (via bot debuffs, NEVER GetAvoidanceZones()).
-	-- Apply entry/exit hysteresis so bots step cleanly outside persistent ground zones instead of oscillating.
+	-- Mode-independent teamfight cap: during ANY post-laning clash (>=2 allies or >=2 enemies), NEVER let
+	-- EVAD override ATK(0.95), DEFEND(0.90-0.96), ROAM(0.90-0.95), or RET(0.85+) — even when <45% HP!
 	local now = DotaTime()
-	local wasEvadingZone = (bot:GetActiveMode() == BOT_MODE_EVASIVE_MANEUVERS and prevEvadeType == 1)
+	local botHp = J.GetHP(bot)
+	local actMode = bot:GetActiveMode()
+	local nearAlliesE = #(bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE) or {})
+	local nearEnemiesE = #(bot:GetNearbyHeroes(1400, true, BOT_MODE_NONE) or {})
+	local bInTeamFight = (not J.IsInLaningPhase()) and (nearAlliesE >= 2 or nearEnemiesE >= 2)
+	local wasEvadingZone = (actMode == BOT_MODE_EVASIVE_MANEUVERS and prevEvadeType == 1)
 	local insideAnyZone = HasGroundAoeDebuff()
-		and (J.GetHP(bot) < 0.88 or bot:WasRecentlyDamagedByAnyHero(1.5))
+		and (botHp < 0.88 or bot:WasRecentlyDamagedByAnyHero(1.5))
 	if insideAnyZone then
-		local zDesire = 0.87
+		local zDesire = bInTeamFight and ((botHp < 0.45) and 0.55 or 0.72) or 0.87
 		if zDesire > bestDesire then
 			bestDesire = zDesire
 			evadeType = 1
@@ -233,11 +239,11 @@ function GetDesire()
 				dodgeTargetLoc = FindSafeExitFromZone(botLoc, hazardCenter, 280)
 				zoneHoldLoc = dodgeTargetLoc
 			end
-			zoneHoldUntil = now + 0.85
+			zoneHoldUntil = now + 0.45
 		end
-	elseif wasEvadingZone and zoneHoldLoc ~= nil and now < zoneHoldUntil and J.GetDistance(botLoc, zoneHoldLoc) > 100 then
-		if 0.85 > bestDesire then
-			bestDesire = 0.85
+	elseif wasEvadingZone and not bInTeamFight and zoneHoldLoc ~= nil and now < zoneHoldUntil and J.GetDistance(botLoc, zoneHoldLoc) > 100 then
+		if 0.82 > bestDesire then
+			bestDesire = 0.82
 			evadeType = 1
 			dodgeTargetLoc = zoneHoldLoc
 		end
@@ -248,6 +254,9 @@ function GetDesire()
 
 	-- 3. evadeType = 2: Incoming enemy linear skillshot projectiles (Hook, Arrow, Powershot, Wave, etc.)
 	local pDesire, pLoc = EvaluateLinearProjectileDodge(botLoc)
+	if pDesire > 0 and bInTeamFight then
+		pDesire = math.min(pDesire, (botHp < 0.45) and 0.55 or 0.72)
+	end
 	if pDesire > bestDesire and pLoc ~= nil then
 		bestDesire = pDesire
 		evadeType = 2

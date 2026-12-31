@@ -18,16 +18,51 @@ local ObserverWard = nil
 local SentryWard = nil
 
 local hTargetSpot = nil
+local hDewardTarget = nil
 local fLastWardPlantTime = -math.huge
 
+local function FindSafeRevealedEnemyWard()
+	if not bot:IsAlive() or bot:IsDisarmed() or J.GetHP(bot) < 0.35 then return nil end
+	if Strategy.GetTormentorLockLevel() == "hard" or Strategy.IsRoshanCommitted() then return nil end
+	local myPos = J.GetPosition(bot)
+	local scanDist = (myPos >= 4) and 1150 or 820
+	local nearEnemies = bot:GetNearbyHeroes(1050, true, BOT_MODE_NONE) or {}
+	local nearAllies = bot:GetNearbyHeroes(1250, false, BOT_MODE_NONE) or {}
+	if #nearEnemies > #nearAllies and J.GetHP(bot) < 0.70 then return nil end
+	local nearTowers = bot:GetNearbyTowers(1050, true) or {}
+	local bestWard, bestScore = nil, -99999
+	for _, w in pairs(GetUnitList(UNIT_LIST_ENEMY_WARDS) or {}) do
+		if w ~= nil and not w:IsNull() and w:IsAlive() and w:CanBeSeen() and J.CanBeAttacked(w) and not w:IsInvulnerable() then
+			local d = GetUnitToUnitDistance(bot, w)
+			if d <= scanDist then
+				local underTower = false
+				for _, tw in ipairs(nearTowers) do
+					if J.IsValidBuilding(tw) and GetUnitToUnitDistance(w, tw) <= 820
+					and not Strategy.HasSafeTowerCreepCushion(bot, tw) and not Strategy.CanTankTowerDamage(bot, tw) then
+						underTower = true; break
+					end
+				end
+				if not underTower and not Strategy.IsPastEnemyBarracksLine(w:GetLocation()) then
+					local isObs = (w:GetUnitName() == 'npc_dota_observer_wards')
+					local sc = (isObs and 2000 or 1000) - d
+					if sc > bestScore then bestScore, bestWard = sc, w end
+				end
+			end
+		end
+	end
+	return bestWard
+end
+
 function GetDesire()
+	hDewardTarget = FindSafeRevealedEnemyWard()
+	if hDewardTarget ~= nil then
+		-- Any role (Pos 1-5) immediately destroys a safe revealed enemy ward (especially right after planting Sentry!)
+		return (hDewardTarget:GetUnitName() == 'npc_dota_observer_wards') and 0.94 or 0.88
+	end
 	if J.GetPosition(bot) <= 3 then return BOT_MODE_DESIRE_NONE end
-	-- local cacheKey = 'GetWardDesire'..tostring(bot:GetPlayerID())
-	-- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.6 * (1 + Customize.ThinkLess))
-	-- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
 	local res = GetDesireHelper()
-	-- J.Utils.SetCachedVars(cacheKey, res)
-	return RemapValClamped(J.GetHP(bot) * res, 0, 1, BOT_MODE_DESIRE_NONE, res)
+	if res <= 0 then return BOT_MODE_DESIRE_NONE end
+	return RemapValClamped(J.GetHP(bot), 0.22, 0.72, BOT_MODE_DESIRE_NONE, res)
 end
 local function IsItemInMainSlots(hItem)
 	if hItem == nil or hItem:IsNull() then return false end
@@ -53,8 +88,27 @@ local function FindWardInSlots(names)
 	return nil, -1
 end
 
-local function IsWardPlanable(hItem)
-	return hItem ~= nil and not hItem:IsNull() and not hItem:IsHidden() and hItem:IsFullyCastable()
+local function IsObsWardPlanable(hItem, slot)
+	if hItem == nil or hItem:IsNull() then return false end
+	local ch = (hItem.GetCurrentCharges and hItem:GetCurrentCharges()) or 0
+	if ch <= 0 then return false end
+	if slot ~= nil and slot >= 6 and slot <= 8 then
+		return (hItem:GetCooldownTimeRemaining() or 0) <= 0.1
+	end
+	return not hItem:IsHidden() and hItem:IsFullyCastable()
+end
+
+local function IsSentryWardPlanable(hItem, slot)
+	if hItem == nil or hItem:IsNull() then return false end
+	local nm = hItem:GetName()
+	local ch = (nm == 'item_ward_dispenser')
+		and ((hItem.GetSecondaryCharges and hItem:GetSecondaryCharges()) or 0)
+		or ((hItem.GetCurrentCharges and hItem:GetCurrentCharges()) or 0)
+	if ch <= 0 then return false end
+	if slot ~= nil and slot >= 6 and slot <= 8 then
+		return (hItem:GetCooldownTimeRemaining() or 0) <= 0.1
+	end
+	return not hItem:IsHidden() and hItem:IsFullyCastable()
 end
 
 local function TryMoveWardToMain(hItem)
@@ -126,28 +180,38 @@ function GetDesireHelper()
     end
 
 	local inTeamPush = Strategy.ShouldJoinPushCampaign(bot) or J.Utils.IsTeamPushingSecondTierOrHighGround(bot)
+	local inGankSquad = Strategy.IsInGankSquad(bot)
 	local isBehind = Strategy.IsTeamBehind()
+	local isDownHeroes = Strategy.IsTeamDownHeroes and Strategy.IsTeamDownHeroes() or false
+	local useDefensiveWards = isBehind or isDownHeroes
 	local isLaning = DotaTime() >= 0 and J.IsInLaningPhase()
-	local nMaxWardDist = inTeamPush and 1400 or (isBehind and 5200 or ((DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)) and 4800 or 3200))
+	local alliedObsCount = 0
+	for _, w in pairs(GetUnitList(UNIT_LIST_ALLIED_WARDS) or {}) do
+		if J.IsValid(w) and w:GetUnitName() == 'npc_dota_observer_wards' then alliedObsCount = alliedObsCount + 1 end
+	end
+	local nMaxWardDist = inTeamPush and 1400 or (inGankSquad and 1450 or (isDownHeroes and 3400 or (isBehind and 5200 or ((DotaTime() >= (J.IsModeTurbo() and 6 * 60 or 10 * 60)) and 4800 or 3200))))
 	if isLaning then
-		-- Keep Pos 4/5 present in lane during laning phase (stop 3200-5200u cross-map ward trips!)
+		-- Keep Pos 4/5 present in lane during laning phase, while allowing dark-map ward refresh (<=2450u) when core holds lane!
 		local assignedLane = bot:GetAssignedLane()
 		if Strategy.IsOnlyAllyHoldingLane(bot, assignedLane) then
 			nMaxWardDist = math.min(nMaxWardDist, 1250)
+		elseif alliedObsCount == 0 then
+			nMaxWardDist = math.min(nMaxWardDist, 2450)
 		elseif Strategy.IsLanePushedToEnemyTower(assignedLane, 2200) then
 			nMaxWardDist = math.min(nMaxWardDist, 2050)
 		else
 			nMaxWardDist = math.min(nMaxWardDist, 1650)
 		end
 	end
-	if inTeamPush and #bot:GetNearbyHeroes(1000, true, BOT_MODE_NONE) > 0 then
+	if (inTeamPush or inGankSquad) and #bot:GetNearbyHeroes(1000, true, BOT_MODE_NONE) > 0 then
 		return BOT_MODE_DESIRE_NONE
 	end
 
-    ObserverWard = FindWardInSlots({ 'item_ward_observer', 'item_ward_dispenser' })
+    local obsSlot = -1
+    ObserverWard, obsSlot = FindWardInSlots({ 'item_ward_observer', 'item_ward_dispenser' })
 
     -- Observer: posture-aware scoring (offensive -> enemy jungle/push vision; behind -> defensive jungle/choke vision guarding carries)
-    if IsWardPlanable(ObserverWard) then
+    if IsObsWardPlanable(ObserverWard, obsSlot) then
         local hAvailabeObserverWardSpots = W.GetAvailabeObserverWardSpots(bot)
         local teamObj = Strategy.GetTeamObjective()
         local myAnc = GetAncient(GetTeam())
@@ -157,10 +221,34 @@ function GetDesireHelper()
         for _, spot in pairs(hAvailabeObserverWardSpots or {}) do
             if spot ~= nil and spot.location ~= nil then
                 local dBot = GetUnitToLocationDistance(bot, spot.location)
-                if dBot <= nMaxWardDist then
+                if dBot <= nMaxWardDist and (not X.IsEnemyCloserToWardLocation(spot.location) or J.IsRealInvisible(bot)) then
+                    local skipSpot = false
+                    if useDefensiveWards and not inTeamPush and not inGankSquad and myAnc ~= nil and enAnc ~= nil and not J.IsRealInvisible(bot) then
+                        local dOurSpot = J.GetDistance(spot.location, myAnc:GetLocation())
+                        local dEnSpot = J.GetDistance(spot.location, enAnc:GetLocation())
+                        local alliesAtSpot = #J.GetAlliesNearLoc(spot.location, 2400)
+                        if isDownHeroes and dEnSpot < dOurSpot and dEnSpot < 4600 then
+                            skipSpot = true
+                        elseif J.GetNumOfAliveHeroes(true) >= 3 and alliesAtSpot == 0 and (dEnSpot < dOurSpot or dOurSpot > 6800) then
+                            skipSpot = true
+                        end
+                    end
+                    if not skipSpot then
                     local score = dBot
-                    if isBehind then
-                        -- Behind-game defensive vision: prioritize own jungle entries, river chokes, & paths between enemy cores and our farming carries!
+                    -- Purposeful Warding Doctrine: every Observer Ward must either (1) guard our farming cores
+                    -- or (2) expose enemy jungle/river entries so our squad converts vision into guaranteed kills!
+                    if spot.isGoldenCliff then
+                        local isEnemyCliff = (spot.side ~= nil and spot.side ~= GetTeam())
+                        if (not useDefensiveWards and isEnemyCliff) or (useDefensiveWards and not isEnemyCliff) then
+                            score = score - 1850
+                        else
+                            score = score - 750
+                        end
+                    elseif spot.isRiverEntry then
+                        score = score - 1150
+                    end
+                    if useDefensiveWards then
+                        -- Behind / down-hero defensive vision: prioritize own jungle entries, river chokes, & paths guarding farming carries!
                         score = score - Strategy.GetDefensiveWardBonus(bot, spot.location)
                     else
                         -- Control-Zone vision: aggressively advance Observer Wards into enemy quadrants whose outer towers fell!
@@ -187,20 +275,27 @@ function GetDesireHelper()
                         bestScore = score
                         bestSpot = spot
                     end
+                    end
                 end
             end
         end
-        hTargetSpot = bestSpot or W.GetClosestObserverWardSpot(bot, hAvailabeObserverWardSpots)
+        hTargetSpot = bestSpot or ((not useDefensiveWards or inTeamPush or inGankSquad) and W.GetClosestObserverWardSpot(bot, hAvailabeObserverWardSpots) or nil)
 		if hTargetSpot and (not X.IsEnemyCloserToWardLocation(hTargetSpot.location) or J.IsRealInvisible(bot)) then
 			if DotaTime() < 0 and DotaTime() > (J.IsModeTurbo() and -45 or -60) then
 				return BOT_MODE_DESIRE_ABSOLUTE
 			end
 
-			if DotaTime() > fLastWardPlantTime + 1.0 then
+			if DotaTime() > fLastWardPlantTime + 3.5 then
 				local dSpot = GetUnitToLocationDistance(bot, hTargetSpot.location)
 				if dSpot <= nMaxWardDist then
-					if inTeamPush then return 0.90 end
-					return (isLaning and dSpot > 1050) and 0.72 or BOT_MODE_DESIRE_VERYHIGH
+					if inTeamPush or inGankSquad then return 0.93 end
+					if isDownHeroes then
+						return (dSpot <= 2200) and 0.85 or 0.66
+					end
+					if isLaning then
+						return (alliedObsCount == 0) and 0.86 or ((dSpot > 1050) and 0.72 or BOT_MODE_DESIRE_VERYHIGH)
+					end
+					return BOT_MODE_DESIRE_VERYHIGH
 				end
 			end
 		end
@@ -210,16 +305,30 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_NONE
 	end
 
-	SentryWard = FindWardInSlots({ 'item_ward_sentry', 'item_ward_dispenser' })
+	local senSlot = -1
+	SentryWard, senSlot = FindWardInSlots({ 'item_ward_sentry', 'item_ward_dispenser' })
 
-    -- Sentry
-    if IsWardPlanable(SentryWard) then
+    -- Sentry (proactively deward Golden Cliffs & River-Jungle entries during invasions or defense!)
+    if IsSentryWardPlanable(SentryWard, senSlot) then
         local hPossibleSentryWardSpots = W.GetPossibleSentryWardSpots(bot)
-        hTargetSpot = W.GetClosestSentryWardSpot(bot, hPossibleSentryWardSpots)
+        local bestSentry, bestSScore = nil, 999999
+        for _, spot in pairs(hPossibleSentryWardSpots or {}) do
+            if spot ~= nil and spot.location ~= nil then
+                local dSpot = GetUnitToLocationDistance(bot, spot.location)
+                if dSpot <= nMaxWardDist and (not X.IsEnemyCloserToWardLocation(spot.location) or J.IsRealInvisible(bot)) then
+                    local sc = dSpot
+                    if spot.isGoldenCliff then sc = sc - (inGankSquad and 1600 or 900)
+                    elseif spot.isRiverEntry then sc = sc - (inGankSquad and 1000 or 500) end
+                    if sc < bestSScore then bestSScore, bestSentry = sc, spot end
+                end
+            end
+        end
+        hTargetSpot = bestSentry or W.GetClosestSentryWardSpot(bot, hPossibleSentryWardSpots)
 		if hTargetSpot and (not X.IsEnemyCloserToWardLocation(hTargetSpot.location) or J.IsRealInvisible(bot)) then
-			if DotaTime() > fLastWardPlantTime + 1.0 then
+			if DotaTime() > fLastWardPlantTime + 3.5 then
 				local dSpot = GetUnitToLocationDistance(bot, hTargetSpot.location)
 				if dSpot <= nMaxWardDist then
+					if inGankSquad then return 0.92 end
 					return (isLaning and dSpot > 1050) and 0.72 or BOT_MODE_DESIRE_VERYHIGH
 				end
 			end
@@ -231,13 +340,24 @@ end
 
 function Think()
 	if J.CanNotUseActionExceptQueue(bot) then return end
+	if hDewardTarget ~= nil and not hDewardTarget:IsNull() and hDewardTarget:IsAlive() and hDewardTarget:CanBeSeen() then
+		bot:Action_AttackUnit(hDewardTarget, true)
+		return
+	end
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "ward") then return end
 	if hTargetSpot then
 		local wardSwapReady = DotaTime() >= (bot._wardSwapReadyAt or 0)
-		if ObserverWard and IsWardPlanable(ObserverWard) then
+		local obsItem, obsSl = FindWardInSlots({ 'item_ward_observer', 'item_ward_dispenser' })
+		if obsItem and IsObsWardPlanable(obsItem, obsSl) then
+			ObserverWard = obsItem
 			local inMain = TryMoveWardToMain(ObserverWard)
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nObserverWardCastRange then
 				if not inMain or not wardSwapReady or not J.CanCastAbility(ObserverWard) then return end
+				if W.IsOtherWardClose(hTargetSpot.location, 'npc_dota_observer_wards', 1200, true, false)
+				or W.IsSpotRecentlyPlanted(hTargetSpot.location, true, 1200, 12.0) then
+					hTargetSpot = nil
+					return
+				end
 				if ObserverWard:GetName() == 'item_ward_observer' then
 					bot:Action_UseAbilityOnLocation(ObserverWard, hTargetSpot.location)
 				else
@@ -250,6 +370,7 @@ function Think()
 				end
 
 				hTargetSpot.plant_time_obs = DotaTime()
+				W.MarkSpotRecentlyPlanted(hTargetSpot.location, true, DotaTime())
 				fLastWardPlantTime = DotaTime()
 				return
 			else
@@ -258,10 +379,17 @@ function Think()
 			end
 		end
 
-		if SentryWard and IsWardPlanable(SentryWard) then
+		local senItem, senSl = FindWardInSlots({ 'item_ward_sentry', 'item_ward_dispenser' })
+		if senItem and IsSentryWardPlanable(senItem, senSl) then
+			SentryWard = senItem
 			local inMain = TryMoveWardToMain(SentryWard)
 			if GetUnitToLocationDistance(bot, hTargetSpot.location) <= nSentryWardCastRange then
 				if not inMain or not wardSwapReady or not J.CanCastAbility(SentryWard) then return end
+				if W.IsOtherWardClose(hTargetSpot.location, 'npc_dota_sentry_wards', 900, true, false)
+				or W.IsSpotRecentlyPlanted(hTargetSpot.location, false, 900, 12.0) then
+					hTargetSpot = nil
+					return
+				end
 				local fLength = 0
 				if W.IsOtherWardClose(hTargetSpot.location, 'npc_dota_observer_wards', 300, true, false) then
 					fLength = 30
@@ -279,6 +407,7 @@ function Think()
 				end
 
 				hTargetSpot.plant_time_sentry = DotaTime()
+				W.MarkSpotRecentlyPlanted(hTargetSpot.location, false, DotaTime())
 				fLastWardPlantTime = DotaTime()
 				return
 			else
@@ -295,12 +424,13 @@ function X.IsSuitableToWard()
 	local botActiveMode = bot:GetActiveMode()
     local botActiveModeDesire = bot:GetActiveModeDesire()
 
+	local inGankSquadSafe = Strategy.IsInGankSquad(bot) and (nEnemyHeroes == nil or #nEnemyHeroes == 0)
 	if (J.IsRetreating(bot) and botActiveModeDesire > 0.75)
 	or (botActiveMode == BOT_MODE_RUNE and DotaTime() > 0)
 	or (botActiveMode == BOT_MODE_DEFEND_ALLY)
 	or (nEnemyHeroes ~= nil and #nEnemyHeroes >= 1 and X.IsIBecameTheTarget(nEnemyHeroes))
-    or J.IsDefending(bot)
-	or J.IsGoingOnSomeone(bot)
+    or (J.IsDefending(bot) and botActiveModeDesire >= 0.72)
+	or (J.IsGoingOnSomeone(bot) and not inGankSquadSafe)
 	or bot:WasRecentlyDamagedByAnyHero(5.0)
 	then
 		return false

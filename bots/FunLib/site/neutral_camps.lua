@@ -130,7 +130,6 @@ ____exports.IsCampDangerous = function(bot, camp)
     if not loc then
         return false
     end
-    local myTeam = GetTeam()
     local enemyTeam = GetOpposingTeam()
     local towerIds = {
         Tower.Top1,
@@ -150,10 +149,14 @@ ____exports.IsCampDangerous = function(bot, camp)
         end
     end
     local allyCount = 0
-    for ____, pid in ipairs(GetTeamPlayers(myTeam)) do
-        local ally = GetTeamMember(pid)
-        if ally and not ally:IsNull() and ally:IsAlive() and GetUnitToLocationDistance(ally, loc) <= 1300 then
-            allyCount = allyCount + 1
+    do
+        local i = 1
+        while i <= 5 do
+            local ally = GetTeamMember(i)
+            if ally and not ally:IsNull() and ally:IsAlive() and GetUnitToLocationDistance(ally, loc) <= 1300 then
+                allyCount = allyCount + 1
+            end
+            i = i + 1
         end
     end
     local enemyCount = 0
@@ -170,7 +173,7 @@ ____exports.IsCampDangerous = function(bot, camp)
     if enemyCount > 0 and enemyCount >= allyCount then
         return true
     end
-    if ____exports.IsEnemyCamp(camp) and DotaTime() < (IsModeTurbo() and 7 * 60 or 14 * 60) and allyCount <= 1 then
+    if ____exports.IsEnemyCamp(camp) and DotaTime() < (IsModeTurbo() and 6 * 60 or 10 * 60) and allyCount <= 1 then
         return true
     end
     return false
@@ -264,57 +267,81 @@ end
 ____exports.GetClosestNeutralSpwan = function(bot, availableCampList)
     local minDist = 15000
     local closestCamp = nil
+    local fallbackDist = 15000
+    local fallbackCamp = nil
     local botLevel = bot:GetLevel()
     local botDmg = bot:GetAttackDamage()
     for ____, camp in ipairs(availableCampList) do
         do
-            local __continue43
+            local __continue42
             repeat
                 if not camp or not camp.cattr or not camp.cattr.location then
-                    __continue43 = true
+                    __continue42 = true
                     break
                 end
                 if botLevel < 10 and ____exports.IsAncientCamp(camp) then
-                    __continue43 = true
+                    __continue42 = true
                     break
                 end
                 if (botLevel <= 6 or botDmg <= 70) and (____exports.IsLargeCamp(camp) or ____exports.IsAncientCamp(camp)) then
-                    __continue43 = true
+                    __continue42 = true
                     break
                 end
                 local isEnemy = ____exports.IsEnemyCamp(camp)
                 if isEnemy and (botLevel < 8 or ____exports.IsCampDangerous(bot, camp)) then
-                    __continue43 = true
+                    __continue42 = true
                     break
                 end
                 local dist = GetUnitToLocationDistance(bot, camp.cattr.location)
                 if isEnemy then
                     dist = dist * 1.5
                 end
+                if dist < fallbackDist then
+                    fallbackDist = dist
+                    fallbackCamp = camp
+                end
                 if ____exports.IsTheClosestOne(bot, camp.cattr.location) and dist < minDist then
                     minDist = dist
                     closestCamp = camp
                 end
-                __continue43 = true
+                __continue42 = true
             until true
-            if not __continue43 then
+            if not __continue42 then
                 break
             end
         end
     end
-    return closestCamp
+    return closestCamp or fallbackCamp
 end
 ____exports.IsTheClosestOne = function(bot, loc)
     local minDist = GetUnitToLocationDistance(bot, loc)
     local closestMember = bot
-    for ____, id in ipairs(GetTeamPlayers(GetTeam())) do
-        local member = GetTeamMember(id)
-        if member and member:IsAlive() and member:GetActiveMode() == BotMode.Farm then
-            local memberDist = GetUnitToLocationDistance(member, loc)
-            if memberDist < minDist then
-                minDist = memberDist
-                closestMember = member
+    local myPos = ____exports.GetPosition(bot)
+    do
+        local i = 1
+        while i <= 5 do
+            do
+                local __continue52
+                repeat
+                    local member = GetTeamMember(i)
+                    if member and member:IsAlive() and member:GetActiveMode() == BotMode.Farm then
+                        if myPos <= 2 and member:IsBot() and ____exports.GetPosition(member) > 2 then
+                            __continue52 = true
+                            break
+                        end
+                        local memberDist = GetUnitToLocationDistance(member, loc)
+                        if memberDist < minDist then
+                            minDist = memberDist
+                            closestMember = member
+                        end
+                    end
+                    __continue52 = true
+                until true
+                if not __continue52 then
+                    break
+                end
             end
+            i = i + 1
         end
     end
     return closestMember == bot
@@ -366,6 +393,6 @@ ____exports.GetAroundAllyCount = function(bot, nRadius)
     return nCount
 end
 ____exports.IsInLaningPhase = function()
-    return DotaTime() < (IsModeTurbo() and 6 * 60 or 12 * 60)
+    return DotaTime() < (IsModeTurbo() and 6 * 60 or 10 * 60)
 end
 return ____exports

@@ -59,6 +59,8 @@ declare function GetAlliesNearLoc(location: Vector, radius: number): Unit[];
 declare function GetEnemiesAroundAncient(bot: Unit, radius: number | null): number;
 
 declare function GetProperTarget(bot: Unit): Unit;
+declare function SetCombatTarget(bot: Unit, target: Unit | null, ttl?: number): void;
+declare function ClearCombatTarget(bot: Unit): void;
 
 declare function IsPingCloseToValidTower(team: Team, ping: Ping, radius: number, duration: number): LuaMultiReturn<[false, null] | [true, Lane]>;
 

@@ -4,6 +4,7 @@
 -- ============================================================================
 
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+local CounterItems = require(GetScriptDirectory() .. '/FunLib/aba_counter_items')
 
 local M = {}
 
@@ -13,6 +14,7 @@ function M.Init(S, State, common)
 	-- ============================================================================
 	function S.UpdateTracker()
 		local now = DotaTime()
+		if S.UpdateHazards ~= nil then S.UpdateHazards() end
 		if now - State.lastTrackerUpdate < 0.5 then
 			return State
 		end
@@ -54,6 +56,7 @@ function M.Init(S, State, common)
 					State.hpSamples[pid] = nil
 				end
 
+				local hasAegis = (member:FindItemSlot('item_aegis') >= 0)
 				State.allies[pid] = {
 					pid = pid,
 					unit = member,
@@ -61,6 +64,7 @@ function M.Init(S, State, common)
 					level = level,
 					alive = alive,
 					reviveTime = reviveTime,
+					hasAegis = hasAegis,
 					hasBoT = common.UnitHasBootsOfTravel(member),
 					canTP = common.UnitCanTeleportSoon(member),
 					isHuman = not member:IsBot(),
@@ -81,6 +85,7 @@ function M.Init(S, State, common)
 					level = level,
 					alive = alive,
 					reviveTime = reviveTime,
+					hasAegis = alive and (prev and prev.hasAegis or false) or false,
 					hasBoT = prev and prev.hasBoT or false,
 					canTP = false,
 					isHuman = not IsPlayerBot(pid),
@@ -138,8 +143,8 @@ function M.Init(S, State, common)
 				local dtFog = math.max(0, now - lastNWTime)
 				local fogBonus = 0
 				if alive and dtFog > 5 then
-					local gps = turbo and 8 or 4
-					fogBonus = math.min(dtFog, 60) * gps
+					local gps = turbo and 11 or ((level >= 8) and 6.5 or 4.0)
+					fogBonus = math.min(dtFog, 85) * gps
 				end
 				nw = lastSeenNW + fogBonus
 				if alive and dtFog > 8 then
@@ -163,6 +168,25 @@ function M.Init(S, State, common)
 				end
 			end
 
+			local hasAegis = false
+			local hasBKB = (prev and prev.hasBKB) or false
+			local aegisUntil = (prev and prev.aegisUntil) or -100
+			if not alive then
+				aegisUntil = -100
+			elseif vis ~= nil then
+				if vis:FindItemSlot('item_aegis') >= 0 then
+					hasAegis = true
+					if aegisUntil < now then aegisUntil = now + 295.0 end
+				else
+					aegisUntil = -100
+				end
+				if vis:FindItemSlot('item_black_king_bar') >= 0 then
+					hasBKB = true
+				end
+			elseif now < aegisUntil then
+				hasAegis = true
+			end
+
 			State.enemies[pid] = {
 				pid = pid,
 				unit = vis,
@@ -170,6 +194,9 @@ function M.Init(S, State, common)
 				lastSeenNW = lastSeenNW,
 				alive = alive,
 				reviveTime = reviveTime,
+				hasAegis = hasAegis,
+				hasBKB = hasBKB,
+				aegisUntil = aegisUntil,
 				lastNWTime = lastNWTime,
 				lastLoc = lastLoc,
 				lastSeenAgo = lastSeenAgo,
@@ -204,7 +231,7 @@ function M.Init(S, State, common)
 		local torFirstSpawn = turbo and (7.5 * 60) or (15 * 60)
 		local torInterval = turbo and (5 * 60) or (10 * 60)
 		local torNextSpawn = (State.tormentorKilledCount == 0) and torFirstSpawn or (State.tormentorLastKillTime + torInterval)
-		local torWindowOpen = (now >= torNextSpawn - 60.0) and (State.tormentorKilledCount == 0 or (sumAlly - sumEnemy) < 4000)
+		local torWindowOpen = (now >= torNextSpawn - 60.0) and (State.tormentorKilledCount == 0 or (sumAlly - sumEnemy) < 14000)
 		if torWindowOpen then
 			local fountain = J.GetTeamFountain()
 			for pid, ally in pairs(State.allies) do
@@ -227,6 +254,20 @@ function M.Init(S, State, common)
 			S.MonitorTormentorLifecycle(now, false)
 		end
 
+		-- Detect enemy Roshan kill EVEN IN FOG: if Roshan transitions alive -> dead while no ally owns Aegis,
+		-- assume enemy team holds Aegis for up to 5 minutes so we don't blindly invade into an enemy Aegis!
+		local roshAliveNow = J.IsRoshanAlive()
+		local allyHasAegisNow = false
+		for _, ally in pairs(State.allies) do
+			if ally.alive and ally.hasAegis then allyHasAegisNow = true; break end
+		end
+		if State.prevRoshAlive == true and not roshAliveNow and not allyHasAegisNow and not S.IsRoshanCommitted() then
+			State.enemyTeamAegisUntil = now + 295.0
+		elseif roshAliveNow or allyHasAegisNow then
+			State.enemyTeamAegisUntil = -100
+		end
+		State.prevRoshAlive = roshAliveNow
+
 		-- Periodically check whether a collapsed bot Mid laner has fallen behind sidelanes and should swap lanes
 		if S.EvaluateMidLaneSwap ~= nil and (now - (State.midSwapLastEval or -100)) >= 3.0 then
 			State.midSwapLastEval = now
@@ -234,6 +275,15 @@ function M.Init(S, State, common)
 		end
 
 		return State
+	end
+
+	function S.DoesEnemyTeamHaveAegis()
+		S.UpdateTracker()
+		local now = DotaTime()
+		for _, enemy in pairs(State.enemies) do
+			if enemy.alive and enemy.hasAegis then return true end
+		end
+		return now < (State.enemyTeamAegisUntil or -100)
 	end
 
 	function S.GetTeamEconomySummary()
@@ -245,6 +295,379 @@ function M.Init(S, State, common)
 			totalLead = math.floor(State.totalAllyNW - State.totalEnemyNW),
 			stalemateDuration = State.stalemateSince and math.max(0, now - State.stalemateSince) or 0,
 		}
+	end
+
+	local function IsCasterOrSpellReliant(ally)
+		if ally == nil then return false end
+		local u = ally.unit
+		local uName = (u ~= nil and not u:IsNull()) and u:GetUnitName() or ""
+		if uName == "npc_dota_hero_huskar" then return false end
+		if (ally.pos or 5) >= 4 or uName == "npc_dota_hero_nevermore" then return true end
+		if u ~= nil and not u:IsNull() and u.GetPrimaryAttribute and u:GetPrimaryAttribute() == ATTRIBUTE_INTELLECT then
+			return true
+		end
+		return false
+	end
+
+	-- Unified Live Effective NW (counts ONLY alive or soon-reviving heroes; Aegis carrier = 2.0x NW!):
+	-- Critically battered (<35% HP) or OOM caster allies are sharply discounted so post-fight/post-Roshan
+	-- half-dead heroes are not counted as full combat strength; dead enemies ramp over 12s (long march
+	-- revivals are explicitly added by BuildPushSquad's travel+wave+siege budget!).
+	function S.GetEffectiveTeamNW()
+		S.UpdateTracker()
+		local allyLiveNW, enemyLiveNW = 0, 0
+		local aliveAllies, aliveEnemies = 0, 0
+		local aegisAllyPid, aegisAllyNW = nil, 0
+		for pid, ally in pairs(State.allies) do
+			local mult = ally.hasAegis and 2.0 or 1.0
+			if ally.alive then
+				local hp = ally.hp or 1.0
+				local mp = ally.mp or 1.0
+				local hpWeight = 1.0
+				if hp < 0.35 then
+					hpWeight = math.max(0.10, hp * 0.60)
+				elseif hp < 0.55 then
+					hpWeight = 0.35 + (hp - 0.35) * 2.5
+				elseif hp < 0.70 then
+					hpWeight = 0.85 + (hp - 0.55)
+				end
+				if ally.hasAegis then hpWeight = math.max(0.75, hpWeight) end
+				local mpWeight = 1.0
+				if mp < 0.18 then
+					mpWeight = IsCasterOrSpellReliant(ally) and (0.40 + mp * 2.0) or (0.75 + mp)
+				end
+				allyLiveNW = allyLiveNW + (ally.nw or 0) * mult * hpWeight * mpWeight
+				aliveAllies = aliveAllies + 1
+				if ally.hasAegis then
+					aegisAllyPid = pid
+					aegisAllyNW = ally.nw or 0
+				end
+			elseif ally.hasBoT and (ally.reviveTime or 999) < 10.0 then
+				allyLiveNW = allyLiveNW + (ally.nw or 0) * ((10.0 - ally.reviveTime) / 10.0)
+			elseif (ally.reviveTime or 999) < 8.0 then
+				allyLiveNW = allyLiveNW + (ally.nw or 0) * ((8.0 - ally.reviveTime) / 8.0) * 0.65
+			end
+		end
+		for _, enemy in pairs(State.enemies) do
+			local mult = enemy.hasAegis and 2.0 or 1.0
+			if enemy.alive then
+				enemyLiveNW = enemyLiveNW + (enemy.nw or 0) * mult
+				aliveEnemies = aliveEnemies + 1
+			elseif (enemy.reviveTime or 999) < 12.0 then
+				enemyLiveNW = enemyLiveNW + (enemy.nw or 0) * ((12.0 - enemy.reviveTime) / 12.0)
+			end
+		end
+		return {
+			allyLiveNW = math.floor(allyLiveNW),
+			enemyLiveNW = math.floor(enemyLiveNW),
+			liveLead = math.floor(allyLiveNW - enemyLiveNW),
+			aliveAllies = aliveAllies,
+			aliveEnemies = aliveEnemies,
+			deadEnemies = 5 - aliveEnemies,
+			aegisAllyPid = aegisAllyPid,
+			aegisAllyNW = aegisAllyNW,
+			teamHasAegis = (aegisAllyPid ~= nil),
+		}
+	end
+
+	local HEAVY_PIT_AOE_HEROES = {
+		npc_dota_hero_enigma = true, npc_dota_hero_magnataur = true, npc_dota_hero_tidehunter = true,
+		npc_dota_hero_earthshaker = true, npc_dota_hero_lich = true, npc_dota_hero_witch_doctor = true,
+		npc_dota_hero_jakiro = true, npc_dota_hero_sand_king = true, npc_dota_hero_warlock = true,
+		npc_dota_hero_dark_seer = true, npc_dota_hero_phoenix = true, npc_dota_hero_disruptor = true,
+		npc_dota_hero_crystal_maiden = true, npc_dota_hero_lina = true, npc_dota_hero_invoker = true,
+		npc_dota_hero_winter_wyvern = true, npc_dota_hero_faceless_void = true, npc_dota_hero_ancient_apparition = true,
+	}
+
+	-- Compute fastest travel time (sec) for a respawning enemy from enemy fountain to `loc`
+	-- based strictly on surviving enemy towers (TP 3s to nearest alive tower + walk vs fountain walk).
+	function S.GetEnemyRespawnTravelToLoc(loc)
+		if loc == nil then return 15.0 end
+		local enemyTeam = GetOpposingTeam()
+		local enFountain = J.GetEnemyFountain()
+		local walkSec = (enFountain ~= nil) and (J.GetDistance(enFountain, loc) / 370.0) or 26.0
+		local minTowerDist = 99999
+		for _, slot in ipairs({
+			TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3,
+			TOWER_MID_1, TOWER_MID_2, TOWER_MID_3,
+			TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3,
+			TOWER_BASE_1, TOWER_BASE_2,
+		}) do
+			local tw = GetTower(enemyTeam, slot)
+			if tw ~= nil and not tw:IsNull() and tw:IsAlive() then
+				local d = J.GetDistance(tw:GetLocation(), loc)
+				if d < minTowerDist then minTowerDist = d end
+			end
+		end
+		local tpSec = (minTowerDist < 90000) and (3.0 + minTowerDist / 370.0) or walkSec
+		return math.min(walkSec, tpSec)
+	end
+
+	-- Evaluate total enemy NW that can ACTUALLY contest Roshan within `finishSec`:
+	--   * Alive enemies always count (with Aegis 2x),
+	--   * Dead enemies count ONLY if `reviveTime + GetEnemyRespawnTravelToLoc(roshLoc) <= finishSec + 3.0`!
+	function S.EvaluateEnemyRoshanContest(roshLoc, finishSec)
+		S.UpdateTracker()
+		local respawnTravelSec = S.GetEnemyRespawnTravelToLoc(roshLoc)
+		local contestNW, contestCount, blockedDead = 0, 0, 0
+		local hasHeavyPitAoE = false
+		local deadline = (finishSec or 35.0) + 3.0
+		for pid, enemy in pairs(State.enemies) do
+			local canContest = false
+			local mult = enemy.hasAegis and 2.0 or 1.0
+			if enemy.alive then
+				canContest = true
+			else
+				local arrivalSec = (enemy.reviveTime or 999) + respawnTravelSec
+				if arrivalSec <= deadline then
+					canContest = true
+				else
+					blockedDead = blockedDead + 1
+				end
+			end
+			if canContest then
+				contestNW = contestNW + (enemy.nw or 0) * mult
+				contestCount = contestCount + 1
+				local hName = (GetSelectedHeroName and GetSelectedHeroName(pid)) or (enemy.unit and not enemy.unit:IsNull() and enemy.unit:GetUnitName()) or ""
+				if HEAVY_PIT_AOE_HEROES[hName] then hasHeavyPitAoE = true end
+			end
+		end
+		return {
+			enemyContestNW = math.floor(contestNW),
+			contestCount = contestCount,
+			blockedDead = blockedDead,
+			respawnTravelSec = respawnTravelSec,
+			hasHeavyPitAoE = hasHeavyPitAoE,
+		}
+	end
+
+	-- Next enemy target tower treated as a virtual defending hero ONLY during push evaluation.
+	function S.GetTargetTowerVirtualNW(lane, tier)
+		local enemyTeam = GetOpposingTeam()
+		if tier >= 4 then
+			local t4a = GetTower(enemyTeam, TOWER_BASE_1)
+			local t4b = GetTower(enemyTeam, TOWER_BASE_2)
+			local aliveT4 = ((t4a ~= nil and not t4a:IsNull() and t4a:IsAlive()) and 1 or 0)
+				+ ((t4b ~= nil and not t4b:IsNull() and t4b:IsAlive()) and 1 or 0)
+			if aliveT4 >= 2 then return 7500 end
+			if aliveT4 == 1 then return 4200 end
+			local anc = GetAncient(enemyTeam)
+			if anc ~= nil and not anc:IsNull() and anc:CanBeSeen() and J.GetHP(anc) < 0.30 then return 0 end
+			return 1500
+		end
+		local slots = common.LANE_TOWER_SLOTS[lane] or common.LANE_TOWER_SLOTS[LANE_MID]
+		local tw = GetTower(enemyTeam, slots[tier])
+		if tw == nil or tw:IsNull() or not tw:IsAlive() then
+			-- T3 already down -> exposed Barracks still have HG choke/fountain defender advantage
+			return (tier == 3) and 2500 or 0
+		end
+		local baseNW = (tier == 1 and 1400) or (tier == 2 and 2600) or 6000
+		if tw:CanBeSeen() then
+			local hp = J.GetHP(tw)
+			if hp < 0.35 then baseNW = math.floor(baseNW * 0.5) end
+		end
+		return baseNW
+	end
+
+	-- Dynamic Push Squad Allocation (mirrors BuildGankSquad's bottom-up role escalation!):
+	function S.BuildPushSquad(lane, tier, objLoc, isStayCheck)
+		local eff = S.GetEffectiveTeamNW()
+		-- Never launch a NEW push while down heroes or with battered cores vs live enemies!
+		if not isStayCheck and not eff.teamHasAegis and eff.aliveEnemies >= 1 then
+			if (tier >= 2 and eff.aliveEnemies >= 2 and eff.aliveAllies < eff.aliveEnemies)
+			or (tier == 1 and eff.aliveEnemies >= 3 and eff.aliveAllies < eff.aliveEnemies) then
+				return nil, nil, eff, 0
+			end
+			local cSum, cCnt = 0, 0
+			for _, ally in pairs(State.allies) do
+				if ally.alive and (ally.pos or 5) <= 3 then cSum = cSum + (ally.hp or 1.0); cCnt = cCnt + 1 end
+			end
+			local minCoreHpP = (tier >= 3) and 0.68 or ((tier == 2) and 0.62 or 0.56)
+			if cCnt > 0 and (tier >= 2 or eff.aliveEnemies >= 3) and (cSum / cCnt) < minCoreHpP then return nil, nil, eff, 0 end
+		end
+		local towerNW = S.GetTargetTowerVirtualNW(lane, tier)
+		-- Realistic arrival + siege budget: compute TRUE travel time (TP to nearest allied tower if available,
+		-- else honest walk time up to 42s — NEVER pretend a base-bound -16k team can teleport to Dire Mid T2!).
+		local extraReviveEnemyNW = 0
+		local avgWalkSec = 10.0
+		local totalTeamLeadP = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
+		if objLoc ~= nil then
+			local nearestTpLoc = J.GetNearbyLocationToTp and J.GetNearbyLocationToTp(objLoc) or nil
+			local tpToObjDist = (nearestTpLoc ~= nil) and J.GetDistance(nearestTpLoc, objLoc) or 99999
+			local sumSec, cntD = 0, 0
+			for _, ally in pairs(State.allies) do
+				if ally.alive and ally.loc ~= nil then
+					local dWalk = J.GetDistance(ally.loc, objLoc)
+					local tSec = dWalk / 275.0
+					if ally.canTP and nearestTpLoc ~= nil and (tpToObjDist + 1600 < dWalk) then
+						tSec = math.min(tSec, 3.5 + tpToObjDist / 275.0)
+					end
+					sumSec = sumSec + math.min(45.0, tSec)
+					cntD = cntD + 1
+				end
+			end
+			avgWalkSec = (cntD > 0) and (sumSec / cntD) or 10.0
+		end
+		-- Behind cross-map punish discipline (C-06 Resolution):
+		-- Never walk blindly into 5 alive enemies when behind; if >=2 enemies (e.g. both enemy cores!) are dead
+		-- and our live squad NW actually beats the remaining defenseNW, allow punishing the outer tower!
+		if not isStayCheck and not eff.teamHasAegis and totalTeamLeadP < -1500 then
+			local closeFreeSiege = (eff.deadEnemies >= 3 and avgWalkSec <= 11.0 and eff.aliveAllies >= 3)
+			local twoDeadAllowed = (eff.deadEnemies >= 2 and avgWalkSec <= 16.0 and (eff.allyLiveNW >= eff.enemyLiveNW + towerNW))
+			local groupedPunish = (eff.aliveAllies >= 4 and (eff.deadEnemies >= 3 or twoDeadAllowed))
+			if not closeFreeSiege and not groupedPunish then
+				return nil, nil, eff, towerNW
+			end
+		end
+		-- All-5-alive T2 discipline (Invariant I-1 / User Doctrine):
+		-- Never drag Pos 1/2 off farm into grinding 5v5 T2 sieges at +2k..+5k lead while all 5 enemies are alive
+		-- without Aegis! Farm + 3/4/5 gank first; launch T2 push on >=1-2 pickoffs, Aegis, or >=6.5k real lead!
+		if not isStayCheck and tier <= 2 and not eff.teamHasAegis then
+			if tier == 2 and eff.deadEnemies == 0 and totalTeamLeadP < 6500 then return nil, nil, eff, towerNW end
+			if tier == 1 and eff.deadEnemies == 0 and totalTeamLeadP < 4000 and avgWalkSec > 16.0 then return nil, nil, eff, towerNW end
+			if tier == 2 and eff.deadEnemies == 1 and totalTeamLeadP < 4500 and avgWalkSec > 16.0 then return nil, nil, eff, towerNW end
+			if tier == 2 and eff.deadEnemies == 1 and totalTeamLeadP < 0 and eff.allyLiveNW < (eff.enemyLiveNW + towerNW + 2500) then return nil, nil, eff, towerNW end
+		end
+		if objLoc ~= nil and eff.deadEnemies >= 1 then
+			local waveAmt = (lane ~= nil) and (GetLaneFrontAmount(GetTeam(), lane, false) or 0.5) or 0.5
+			local waveNeed = (tier >= 3 and 0.80) or ((tier == 2) and 0.65 or 0.52)
+			local waveDelay = math.max(0.0, waveNeed - waveAmt) * ((tier <= 2) and 24.0 or 40.0)
+			local siegeSec = (tier == 1 and 5.0) or (tier == 2 and 9.0 or 16.0)
+			if isStayCheck and totalTeamLeadP >= -2500 then siegeSec = siegeSec * 0.5; waveDelay = waveDelay * 0.5 end
+			local arrivalThresh = math.max(10.0, avgWalkSec + waveDelay + siegeSec)
+			if not isStayCheck and tier >= 3 and not eff.teamHasAegis and totalTeamLeadP < -2500
+			and (eff.aliveEnemies > 2 or (avgWalkSec + waveDelay) > 24.0) then
+				return nil, nil, eff, towerNW
+			end
+			for _, enemy in pairs(State.enemies) do
+				local rev = enemy.reviveTime or 999
+				if not enemy.alive and rev + 3.0 <= arrivalThresh then
+					local alreadyFrac = (rev < 12.0) and ((12.0 - rev) / 12.0) or 0.0
+					local lateWeight = (tier <= 2 and rev > 12.0 and totalTeamLeadP >= 0 and avgWalkSec <= 14.0) and 0.65 or 1.0
+					extraReviveEnemyNW = extraReviveEnemyNW + (enemy.nw or 0) * math.max(0.0, 1.0 - alreadyFrac) * lateWeight
+				end
+			end
+		end
+		local defenseNW = eff.enemyLiveNW + extraReviveEnemyNW + towerNW
+		local margin
+		if isStayCheck then
+			margin = (tier == 2 and eff.aliveEnemies >= 4 and not eff.teamHasAegis) and 0
+				or ((tier == 1 and eff.aliveEnemies >= 4 and not eff.teamHasAegis) and -300 or -1500)
+		else
+			margin = eff.teamHasAegis and 0 or (tier == 2 and (eff.deadEnemies == 0 and 2200 or (eff.aliveEnemies >= 4 and 900 or 300)) or (tier == 1 and (eff.aliveEnemies >= 4 and 400 or 0) or (tier >= 3 and 400 or 300)))
+		end
+		if eff.aliveEnemies <= 1 and (
+			(eff.aliveAllies >= 4)
+			or (eff.aliveAllies >= 3 and (tier == 1 or avgWalkSec <= 15.0 or totalTeamLeadP >= -2500))
+			or (eff.aliveAllies >= 2 and extraReviveEnemyNW == 0 and avgWalkSec <= 12.0)
+		) then
+			margin = -999999
+		end
+		if eff.allyLiveNW < defenseNW + margin then
+			return nil, nil, eff, towerNW
+		end
+
+		-- Full-squad commitment rule (Invariant I-5 / Push-Squad Consolidation):
+		-- All alive heroes join any T3/HG push, Aegis push, late-mid/late push (>=26m / Turbo 13m),
+		-- or contested T2 siege (>=2 alive enemies). NEVER leave a farmed Pos 1/2 carry in jungle while
+		-- Axe+Lion+CM try to siege T2/T3 3v5! Only exempt unfinished early Pos 1 on early T1 / empty-map pushes.
+		local lateFullPush = DotaTime() >= (common.IsTurbo() and (9 * 60) or (18 * 60))
+		local fullFiveNeeded = (eff.teamHasAegis and eff.aliveEnemies >= 2)
+			or (tier >= 3 and eff.aliveEnemies >= 2)
+			or (tier == 2 and eff.aliveEnemies >= 2)
+			or (totalTeamLeadP < -1500 and eff.aliveEnemies >= 2)
+			or (lateFullPush and eff.aliveEnemies >= 2)
+		local minPushers = (eff.aliveEnemies <= 1) and 2
+			or (fullFiveNeeded and eff.aliveAllies
+				or ((tier == 1 and eff.aliveEnemies >= 4) and 4 or 3))
+		minPushers = math.min(minPushers, eff.aliveAllies)
+
+		local squad, squadList, squadNW = {}, {}, 0
+		local candidates = {}
+		local resetCount = 0
+		for pid, ally in pairs(State.allies) do
+			if ally.alive then
+				local allyHp = ally.hp or 1.0
+				local allyMp = ally.mp or 1.0
+				local isCaster = IsCasterOrSpellReliant(ally)
+				-- Exclude battered/OOM heroes (e.g. post-Roshan 15%-HP/5%-MP SF) from push squad so they heal first!
+				local needsReset = (eff.aliveEnemies >= 1) and (not ally.hasAegis) and (
+					(isStayCheck and allyHp < 0.28)
+					or ((not isStayCheck) and (allyHp < 0.38
+						or (isCaster and allyHp < 0.56 and allyMp < 0.16)
+						or (isCaster and allyHp < 0.72 and allyMp < 0.10)))
+				)
+				if needsReset then
+					resetCount = resetCount + 1
+				else
+					local hpW = (allyHp < 0.55 and not ally.hasAegis) and math.max(0.45, allyHp + 0.20) or 1.0
+					local mpW = (allyMp < 0.18) and (isCaster and (0.45 + allyMp * 2.0) or (0.80 + allyMp)) or 1.0
+					local effNW = (ally.nw or 0) * (ally.hasAegis and 2.0 or 1.0) * hpW * mpW
+					local dist = (objLoc ~= nil and ally.loc ~= nil) and J.GetDistance(ally.loc, objLoc) or 4000
+					local mustJoin = ally.hasAegis or (ally.isHuman and dist <= 2800)
+					-- User Doctrine (Mid-game Pos 1 core-item farm protection): before 25m without Aegis and with >=2 enemies
+					-- alive, never drag an unfinished Pos 1 carry across the map into an outer T1/T2 push; let Pos 2/3/4/5
+					-- convert picks or gank while Pos 1 finishes mandatory core items (e.g. MoM+Manta) on her half!
+					local pos1CoreReady = (ally.pos ~= 1) or (ally.nw or 0) >= 9200
+						or DotaTime() >= (common.IsTurbo() and (12.5 * 60) or (25 * 60))
+						or (ally.unit ~= nil and not ally.unit:IsNull() and CounterItems.HasFinishedCoreItems(ally.unit))
+					local skipFarEarlyPos1 = (not mustJoin) and (tier <= 2) and (ally.pos == 1) and eff.aliveEnemies >= 2
+						and ((not pos1CoreReady and dist > (tier == 1 and 2600 or 3200))
+							or (tier == 1 and dist > 3400 and allyHp < 0.55))
+					if mustJoin then
+						squad[pid] = true
+						squadList[#squadList + 1] = pid
+						squadNW = squadNW + effNW
+					elseif not skipFarEarlyPos1 then
+						candidates[#candidates + 1] = {
+							pid = pid, pos = ally.pos or 3, effNW = effNW, dist = dist,
+							alreadyNear = (dist <= 2200),
+						}
+					end
+				end
+			end
+		end
+
+		-- Bottom-up escalation: Pos 5 -> 4 -> 3 -> 2 -> 1 (preferring allies already nearby on same role)
+		table.sort(candidates, function(a, b)
+			if a.pos ~= b.pos then return a.pos > b.pos end
+			return a.dist < b.dist
+		end)
+
+		local squadTarget = defenseNW + (isStayCheck and -800 or (eff.teamHasAegis and 400 or (tier == 2 and 1400 or 500)))
+		local needCarryOnT2 = (tier == 2 and eff.aliveEnemies >= 3 and not eff.teamHasAegis and (eff.allyLiveNW - defenseNW) < 4500)
+		for i = 1, #candidates do
+			local c = candidates[i]
+			if #squadList < minPushers or squadNW < squadTarget or (tier >= 3 and eff.aliveEnemies >= 3) or needCarryOnT2 then
+				squad[c.pid] = true
+				squadList[#squadList + 1] = c.pid
+				squadNW = squadNW + c.effNW
+			elseif c.alreadyNear and c.pos >= 3 then
+				squad[c.pid] = true
+				squadList[#squadList + 1] = c.pid
+				squadNW = squadNW + c.effNW
+			end
+		end
+
+		-- Post-Roshan / post-fight Aegis reset gate: Aegis lasts 5 minutes! If <4 allies alive, >=2 allies need
+		-- fountain reset, or core/Aegis HP is battered, wait 15-20s to regroup/heal instead of trickling 1-by-1!
+		if not isStayCheck and eff.teamHasAegis and tier >= 2 and eff.aliveEnemies >= 2 then
+			local aegisAlly = (eff.aegisAllyPid ~= nil) and State.allies[eff.aegisAllyPid] or nil
+			local lowCoresA = 0
+			for _, al in pairs(State.allies) do
+				if al.alive and (al.pos or 5) <= 3 and (al.hp or 1.0) < 0.52 then lowCoresA = lowCoresA + 1 end
+			end
+			if eff.aliveAllies < 4 or resetCount >= 2 or lowCoresA >= 2 or (aegisAlly ~= nil and (aegisAlly.hp or 1.0) < 0.52) or squadNW < defenseNW + 600 then
+				return nil, nil, eff, towerNW
+			end
+		elseif not isStayCheck and margin > -99999 and squadNW < defenseNW + margin then
+			return nil, nil, eff, towerNW
+		end
+
+		if #squadList < math.min(2, eff.aliveAllies) then
+			return nil, nil, eff, towerNW
+		end
+		return squad, squadList, eff, towerNW
 	end
 
 	-- ============================================================================
@@ -323,6 +746,27 @@ function M.Init(S, State, common)
 		return basePower
 	end
 
+	-- Detect whether an allied hero died near `loc` within `maxAge` seconds (e.g., frontline/support
+	-- just absorbed enemy first-wave spells and died -> core cleanup TP window while enemy spells are on CD!).
+	function S.HadRecentAllyDeathNear(loc, radius, maxAge)
+		if loc == nil then return false end
+		S.UpdateTracker()
+		local now = DotaTime()
+		local r = radius or 2400
+		local age = maxAge or 7.0
+		for pid, ally in pairs(State.allies) do
+			if not ally.alive then
+				local dt = State.deathTime[pid]
+				if dt ~= nil and (now - dt) >= 0 and (now - dt) <= age then
+					if ally.loc ~= nil and J.GetDistance(ally.loc, loc) <= r then
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	function S.EvaluateAreaFight(loc, radius, extraAllyBot)
 		S.UpdateTracker()
 		if loc == nil then
@@ -334,22 +778,53 @@ function M.Init(S, State, common)
 		local allyCount = 0
 		local enemyCount = 0
 		local extraPid = (extraAllyBot ~= nil and not extraAllyBot:IsNull()) and extraAllyBot:GetPlayerID() or nil
-		local countedExtra = false
+		local countedPids = {}
 
 		for pid, ally in pairs(State.allies) do
 			if ally.alive and ally.loc ~= nil and J.GetDistance(ally.loc, loc) <= r then
-				local ccMul = S.GetUnitDisablePowerMultiplier(ally.unit)
-				allyBase = allyBase + S.ComputeHeroPower(ally.nw, ally.level, ally.hp) * ccMul
-				allyCount = allyCount + 1
-				if pid == extraPid then countedExtra = true end
+				-- Never count a fleeing BOT_MODE_RETREAT teammate (high desire >=0.72 or critical <30% HP)
+				-- as a committed fighter in area combat math (prevents 2v4 suicide engages beside a fleeing support!).
+				local isFleeingAlly = false
+				if pid ~= extraPid and ally.unit ~= nil and not ally.unit:IsNull() and ally.unit:IsBot() then
+					local aMode = ally.unit.GetActiveMode and ally.unit:GetActiveMode() or nil
+					local aDes = ally.unit.GetActiveModeDesire and ally.unit:GetActiveModeDesire() or 0
+					if aMode == BOT_MODE_RETREAT and (aDes >= 0.72 or (ally.hp or 1.0) < 0.30) then
+						isFleeingAlly = true
+					end
+				end
+				if not isFleeingAlly then
+					local ccMul = S.GetUnitDisablePowerMultiplier(ally.unit)
+					local effNW = (ally.nw or 0) * (ally.hasAegis and 2.0 or 1.0)
+					allyBase = allyBase + S.ComputeHeroPower(effNW, ally.level, ally.hp) * ccMul
+					allyCount = allyCount + 1
+					countedPids[pid] = true
+				end
 			end
 		end
-		if extraPid ~= nil and not countedExtra then
+		-- Count allied heroes actively teleporting into this fight (so cores see reinforcing teammates!)
+		local myTeamAf = GetTeam()
+		for _, tp in ipairs(GetIncomingTeleports() or {}) do
+			if tp ~= nil and tp.playerid ~= nil and not countedPids[tp.playerid]
+			and GetTeamForPlayer(tp.playerid) == myTeamAf and tp.location ~= nil
+			and J.GetDistance(tp.location, loc) <= r then
+				local tpAlly = State.allies[tp.playerid]
+				if tpAlly ~= nil and tpAlly.alive then
+					local ccMul = S.GetUnitDisablePowerMultiplier(tpAlly.unit)
+					local effNW = (tpAlly.nw or 0) * (tpAlly.hasAegis and 2.0 or 1.0)
+					allyBase = allyBase + S.ComputeHeroPower(effNW, tpAlly.level, tpAlly.hp) * ccMul
+					allyCount = allyCount + 1
+					countedPids[tp.playerid] = true
+				end
+			end
+		end
+		if extraPid ~= nil and not countedPids[extraPid] then
 			local extra = State.allies[extraPid]
 			if extra ~= nil and extra.alive then
 				local ccMul = S.GetUnitDisablePowerMultiplier(extra.unit)
-				allyBase = allyBase + S.ComputeHeroPower(extra.nw, extra.level, extra.hp) * ccMul
+				local effNW = (extra.nw or 0) * (extra.hasAegis and 2.0 or 1.0)
+				allyBase = allyBase + S.ComputeHeroPower(effNW, extra.level, extra.hp) * ccMul
 				allyCount = allyCount + 1
+				countedPids[extraPid] = true
 			end
 		end
 
@@ -357,7 +832,8 @@ function M.Init(S, State, common)
 			if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 5.0 then
 				if J.GetDistance(enemy.lastLoc, loc) <= r then
 					local ccMul = S.GetUnitDisablePowerMultiplier(enemy.unit)
-					enemyBase = enemyBase + S.ComputeHeroPower(enemy.nw, enemy.level, enemy.hp) * ccMul
+					local effNW = (enemy.nw or 0) * (enemy.hasAegis and 2.0 or 1.0)
+					enemyBase = enemyBase + S.ComputeHeroPower(effNW, enemy.level, enemy.hp) * ccMul
 					enemyCount = enemyCount + 1
 				end
 			end
@@ -373,12 +849,13 @@ function M.Init(S, State, common)
 			local slots = common.LANE_TOWER_SLOTS[lane]
 			for tier = 1, 3 do
 				local twA = GetTower(myTeam, slots[tier])
-				if twA ~= nil and J.GetDistance(twA:GetLocation(), loc) <= 900 then
-					allyPower = allyPower + (tier == 1 and 2500 or (tier == 2 and 5500 or 9000))
+				if twA ~= nil and J.GetDistance(twA:GetLocation(), loc) <= 900
+				and not (tier <= 2 and S.IsTowerUndefendable ~= nil and S.IsTowerUndefendable(twA)) then
+					allyPower = allyPower + (tier == 1 and 1600 or (tier == 2 and 3200 or 4500))
 				end
 				local twE = GetTower(enemyTeam, slots[tier])
 				if twE ~= nil and J.GetDistance(twE:GetLocation(), loc) <= 900 then
-					enemyPower = enemyPower + (tier == 1 and 2500 or (tier == 2 and 5500 or 9000))
+					enemyPower = enemyPower + (tier == 1 and 1600 or (tier == 2 and 3200 or 4500))
 				end
 			end
 		end
@@ -411,7 +888,8 @@ function M.Init(S, State, common)
 
 		for _, ally in pairs(State.allies) do
 			if ally.alive then
-				allyBase = allyBase + S.ComputeHeroPower(ally.nw, ally.level, math.max(0.5, ally.hp))
+				local effNW = (ally.nw or 0) * (ally.hasAegis and 2.0 or 1.0)
+				allyBase = allyBase + S.ComputeHeroPower(effNW, ally.level, math.max(0.5, ally.hp))
 				aliveAllies = aliveAllies + 1
 			elseif ally.hasBoT and ally.reviveTime < 10.0 then
 				local w = (10.0 - ally.reviveTime) / 10.0
@@ -420,7 +898,8 @@ function M.Init(S, State, common)
 		end
 		for _, enemy in pairs(State.enemies) do
 			if enemy.alive then
-				enemyBase = enemyBase + S.ComputeHeroPower(enemy.nw, enemy.level, math.max(0.6, enemy.hp))
+				local effNW = (enemy.nw or 0) * (enemy.hasAegis and 2.0 or 1.0)
+				enemyBase = enemyBase + S.ComputeHeroPower(effNW, enemy.level, math.max(0.6, enemy.hp))
 				aliveEnemies = aliveEnemies + 1
 			elseif enemy.reviveTime < 15.0 then
 				local w = (15.0 - enemy.reviveTime) / 15.0
@@ -439,6 +918,14 @@ function M.Init(S, State, common)
 			aliveAllies = aliveAllies,
 			aliveEnemies = aliveEnemies,
 		}
+	end
+
+	function S.IsTeamDownHeroes()
+		S.UpdateTracker()
+		local aAlive, eAlive = 0, 0
+		for _, ally in pairs(State.allies) do if ally.alive then aAlive = aAlive + 1 end end
+		for _, enemy in pairs(State.enemies) do if enemy.alive then eAlive = eAlive + 1 end end
+		return aAlive < eAlive or (aAlive <= 3 and eAlive >= 4)
 	end
 
 	common.ApplyNumbersMultiplier = ApplyNumbersMultiplier

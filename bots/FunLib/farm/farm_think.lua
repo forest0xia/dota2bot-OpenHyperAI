@@ -20,7 +20,11 @@ function M.Think(bot, state, deps)
 	local DB = (deps and deps.DB) or DEFAULT_DB
 
 	if J.CanNotUseActionExceptQueue(bot) then return end
-	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "farm") then return end
+	if bot._stepOutForTpUntil ~= nil and DotaTime() <= bot._stepOutForTpUntil and bot._stepOutForTpLoc ~= nil
+	and #(bot:GetNearbyTowers(888, true) or {}) > 0 then
+		bot:Action_MoveToLocation(bot._stepOutForTpLoc)
+		return
+	end
 	state.sec = math.floor(DotaTime()) % 60
 	if state.runMode
 	then
@@ -145,6 +149,43 @@ function M.Think(bot, state, deps)
 		local nNeutrals = bot:GetNearbyNeutralCreeps(nSearchRange)
 		if J.IsValid(farmTarget) and (#nNeutrals == 0 or state.preferedCamp == nil) then
 			if farmTarget:GetTeam() ~= bot:GetTeam() then
+				-- Invariant I-14: Never solo-chase a lane wave past the river into enemy half without high-escape!
+				if not J.IsInLaningPhase()
+				and Strategy.CanSoloCrossHalfCourt ~= nil
+				and not Strategy.CanSoloCrossHalfCourt(bot, farmTarget:GetLocation()) then
+					bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 950))
+					return
+				end
+				-- Down-hero support discipline ("带出塔就撤"): once wave is pushed past our surviving tower,
+				-- or any enemy appears nearby, immediately withdraw toward safety instead of overextending!
+				if J.GetPosition(bot) >= 4 and not J.IsInLaningPhase()
+				and (Strategy.IsTeamDownHeroes and Strategy.IsTeamDownHeroes()) then
+					local myT = GetTeam()
+					local ancLoc = GetAncient(myT):GetLocation()
+					local tLoc = farmTarget:GetLocation()
+					local bestLn, bestLnD = LANE_MID, 99999
+					for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+						local info = GetAmountAlongLane(ln, tLoc)
+						if info ~= nil and (info.distance or 99999) < bestLnD then
+							bestLnD = info.distance; bestLn = ln
+						end
+					end
+					local slots = (bestLn == LANE_TOP and { TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3 })
+						or (bestLn == LANE_MID and { TOWER_MID_1, TOWER_MID_2, TOWER_MID_3 })
+						or { TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3 }
+					local safeLine = 3600
+					for _, sl in ipairs(slots) do
+						local tw = GetTower(myT, sl)
+						if tw ~= nil and not tw:IsNull() and tw:IsAlive() then
+							safeLine = J.GetDistance(tw:GetLocation(), ancLoc) + 900
+							break
+						end
+					end
+					if J.GetDistance(tLoc, ancLoc) > safeLine or #J.GetEnemiesNearLoc(bot:GetLocation(), 1300) >= 1 then
+						bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 950))
+						return
+					end
+				end
 				local nEnemyTowers = bot:GetNearbyTowers(1600, true)
 				if J.IsValidBuilding(nEnemyTowers[1]) then
 					if nEnemyTowers[1]:GetAttackTarget() == bot or bot:WasRecentlyDamagedByTower(5.0)
@@ -161,7 +202,7 @@ function M.Think(bot, state, deps)
 					bot:Action_MoveToLocation(farmTarget:GetLocation())
 					return
 				else
-					bot:Action_AttackUnit(farmTarget, true)
+					bot:Action_AttackUnit(farmTarget, false)
 					return
 				end
 			end
@@ -173,43 +214,90 @@ function M.Think(bot, state, deps)
 		return
 	end
 
-	bot._farm_repick_at = bot._farm_repick_at or 0
-	if GameTime() >= (bot._farm_repick_at or 0) then
-		bot._farm_repick_at = GameTime() + 1.0
-
-		local old = state.preferedCamp
-		if old then
-			local oldDist = old and GetUnitToLocationDistance(bot, old.cattr.location) or 9e9
-
-			local avail = J.Role['availableCampTable']
-			local nearest = J.Site.GetClosestNeutralSpwan(bot, avail)
-
-			if nearest then
-				local newDist = GetUnitToLocationDistance(bot, nearest.cattr.location)
-				-- switch if we save >200 units and danger isn't worse; supports never repick into a core's camp
-				local supBlocked = false
-				if J.GetPosition(bot) >= 4 then
-					for _, ally in pairs(J.GetAlliesNearLoc(nearest.cattr.location, 1800)) do
-						if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() and (J.IsCore(ally) or not ally:IsBot()) then
-							supBlocked = true
-							break
-						end
-					end
-				end
-				if not supBlocked and newDist + 200 < oldDist and not J.Site.IsCampDangerous(bot, nearest) then
-					state.preferedCamp = nearest
-				end
+	-- Route cleanly to a selected safe lane wave instead of discarding `bot.farmLocation` into a neutral camp!
+	if state.farmTargetKind == "lane_wave" and bot.farmLocation ~= nil then
+		local waveLoc = bot.farmLocation
+		if state.targetLane ~= nil then
+			local liveFront = GetLaneFrontLocation(GetTeam(), state.targetLane, 0)
+			if liveFront ~= nil and Strategy.IsLaneLocationSafeToFarm(state.targetLane, liveFront) then
+				waveLoc = liveFront
+				bot.farmLocation = liveFront
 			end
+		end
+		local dWave = GetUnitToLocationDistance(bot, waveLoc)
+		if dWave > 480 then
+			if mobility.CouldBlink(bot, state.botName, waveLoc) then return end
+			if mobility.CouldBlade(bot, waveLoc) then return end
+			bot:Action_MoveToLocation(waveLoc)
+			return
 		else
-			state.preferedCamp = J.Site.GetClosestNeutralSpwan(bot, state.availableCamp)
+			-- Arrived at wave spot with no enemy lane creeps left -> transition seamlessly to nearest neutral camp!
+			state.farmTargetKind = "camp"
+			state.targetLane = nil
 		end
 	end
 
-	if state.preferedCamp == nil then state.preferedCamp = J.Site.GetClosestNeutralSpwan(bot, state.availableCamp) end
+	local function pickNextFarmCamp(avail)
+		if Strategy.IsBehindMidGame and Strategy.IsBehindMidGame() and J.GetPosition(bot) <= 2 then
+			return Strategy.PickBestSafeNeutralCamp(bot, avail)
+		end
+		local picked = Strategy.PickControlZoneNeutralCamp(bot, avail)
+		if picked ~= nil then return picked end
+		local fb = J.Site.GetClosestNeutralSpwan(bot, avail)
+		if fb ~= nil and fb.cattr ~= nil and fb.cattr.location ~= nil
+		and (Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt(bot, fb.cattr.location)) then
+			return fb
+		end
+		return nil
+	end
+
+	bot._farm_repick_at = bot._farm_repick_at or 0
+	if GameTime() >= (bot._farm_repick_at or 0) then
+		bot._farm_repick_at = GameTime() + 3.0
+
+		local old = state.preferedCamp
+		if old then
+			local oldDist = GetUnitToLocationDistance(bot, old.cattr.location)
+			-- Only repick mid-walk if still far (>1400u) and NOT already clearing a camp!
+			if state.farmState ~= FARM_STATE_FARM and oldDist > 1400 then
+				local avail = J.Role['availableCampTable']
+				local nearest = pickNextFarmCamp(avail)
+				if nearest and nearest ~= old then
+					local newDist = GetUnitToLocationDistance(bot, nearest.cattr.location)
+					local supBlocked = false
+					if J.GetPosition(bot) >= 4 then
+						for _, ally in pairs(J.GetAlliesNearLoc(nearest.cattr.location, 1800)) do
+							if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() and (J.IsCore(ally) or not ally:IsBot()) then
+								supBlocked = true
+								break
+							end
+						end
+					end
+					if not supBlocked and newDist + 900 < oldDist and not J.Site.IsCampDangerous(bot, nearest) then
+						state.preferedCamp = nearest
+					end
+				end
+			end
+		else
+			state.preferedCamp = pickNextFarmCamp(state.availableCamp)
+		end
+	end
+
+	if state.preferedCamp == nil then
+		state.preferedCamp = pickNextFarmCamp(state.availableCamp)
+	end
 	if state.preferedCamp ~= nil then
 		local targetFarmLoc = state.preferedCamp.cattr.location
 		local cDist = GetUnitToLocationDistance(bot, targetFarmLoc)
-		local nNeutrals = bot:GetNearbyCreeps(900, true)
+		local rawCreeps = bot:GetNearbyCreeps(950, true) or {}
+		local nNeutrals = {}
+		for _, nc in ipairs(rawCreeps) do
+			if J.IsValid(nc) and nc:IsAlive() and J.CanBeAttacked(nc)
+			and not J.IsRoshan(nc) and not J.IsTormentor(nc)
+			and (bot:GetLevel() >= 10 or not nc:IsAncientCreep()) then
+				nNeutrals[#nNeutrals + 1] = nc
+			end
+		end
 
 		-- Don't steal farm from an ally already at this camp
 		local nAllyNearCamp = J.GetAlliesNearLoc(targetFarmLoc, 800)
@@ -221,7 +309,6 @@ function M.Think(bot, state, deps)
 				break
 			end
 		end
-		-- Supports always yield camps near allied cores regardless of momentary attack state
 		if not bAllyFarming and J.GetPosition(bot) >= 4 then
 			for _, ally in pairs(nAllyNearCamp) do
 				if ally ~= bot and J.IsValidHero(ally) and not ally:IsIllusion() and J.IsCore(ally) then
@@ -231,21 +318,19 @@ function M.Think(bot, state, deps)
 			end
 		end
 		if bAllyFarming and cDist > 400 then
-			-- Pick a different camp instead
 			J.Role['availableCampTable'], state.preferedCamp = J.Site.UpdateAvailableCamp(bot, state.preferedCamp, J.Role['availableCampTable'])
 			state.availableCamp = J.Role['availableCampTable']
-			state.preferedCamp = J.Site.GetClosestNeutralSpwan(bot, state.availableCamp)
+			state.preferedCamp = pickNextFarmCamp(state.availableCamp)
 			if state.preferedCamp == nil then return end
 			targetFarmLoc = state.preferedCamp.cattr.location
 			cDist = GetUnitToLocationDistance(bot, targetFarmLoc)
-			nNeutrals = bot:GetNearbyCreeps(900, true)
 		end
 
 		-- Do not steal camps that a human ally is actively farming
 		local nearestNeutral = nil
 		local nearestDist = 99999
 		for _, neutral in ipairs(nNeutrals) do
-			if J.IsValid(neutral) and neutral:GetTeam() == TEAM_NEUTRAL then
+			if neutral:GetTeam() == TEAM_NEUTRAL then
 				local d = GetUnitToUnitDistance(bot, neutral)
 				if d < nearestDist then
 					nearestDist = d
@@ -262,8 +347,7 @@ function M.Think(bot, state, deps)
 			end
 		end
 
-		-- Alchemist Radiance Double-Camp Farming & Opportunistic :53 Double-Stacking:
-		-- Pull adjacent neutral camp into Acid Spray midpoint so both camps burn simultaneously!
+		-- Alchemist Radiance Double-Camp Farming & Opportunistic :53 Double-Stacking
 		if state.botName == 'npc_dota_hero_alchemist' and J.HasItem(bot, 'item_radiance') then
 			local okAlch, alchLib = pcall(require, GetScriptDirectory() .. '/BotLib/hero_alchemist')
 			if okAlch and alchLib ~= nil and type(alchLib.GetRadianceDoubleCampMove) == "function" then
@@ -275,91 +359,41 @@ function M.Think(bot, state, deps)
 			end
 		end
 
-		if #nNeutrals >= 3 and cDist <= 600 and cDist > 240
-		   and (bot:GetLevel() >= 10 or not nNeutrals[1]:IsAncientCreep())
-		then state.farmState = FARM_STATE_FARM end
-
-		if state.farmState == FARM_STATE_NONE
-		   and (J.IsValid(nNeutrals[1]) or #nNeutrals > 1)
-		   and not J.IsRoshan(nNeutrals[1])
-		   and (bot:GetLevel() >= 10 or not nNeutrals[1]:IsAncientCreep())
-		then
-			if GetUnitToUnitDistance(bot, nNeutrals[1]) < bot:GetAttackRange() + 150
-				and J.HasNotActionLast(4.0, 'creep')
-			then
+		-- Clear EVERY creep in the camp down to ZERO (NEVER abandon a 1-creep camp!)
+		if #nNeutrals >= 1 then
+			state.farmState = FARM_STATE_FARM
+			if GetUnitToUnitDistance(bot, nNeutrals[1]) < bot:GetAttackRange() + 180
+			and J.HasNotActionLast(4.0, 'creep') then
 				J.Role['availableCampTable'] = J.Site.UpdateCommonCamp(nNeutrals[1], J.Role['availableCampTable'])
 			end
-
-			-- Use ability-specific range for neutral farming too
-			local nFarmRange = math.max(nEffectiveRange, bot:GetAttackRange())
-			local farmTarget = J.Site.FindFarmNeutralTarget(nNeutrals)
-			if J.IsValid(farmTarget)
-			then
+			local farmTarget = J.Site.FindFarmNeutralTarget(nNeutrals) or nNeutrals[1]
+			if J.IsValid(farmTarget) then
 				bot:SetTarget(farmTarget)
-				bot:Action_AttackUnit(farmTarget, true)
-				return
-			elseif J.IsValid(nNeutrals[1]) then
-				bot:SetTarget(nNeutrals[1])
-				bot:Action_AttackUnit(nNeutrals[1], true)
+				bot:Action_AttackUnit(farmTarget, false)
 				return
 			end
+		end
 
-		elseif state.farmState == FARM_STATE_NONE
-				and (#nNeutrals == 0 and GetUnitToLocationDistance(bot, targetFarmLoc) < 600)
-				and cDist > 240
-				and (not safety.IsLocCanBeSeen(bot, targetFarmLoc) or cDist > 600)
-		then
-			if J.IsValid(state.hLaneCreepList[1])
-			then
-				bot:Action_MoveToLocation(state.hLaneCreepList[1]:GetLocation())
+		-- Camp is genuinely empty (0 valid creeps alive while visible within 600u or right on top <= 250u) -> move to next camp!
+		if (safety.IsLocCanBeSeen(bot, targetFarmLoc) and cDist <= 600) or cDist <= 250 then
+			state.farmState = FARM_STATE_NONE
+			J.Role['availableCampTable'], state.preferedCamp = J.Site.UpdateAvailableCamp(bot, state.preferedCamp, J.Role['availableCampTable'])
+			state.availableCamp = J.Role['availableCampTable']
+			state.preferedCamp = pickNextFarmCamp(state.availableCamp)
+			if state.preferedCamp ~= nil then
+				local nextLoc = state.preferedCamp.cattr.location
+				bot.farmLocation = nextLoc
+				if mobility.CouldBlink(bot, state.botName, nextLoc) then return end
+				if mobility.CouldBlade(bot, nextLoc) then return end
+				bot:Action_MoveToLocation(nextLoc)
 				return
 			end
-
+		else
+			-- Travel smoothly to target camp using Blink / Quelling Blade regardless of distance!
 			if mobility.CouldBlink(bot, state.botName, targetFarmLoc) then return end
-
 			if mobility.CouldBlade(bot, targetFarmLoc) then return end
-
 			bot:Action_MoveToLocation(targetFarmLoc)
 			return
-		else
-			local neutralCreeps = bot:GetNearbyCreeps(1000, true)
-
-			if #neutralCreeps >= 2 then
-				state.farmState = FARM_STATE_FARM
-
-				local farmTarget = J.Site.FindFarmNeutralTarget(neutralCreeps)
-				if J.IsValid(farmTarget)
-				then
-					bot:SetTarget(farmTarget)
-					bot:Action_AttackUnit(farmTarget, true)
-					return
-				end
-
-			elseif (safety.IsLocCanBeSeen(bot, targetFarmLoc) and cDist <= 600) or cDist <= 240
-			then
-				state.farmState = FARM_STATE_NONE
-				J.Role['availableCampTable'], state.preferedCamp = J.Site.UpdateAvailableCamp(bot, state.preferedCamp, J.Role['availableCampTable'])
-				state.availableCamp = J.Role['availableCampTable']
-				state.preferedCamp  = J.Site.GetClosestNeutralSpwan(bot, state.availableCamp)
-
-				local farmTarget = J.Site.FindFarmNeutralTarget(neutralCreeps)
-				if J.IsValid(farmTarget)
-				then
-					bot:SetTarget(farmTarget)
-					bot:Action_AttackUnit(farmTarget, true)
-					return
-				end
-			else
-				local farmTarget = J.Site.FindFarmNeutralTarget(neutralCreeps)
-				if J.IsValid(farmTarget)
-				then
-					bot:SetTarget(farmTarget)
-					bot:Action_AttackUnit(farmTarget, true)
-					return
-				end
-
-				if cDist > 200 then bot:Action_MoveToLocation(targetFarmLoc) return end
-			end
 		end
 	end
 

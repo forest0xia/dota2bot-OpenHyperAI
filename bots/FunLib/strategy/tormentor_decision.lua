@@ -16,9 +16,14 @@ function M.Init(S, State, common)
 		end
 		State.tormentorKilledCount = State.tormentorKilledCount + 1
 		State.tormentorLastKillTime = t
-		-- Miniboss Alleviation leaves a 900u healing aura for 15s where Tormentor died -> hold up to 12s to soak free heal!
+		local onEnHalfKill = (killedHereLoc ~= nil and S.GetLocationControlInfo ~= nil)
+			and (S.GetLocationControlInfo(killedHereLoc).isEnemySide == true) or false
+		local aliveEnKill = (S.EvaluateHighGroundPush ~= nil) and (S.EvaluateHighGroundPush().aliveEnemies or 5) or 5
+		-- Never linger 12s soaking Alleviation in an enemy-half corner while >=3 enemies can trap the exit!
+		local postHoldDur = (onEnHalfKill and aliveEnKill >= 3) and 1.5 or 12.0
 		State.tormentorPostKillLoc = killedHereLoc
-		State.tormentorPostKillUntil = (killedHereLoc ~= nil) and (t + 12.0) or 0
+		State.tormentorPostKillUntil = (killedHereLoc ~= nil) and (t + postHoldDur) or 0
+		State.tormentorLastKillOnEnemyHalf = onEnHalfKill
 		State.tormentorSeenAliveThisCycle = false
 		State.tormentorTriedAltPit = false
 		State.tormentorPitOverride = nil
@@ -31,6 +36,7 @@ function M.Init(S, State, common)
 		State.tormentorGatherStartedAt = nil
 		State.tormentorFullBotsAt = nil
 		State.tormentorAttackEnteredAt = nil
+		State.tormentorPitArrivedAt = nil
 		State.tormentorRegroupStallAt = nil
 		State.tormentorHumanTriggered = false
 		State.tormentorHumanWaitDeadline = nil
@@ -84,14 +90,8 @@ function M.Init(S, State, common)
 		return false
 	end
 
-	-- Passive + active Tormentor lifecycle monitor (runs inside UpdateTracker EVERY tick regardless of lockLevel!).
-	-- Fixes:
-	--   1. Seeing the enemy kill Tormentor under wards/Watcher/hero vision (>500u) or while lockLevel == "none"
-	--      now IMMEDIATELY records the kill instead of thinking Tormentor is still alive!
-	--   2. Seeing an empty active-corner pit under direct vision (`IsLocationVisible(pitLoc)`) outside the +-20s
-	--      5-min day/night transition window marks Tormentor dead immediately without sending all 5 bots to the
-	--      wrong inactive opposite corner.
-	--   3. Observing a live Tormentor earlier than estimated self-corrects `tormentorLastKillTime`.
+	-- Passive + active Tormentor lifecycle monitor (runs inside UpdateTracker EVERY tick regardless of lockLevel):
+	-- detects enemy kills under vision, empty-pit deaths outside +-20s day/night shifts, and self-corrects respawn timers.
 	function S.MonitorTormentorLifecycle(now, bForce)
 		now = now or DotaTime()
 		if not bForce and (now - (State.tormentorLifecycleLastTick or -100)) < 0.4 then
@@ -202,10 +202,7 @@ function M.Init(S, State, common)
 		return nil, false
 	end
 
-	-- Returns:
-	--   "hard" : First Tormentor window (once team DPS/HP meets unified 7.42 kill threshold, until 1st Tormentor dies) -> blocks ALL other modes!
-	--   "soft" : Subsequent Tormentors when team has NO economic advantage (<4000 lead) AND meets DPS/HP threshold -> allows tower defense!
-	--   "none" : No Tormentor lock active (or team cannot beat Tormentor -> NEVER enter gather logic!).
+	-- Returns: "hard" (1st Tormentor window), "soft" (subsequent/demoted, yields to defend), or "none".
 	function S.GetTormentorLockLevel()
 		local now = DotaTime()
 		-- Failsafe #1: NEVER lock other modes if the Tormentor driver mode is not actively ticking!
@@ -226,7 +223,8 @@ function M.Init(S, State, common)
 		local respawnInterval = turbo and (5 * 60) or (10 * 60)
 		local nextSpawn = (State.tormentorKilledCount == 0) and firstSpawn or (State.tormentorLastKillTime + respawnInterval)
 
-		if now < nextSpawn - 60.0 or now < (State.tormentorUnkillableUntil or -100) or now < (State.tormentorDropCooldownUntil or -100) then
+		local preWindow = turbo and 26.0 or 42.0
+		if now < nextSpawn - preWindow or now < (State.tormentorUnkillableUntil or -100) or now < (State.tormentorDropCooldownUntil or -100) then
 			State.tormentorLockActive = false
 			State.tormentorHumanTriggered = false
 			return "none"
@@ -234,25 +232,125 @@ function M.Init(S, State, common)
 
 		local wasLocked = (State.tormentorLockActive == true)
 		local humanTriggered = (State.tormentorHumanTriggered == true)
-		-- Do not START a new bot-initiated Tormentor gather within 55s of the 5-minute day/night Tormentor teleport
-		if not wasLocked and not humanTriggered and now >= firstSpawn and (now % 300) >= 245 then
+		local torClockCorner = (math.floor(math.max(0, now) / 300) % 2 == 0) and "day" or "night"
+		local torPitCheck = ((State.tormentorPitOverride or torClockCorner) == "day") and common.TORMENTOR_DAY_LOC or common.TORMENTOR_NIGHT_LOC
+		local alliesNearTor = (torPitCheck ~= nil) and #J.GetAlliesNearLoc(torPitCheck, 3800) or 0
+		local stageLocCheck = (torPitCheck ~= nil and common.GetNearestAlliedTowerStagingLoc ~= nil)
+			and common.GetNearestAlliedTowerStagingLoc(torPitCheck) or nil
+		local stagePitDist = (torPitCheck ~= nil and stageLocCheck ~= nil) and J.GetDistance(stageLocCheck, torPitCheck) or 3000
+		-- Do not START a new bot-initiated Tormentor gather right before the 5-minute day/night Tormentor teleport
+		-- (require >=105s when marching >7000u from Base T3 so a cross-map walk never arrives right as it teleports!)
+		local preTpCutoff = (alliesNearTor >= 3) and 245 or ((stagePitDist > 7000) and 195 or 215)
+		if not wasLocked and not humanTriggered and now >= firstSpawn and (now % 300) >= preTpCutoff then
 			State.tormentorLockActive = false
 			return "none"
 		end
 
-		-- First-Tormentor "hard" lock is ONLY valid during the early/mid first-spawn window (<=25m normal, <=12.5m turbo)
-		-- and before 2 failed kill attempts (prevents underpowered lineups from hard-locking 10+ min on Tormentor!).
+		-- 1st Tormentor (<=25m / <=12.5m turbo, <2 fails) uses "hard" lock, unless:
+		-- (a) prior attempt failed & behind past first 5m cycle, OR (b) past first 5m cycle in ENEMY-HALF corner
+		-- while >=4 enemies are alive and we are neither on-site nor massively ahead (demote to soft -> wait for pickoff or 25m shift!).
 		local firstHardCutoff = turbo and (12.5 * 60) or (25 * 60)
-		local eligibleForHard = (State.tormentorKilledCount == 0 and now <= firstHardCutoff and (State.tormentorFailCount or 0) < 2)
+		local pastFirstCycle = (now >= firstSpawn + (turbo and 150 or 300))
+		local onEnemyHalfNow = (torPitCheck ~= nil and S.GetLocationControlInfo ~= nil)
+			and (S.GetLocationControlInfo(torPitCheck).isEnemySide == true) or false
+		local aliveEnNow = (S.EvaluateHighGroundPush ~= nil) and (S.EvaluateHighGroundPush().aliveEnemies or 5) or 5
+		local teamNwAdvNow = (S.GetControlZoneState ~= nil) and ((S.GetControlZoneState().nwAdv) or 0) or 0
+		local enemyHalfCornerTrap = onEnemyHalfNow and pastFirstCycle and (not wasLocked)
+			and (alliesNearTor < 3) and (aliveEnNow >= 4) and (teamNwAdvNow < 6500)
+		local retryBehindLate = (State.tormentorFailCount or 0) >= 1 and pastFirstCycle
+			and (S.IsTeamBehind ~= nil and S.IsTeamBehind())
+		local eligibleForHard = (State.tormentorKilledCount == 0 and now <= firstHardCutoff
+			and (State.tormentorFailCount or 0) < 2 and not retryBehindLate and not enemyHalfCornerTrap)
 
-		-- Never pull 5 heroes off an active High-Ground (T3+) push campaign for a non-hard bot-initiated Tormentor!
 		local pCamp = State.pushCampaign
-		if not eligibleForHard and not humanTriggered and pCamp ~= nil and pCamp.active and (pCamp.targetTier or 0) >= 3 then
+		-- NEVER let a soft subsequent Tormentor hijack ANY active committed push campaign (fixes 47.5m 5-man T2 push -> 15,000u corner detour!)
+		if not eligibleForHard and not humanTriggered and pCamp ~= nil and pCamp.active then
 			if wasLocked then
 				State.tormentorDropCooldownUntil = now + (turbo and 35.0 or 60.0)
 			end
 			State.tormentorLockActive = false
 			return "none"
+		end
+
+		-- Check alive allies & base threat (outer-tower sieges only block subsequent non-hard Tormentors!)
+		local myTeam = GetTeam()
+		local ourAnc = GetAncient(myTeam)
+		local baseThreat = J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+			or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1)
+		local activeDefenders = 0
+		for _, dInfo in pairs(State.assignedDefenders or {}) do
+			if dInfo ~= nil and now < (dInfo.untilTime or -100) then
+				activeDefenders = activeDefenders + 1
+			end
+		end
+		local aliveAlliesCnt = 0
+		for _, ally in pairs(State.allies) do
+			if ally.alive then aliveAlliesCnt = aliveAlliesCnt + 1 end
+		end
+		-- Subsequent non-hard ("soft") Tormentor safety + 1st Tormentor down-hero/enemy-ambush guard:
+		-- Never start 1st Tormentor while down a hero (e.g. dead tank) or march single-file through >=3 enemies blocking the pit!
+		local downNow = S.IsTeamDownHeroes and S.IsTeamDownHeroes() or (aliveAlliesCnt < 4)
+		local hardTorUnsafe = false
+		if eligibleForHard and not humanTriggered then
+			if not wasLocked and (downNow or (now >= firstSpawn + 180 and activeDefenders >= 2)) then
+				hardTorUnsafe = true
+			elseif wasLocked and State.tormentorStage ~= "attack" and aliveAlliesCnt <= 3 then
+				hardTorUnsafe = true
+			elseif torPitCheck ~= nil and (not wasLocked or State.tormentorStage ~= "attack") then
+				local enNearPit = #J.GetLastSeenEnemiesNearLoc(torPitCheck, 2600)
+				local alNearPit = #J.GetAlliesNearLoc(torPitCheck, 2600)
+				if enNearPit >= 3 and alNearPit < enNearPit then
+					hardTorUnsafe = true
+				end
+			end
+		end
+		local softTorUnsafe = false
+		if not eligibleForHard and not humanTriggered then
+			local enAegisNow = S.DoesEnemyTeamHaveAegis and S.DoesEnemyTeamHaveAegis() or false
+			local allyAegisNow = S.GetEffectiveTeamNW and S.GetEffectiveTeamNW().teamHasAegis or false
+			-- Pitfall #11 SSOT: always use control_zone river diagonal, NEVER Euclidean Ancient distance!
+			local onEnemyHalfTor = (torPitCheck ~= nil and S.GetLocationControlInfo ~= nil)
+				and (S.GetLocationControlInfo(torPitCheck).isEnemySide == true) or false
+			local aliveEnTor = S.EvaluateHighGroundPush().aliveEnemies
+			local activeClashTor = 0
+			if not wasLocked then
+				for _, al in pairs(State.allies) do
+					if al.alive and al.unit ~= nil and not al.unit:IsNull()
+					and (al.unit:GetActiveMode() == BOT_MODE_ATTACK or al.unit:WasRecentlyDamagedByAnyHero(3.0)) then
+						activeClashTor = activeClashTor + 1
+					end
+				end
+			end
+			local farEnemyCorner = (not wasLocked) and onEnemyHalfTor and alliesNearTor < 3 and aliveEnTor >= 4
+			local lateCornerRisk = now >= (turbo and 19 * 60 or 38 * 60) and onEnemyHalfTor and aliveAlliesCnt <= 5 and aliveEnTor >= 4
+			local lateRoshPriority = now >= (turbo and 15 * 60 or 30 * 60) and J.IsRoshanAlive() and aliveEnTor >= 4 and alliesNearTor < 3
+			if downNow or enAegisNow or allyAegisNow or activeClashTor >= 2 or farEnemyCorner or lateCornerRisk or lateRoshPriority or (onEnemyHalfTor and S.IsTeamBehind and S.IsTeamBehind()) then
+				softTorUnsafe = true
+			end
+		end
+		if baseThreat or (not humanTriggered and not wasLocked and aliveAlliesCnt < 4) or hardTorUnsafe or (softTorUnsafe and (not wasLocked or State.tormentorStage ~= "attack")) then
+			if wasLocked and State.tormentorStage ~= "attack" then
+				State.tormentorDropCooldownUntil = now + (turbo and 35.0 or (eligibleForHard and 45.0 or 75.0))
+			end
+			State.tormentorLockActive = false
+			State.tormentorWindowOpenedAt = nil
+			State.tormentorStage = "gather"
+			State.tormentorGatherStartedAt = nil
+			State.tormentorPitArrivedAt = nil
+			return "none"
+		end
+		if not eligibleForHard and not humanTriggered and activeDefenders >= 2 then
+			local torAlreadyEngaged = (State.tormentorStage == "attack") and (alliesNearTor >= 3)
+				and (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive())
+			if not torAlreadyEngaged then
+				if wasLocked then State.tormentorDropCooldownUntil = now + (turbo and 25.0 or 45.0) end
+				State.tormentorLockActive = false
+				State.tormentorWindowOpenedAt = nil
+				State.tormentorStage = "gather"
+				State.tormentorGatherStartedAt = nil
+				State.tormentorPitArrivedAt = nil
+				return "none"
+			end
 		end
 
 		-- Unified team killability gate with entry/exit hysteresis + mandatory cooldown on drop!
@@ -277,6 +375,7 @@ function M.Init(S, State, common)
 				State.tormentorGatherStartedAt = nil
 				State.tormentorFullBotsAt = nil
 				State.tormentorAttackEnteredAt = nil
+				State.tormentorPitArrivedAt = nil
 				State.tormentorRegroupStallAt = nil
 				State.tormentorEstShield = nil
 				return "none"
@@ -285,10 +384,20 @@ function M.Init(S, State, common)
 			State.tormentorWindowOpenedAt = now
 		end
 
-		-- Failsafe #2: If >180s past window open (after spawn) with no live Tormentor actively engaged, release lock cleanly
-		local timeoutAnchor = math.max(nextSpawn, State.tormentorWindowOpenedAt or nextSpawn)
-		if now > timeoutAnchor + 180.0 and not (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive()) then
-			S.RecordTormentorKilled(now)
+		-- Failsafe #2: Release lock cleanly if squad stalls without engaging Tormentor; scale allowance by
+		-- actual march distance from nearest standing tower so Base-T3 -> Corner marches (~11,600u) finish!
+		local gatherAnchor = State.tormentorGatherStartedAt or State.tormentorWindowOpenedAt or nextSpawn
+		local timeoutAnchor = math.max(nextSpawn, gatherAnchor)
+		local failsafeWindow = (State.tormentorStage == "attack") and math.max(60.0, stagePitDist / 250.0 + 42.0) or 94.0
+		if now > timeoutAnchor + failsafeWindow and not (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive()) then
+			State.tormentorFailCount = (State.tormentorFailCount or 0) + 1
+			State.tormentorUnkillableUntil = now + ((State.tormentorFailCount >= 2) and (turbo and 150.0 or 270.0) or (turbo and 90.0 or 165.0))
+			State.tormentorLockActive = false
+			State.tormentorHumanTriggered = false
+			State.tormentorWindowOpenedAt = nil
+			State.tormentorStage = "gather"
+			State.tormentorGatherStartedAt = nil
+			State.tormentorPitArrivedAt = nil
 			return "none"
 		end
 
@@ -300,11 +409,10 @@ function M.Init(S, State, common)
 			State.tormentorLockActive = true
 			return "soft"
 		end
-		-- Subsequent (or late-game >25m) Tormentors: ONLY gather when team does NOT have a strong economic lead.
-		-- Apply strong entry/exit hysteresis + drop cooldown so fog NW updates never ping-pong 5 heroes across the map!
+		-- Subsequent Tormentors (225*5 + 1400g Shard + Horn = 2525g swing!): contest whenever NOT stomping >14k lead!
 		local totalLead = State.totalAllyNW - State.totalEnemyNW
 		if wasLocked then
-			if State.tormentorStage == "attack" or totalLead < 5500 then
+			if State.tormentorStage == "attack" or totalLead < 17000 then
 				State.tormentorLockActive = true
 				return "soft"
 			end
@@ -313,17 +421,7 @@ function M.Init(S, State, common)
 			return "none"
 		end
 
-		local myTeam = GetTeam()
-		local ourAnc = GetAncient(myTeam)
-		local baseThreat = J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
-			or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1)
-		local activeDefenders = 0
-		for _, dInfo in pairs(State.assignedDefenders or {}) do
-			if dInfo ~= nil and now < (dInfo.untilTime or -100) then
-				activeDefenders = activeDefenders + 1
-			end
-		end
-		if not baseThreat and activeDefenders < 2 and totalLead < 3500 then
+		if totalLead < 14000 then
 			State.tormentorLockActive = true
 			return "soft"
 		end
@@ -405,6 +503,7 @@ function M.Init(S, State, common)
 					State.tormentorGatherStartedAt = now
 					State.tormentorFullBotsAt = nil
 					State.tormentorAttackEnteredAt = nil
+					State.tormentorPitArrivedAt = nil
 					State.tormentorHumanWaitDeadline = State.tormentorNeedsHuman and (math.max(now, nextSpawn) + humanWaitSec) or nil
 					State.tormentorLastHumanCallAt = now
 					-- Suppress redundant say_tormentor_prestage/go on the same tick we send the ping acceptance reply
@@ -427,6 +526,7 @@ function M.Init(S, State, common)
 			State.tormentorGatherStartedAt = nil
 			State.tormentorFullBotsAt = nil
 			State.tormentorAttackEnteredAt = nil
+			State.tormentorPitArrivedAt = nil
 			State.tormentorRegroupStallAt = nil
 			State.tormentorHumanTriggered = false
 			State.tormentorHumanWaitDeadline = nil
@@ -438,7 +538,7 @@ function M.Init(S, State, common)
 			and now >= nextSpawn - 60.0 and now < nextSpawn
 			and not S.IsRoshanCommitted()
 			and State.tormentorWeakAnnouncedCycle ~= State.tormentorKilledCount then
-				local eligibleCycle = (State.tormentorKilledCount == 0) or ((State.totalAllyNW - State.totalEnemyNW) < 3500)
+				local eligibleCycle = (State.tormentorKilledCount == 0) or ((State.totalAllyNW - State.totalEnemyNW) < 14000)
 				if eligibleCycle and not common.EvaluateTeamTormentorReadiness(nextSpawn, turbo, false) then
 					local secLeft = math.max(1, math.ceil(nextSpawn - now))
 					local fmt = Localization.Get('say_tormentor_prespawn_weak')
@@ -451,8 +551,6 @@ function M.Init(S, State, common)
 				end
 			end
 
-			-- Post-kill Alleviation healing zone (7.42: 900u radius, 15s duration):
-			-- Stay inside the free healing aura for a few seconds after killing Tormentor instead of walking home injured!
 			local healLoc = State.tormentorPostKillLoc
 			if healLoc ~= nil and now < (State.tormentorPostKillUntil or 0)
 			and bot ~= nil and not bot:IsNull() and bot:IsAlive()
@@ -461,42 +559,17 @@ function M.Init(S, State, common)
 				local ourAnc = GetAncient(myTeam)
 				local baseThreat = J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
 					or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1)
-				local enemiesNear = J.GetEnemiesNearLoc(healLoc, 1200)
+				local enemiesNear = J.GetLastSeenEnemiesNearLoc(healLoc, 2200)
 				local botHp = J.GetHP(bot)
 				local justKilledGrace = (now - (State.tormentorLastKillTime or -999)) <= 3.5
 				if (not baseThreat) and (enemiesNear == nil or #enemiesNear == 0)
+				and not State.tormentorLastKillOnEnemyHalf
 				and (botHp < 0.90 or (justKilledGrace and botHp < 0.96)) then
-					return {
-						active = true,
-						lockLevel = "none",
-						phase = "post_kill_heal",
-						tormentorLoc = healLoc,
-						stagingLoc = healLoc,
-						waitingLoc = healLoc,
-						desire = 0.92,
-						canAttack = false,
-						needHeal = false,
-						criticalLow = false,
-						respawnedTP = false,
-						holdOutside = false,
-						exitAura = false,
-						alliesReady = 0,
-					}
+					return { active = true, lockLevel = "none", phase = "post_kill_heal", tormentorLoc = healLoc, stagingLoc = healLoc, waitingLoc = healLoc, desire = 0.92, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = 0 }
 				end
 			end
 
-			return {
-				active = false,
-				lockLevel = "none",
-				phase = "inactive",
-				desire = 0,
-				canAttack = false,
-				needHeal = false,
-				criticalLow = false,
-				respawnedTP = false,
-				holdOutside = false,
-				alliesReady = 0,
-			}
+			return { active = false, lockLevel = "none", phase = "inactive", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
 		end
 
 		local pitLoc, stagingLoc, waitLoc, liveUnit, stagingTowerSlot = common.ResolveTormentorLocations(nextSpawn, now)
@@ -523,8 +596,8 @@ function M.Init(S, State, common)
 				elseif justKilled then
 					local healLoc = State.tormentorPostKillLoc
 					local botHp = (bot ~= nil and not bot:IsNull()) and J.GetHP(bot) or 1.0
-					local enemiesNear = healLoc and J.GetEnemiesNearLoc(healLoc, 1200) or nil
-					if healLoc ~= nil and botHp < 0.96 and (enemiesNear == nil or #enemiesNear == 0) then
+					local enemiesNear = healLoc and J.GetLastSeenEnemiesNearLoc(healLoc, 2200) or nil
+					if healLoc ~= nil and not State.tormentorLastKillOnEnemyHalf and botHp < 0.96 and (enemiesNear == nil or #enemiesNear == 0) then
 						return { active = true, lockLevel = "none", phase = "post_kill_heal", tormentorLoc = healLoc, stagingLoc = healLoc, waitingLoc = healLoc, desire = 0.92, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = 0 }
 					end
 					return { active = false, lockLevel = "none", phase = "already_taken", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, alliesReady = 0 }
@@ -718,10 +791,18 @@ function M.Init(S, State, common)
 				local fullTeamReady = (gatheredAllies >= aliveAllies and aliveAllies >= 3)
 				local botsReadyAfterGrace = (State.tormentorFullBotsAt ~= nil and (now - State.tormentorFullBotsAt) >= 8.0)
 				local noBotStraggler = (not approachingBotNearby) or (now >= nextSpawn + 8.0)
+				local gather4FastGo = false
+				if (not gatherSim.canKill) and gatheredAllies >= 4 and now >= nextSpawn and gatherElapsed >= 14.0 and (not approachingBotNearby or gatherElapsed >= 24.0) then
+					local sim4 = S.SimulateTormentorFight(gatheredUnits, estRemShield, false, math.max(now, nextSpawn), turbo, true, 1.0)
+					if sim4.canKill and (sim4.killSec or 99) <= 18.0 and (sim4.peeledCount or 0) <= 1 then
+						gather4FastGo = true; gatherSim = sim4
+					end
+				end
 
-				if gatherSim.canKill and (fullTeamReady or botsReadyAfterGrace or (now >= nextSpawn and noBotStraggler)) then
+				if (gatherSim.canKill or gather4FastGo) and (fullTeamReady or botsReadyAfterGrace or gather4FastGo or (now >= nextSpawn and noBotStraggler)) then
 					State.tormentorStage = "attack"
 					State.tormentorAttackEnteredAt = now
+					State.tormentorPitArrivedAt = nil
 					State.tormentorHumanWaitDeadline = nil
 					if bot ~= nil and not bot:IsNull() and bot:IsAlive() then
 						local fmt = Localization.Get('say_tormentor_ready_go')
@@ -732,7 +813,7 @@ function M.Init(S, State, common)
 							end
 						end
 					end
-				elseif State.tormentorHumanWaitDeadline == nil and now >= nextSpawn + 28.0 and gatherElapsed >= 42.0 and not gatherSim.canKill then
+				elseif State.tormentorHumanWaitDeadline == nil and now >= nextSpawn + 14.0 and gatherElapsed >= ((gatheredBots >= aliveBots) and 22.0 or (approachingBotNearby and 42.0 or 32.0)) and not gatherSim.canKill then
 					-- Gathered squad STILL cannot safely beat Tormentor (non-human-wait case) -> abort BEFORE marching!
 					abortReason = "abort_gather_weak"
 				end
@@ -747,10 +828,14 @@ function M.Init(S, State, common)
 				State.tormentorGatherStartedAt = now
 				State.tormentorFullBotsAt = nil
 				State.tormentorAttackEnteredAt = nil
+				State.tormentorPitArrivedAt = nil
 			end
 		end
 
 		local inAttackPhase = (State.tormentorStage == "attack")
+		if inAttackPhase and (now >= nextSpawn) and alliesAtPit >= 2 and State.tormentorPitArrivedAt == nil then
+			State.tormentorPitArrivedAt = now
+		end
 		local isEngagingPit = inAttackPhase and (now >= nextSpawn) and (liveUnit ~= nil) and (alliesAtPit >= 2)
 		local pitCanKill, pitHealthyCount, _, remShieldVal, shieldMaxVal, _, lowHpNearPit = common.EvaluatePitSquadCanKillTormentor(pitLoc, liveUnit, now, turbo, isEngagingPit)
 		local canAttack = inAttackPhase and (now >= nextSpawn) and pitCanKill
@@ -758,7 +843,8 @@ function M.Init(S, State, common)
 		-- Fast battered-squad / stall abort:
 		-- 1) If allies are at pit past spawn and LIVE squad fails SimulateTormentorFight (e.g. 2+ heroes dropped low HP),
 		--    abort in 5.5s (NOT 20s stranded outside the aura while Tormentor full-regens!)
-		-- 2) If attack phase past spawn exceeds 55s with Tormentor still >35% shield (or unspotted), abort cleanly!
+		-- 2) Combat timeout (38s) starts ONLY once >=2 allies ACTUALLY arrive at pit (`tormentorPitArrivedAt`);
+		--    while still marching from a distant Base T3 (~11,600u), allow realistic travel time (`marchDist/250 + 22s`)!
 		if abortReason == nil and inAttackPhase and (now >= nextSpawn) and (not canAttack) and (alliesAtPit >= 2 or lowHpNearPit >= 1) then
 			local stallLimit = (alreadyDamaged or lowHpNearPit >= 2) and 5.5 or 14.0
 			if State.tormentorRegroupStallAt == nil then
@@ -770,9 +856,17 @@ function M.Init(S, State, common)
 			State.tormentorRegroupStallAt = nil
 		end
 		if abortReason == nil and inAttackPhase and (now >= nextSpawn) and State.tormentorAttackEnteredAt ~= nil then
-			local engagedElapsed = now - math.max(nextSpawn, State.tormentorAttackEnteredAt)
-			if engagedElapsed >= 55.0 and (liveUnit == nil or (remShieldVal or 9999) > (shieldMaxVal or 4000) * 0.35) then
-				abortReason = "abort_timeout"
+			local shieldStillHigh = (liveUnit == nil or (remShieldVal or 9999) > (shieldMaxVal or 4000) * 0.35)
+			if State.tormentorPitArrivedAt ~= nil then
+				if (now - State.tormentorPitArrivedAt) >= 38.0 and shieldStillHigh then
+					abortReason = "abort_timeout"
+				end
+			else
+				local marchDist = (stagingLoc ~= nil and pitLoc ~= nil) and J.GetDistance(stagingLoc, pitLoc) or 3000
+				local marchLimit = math.max(42.0, marchDist / 250.0 + 22.0)
+				if (now - math.max(nextSpawn, State.tormentorAttackEnteredAt)) >= marchLimit and shieldStillHigh then
+					abortReason = "abort_timeout"
+				end
 			end
 		end
 		if abortReason ~= nil then
@@ -795,14 +889,63 @@ function M.Init(S, State, common)
 			State.tormentorGatherStartedAt = nil
 			State.tormentorFullBotsAt = nil
 			State.tormentorAttackEnteredAt = nil
+			State.tormentorPitArrivedAt = nil
 			State.tormentorRegroupStallAt = nil
 			State.tormentorEstShield = nil
 			return { active = false, lockLevel = "none", phase = abortReason, desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, pastSpawn = (now >= nextSpawn + 3.0), alliesReady = pitHealthyCount }
 		end
+		-- Per-bot `pre_shove` wave clear BEFORE leaving lane to gather for Tormentor!
+		-- Each laner shoves out their current nearby lane wave during [nextSpawn-42s .. nextSpawn-14s]
+		-- so enemy waves cannot walk down 2-3 undefended towers while we kill Tormentor in 1-2 minutes!
+		local needPreShove, shoveLoc = false, nil
+		if State.tormentorStage ~= "attack" and not needHeal and bot ~= nil and not bot:IsNull() and bot:IsAlive()
+		and now < nextSpawn - 14.0 and GetUnitToLocationDistance(bot, stagingLoc) > 1500 then
+			local enemyWave = bot:GetNearbyLaneCreeps(1350, true) or {}
+			if #enemyWave >= 1 then
+				local enemiesRightHere = bot:GetNearbyHeroes(1100, true, BOT_MODE_NONE) or {}
+				if #enemiesRightHere <= 1 or J.GetHP(bot) >= 0.65 then
+					needPreShove = true
+					shoveLoc = J.GetCenterOfUnits(enemyWave)
+				end
+			else
+				-- Also catch an incoming wave right near our own side of our closest lane (<=2000u away)
+				local myTeamPre = GetTeam()
+				local ourF = J.GetTeamFountain()
+				local enF = J.GetEnemyFountain()
+				for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+					local lf = GetLaneFrontLocation(myTeamPre, ln, 0)
+					if lf ~= nil and GetUnitToLocationDistance(bot, lf) <= 1900
+					and ourF ~= nil and enF ~= nil and J.GetDistance(lf, ourF) < J.GetDistance(lf, enF) - 600 then
+						local eNearLn = J.GetEnemiesNearLoc(lf, 1300) or {}
+						if #eNearLn <= 1 then
+							needPreShove = true
+							shoveLoc = lf
+							break
+						end
+					end
+				end
+			end
+		end
+
+		-- En-route ambush yield: NEVER let a 0.97 hard-lock force a lone bot marching cross-map (>1800u from pit
+		-- and >1600u from staging tower) to zombie-walk through enemy heroes without retreating or casting spells!
+		if bot ~= nil and not bot:IsNull() and bot:IsAlive()
+		and GetUnitToLocationDistance(bot, pitLoc) > 1800
+		and GetUnitToLocationDistance(bot, stagingLoc) > 1600 then
+			local enEnroute = bot:GetNearbyHeroes(1150, true, BOT_MODE_NONE) or {}
+			if #enEnroute >= 1 then
+				local alEnroute = bot:GetNearbyHeroes(1150, false, BOT_MODE_NONE) or {}
+				if bot:WasRecentlyDamagedByAnyHero(2.5) or #enEnroute > #alEnroute or J.GetHP(bot) < 0.55 then
+					return { active = false, lockLevel = "none", phase = "enroute_threat", desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, exitAura = false, pastSpawn = (now >= nextSpawn + 3.0), alliesReady = pitHealthyCount }
+				end
+			end
+		end
+
 		-- If we are in attack phase past spawn and bots are at the pit, but LIVE DPS/HP cannot burst Tormentor
 		-- without wiping to Reflect + Radiance -> STOP attacking & exit the 1200u Radiance aura to wait for full squad!
 		local exitAura = inAttackPhase and (now >= nextSpawn) and (not canAttack) and (alliesAtPit >= 1)
-		local phase = inAttackPhase and (canAttack and "attack" or (exitAura and "regroup_aura" or "march")) or "gather"
+		local phase = inAttackPhase and (canAttack and "attack" or (exitAura and "regroup_aura" or "march"))
+			or (needPreShove and "pre_shove" or "gather")
 		-- Hard lock: 0.97 beats all modes; Soft lock: 0.76 yields cleanly to Defend (0.78/0.86/0.96) while blocking Push/Farm/Ward/Rune/Roam
 		local desire = (lockLevel == "hard") and 0.97 or 0.76
 
@@ -813,6 +956,7 @@ function M.Init(S, State, common)
 			tormentorLoc = pitLoc,
 			stagingLoc = stagingLoc,
 			waitingLoc = waitLoc,
+			shoveLoc = shoveLoc,
 			tormentorUnit = liveUnit,
 			alliesReady = alliesAtPit,
 			canAttack = canAttack,
@@ -825,6 +969,21 @@ function M.Init(S, State, common)
 			desire = desire,
 		}
 	end
+	-- Safe TP extraction right after killing an enemy-half Tormentor before enemies bottle up the corner exit!
+	function S.ShouldTPExtractAfterEnemyTormentor(bot)
+		if bot == nil or bot:IsNull() or not bot:IsAlive() then return false end
+		local now = DotaTime()
+		if not State.tormentorLastKillOnEnemyHalf or State.tormentorPostKillLoc == nil then return false end
+		if (now - (State.tormentorLastKillTime or -999)) > 16.0 then return false end
+		if GetUnitToLocationDistance(bot, State.tormentorPostKillLoc) > 2600 then return false end
+		if bot:DistanceFromFountain() < 8000 then return false end
+		local aliveEn = (S.EvaluateHighGroundPush ~= nil) and (S.EvaluateHighGroundPush().aliveEnemies or 5) or 5
+		if aliveEn < 3 then return false end
+		return J.GetHP(bot) < 0.85 or aliveEn >= 4
+	end
+
+	-- Compact wrapper keeping file <1000L
+	function S.IsTormentorPostKillEnemyCorner() return State.tormentorLastKillOnEnemyHalf == true end
 end
 
 return M

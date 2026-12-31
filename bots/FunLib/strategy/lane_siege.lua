@@ -33,29 +33,86 @@ function M.Init(S, State, common)
 		return S.IsLaneRazed(LANE_TOP) and S.IsLaneRazed(LANE_MID) and S.IsLaneRazed(LANE_BOT)
 	end
 
+	-- Canonical SSOT High-Ground / Barracks-Line Boundary (Invariant I-3):
+	-- Returns true if `pos` crosses past the enemy Barracks Line into the enemy base interior / T4s.
+	--   * `allowLane` (optional): passed ONLY by push/think while actively sieging that lane's T3/Barracks.
+	--   * `allowOnWipe` (optional): permit diving past Barracks Line when all 5 enemies are dead.
+	--   * For all hero-chase / combat / roam / blink calls (`allowLane == nil`), blocks both the inner base
+	--     floor (<1750u, covering dead Mid T3/Rax) AND the interior plaza behind any standing T3 tower (<=2300u).
+	function S.IsPastEnemyBarracksLine(pos, allowLane, allowOnWipe)
+		if pos == nil or S.AreAllLanesRazed() then return false end
+		if allowOnWipe and J.GetNumOfAliveHeroes(true) == 0 then return false end
+		local enemyTeam = GetOpposingTeam()
+		local enAnc = GetAncient(enemyTeam)
+		if enAnc == nil then return false end
+		local ancLoc = enAnc:GetLocation()
+		local dAnc = J.GetDistance(pos, ancLoc)
+		if dAnc < 1320 then return true end
+		local t4a = GetTower(enemyTeam, TOWER_BASE_1)
+		local t4b = GetTower(enemyTeam, TOWER_BASE_2)
+		if (t4a ~= nil and t4a:IsAlive() and GetUnitToLocationDistance(t4a, pos) <= 860)
+		or (t4b ~= nil and t4b:IsAlive() and GetUnitToLocationDistance(t4b, pos) <= 860) then
+			return true
+		end
+		if allowLane ~= nil and not S.IsLaneRazed(allowLane) then
+			local rSlots = common.LANE_RAX_SLOTS[allowLane] or common.LANE_RAX_SLOTS[LANE_MID]
+			local b1 = GetBarracks(enemyTeam, rSlots[1])
+			local b2 = GetBarracks(enemyTeam, rSlots[2])
+			local minRaxD = math.huge
+			if b1 ~= nil and b1:IsAlive() then minRaxD = math.min(minRaxD, GetUnitToUnitDistance(b1, enAnc)) end
+			if b2 ~= nil and b2:IsAlive() then minRaxD = math.min(minRaxD, GetUnitToUnitDistance(b2, enAnc)) end
+			local floorD = (minRaxD < math.huge) and math.max(1220, minRaxD - 110) or ((allowLane == LANE_MID) and 1380 or 1680)
+			return dAnc < floorD
+		end
+		if dAnc < 1750 then return true end
+		if dAnc < 2900 then
+			for _, t3Slot in ipairs({ TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3 }) do
+				local tw = GetTower(enemyTeam, t3Slot)
+				if tw ~= nil and tw:IsAlive() then
+					local twLoc = tw:GetLocation()
+					if J.GetDistance(pos, twLoc) <= 2300 and dAnc < J.GetDistance(twLoc, ancLoc) - 120 then
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	-- Dynamic safe lane farming boundary anchored to our furthest standing allied tower on `lane`.
 	-- Example: if Radiant Bot T1 fell, safe lane farming stops ~1450u past Bot T2 (~40% of lane),
 	-- NOT at half-map — regardless of whether ahead or behind. Allied jungle remains safe in fog.
 	function S.IsLaneLocationSafeToFarm(lane, loc)
 		if loc == nil then return false end
 		S.UpdateTracker()
+		if S.IsBaseLockdownBlocked and S.IsBaseLockdownBlocked(GetBot(), loc) then
+			return false
+		end
 		local myTeam = GetTeam()
 		local ourAncient = GetAncient(myTeam)
 		if ourAncient == nil then return true end
 		local ourAncLoc = ourAncient:GetLocation()
+		-- SSOT River-Diagonal map side (control_zone.lua `x + y >= 0`): Euclidean Ancient distance
+		-- misclassifies Top-Left Dire Jungle (-5323, 6218) & Bot-Right Radiant Jungle as "our half"!
+		local ctrlFarm = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
+		local isEnemyHalf = (ctrlFarm ~= nil) and (ctrlFarm.isEnemySide == true) or false
 
-		-- Map-awareness override: if >=4 enemies are dead OR visibly showing far away (>=4500u), lane is safe
-		local safeEnemies = 0
+		-- Map-awareness override: if >=4 enemies are dead OR visibly showing far away (>=4500u), lane is safe.
+		-- CRITICAL (Defect C): when BEHIND on enemy half, alive enemies elsewhere still have TP scrolls —
+		-- require >=3 DEAD enemies (not merely visible elsewhere!) before overriding enemy-half lane safety!
+		local safeEnemies, deadEnemies = 0, 0
 		for _, enemy in pairs(State.enemies) do
 			if not enemy.alive then
 				safeEnemies = safeEnemies + 1
+				deadEnemies = deadEnemies + 1
 			elseif enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 6.5 then
 				if J.GetDistance(enemy.lastLoc, loc) >= 4500 then
 					safeEnemies = safeEnemies + 1
 				end
 			end
 		end
-		if safeEnemies >= 4 then
+		local teamLeadSafe = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
+		if safeEnemies >= 4 and (not isEnemyHalf or deadEnemies >= 3 or teamLeadSafe >= 2500) then
 			return true
 		end
 
@@ -327,6 +384,19 @@ function M.Init(S, State, common)
 		local siegeTankMinTime = turbo and (9 * 60) or (15 * 60)
 		if (now >= siegeTankMinTime or isCrossLaneHGSiege) and S.IsSiegeTankOrHeartHolder(bot, towerLoc, tower) then
 			return true
+		end
+
+		-- Rule 2b: Late-game (>=25m) hero tanking ahead of our planted allied Roshan's Banner (when NO Glyph/Backdoor!)
+		--          so tower hits tanky heroes/illusions instead of killing the banner before enemy Glyph!
+		local bannerTankMinTime = turbo and (13 * 60) or (25 * 60)
+		if now >= bannerTankMinTime and curHp >= 0.45 then
+			for _, u in pairs(GetUnitList(UNIT_LIST_ALLIED_OTHER) or {}) do
+				if u ~= nil and not u:IsNull() and u:IsAlive()
+				and string.find(u:GetUnitName() or "", "roshans_banner")
+				and GetUnitToLocationDistance(u, towerLoc) <= 850 then
+					return true
+				end
+			end
 		end
 
 		-- Rule 3: Late-mid / late-game low-loss tanking (<2% max HP/s, >50% HP)

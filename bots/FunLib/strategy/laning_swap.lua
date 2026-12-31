@@ -25,6 +25,7 @@ function M.Init(S, State, common)
 		end
 
 		local laneFront = GetLaneFrontLocation(GetTeam(), targetLane, 0)
+		local enemyFront = GetLaneFrontLocation(GetOpposingTeam(), targetLane, 0)
 		local otherHolders = 0
 		for i = 1, 5 do
 			local m = GetTeamMember(i)
@@ -34,7 +35,9 @@ function M.Init(S, State, common)
 				local mHealthy = m:DistanceFromFountain() > 1500 and J.GetHP(m) >= 0.28
 					and not (J.IsRetreating(m) and m:GetActiveModeDesire() > 0.75)
 				if mHealthy then
-					local distToFront = GetUnitToLocationDistance(m, laneFront)
+					local dOur = GetUnitToLocationDistance(m, laneFront)
+					local dEn = (enemyFront ~= nil) and GetUnitToLocationDistance(m, enemyFront) or dOur
+					local distToFront = math.min(dOur, dEn)
 					if (m:GetAssignedLane() == targetLane and distToFront <= 2300) or distToFront <= 1400 then
 						otherHolders = otherHolders + 1
 					end
@@ -213,11 +216,18 @@ function M.Init(S, State, common)
 						local eDmg = (e.GetAttackDamage and e:GetAttackDamage()) or 55
 						est3s = eDmg * 2.5 + 75 + eLv * 22
 					end
-					-- Ambient (non-attacking) enemies shouldn't trigger fake full-HP "critical" retreats in
-					-- even 2v2 lanes just because GetEstimatedDamageToTarget sums every off-CD spell!
+					-- Ambient (non-attacking) enemies shouldn't trigger fake full-HP "critical" retreats in early 2v2 lanes,
+					-- BUT a Lv6+ spell-burst hero with mana within cast threat range CAN 100-0 a <78% HP laner without
+					-- right-clicking first -> respect their real 3s kill threshold so squishy laners widen standoff!
+					local eMp = J.GetMP(e)
+					local effHpTmp = math.max(120, botHealth + botRegen * 2.5)
+					local lv6LethalNuker = (eLv >= 6) and (eMp >= 0.35) and (botHp < 0.78)
+						and (eDist <= math.max(eRange + 180, 760)) and (est3s >= effHpTmp * 0.88)
 					local weight = 0.18
 					if targetingMe then
 						weight = 1.0
+					elseif lv6LethalNuker then
+						weight = (eDist <= math.max(eRange + 100, 680) or eLv > botLevel) and 0.88 or 0.75
 					elseif eDist <= eRange + 120 then
 						weight = 0.55
 					elseif eDist <= 750 then
@@ -225,7 +235,11 @@ function M.Init(S, State, common)
 					end
 					local contrib = est3s * weight
 					if not targetingMe then
-						local ambientCap = math.max(120, botHealth + botRegen * 2.5) * 0.42
+						local capMult = 0.42
+						if lv6LethalNuker then
+							capMult = (botHp < 0.68 and (eLv > botLevel or eDist <= math.max(eRange + 100, 680))) and 0.98 or 0.80
+						end
+						local ambientCap = effHpTmp * capMult
 						if contrib > ambientCap then contrib = ambientCap end
 					end
 					enemyBurst3s = enemyBurst3s + contrib
@@ -369,122 +383,168 @@ function M.Init(S, State, common)
 	end
 
 	function S.EvaluateMidLaneSwap(chatBot, skipTrackerUpdate)
-		if not skipTrackerUpdate then
-			S.UpdateTracker()
-		end
-		if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then
-			return false
-		end
-		local now = DotaTime()
-		local turbo = common.IsTurbo()
-		local minSwapTime = turbo and (2.5 * 60) or (4.5 * 60)
-		local maxSwapTime = turbo and (6.0 * 60) or (11.5 * 60)
-		if now < minSwapTime or now > maxSwapTime then
-			return false
-		end
-		if (State.midSwapCount or 0) >= 2 or now < (State.midSwapCooldownUntil or -100) then
-			return false
-		end
+		-- Disabled per global rule: strictly forbid post-horn (DotaTime >= 0) and pure-AI lane/role swapping!
+		return false
+	end
 
-		-- Find current Mid laner (respects existing lane overrides!)
+	-- Detect when our Pos 2 Mid is losing lane during laning phase (for spell-shove -> nearest camp
+	-- fallback and sidelane CC support Mid gank rotation; NEVER swaps lanes!).
+	function S.IsMidLosingLane()
+		local now = DotaTime()
+		local minCheck = common.IsTurbo() and 140 or 210
+		if now < minCheck or not J.IsInLaningPhase() then
+			return false, nil, nil
+		end
+		S.UpdateTracker()
 		local midAlly = nil
-		local pos2Fallback = nil
 		for _, ally in pairs(State.allies) do
-			if ally.unit ~= nil and not ally.unit:IsNull() then
-				if ally.unit:GetAssignedLane() == LANE_MID then
-					midAlly = ally
-					break
-				end
-				if pos2Fallback == nil and ally.pos == 2 then
-					pos2Fallback = ally
-				end
+			if ally.pos == 2 or (ally.unit ~= nil and not ally.unit:IsNull() and ally.unit:GetAssignedLane() == LANE_MID) then
+				midAlly = ally
+				break
 			end
 		end
-		midAlly = midAlly or pos2Fallback
-		-- Never force a human Mid laner to swap!
-		if midAlly == nil or midAlly.isHuman or midAlly.unit == nil or midAlly.unit:IsNull() then
-			return false
-		end
+		if midAlly == nil then return false, nil, nil end
 
-		local midDeaths = GetObservedDeaths(midAlly.pid)
 		local midFront = GetLaneFrontLocation(GetTeam(), LANE_MID, 0)
-		local enemyMid = nil
-		local bestEnemyDist = 2600
+		local enemyMid, bestDist = nil, 2800
 		for _, enemy in pairs(State.enemies) do
-			if enemy.lastLoc ~= nil and (enemy.lastSeenAgo or 999) <= 30.0 then
+			if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastSeenAgo or 999) <= 25.0 then
 				local d = J.GetDistance(enemy.lastLoc, midFront)
-				if d < bestEnemyDist then
-					bestEnemyDist = d
+				if d < bestDist then
+					bestDist = d
 					enemyMid = enemy
 				end
 			end
 		end
-
-		local behindEnemyMid = (enemyMid ~= nil)
-			and (((enemyMid.level or 1) >= (midAlly.level or 1) + 2)
-				or ((enemyMid.nw or 0) >= (midAlly.nw or 0) + 1100))
-		local midCollapsed = (midDeaths >= 2)
-			or (midDeaths >= 1 and behindEnemyMid)
-			or (enemyMid ~= nil and (enemyMid.level or 1) >= (midAlly.level or 1) + 3)
-
-		if not midCollapsed then
-			return false
+		if enemyMid == nil then
+			return (not midAlly.alive or (midAlly.hp or 1.0) < 0.35), midAlly, nil
 		end
 
-		-- Find the strongest healthy BOT sidelaner who is ahead of our collapsed Mid!
-		local myTeam = GetTeam()
-		local bestCand = nil
-		local bestCandLane = nil
-		local bestScore = -1e9
-		for _, cand in pairs(State.allies) do
-			if cand.pid ~= midAlly.pid
-			and not cand.isHuman
-			and cand.unit ~= nil and not cand.unit:IsNull() then
-				local candLane = cand.unit:GetAssignedLane()
-				if candLane == LANE_TOP or candLane == LANE_BOT then
-					local candDeaths = GetObservedDeaths(cand.pid)
-					local lvlLead = (cand.level or 1) - (midAlly.level or 1)
-					local nwLead = (cand.nw or 0) - (midAlly.nw or 0)
-					local aheadOfMid = (lvlLead >= 1 and nwLead >= 350) or (nwLead >= 700 and lvlLead >= 0)
-					local roleOk = (cand.pos == nil or cand.pos <= 4 or lvlLead >= 2)
-					if candDeaths <= 1 and aheadOfMid and roleOk then
-						local t1Slot = (candLane == LANE_TOP) and TOWER_TOP_1 or TOWER_BOT_1
-						local t1Alive = (GetTower(myTeam, t1Slot) ~= nil)
-						local roleBonus = (cand.pos == 3 and 520) or (cand.pos == 1 and 440) or (cand.pos == 4 and 180) or 0
-						local score = lvlLead * 380 + nwLead * 0.45 + roleBonus + (t1Alive and 220 or 0) - candDeaths * 250
-						if score > bestScore then
-							bestScore = score
-							bestCand = cand
-							bestCandLane = candLane
-						end
-					end
+		local midDeaths = GetObservedDeaths(midAlly.pid)
+		local lvDiff = (enemyMid.level or 1) - (midAlly.level or 1)
+		local nwDiff = (enemyMid.nw or 0) - (midAlly.nw or 0)
+		local isLosing = (midDeaths >= 1 and nwDiff >= 250)
+			or (lvDiff >= 2)
+			or (lvDiff >= 1 and nwDiff >= 550)
+			or (nwDiff >= 850)
+			or ((midAlly.hp or 1.0) < 0.45 and (enemyMid.hp or 1.0) >= 0.65 and nwDiff >= 250)
+		return isLosing, midAlly, enemyMid
+	end
+
+	-- Laning-phase sidelane CC support Mid gank:
+	-- When Mid is losing OR enemy Mid pushes onto our side of river (4:00+ / Turbo 2:30+),
+	-- dispatch the nearest healthy sidelane Pos 4/5 with stun/root/strong slow to 2v1 Mid!
+	function S.GetLaningMidHelpOrder(bot)
+		if bot == nil or bot:IsNull() or not bot:IsAlive() then return nil end
+		local now = DotaTime()
+		local startSec = common.IsTurbo() and 150 or 240
+		if now < startSec or not J.IsInLaningPhase() then return nil end
+		if J.GetPosition(bot) < 4 or (bot:GetLevel() or 1) < 3 then return nil end
+		if J.GetHP(bot) < 0.55 or J.GetMP(bot) < 0.38 then return nil end
+
+		local pid = bot:GetPlayerID()
+		local plan = State.laningMidHelp
+		if plan ~= nil then
+			local tgt = State.enemies[plan.targetPid]
+			local midAlly = State.allies[plan.midPid]
+			local enMidT1 = GetTower(GetOpposingTeam(), TOWER_MID_1)
+			local enemySafeBehindT1 = tgt ~= nil and tgt.lastLoc ~= nil and enMidT1 ~= nil and enMidT1:IsAlive()
+				and J.GetDistance(tgt.lastLoc, enMidT1:GetLocation()) < 820
+			if now > plan.expiresAt or tgt == nil or not tgt.alive or (tgt.lastSeenAgo or 999) > 12.0
+			or midAlly == nil or not midAlly.alive or enemySafeBehindT1 then
+				State.laningMidHelp = nil
+				plan = nil
+			elseif plan.helperPid == pid then
+				return {
+					active = true,
+					kind = "hunt_hero",
+					lane = LANE_MID,
+					targetPid = plan.targetPid,
+					targetLoc = tgt.lastLoc,
+					rallyLoc = nil,
+					shouldWaitForSquad = false,
+					squadCount = 2,
+					wantSmoke = false,
+					isSmoked = bot:HasModifier('modifier_smoke_of_deceit'),
+					isBehind = false,
+					desire = 0.84,
+				}
+			else
+				return nil
+			end
+		end
+
+		State.laningMidHelpCd = State.laningMidHelpCd or {}
+		if now < (State.laningMidHelpCd[pid] or -100) then return nil end
+		if S.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then return nil end
+
+		-- Require meaningful disable/slow so rotation actually secures a Mid kill or forces enemy Mid out
+		local stunDur = (bot.GetStunDuration and bot:GetStunDuration(true)) or 0
+		local slowDur = (bot.GetSlowDuration and bot:GetSlowDuration(true)) or 0
+		if stunDur < 0.8 and slowDur < 1.5 then return nil end
+
+		local isLosing, midAlly, enemyMid = S.IsMidLosingLane()
+		if midAlly == nil or not midAlly.alive or (midAlly.hp or 0) < 0.35 or midAlly.loc == nil then return nil end
+		if enemyMid == nil or not enemyMid.alive or enemyMid.lastLoc == nil or (enemyMid.lastSeenAgo or 999) > 10.0 then return nil end
+		if J.GetDistance(midAlly.loc, enemyMid.lastLoc) > 1850 then return nil end
+
+		local myMidT1 = GetTower(GetTeam(), TOWER_MID_1)
+		local enemyOverextended = (myMidT1 ~= nil and myMidT1:IsAlive()
+			and J.GetDistance(enemyMid.lastLoc, myMidT1:GetLocation()) <= 1800)
+		local enMidT1 = GetTower(GetOpposingTeam(), TOWER_MID_1)
+		if enMidT1 ~= nil and enMidT1:IsAlive() and J.GetDistance(enemyMid.lastLoc, enMidT1:GetLocation()) < 900 then
+			return nil
+		end
+		if not isLosing and not enemyOverextended then return nil end
+
+		-- Ensure our sidelane core isn't currently getting dove 1v2 at low HP
+		local myLane = bot:GetAssignedLane()
+		for _, a in pairs(State.allies) do
+			if a.alive and a.pid ~= pid and a.pos <= 3 and a.unit ~= nil and not a.unit:IsNull()
+			and a.unit:GetAssignedLane() == myLane and a.loc ~= nil then
+				if (a.hp or 1.0) < 0.52 and #J.GetEnemiesNearLoc(a.loc, 1200) >= 2 then
+					return nil
 				end
 			end
 		end
 
-		if bestCand == nil or bestCandLane == nil then
-			return false
+		local dToMid = GetUnitToLocationDistance(bot, enemyMid.lastLoc)
+		if dToMid > 4600 then return nil end
+		-- Let the closer eligible CC support take the rotation (nearest-first!)
+		for _, a in pairs(State.allies) do
+			if a.alive and a.pid ~= pid and a.pos >= 4 and a.loc ~= nil and (a.hp or 0) >= 0.62 and (a.mp or 0) >= 0.42
+			and now >= (State.laningMidHelpCd[a.pid] or -100)
+			and a.unit ~= nil and not a.unit:IsNull()
+			and not S.IsOnlyAllyHoldingLane(a.unit, a.unit:GetAssignedLane()) then
+				local aStun = (a.unit.GetStunDuration and a.unit:GetStunDuration(true)) or 0
+				local aSlow = (a.unit.GetSlowDuration and a.unit:GetSlowDuration(true)) or 0
+				if (aStun >= 0.8 or aSlow >= 1.5) and J.GetDistance(a.loc, enemyMid.lastLoc) + 450 < dToMid then
+					return nil
+				end
+			end
 		end
 
-		-- Apply synchronized lane overrides (read by aba_global_overrides:GetAssignedLane & override_generic/mode_laning_generic!)
-		if J.Role._laneOverrides == nil then
-			J.Role._laneOverrides = {}
-		end
-		J.Role._laneOverrides[midAlly.pid] = bestCandLane
-		J.Role._laneOverrides[bestCand.pid] = LANE_MID
-		State.midSwapCount = (State.midSwapCount or 0) + 1
-		State.midSwapCooldownUntil = now + (turbo and 60.0 or 90.0)
-
-		local announcer = chatBot or midAlly.unit or bestCand.unit
-		local fmt = Localization.Get('say_mid_lane_swap')
-		if fmt and announcer ~= nil and not announcer:IsNull() then
-			local okFmt, msg = pcall(string.format, fmt,
-				GetReadableHeroName(midAlly.unit),
-				common.GetLaneDisplayName(bestCandLane),
-				GetReadableHeroName(bestCand.unit))
-			common.SendTeamChatOnce(announcer, 'mid_lane_swap_' .. tostring(State.midSwapCount), okFmt and msg or fmt, 10.0)
-		end
-		return true, midAlly.pid, bestCand.pid, bestCandLane
+		State.laningMidHelp = {
+			helperPid = pid,
+			midPid = midAlly.pid,
+			targetPid = enemyMid.pid,
+			expiresAt = now + 26.0,
+		}
+		State.laningMidHelpCd[pid] = now + 85.0
+		return {
+			active = true,
+			kind = "hunt_hero",
+			lane = LANE_MID,
+			targetPid = enemyMid.pid,
+			targetLoc = enemyMid.lastLoc,
+			rallyLoc = nil,
+			shouldWaitForSquad = false,
+			squadCount = 2,
+			wantSmoke = false,
+			isSmoked = bot:HasModifier('modifier_smoke_of_deceit'),
+			isBehind = false,
+			desire = 0.84,
+		}
 	end
 end
 

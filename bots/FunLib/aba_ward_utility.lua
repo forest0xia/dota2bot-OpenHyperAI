@@ -369,12 +369,60 @@ function X.GetGameStartWardSpots()
 	return GetTeam() == TEAM_RADIANT and WardSpotRadiant or WardSpotDire
 end
 
+-- 7.42 Strategic Main-Jungle Golden Highground Cliffs & River-to-Jungle Entry Wards:
+-- Always eligible post-10m (Turbo 6m) for BOTH Observer placement AND proactive Sentry dewarding
+-- (never locked behind enemy Mid T1 falling!).
+local StrategicHighValueSpots = {
+	-- Dire Main Jungle Golden Cliff (controls lowland river camp + right two main-jungle camps) & River Entry
+	{ location = Vector(1020.0, 3568.0, 0), side = TEAM_DIRE, isGoldenCliff = true, plant_time_obs = 0, plant_time_sentry = 0 },
+	{ location = Vector(857.0, 1694.0, 0),  side = TEAM_DIRE, isRiverEntry = true,  plant_time_obs = 0, plant_time_sentry = 0 },
+	{ location = Vector(-501.0, 2375.0, 0), side = TEAM_DIRE, isRiverEntry = true,  plant_time_obs = 0, plant_time_sentry = 0 },
+	-- Radiant Main Jungle Golden Cliff (mirrored highground pillar) & River Entry
+	{ location = Vector(-1289.0, -4351.0, 0), side = TEAM_RADIANT, isGoldenCliff = true, plant_time_obs = 0, plant_time_sentry = 0 },
+	{ location = Vector(-995.0, -2655.0, 0),  side = TEAM_RADIANT, isRiverEntry = true,  plant_time_obs = 0, plant_time_sentry = 0 },
+	{ location = Vector(361.0, -4028.0, 0),   side = TEAM_RADIANT, isRiverEntry = true,  plant_time_obs = 0, plant_time_sentry = 0 },
+}
+X.STRATEGIC_SPOTS = StrategicHighValueSpots
+
+-- Team-shared recent-plant memory so Pos 4 & Pos 5 never double-plant on the exact same pixel within 12s!
+X._recentObsPlants = X._recentObsPlants or {}
+X._recentSentryPlants = X._recentSentryPlants or {}
+
+function X.MarkSpotRecentlyPlanted(vLocation, isObs, now)
+	if vLocation == nil then return end
+	local t = now or DotaTime()
+	local tbl = isObs and X._recentObsPlants or X._recentSentryPlants
+	tbl[#tbl + 1] = { loc = vLocation, time = t }
+	if #tbl > 24 then table.remove(tbl, 1) end
+end
+
+function X.IsSpotRecentlyPlanted(vLocation, isObs, radius, windowSec)
+	if vLocation == nil then return false end
+	local now = DotaTime()
+	local r = radius or (isObs and 1200 or 900)
+	local win = windowSec or 14.0
+	local tbl = isObs and X._recentObsPlants or X._recentSentryPlants
+	for i = #tbl, 1, -1 do
+		local e = tbl[i]
+		if e ~= nil and e.loc ~= nil then
+			if (now - (e.time or -999)) > win then
+				table.remove(tbl, i)
+			elseif J.GetDistance(e.loc, vLocation) <= r then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function X.GetAvailabeObserverWardSpots(bot)
 	local availableSpots = {}
 
 	if DotaTime() < 0 then
 		for _, spot in pairs(X.GetGameStartWardSpots()) do
-			if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false) and not X.IsThereEnemySentry(spot.location, 1100) then
+			if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+			and not X.IsSpotRecentlyPlanted(spot.location, true, 1600, 14.0)
+			and not X.IsThereEnemySentry(spot.location, 1100) then
 				table.insert(availableSpots, spot)
 			end
 		end
@@ -382,9 +430,24 @@ function X.GetAvailabeObserverWardSpots(bot)
 		return availableSpots
 	end
 
+	-- Always include 7.42 Golden Highground Cliffs & River-Jungle Entry spots once mid-game vision starts (>=10m / Turbo 6m).
+	-- IMPORTANT: NEVER filter curated ward coordinates with IsLocationPassable() — Dota 2 Bot API returns false
+	-- for BOTH Fog-of-War tiles AND impassable ward eye-pillars (which caused 0 spots for 17+ minutes!).
+	if DotaTime() >= (J.IsModeTurbo() and 6 * 60 or 10 * 60) then
+		for _, spot in ipairs(StrategicHighValueSpots) do
+			if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 1.45, true, false)
+			and not X.IsSpotRecentlyPlanted(spot.location, true, 1500, 14.0)
+			and not X.IsThereEnemySentry(spot.location, 1100)
+			and (spot.plant_time_obs == 0 or (DotaTime() > spot.plant_time_obs + 360)) then
+				table.insert(availableSpots, spot)
+			end
+		end
+	end
+
 	if J.IsEarlyGame() then
 		for _, spot in pairs(X.GetEarlyGameWardSpots()) do
 			if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+			and not X.IsSpotRecentlyPlanted(spot.location, true, 1500, 14.0)
 			and not X.IsThereEnemySentry(spot.location, 1100)
 			and (spot.plant_time_obs == 0 or (DotaTime() > spot.plant_time_obs + 360))
 			then
@@ -413,8 +476,8 @@ function X.GetAvailabeObserverWardSpots(bot)
 					for tower, spots in pairs(WardLocationsBeforeAllyTowerFall__Radiant) do
 						if tower == nTowerList[i] then
 							for _, spot in pairs(spots) do
-								if IsLocationPassable(spot.location)
-								and not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, true, 1500, 14.0)
 								and not X.IsThereEnemySentry(spot.location, 1100)
 								and (spot.plant_time_obs == 0 or (DotaTime() > spot.plant_time_obs + 360))
 								then
@@ -427,8 +490,8 @@ function X.GetAvailabeObserverWardSpots(bot)
 					for tower, spots in pairs(WardLocationsBeforeAllyTowerFall__Dire) do
 						if tower == nTowerList[i] then
 							for _, spot in pairs(spots) do
-								if IsLocationPassable(spot.location)
-								and not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, true, 1500, 14.0)
 								and not X.IsThereEnemySentry(spot.location, 1100)
 								and (spot.plant_time_obs == 0 or (DotaTime() > spot.plant_time_obs + 360))
 								then
@@ -461,8 +524,8 @@ function X.GetAvailabeObserverWardSpots(bot)
 					for tower, spots in pairs(WardLocationsAfterEnemyTowerFall__Radiant) do
 						if tower == nTowerList[i] then
 							for _, spot in pairs(spots) do
-								if IsLocationPassable(spot.location)
-								and not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, true, 1500, 14.0)
 								and not X.IsThereEnemySentry(spot.location, 1100)
 								and (spot.plant_time_obs == 0 or (DotaTime() > spot.plant_time_obs + 360))
 								then
@@ -475,8 +538,8 @@ function X.GetAvailabeObserverWardSpots(bot)
 					for tower, spots in pairs(WardLocationsAfterEnemyTowerFall__Dire) do
 						if tower == nTowerList[i] then
 							for _, spot in pairs(spots) do
-								if IsLocationPassable(spot.location)
-								and not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 2, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, true, 1500, 14.0)
 								and not X.IsThereEnemySentry(spot.location, 1100)
 								and (spot.plant_time_obs == 0 or (DotaTime() > spot.plant_time_obs + 360))
 								then
@@ -510,6 +573,18 @@ end
 
 function X.GetPossibleSentryWardSpots(bot)
 	local possibleSpots = {}
+
+	-- Proactively deward 7.42 Golden Highground Cliffs & River-Jungle Entries (>=9m / Turbo 5.5m) even before our own ward gets dewarded!
+	if DotaTime() >= (J.IsModeTurbo() and 5.5 * 60 or 9 * 60) then
+		for _, spot in ipairs(StrategicHighValueSpots) do
+			if not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1100, true, false)
+			and not X.IsSpotRecentlyPlanted(spot.location, false, 1000, 14.0)
+			and not J.Site.IsLocationHaveTrueSight(spot.location)
+			and (spot.plant_time_sentry == 0 or DotaTime() > spot.plant_time_sentry + 150) then
+				table.insert(possibleSpots, spot)
+			end
+		end
+	end
 
 	if J.IsEarlyGame() then
 		for _, spot in pairs(X.GetEarlyGameWardSpots()) do
@@ -545,11 +620,11 @@ function X.GetPossibleSentryWardSpots(bot)
 					if GetTeam() == TEAM_RADIANT then
 						for tower, spots in pairs(WardLocationsBeforeAllyTowerFall__Radiant) do
 							if tower == nTowerList[i] then
-								for _, spot in pairs(spots) do
-									if IsLocationPassable(spot.location)
-									and not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
-									and not J.Site.IsLocationHaveTrueSight(spot.location)
-									then
+							for _, spot in pairs(spots) do
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, false, 1000, 14.0)
+								and not J.Site.IsLocationHaveTrueSight(spot.location)
+								then
 										if (spot.plant_time_obs > 0 and DotaTime() - spot.plant_time_obs < 360) -- got "dewarded"
 										or (X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', 400, true, true))
 										then
@@ -562,11 +637,11 @@ function X.GetPossibleSentryWardSpots(bot)
 					else
 						for tower, spots in pairs(WardLocationsBeforeAllyTowerFall__Dire) do
 							if tower == nTowerList[i] then
-								for _, spot in pairs(spots) do
-									if IsLocationPassable(spot.location)
-									and not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
-									and not J.Site.IsLocationHaveTrueSight(spot.location)
-									then
+							for _, spot in pairs(spots) do
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, false, 1000, 14.0)
+								and not J.Site.IsLocationHaveTrueSight(spot.location)
+								then
 										if (spot.plant_time_obs > 0 and DotaTime() - spot.plant_time_obs < 360) -- got "dewarded"
 										or (X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', 400, true, true))
 										then
@@ -597,11 +672,11 @@ function X.GetPossibleSentryWardSpots(bot)
 					if GetTeam() == TEAM_RADIANT then
 						for tower, spots in pairs(WardLocationsAfterEnemyTowerFall__Radiant) do
 							if tower == nTowerList[i] then
-								for _, spot in pairs(spots) do
-									if IsLocationPassable(spot.location)
-									and not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
-									and not J.Site.IsLocationHaveTrueSight(spot.location)
-									then
+							for _, spot in pairs(spots) do
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, false, 1000, 14.0)
+								and not J.Site.IsLocationHaveTrueSight(spot.location)
+								then
 										if (spot.plant_time_obs > 0 and DotaTime() - spot.plant_time_obs < 360) -- got "dewarded"
 										or (X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', 400, true, true))
 										then
@@ -614,11 +689,11 @@ function X.GetPossibleSentryWardSpots(bot)
 					else
 						for tower, spots in pairs(WardLocationsAfterEnemyTowerFall__Dire) do
 							if tower == nTowerList[i] then
-								for _, spot in pairs(spots) do
-									if IsLocationPassable(spot.location)
-									and not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
-									and not J.Site.IsLocationHaveTrueSight(spot.location)
-									then
+							for _, spot in pairs(spots) do
+								if not X.IsOtherWardClose(spot.location, 'npc_dota_sentry_wards', 1200, true, false)
+								and not X.IsSpotRecentlyPlanted(spot.location, false, 1000, 14.0)
+								and not J.Site.IsLocationHaveTrueSight(spot.location)
+								then
 										if (spot.plant_time_obs > 0 and DotaTime() - spot.plant_time_obs < 360) -- got "dewarded"
 										or (X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', 400, true, true))
 										then

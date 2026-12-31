@@ -131,10 +131,40 @@ function M.Init(S, State, common)
 		return false
 	end
 
+	-- Base-Lockdown Survivor Discipline:
+	-- When >=3 teammates are dead (<=2 allies alive) AND >=3 alive enemies patrol right outside our base
+	-- (<=4400u from our Ancient), a survivor inside High Ground (<=2700u from Ancient) MUST NOT walk outside
+	-- High Ground (>2550u from Ancient) into a 1v5/2v5 ambush!
+	function S.IsBaseLockdownBlocked(bot, loc)
+		if loc == nil then return false end
+		S.UpdateTracker()
+		local ourAnc = GetAncient(GetTeam())
+		if ourAnc == nil then return false end
+		local ourAncLoc = ourAnc:GetLocation()
+		if J.GetDistance(loc, ourAncLoc) <= 2550 then return false end
+		local aliveAllies = 0
+		for _, al in pairs(State.allies) do
+			if al.alive then aliveAllies = aliveAllies + 1 end
+		end
+		if aliveAllies > 2 then return false end
+		if bot ~= nil and not bot:IsNull() and GetUnitToLocationDistance(bot, ourAncLoc) > 2700 then
+			return false
+		end
+		local enemiesNearBase = 0
+		for _, en in pairs(State.enemies) do
+			if en.alive and en.lastLoc ~= nil and (en.lastLoc.x ~= 0 or en.lastLoc.y ~= 0)
+			and (en.lastSeenAgo or 999) <= 12.0 and J.GetDistance(en.lastLoc, ourAncLoc) <= 4400 then
+				enemiesNearBase = enemiesNearBase + 1
+			end
+		end
+		return enemiesNearBase >= 3
+	end
+
 	-- Scores a candidate farm spot (lane front or neutral camp) for behind-game split-farming:
 	-- Higher = safer, further from enemy cores/groups, and better separated from our other farming cores!
 	function S.GetSafeFarmScore(bot, loc, isLane)
 		if bot == nil or loc == nil then return -999999, false end
+		if S.IsBaseLockdownBlocked(bot, loc) then return -999999, false end
 		S.UpdateTracker()
 		local myTeam = GetTeam()
 		local ourAnc = GetAncient(myTeam)
@@ -145,67 +175,102 @@ function M.Init(S, State, common)
 		local isSafe = true
 
 		-- 1. Avoid recently seen enemy cores & enemy clusters; reward opposite-quadrant farm so enemy whiffs!
+		-- Cap aggregate away-bonus across all enemies (<=2400) so 5 enemies on our side never add +12,000 to deep enemy corners!
+		local ctrlInfo = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
+		local shadow = S.GetThreatLaneShadowState and S.GetThreatLaneShadowState(bot) or nil
+		local dEnForShadow = (enAnc ~= nil) and J.GetDistance(loc, enAnc:GetLocation()) or 9999
+		local isShadowSpot = (shadow ~= nil and shadow.active and ctrlInfo ~= nil and ctrlInfo.isEnemySide and dEnForShadow >= 2800
+			and (ctrlInfo.quadrant == shadow.enemyQuad or (shadow.canCutWave and shadow.waveCutLoc ~= nil and J.GetDistance(loc, shadow.waveCutLoc) <= 1250))
+			and (shadow.defenderLoc == nil or J.GetDistance(loc, shadow.defenderLoc) >= 1550))
 		local zones = S.GetEnemyCoreAndClusterZones(18.0)
+		local totalAwayBonus = 0
 		for _, z in ipairs(zones) do
 			local d = J.GetDistance(loc, z.loc)
-			if (z.isCore or z.isCluster) and d < 1900 then
-				score = score - 5200 - (1900 - d)
+			local nearCutoff = (isShadowSpot and not z.isCluster) and 1550 or 1900
+			if (z.isCore or z.isCluster) and d < nearCutoff then
+				score = score - 5200 - (nearCutoff - d)
 				if z.age <= 12.0 then
 					isSafe = false
 				end
-			elseif d < z.radius then
+			elseif d < z.radius and not (isShadowSpot and not z.isCluster and d >= 1550) then
 				local mult = z.isCluster and 1.35 or (z.isCore and 1.15 or 0.65)
 				score = score - (z.radius - d) * mult
 			else
-				-- Opposite side of map from enemy carry/group = huge safety & makes enemy rotations whiff
-				local weight = (z.isCore or z.isCluster) and 0.48 or 0.20
-				score = score + math.min(2400, (d - z.radius) * weight)
+				local weight = (z.isCore or z.isCluster) and 0.25 or 0.12
+				totalAwayBonus = totalAwayBonus + math.min(450, (d - z.radius) * weight)
 			end
 		end
+		score = score + math.min(1200, totalAwayBonus)
 
-		-- 2. Split-farm spread: keep Pos 1 and Pos 2 in DIFFERENT safe quadrants!
+		-- 2. Split-farm spread: keep Pos 1 and Pos 2 in DIFFERENT quadrants & never let a non-farming Pos 3 evict Pos 1!
 		for pid, ally in pairs(State.allies) do
-			if pid ~= botPid and ally.alive and ally.pos <= 3 then
+			local allyIsFarmingP3 = (ally.pos == 3) and (ally.unit ~= nil and not ally.unit:IsNull() and (J.IsFarming(ally.unit) or ally.unit.farmLocation ~= nil))
+			if pid ~= botPid and ally.alive and (ally.pos <= 2 or allyIsFarmingP3) then
 				local allyFarmLoc = (ally.unit ~= nil and not ally.unit:IsNull() and ally.unit.farmLocation) or ally.loc
 				if allyFarmLoc ~= nil then
 					local dAlly = J.GetDistance(loc, allyFarmLoc)
+					local allyQuad = (S.GetLocationControlInfo ~= nil) and S.GetLocationControlInfo(allyFarmLoc).quadrant or nil
+					local sameCoreQuad = (myPos <= 2 and ally.pos <= 2 and ctrlInfo ~= nil and allyQuad ~= nil and allyQuad == ctrlInfo.quadrant)
 					if dAlly < 2400 then
 						score = score - 2600 - (2400 - dAlly) * 0.5
 						if ally.pos == 1 and myPos >= 2 then
 							score = score - 1400
+						end
+					elseif sameCoreQuad then
+						-- Even if >2400u apart inside the same half-map quadrant, yield cleanly to Pos 1
+						-- (-4200 beats GetCoreHalfSidePreference's +/-1600 swing + distance tie-breaker!)
+						if ally.pos < myPos then
+							score = score - 4200
+						elseif dAlly < 3400 then
+							score = score - 1600
 						end
 					end
 				end
 			end
 		end
 
-		-- 3. Fog safety: penalize enemy-half farming when enemies are missing in fog; reward allied-half safety
-		if ourAnc ~= nil and enAnc ~= nil then
+		-- 3. Strict SSOT Half-Court Solo Discipline (Invariant I-14) + Pos 1/2 Left/Right Split (Invariant I-15):
+		if S.CanSoloCrossHalfCourt and not S.CanSoloCrossHalfCourt(bot, loc) then
+			score = score - 6000
+			isSafe = false
+		elseif ourAnc ~= nil and enAnc ~= nil then
 			local dOur = J.GetDistance(loc, ourAnc:GetLocation())
-			local dEn = J.GetDistance(loc, enAnc:GetLocation())
-			local inEnemyHalf = dEn < dOur
-			local missingAlive = 0
+			local inEnemyHalf = (ctrlInfo ~= nil) and (ctrlInfo.isEnemySide == true) or (J.GetDistance(loc, enAnc:GetLocation()) < dOur)
+			local missingAlive, deadEnemies = 0, 0
 			for _, enemy in pairs(State.enemies) do
-				if enemy.alive and enemy.lastSeenAgo > 8.0 then
+				if not enemy.alive then
+					deadEnemies = deadEnemies + 1
+				elseif enemy.lastSeenAgo > 8.0 then
 					missingAlive = missingAlive + 1
 				end
 			end
-			if inEnemyHalf and missingAlive >= 2 then
-				score = score - 2600
-			elseif not inEnemyHalf and dOur >= 1800 and dOur <= 7400 then
+			if inEnemyHalf then
+				local capturedEnemyQuad = (ctrlInfo ~= nil and (ctrlInfo.control or 0) >= 0.70)
+				if isShadowSpot then
+					score = score + ((isLane and shadow.canCutWave) and 1700 or 1500)
+				elseif deadEnemies < 3 and not capturedEnemyQuad then
+					score = score - 4800
+					isSafe = false
+				elseif missingAlive >= 2 then
+					score = score - 2600
+				end
+			elseif dOur >= 1800 and dOur <= 7400 then
 				score = score + 850
 			end
 		end
 
-		-- Home tower-protected quadrant Control-Zone safety bonus (+700)
-		local ctrlInfo = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
+		-- Home tower-protected quadrant Control-Zone safety bonus + Pos 1/2 Left-of-Mid vs Right-of-Mid partition
 		if ctrlInfo ~= nil and not ctrlInfo.isEnemySide and (ctrlInfo.control or 0) >= 0.40 then
 			score = score + 700
 		end
+		if S.GetCoreHalfSidePreference then
+			score = score + S.GetCoreHalfSidePreference(bot, loc)
+		end
 
-		-- 4. Distance tie-breaker (prefer closer among equally safe opposite-quadrant options)
+		-- 4. Strong distance efficiency penalty: chain adjacent safe camps inside our half (~1500-2500u/30s)
+		--    instead of running 8000-10000u cross-map marathons every time an enemy briefly flashes!
 		local distBot = GetUnitToLocationDistance(bot, loc)
-		score = score - distBot * (isLane and 0.28 or 0.35)
+		score = score - distBot * (isLane and 0.52 or 0.90)
 		return score, isSafe
 	end
 
@@ -213,12 +278,16 @@ function M.Init(S, State, common)
 	function S.PickBestSafeNeutralCamp(bot, availableCampList)
 		if bot == nil or availableCampList == nil or #availableCampList == 0 then return nil end
 		local botLvl = bot:GetLevel()
+		local botPos = J.GetPosition(bot)
+		local canFastAncient = (botPos <= 2) and ((botLvl >= 12) or (botLvl >= 10 and (J.HasItem(bot, 'item_mask_of_madness')
+			or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom')
+			or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_manta') or J.HasItem(bot, 'item_radiance'))))
 		local bestCamp = nil
 		local bestScore = -999999
 		for _, camp in ipairs(availableCampList) do
 			if camp ~= nil and camp.cattr ~= nil and camp.cattr.location ~= nil then
 				local loc = camp.cattr.location
-				local isAncient = (camp.type == "ancient") or (J.Site ~= nil and J.Site.IsAncientCamp ~= nil and J.Site.IsAncientCamp(camp))
+				local isAncient = (camp.type == "ancient") or (camp.cattr.type == "ancient") or (J.Site ~= nil and J.Site.IsAncientCamp ~= nil and J.Site.IsAncientCamp(camp))
 				if botLvl >= 10 or not isAncient then
 					-- Never steal a camp another ally is already actively farming right next to
 					local occupied = false
@@ -230,6 +299,10 @@ function M.Init(S, State, common)
 					end
 					if not occupied then
 						local sc, isSafe = S.GetSafeFarmScore(bot, loc, false)
+						if isSafe and isAncient and canFastAncient then
+							local cInfo = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
+							if cInfo == nil or not cInfo.isEnemySide then sc = sc + 950 end
+						end
 						if isSafe and sc > bestScore then
 							bestScore = sc
 							bestCamp = camp

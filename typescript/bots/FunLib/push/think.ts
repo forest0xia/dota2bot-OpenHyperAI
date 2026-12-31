@@ -20,6 +20,17 @@ export function PushThink(bot: Unit, lane: Lane): void {
 
     // 1) baseline action gates
     if (jmz.CanNotUseAction(bot)) return;
+    const lineSidestep = (Strategy as any).GetLineHazardSidestepLocation && (Strategy as any).GetLineHazardSidestepLocation(bot);
+    if (lineSidestep) {
+        bot.Action_MoveToLocation(lineSidestep);
+        return;
+    }
+    const stepTpUntil = (bot as any)._stepOutForTpUntil;
+    const stepTpLoc = (bot as any)._stepOutForTpLoc;
+    if (stepTpUntil && now <= stepTpUntil && stepTpLoc && bot.GetNearbyTowers(888, true).length > 0) {
+        bot.Action_MoveToLocation(stepTpLoc);
+        return;
+    }
     if (jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push")) return;
 
     // Update global caches
@@ -31,8 +42,8 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const botState = updateBotStateCache(bot);
     const botLocation = botState.location;
 
-    // Use global cached threat picture + tightened 600u close-engagement scan
-    const PUSH_FOCUS_RANGE = 600;
+    // Use global cached threat picture + 1050u combat engagement scan (covers 600-670u ranged defenders!)
+    const PUSH_FOCUS_RANGE = 1050;
     const MIN_VALID_WAVE_CREEPS = 3;
     const alliesHere = getCachedAlliesNearLoc(botLocation, 1600);
     const enemiesHere = getCachedEnemiesNearLoc(botLocation, 1600);
@@ -98,9 +109,9 @@ export function PushThink(bot: Unit, lane: Lane): void {
 
     // Helper to clear any stale enemy-hero focus target when switching back to pushing
     const clearPushFocusHero = () => {
-        const curT = bot.GetTarget();
+        const curT = jmz.GetProperTarget(bot);
         if (curT !== null && !curT.IsNull() && curT.IsHero() && curT.GetTeam() !== bot.GetTeam()) {
-            bot.SetTarget(null as unknown as Unit);
+            jmz.ClearCombatTarget(bot);
         }
     };
 
@@ -119,9 +130,8 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 5.1) Strict T4 No-Go Zone while laneTier <= 3 (unless all 3 lanes razed or enemy wiped with T4 exposed):
-    // Prevents diving past T3/Barracks into enemy T4 double-tower range, WITHOUT blocking melee heroes
-    // from hitting standing Mid/Top/Bot Barracks (Mid Rax is ~1318u, Top/Bot Rax ~1697-1790u from Ancient!).
+    // 5.1) Strict High-Ground Barracks-Line Boundary via SSOT Strategy.IsPastEnemyBarracksLine (Invariant I-3):
+    // NEVER cross past the Barracks Line into enemy base/T4s unless all 3 lanes razed or enemies wiped!
     const allowBaseDive = allRazed || (gameState.aliveEnemyCount === 0 && Strategy.IsLaneRazed(lane));
     if (!allowBaseDive && laneTier <= 3 && hEnemyAncient !== null) {
         const enemyT4A = GetTower(gameState.enemyTeam, Tower.Base1);
@@ -129,25 +139,14 @@ export function PushThink(bot: Unit, lane: Lane): void {
         const t4TargetingBot =
             (enemyT4A !== null && enemyT4A.GetAttackTarget() === bot) ||
             (enemyT4B !== null && enemyT4B.GetAttackTarget() === bot);
-        const inT4Radius =
-            (enemyT4A !== null && GetUnitToUnitDistance(bot, enemyT4A) <= 840) ||
-            (enemyT4B !== null && GetUnitToUnitDistance(bot, enemyT4B) <= 840);
-        const curObjDistToAnc =
-            currentObj !== null ? GetUnitToUnitDistance(currentObj, hEnemyAncient) : Number.POSITIVE_INFINITY;
-        const pastCurrentObj = currentObj === null || botState.distanceToAncient < curObjDistToAnc - 160;
-        const tooCloseT4 =
-            t4TargetingBot ||
-            (inT4Radius && pastCurrentObj) ||
-            botState.distanceToAncient < 1000;
-        if (tooCloseT4) {
+        const pastRaxLine = Strategy.IsPastEnemyBarracksLine(botLocation, lane, true);
+        if (t4TargetingBot || pastRaxLine) {
             clearPushFocusHero();
             const candBack = currentObj
                 ? jmz.VectorTowards(currentObj.GetLocation(), ourAncLoc, 380)
                 : jmz.VectorTowards(botLocation, ourAncLoc, 700);
-            const candSafeFromT4 =
-                (enemyT4A === null || jmz.GetDistance(candBack, enemyT4A.GetLocation()) > 900) &&
-                (enemyT4B === null || jmz.GetDistance(candBack, enemyT4B.GetLocation()) > 900);
-            const safeBack = candSafeFromT4 ? candBack : jmz.VectorTowards(botLocation, ourAncLoc, 700);
+            const candSafe = !Strategy.IsPastEnemyBarracksLine(candBack, lane, true);
+            const safeBack = candSafe ? candBack : jmz.VectorTowards(botLocation, ourAncLoc, 700);
             bot.Action_MoveToLocation(safeBack);
             return;
         }
@@ -220,12 +219,17 @@ export function PushThink(bot: Unit, lane: Lane): void {
         !HasBackdoorProtect(currentObj) &&
         distBotToObj <= 2400 &&
         alliesHere.length >= 2;
+    const objHasBackdoor = currentObj !== null && HasBackdoorProtect(currentObj);
+    const ourFrontOutsideBase = jmz.GetDistance(ourLaneFront, ourAncLoc) >= 2400;
     const mustEscortAlliedWave =
         !crossLaneHGBackdoorOff &&
         laneTier <= 3 &&
         frontAllyCreepCount === 0 &&
-        ourFrontDistToObj > 2800 &&
-        (enemiesNearOurWave >= 1 || distBotToObj > 2500);
+        ourFrontDistToObj > 2600 &&
+        (objHasBackdoor ||
+            enemiesNearOurWave >= 1 ||
+            distBotToObj > 2500 ||
+            (ourFrontDistToObj > 3200 && ourFrontOutsideBase));
 
     let formationLoc = safeHoldLoc;
     if (hasValidCreepWave && frontRangedCreep !== null) {
@@ -243,14 +247,75 @@ export function PushThink(bot: Unit, lane: Lane): void {
 
     const curActionType = bot.GetCurrentActionType();
     const curAttackTarget = bot.GetAttackTarget();
-    const isGroupedPush = alliesHere.length >= 2;
 
-    // 5.4) 600u Close-Proximity Focus-Fire Mode:
-    //      Enemies hovering >600u away NEVER make an advantaged team flinch off the tower;
-    //      the moment an enemy hero steps within 600u (spell/initiation range), turn & focus-fire them!
+    // 5a) Full-squad staging MUST run BEFORE close-proximity focus-fire (5.4) so 1-2 early-arriving
+    // pushers NEVER charge under enemy T2/T3 when teammates are still 5,000-8,000u away!
+    if (laneTier >= 3) {
+        const staging = Strategy.GetHighGroundStagingStatus(lane, activeFrontier);
+        if (!staging.ready) {
+            clearPushFocusHero();
+            const stageLoc = hasValidCreepWave ? formationLoc : mustEscortAlliedWave ? formationLoc : safeHoldLoc;
+            // While waiting for missing cores/teammates with no enemies nearby, farm adjacent safe wave/camps instead of idling!
+            if (enemiesHere.length === 0 && Strategy.TryFarmDuringStagingWait(bot, stageLoc, 1300, 10.5, true)) {
+                return;
+            }
+            if (GetUnitToLocationDistance(bot, stageLoc) > 360) {
+                bot.Action_MoveToLocation(stageLoc);
+            } else if (curActionType !== BotActionType.Attack) {
+                const nextMoveAt = nextMovementTimeByBot[unitKey] ?? 0;
+                if (now >= nextMoveAt) {
+                    bot.Action_MoveToLocation(jmz.GetRandomLocationWithinDist(stageLoc, 0, 200));
+                    nextMovementTimeByBot[unitKey] = now + RandomFloat(1.4, 2.4);
+                }
+            }
+            return;
+        }
+    } else if (laneTier <= 2 && !Strategy.GetOuterPushStagingReady(lane, laneTier, objLoc)) {
+        // 5a-2) Outer T1/T2 squad staging: hold well outside enemy jungle/tower ambush range (2250u for T2,
+        // 2750u if >=2 enemies step out against <4 staged allies!) until all assigned cores (Pos 1/2/3) arrive!
+        clearPushFocusHero();
+        const outerHoldDist = laneTier === 2 ? (enemiesHere.length >= 2 && alliesHere.length < 4 ? 2750 : 2250) : 1650;
+        const t2HoldLoc = stepBackAlongLane(lane, objLoc, outerHoldDist, ourAncLoc);
+        const stageLoc = mustEscortAlliedWave ? formationLoc : t2HoldLoc;
+        if (enemiesHere.length === 0 && Strategy.TryFarmDuringStagingWait(bot, stageLoc, 1300, 10.5, true)) {
+            return;
+        }
+        if (GetUnitToLocationDistance(bot, stageLoc) > 360) {
+            bot.Action_MoveToLocation(stageLoc);
+        } else {
+            const nextMoveAt = nextMovementTimeByBot[unitKey] ?? 0;
+            if (now >= nextMoveAt) {
+                bot.Action_MoveToLocation(jmz.GetRandomLocationWithinDist(stageLoc, 0, 200));
+                nextMovementTimeByBot[unitKey] = now + RandomFloat(1.4, 2.4);
+            }
+        }
+        return;
+    }
+
+    // 5.4) High-Ground Discipline & Close-Proximity Focus-Fire:
+    //   * On enemy HG (laneTier >= 3, !allowBaseDive):
+    //     - >=3 defending enemies commit forward -> step back several hundred units DOWN off HG to fight outside tower/HG vision!
+    //     - 1-2 enemies step up -> burst/chip them ONLY while outside the Barracks Line; NEVER cross Barracks Line!
+    //     - 0 enemies commit -> stay focused on hitting T3 / Barracks!
+    if (!allowBaseDive && laneTier >= 3 && hEnemyAncient !== null && botState.distanceToAncient < 3900) {
+        const committingEnemies = getCachedEnemiesNearLoc(objLoc, 1150);
+        const curObjD = currentObj !== null ? GetUnitToUnitDistance(currentObj, hEnemyAncient) : 2500;
+        const onEnemyHG = botState.distanceToAncient < curObjD + 360;
+        if (
+            committingEnemies.length >= 3 &&
+            onEnemyHG &&
+            currentObjIsTower &&
+            (localFight.ratio < 0.88 ||
+                alliesHere.length < committingEnemies.length ||
+                (alliesHere.length === committingEnemies.length && !hasTeamAdvantage && localFight.ratio < 1.0))
+        ) {
+            clearPushFocusHero();
+            const pullDownLoc = stepBackAlongLane(lane, holdAnchor, 1300, ourAncLoc, currentObj, false, true);
+            bot.Action_MoveToLocation(pullDownLoc);
+            return;
+        }
+    }
     if (enemiesWithin600.length > 0 && (localFight.ratio >= 0.72 || hasTeamAdvantage || alliesHere.length >= enemiesWithin600.length)) {
-        const enemyT4A = GetTower(gameState.enemyTeam, Tower.Base1);
-        const enemyT4B = GetTower(gameState.enemyTeam, Tower.Base2);
         let focusEnemy: Unit | null = null;
         let bestScore = -1;
         for (const e of enemiesWithin600) {
@@ -262,13 +327,8 @@ export function PushThink(bot: Unit, lane: Lane): void {
             ) {
                 continue;
             }
-            // Don't chase an enemy deep into enemy T4s while laneTier <= 3
-            if (
-                !allowBaseDive &&
-                laneTier <= 3 &&
-                ((enemyT4A !== null && GetUnitToUnitDistance(e, enemyT4A) <= 860) ||
-                    (enemyT4B !== null && GetUnitToUnitDistance(e, enemyT4B) <= 860))
-            ) {
+            // SSOT HG discipline (Invariant I-3): NEVER chase behind Barracks Line or enemy T4s!
+            if (!allowBaseDive && Strategy.IsPastEnemyBarracksLine(e.GetLocation(), undefined, false)) {
                 continue;
             }
             const sc = (1.35 - jmz.GetHP(e)) * (jmz.IsCore(e) ? 1.3 : 1.0) + (600 - GetUnitToUnitDistance(bot, e)) / 1200;
@@ -278,43 +338,12 @@ export function PushThink(bot: Unit, lane: Lane): void {
             }
         }
         if (focusEnemy !== null) {
-            bot.SetTarget(focusEnemy);
+            jmz.SetCombatTarget(bot, focusEnemy);
             bot.Action_AttackUnit(focusEnemy, false);
             return;
         }
     }
     clearPushFocusHero();
-
-    // 5a) High-ground full-squad staging: wait outside HG ramp (`safeHoldLoc`) until squad & valid wave (>=3 creeps) are ready!
-    if (laneTier >= 3) {
-        const staging = Strategy.GetHighGroundStagingStatus(lane, activeFrontier);
-        if (!staging.ready) {
-            // While waiting for squad & wave with no enemies nearby, fast-clear an adjacent camp if clearSec <= 6.5s
-            if (!hasValidCreepWave && enemiesHere.length === 0 && GetUnitToLocationDistance(bot, safeHoldLoc) <= 1050) {
-                const fastNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 950, 6.5);
-                if (fastNeutral !== null) {
-                    bot.Action_AttackUnit(fastNeutral, true);
-                    return;
-                }
-                const peekLoc = Strategy.FindQuickPushGapCampToPeek(bot, safeHoldLoc, 850);
-                if (peekLoc !== null) {
-                    bot.Action_MoveToLocation(peekLoc);
-                    return;
-                }
-            }
-            const stageLoc = hasValidCreepWave ? formationLoc : mustEscortAlliedWave ? formationLoc : safeHoldLoc;
-            if (GetUnitToLocationDistance(bot, stageLoc) > 360) {
-                bot.Action_MoveToLocation(stageLoc);
-            } else if (curActionType !== BotActionType.Attack) {
-                const nextMoveAt = nextMovementTimeByBot[unitKey] ?? 0;
-                if (now >= nextMoveAt) {
-                    bot.Action_AttackMove(jmz.GetRandomLocationWithinDist(stageLoc, 0, 220));
-                    nextMovementTimeByBot[unitKey] = now + RandomFloat(1.4, 2.4);
-                }
-            }
-            return;
-        }
-    }
 
     // 5b) Strict "creeps in front, heroes behind" + >=20m (Turbo 14m) high-armor/Heart tower-tanking rule:
     const hgTarget = SelectOrStickHGTarget(bot, lane, targetLoc);
@@ -356,13 +385,13 @@ export function PushThink(bot: Unit, lane: Lane): void {
             nEnemyTowers.some(tw => jmz.IsValidBuilding(tw) && GetUnitToUnitDistance(bot, tw) < 860);
 
         // <=2 creeps is NOT a valid wave to walk into a live tower: if inside tower danger zone without a
-        // tanking melee creep / hard-tank / undefended barracks, step cleanly back onto the lane at `safeHoldLoc`.
+        // tanking melee creep / hard-tank / undefended barracks, step cleanly back onto the lane (or straight to escort our stalled wave!).
         if (!canContinueBuildingAttack && nearEnemyTowerOrHG && insideTowerDangerZone) {
-            bot.Action_MoveToLocation(safeHoldLoc);
+            bot.Action_MoveToLocation(mustEscortAlliedWave ? formationLoc : safeHoldLoc);
             return;
         }
         if (!safeBuildingHit && !canHitUndefendedBuilding && nearEnemyTowerOrHG && insideTowerDangerZone && botState.distanceToAncient < frontCreepDistToEnemyAnc + 60) {
-            bot.Action_MoveToLocation(hasValidCreepWave ? formationLoc : safeHoldLoc);
+            bot.Action_MoveToLocation(hasValidCreepWave || mustEscortAlliedWave ? formationLoc : safeHoldLoc);
             return;
         }
     }
@@ -455,6 +484,9 @@ export function PushThink(bot: Unit, lane: Lane): void {
         if (creep.GetTeam() === gameState.team) return false;
         if (jmz.IsTormentor(creep) || jmz.IsRoshan(creep)) return false;
         if (bTowerNearby && GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain) return false;
+        if (mustEscortAlliedWave && objHasBackdoor && bTowerNearby && GetUnitToUnitDistance(creep, nEnemyTowers[0]) < 1300) {
+            return false;
+        }
         if (!hasValidCreepWave && !canTankCurrentTower && bTowerNearby && GetUnitToUnitDistance(creep, nEnemyTowers[0]) < 820) {
             return false;
         }
@@ -511,10 +543,12 @@ export function PushThink(bot: Unit, lane: Lane): void {
             bot.Action_AttackUnit(hgTarget, false);
             return;
         }
-        // If our allied wave is far behind (e.g. cut by enemies), escort our wave instead of idling outside enemy tower!
+        // If our allied wave is far behind (e.g. stalled/cut by enemies), escort our wave instead of idling outside a backdoor-protected tower!
         if (mustEscortAlliedWave) {
             if (GetUnitToLocationDistance(bot, targetLoc) > 260) {
                 bot.Action_MoveToLocation(targetLoc);
+            } else if (GetUnitToLocationDistance(bot, ourLaneFront) > 180) {
+                bot.Action_AttackMove(ourLaneFront);
             }
             return;
         }
@@ -540,9 +574,21 @@ export function PushThink(bot: Unit, lane: Lane): void {
         return;
     }
 
-    // 11) Movement fallback: en-route quick neutral camp clear (skip during close grouped push so push speed stays maxed!)
-    if (distToTargetLoc > 1800 && !(isGroupedPush && distToTargetLoc <= 2800) && enemiesHere.length === 0 && !allRazed && jmz.GetHP(bot) >= 0.6) {
-        const routeNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 540, 4.5);
+    // 10.5) C-02 Opportunistic Side-Camp Clear ('推线的时候也顺便清旁边1000码以内的野区'):
+    // While pushing a lane with no enemy heroes contesting right here and no enemy lane creeps in range,
+    // clear adjacent neutral camps within <= 1000u so pushing never starves farm!
+    if (enemiesHere.length === 0 && !allRazed && jmz.GetHP(bot) >= 0.55) {
+        const sideNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 1000, 6.5);
+        if (sideNeutral !== null) {
+            if (curActionType === BotActionType.Attack && curAttackTarget === sideNeutral) return;
+            bot.Action_AttackUnit(sideNeutral, true);
+            return;
+        }
+    }
+
+    // 11) Movement fallback: en-route quick neutral camp clear (<=1000u when clear)
+    if (distToTargetLoc > 1800 && enemiesHere.length === 0 && !allRazed && jmz.GetHP(bot) >= 0.6) {
+        const routeNeutral = Strategy.FindFastOpportunisticNeutralTarget(bot, 1000, 5.5);
         if (routeNeutral !== null) {
             if (curActionType === BotActionType.Attack && curAttackTarget === routeNeutral) return;
             bot.Action_AttackUnit(routeNeutral, false);

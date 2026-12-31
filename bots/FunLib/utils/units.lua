@@ -196,14 +196,18 @@ end
 function ____exports.GetNearbyAllyAverageHpPercent(bot, radius)
     local sum = 0
     local cnt = 0
-    for ____, playerId in ipairs(GetTeamPlayers(bot:GetTeam())) do
-        local ally = GetTeamMember(playerId)
-        if ally and ally:IsAlive() and GetUnitToUnitDistance(ally, bot) <= radius then
-            sum = sum + ally:GetHealth() / ally:GetMaxHealth()
-            cnt = cnt + 1
+    do
+        local i = 1
+        while i <= 5 do
+            local ally = GetTeamMember(i)
+            if ally and ally:IsAlive() and GetUnitToUnitDistance(ally, bot) <= radius then
+                sum = sum + ally:GetHealth() / ally:GetMaxHealth()
+                cnt = cnt + 1
+            end
+            i = i + 1
         end
     end
-    return cnt ~= nil and sum / cnt or 0
+    return cnt > 0 and sum / cnt or 0
 end
 function ____exports.IsWithoutSpellShield(npcEnemy)
     return not npcEnemy:HasModifier("modifier_item_sphere_target") and not npcEnemy:HasModifier("modifier_antimage_spell_shield") and not npcEnemy:HasModifier("modifier_item_lotus_orb_active")
@@ -335,7 +339,7 @@ function ____exports.CountMissingEnemyHeroes()
     local count = 0
     for ____, playerdId in ipairs(GetTeamPlayers(GetOpposingTeam())) do
         do
-            local __continue69
+            local __continue68
             repeat
                 if IsHeroAlive(playerdId) then
                     local lastSeenInfo = GetHeroLastSeenInfo(playerdId)
@@ -343,14 +347,14 @@ function ____exports.CountMissingEnemyHeroes()
                         local firstInfo = lastSeenInfo[1]
                         if firstInfo.time_since_seen >= 2.5 then
                             count = count + 1
-                            __continue69 = true
+                            __continue68 = true
                             break
                         end
                     end
                 end
-                __continue69 = true
+                __continue68 = true
             until true
-            if not __continue69 then
+            if not __continue68 then
                 break
             end
         end
@@ -367,10 +371,14 @@ function ____exports.FindAllyWithAtLeastDistanceAway(bot, nDistance)
         print("[ERROR] Wrong usage of the method")
         return nil
     end
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and teamMember:IsAlive() and GetUnitToUnitDistance(teamMember, bot) >= nDistance then
-            return teamMember
+    do
+        local i = 1
+        while i <= 5 do
+            local teamMember = GetTeamMember(i)
+            if teamMember ~= nil and teamMember:IsAlive() and GetUnitToUnitDistance(teamMember, bot) >= nDistance then
+                return teamMember
+            end
+            i = i + 1
         end
     end
     return nil
@@ -459,13 +467,17 @@ end
 -- @param targetLoc - The location to check.
 -- @returns True if the team has a member with a critical spell in cooldown, false otherwise.
 function ____exports.HasTeamMemberWithCriticalSpellInCooldown(targetLoc)
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and teamMember:IsAlive() then
-            local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
-            if ____exports.HasCriticalSpellWithCooldown(teamMember, nDuration) then
-                return true
+    do
+        local i = 1
+        while i <= 5 do
+            local teamMember = GetTeamMember(i)
+            if teamMember ~= nil and teamMember:IsAlive() then
+                local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
+                if ____exports.HasCriticalSpellWithCooldown(teamMember, nDuration) then
+                    return true
+                end
             end
+            i = i + 1
         end
     end
     return false
@@ -475,16 +487,20 @@ end
 -- @param targetLoc - The location to check.
 -- @returns True if the team has a member with a critical item in cooldown, false otherwise.
 function ____exports.HasTeamMemberWithCriticalItemInCooldown(targetLoc)
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and teamMember:IsAlive() then
-            local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
-            for ____, itemName in ipairs(ImportantItems) do
-                local item = ____exports.GetItem(teamMember, itemName)
-                if item and item:GetCooldownTimeRemaining() > nDuration then
-                    return true
+    do
+        local i = 1
+        while i <= 5 do
+            local teamMember = GetTeamMember(i)
+            if teamMember ~= nil and teamMember:IsAlive() then
+                local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
+                for ____, itemName in ipairs(ImportantItems) do
+                    local item = ____exports.GetItem(teamMember, itemName)
+                    if item and item:GetCooldownTimeRemaining() > nDuration then
+                        return true
+                    end
                 end
             end
+            i = i + 1
         end
     end
     return false

@@ -22,7 +22,7 @@ local SP = {}
 -- ctype: 0=small, 1=medium, 2=large, 3=ancient
 local CAMPS_742 = {
 	-- Dire camps (14)
-	{ name="neutralcamp_evil_1",  team=TEAM_DIRE,    ctype=2, loc=Vector(-4823.9,  3914.8, 179.7), stackStart=54, stackEnd=56, stackDeg=40,  sdx= 0.6428, sdy=-0.7660, radiant_pull={p1=19, p1e=20, p2=49, p2e=50, deg=275, dx=-0.9962, dy=-0.0872}, dire_pull={p1=27, p1e=29, p2=57, p2e=59, deg=220, dx=-0.6428, dy= 0.7660} },
+	{ name="neutralcamp_evil_1",  team=TEAM_DIRE,    ctype=2, loc=Vector(-4823.9,  3914.8, 179.7), stackStart=54, stackEnd=56, stackDeg=40,  sdx= 0.6428, sdy=-0.7660, radiant_pull={p1=17, p1e=22, p2=47, p2e=52, deg=275, dx=-0.9962, dy=-0.0872}, dire_pull={p1=27, p1e=29, p2=57, p2e=59, deg=220, dx=-0.6428, dy= 0.7660} },
 	{ name="neutralcamp_evil_2",  team=TEAM_DIRE,    ctype=0, loc=Vector(-3910.8,  4829.3, 128.0), stackStart=55, stackEnd=57, stackDeg=225, sdx=-0.7071, sdy= 0.7071, dire_pull={p1=21, p1e=23, p2=51, p2e=53, deg=225, dx=-0.7071, dy= 0.7071} },
 	{ name="neutralcamp_evil_4",  team=TEAM_DIRE,    ctype=1, loc=Vector( 1224.0,  4176.0, 264.0), stackStart=55, stackEnd=56, stackDeg=20,  sdx= 0.3420, sdy=-0.9397 },
 	{ name="neutralcamp_evil_5",  team=TEAM_DIRE,    ctype=2, loc=Vector( 1064.0,  2580.0, 264.0), stackStart=55, stackEnd=56, stackDeg=160, sdx= 0.3420, sdy= 0.9397 },
@@ -38,8 +38,8 @@ local CAMPS_742 = {
 	{ name="neutralcamp_evil_20", team=TEAM_DIRE,    ctype=1, loc=Vector(-6408.0,  7816.0, 256.0), stackStart=55, stackEnd=56, stackDeg=355, sdx=-0.0872, sdy=-0.9962 },
 
 	-- Radiant camps (14)
-	{ name="neutralcamp_good_1",  team=TEAM_RADIANT, ctype=0, loc=Vector( 3978.5, -5026.5, 136.0), stackStart=55, stackEnd=57, stackDeg=145, sdx= 0.5736, sdy= 0.8192, radiant_pull={p1=19, p1e=21, p2=49, p2e=51, deg=80, dx= 0.9848, dy=-0.1736} },
-	{ name="neutralcamp_good_2",  team=TEAM_RADIANT, ctype=2, loc=Vector( 4649.3, -3698.8, 136.0), stackStart=52, stackEnd=54, stackDeg=320, sdx=-0.6428, sdy=-0.7660, radiant_pull={p1=27, p1e=29, p2=57, p2e=59, deg=65, dx= 0.9063, dy=-0.4226}, dire_pull={p1=17, p1e=19, p2=47, p2e=49, deg=90, dx= 1.0000, dy= 0.0000} },
+	{ name="neutralcamp_good_1",  team=TEAM_RADIANT, ctype=0, loc=Vector( 3978.5, -5026.5, 136.0), stackStart=55, stackEnd=57, stackDeg=145, sdx= 0.5736, sdy= 0.8192, radiant_pull={p1=19, p1e=21, p2=49, p2e=51, deg=42, dx= 0.6691, dy=-0.7431} },
+	{ name="neutralcamp_good_2",  team=TEAM_RADIANT, ctype=2, loc=Vector( 4649.3, -3698.8, 136.0), stackStart=52, stackEnd=54, stackDeg=320, sdx=-0.6428, sdy=-0.7660, radiant_pull={p1=27, p1e=29, p2=57, p2e=59, deg=65, dx= 0.9063, dy=-0.4226}, dire_pull={p1=17, p1e=22, p2=47, p2e=52, deg=90, dx= 1.0000, dy= 0.0000} },
 	{ name="neutralcamp_good_4",  team=TEAM_RADIANT, ctype=1, loc=Vector(  186.0, -5197.2, 264.0), stackStart=54, stackEnd=55, stackDeg=170, sdx= 0.1736, sdy= 0.9848 },
 	{ name="neutralcamp_good_5",  team=TEAM_RADIANT, ctype=2, loc=Vector(-1453.7, -3356.2, 221.1), stackStart=55, stackEnd=56, stackDeg=350, sdx=-0.1736, sdy=-0.9848 },
 	{ name="neutralcamp_good_7",  team=TEAM_RADIANT, ctype=1, loc=Vector(-4012.7,   991.7, 279.0), stackStart=53, stackEnd=55, stackDeg=350, sdx=-0.1736, sdy=-0.9848 },
@@ -111,6 +111,9 @@ local function GetBotState(bot)
 			pullOutAt = -100,
 			lastStackMin = -1,
 			lastPullDoneAt = -100,
+			lastEvalTime = -100,
+			lastDesire = 0,
+			lastReason = nil,
 		}
 		BotStates[pid] = bs
 	end
@@ -166,16 +169,17 @@ local function GetCampNeutrals(bot, campLoc, radius)
 	return out
 end
 
-local function PickPassableRayPoint(origin, dx, dy, maxDist, minDist)
-	local step = 100
+local function PickPassableRayPoint(origin, dx, dy, maxDist, minDist, extraAngles)
+	local step = 90
+	local angles = extraAngles or { 0.31, -0.31, 0.62, -0.62 }
 	local d = maxDist
 	while d >= minDist do
 		local pt = Vector(origin.x + dx * d, origin.y + dy * d, origin.z)
 		if IsLocationPassable(pt) then
 			return pt
 		end
-		-- Try +/- 18 deg lateral nudges around trees/cliffs
-		for _, ang in ipairs({ 0.31, -0.31 }) do
+		for i = 1, #angles do
+			local ang = angles[i]
 			local c, s = math.cos(ang), math.sin(ang)
 			local rx = dx * c - dy * s
 			local ry = dx * s + dy * c
@@ -191,8 +195,10 @@ end
 
 local function PickStagingPoint(bot, camp, dx, dy)
 	local atkRange = bot:GetAttackRange() or 150
-	local desired = Clamp(atkRange - 45, 210, 440)
-	return PickPassableRayPoint(camp.loc, dx, dy, desired, 180)
+	-- Stage OUTSIDE neutral daytime aggro range (~380-400u) so supports NEVER stand inside the
+	-- camp taking free neutral hits while waiting for the exact pull/stack second!
+	local desired = Clamp(atkRange - 30, 480, 560)
+	return PickPassableRayPoint(camp.loc, dx, dy, desired, 430, { 0.31, -0.31, 0.62, -0.62, 0.95, -0.95, 1.25, -1.25 })
 end
 
 local function IsBaseSafeAndFree(bot)
@@ -202,10 +208,17 @@ local function IsBaseSafeAndFree(bot)
 	if J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
 		return false
 	end
-	if J.GetHP(bot) < 0.45 then
+	local nearEnSafe = #J.GetEnemiesNearLoc(bot:GetLocation(), 900)
+	local bsCur = BotStates[bot:GetPlayerID()]
+	local inActivePullOut = (bsCur ~= nil and bsCur.phase == "pull_out")
+	local hasSpSustain = (bot:GetHealthRegen() >= 12) or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness') or J.HasItem(bot, 'item_satanic') or J.HasItem(bot, 'item_tranquil_boots')
+	local posSp = J.GetPosition(bot) or 5
+	local minHp = (nearEnSafe == 0) and (inActivePullOut and 0.28 or ((posSp <= 2 and not hasSpSustain) and 0.42 or 0.34)) or 0.45
+	if J.GetHP(bot) < minHp then
 		return false
 	end
-	if bot:WasRecentlyDamagedByAnyHero(2.5) or bot:WasRecentlyDamagedByTower(2.0) then
+	if bot:WasRecentlyDamagedByTower(2.0)
+	or (bot:WasRecentlyDamagedByAnyHero(2.5) and (nearEnSafe > 0 or J.GetHP(bot) < 0.42)) then
 		return false
 	end
 
@@ -223,7 +236,7 @@ local function IsBaseSafeAndFree(bot)
 	-- NOTE: Never check J.IsGoingOnSomeone(bot) here because it returns true for BOT_MODE_ROAM,
 	-- which is the exact mode aba_stack_pull executes inside (would self-cancel on tick 2!).
 	if (J.IsRetreating(bot) and modeDesire > 0.65)
-	or J.IsDefending(bot)
+	or (J.IsDefending(bot) and modeDesire >= 0.72)
 	or J.IsDoingRoshan(bot)
 	or J.IsDoingTormentor(bot)
 	or mode == BOT_MODE_ATTACK
@@ -267,7 +280,7 @@ end
 
 local function IsPullWindowMissed(sec, pullEndSec)
 	local afterEnd = WrapMod60(sec - pullEndSec)
-	return afterEnd > 1.5 and afterEnd < 20.0
+	return afterEnd > 4.0 and afterEnd < 20.0
 end
 
 local function GetNextPullWindow(pullInfo, sec)
@@ -281,7 +294,7 @@ local function GetNextPullWindow(pullInfo, sec)
 	local bestWait = 999
 	for i = 1, 2 do
 		local w = windows[i]
-		local span = WrapMod60(w.e - w.s) + 1.4
+		local span = WrapMod60(w.e - w.s) + 3.8
 		if WrapMod60(sec - (w.s - 0.8)) <= span then
 			return w, 0
 		end
@@ -317,12 +330,14 @@ local function EvaluateLanePull(bot, bs)
 
 	-- Continue active pull_out until creeps meet lane or timeout
 	if bs.task == "pull" and bs.phase == "pull_out" then
-		if now - bs.pullOutAt > 6.5 then
+		if now - bs.pullOutAt > 8.5 then
 			bs.lastPullDoneAt = now
 			ResetState(bs)
 			return 0
 		end
-		if #J.GetEnemiesNearLoc(bot:GetLocation(), 900) >= 2 then
+		local nearEn = J.GetEnemiesNearLoc(bot:GetLocation(), 950)
+		local nearAl = J.GetAlliesNearLoc(bot:GetLocation(), 950)
+		if #nearEn >= 2 or (bs.camp ~= nil and bs.camp.ctype == 2 and #nearEn >= 1 and #nearAl <= #nearEn) then
 			ResetState(bs)
 			return 0
 		end
@@ -339,7 +354,8 @@ local function EvaluateLanePull(bot, bs)
 	if now - bs.lastPullDoneAt < 24.0 then
 		return 0
 	end
-	if J.GetHP(bot) < 0.50 then
+	local pullMinHp = (#J.GetEnemiesNearLoc(bot:GetLocation(), 950) == 0) and 0.36 or 0.50
+	if J.GetHP(bot) < pullMinHp then
 		return 0
 	end
 
@@ -348,14 +364,32 @@ local function EvaluateLanePull(bot, bs)
 		return 0
 	end
 
-	-- Trigger lane pull whenever equilibrium has pushed past river toward enemy T1
+	-- Trigger lane pull whenever true equilibrium (max of our front and mirrored enemy front, so a wave
+	-- crashing & dying under enemy T1 at :15/:45 never falsely resets wavePushed to our base wave!)
+	-- has pushed past safe equilibrium toward enemy T1!
 	local isSafelane = (team == TEAM_RADIANT and lane == LANE_BOT) or (team == TEAM_DIRE and lane == LANE_TOP)
 	local frontAmt = GetLaneFrontAmount(team, lane, false) or 0.5
-	local wavePushed = Strategy.IsLanePushedToEnemyTower(lane, 2600)
-		or (isSafelane and frontAmt >= 0.55)
-		or ((not isSafelane) and frontAmt >= 0.58)
+	local enFrontLoc = GetLaneFrontLocation(GetOpposingTeam(), lane, 0)
+	local enFrontInfo = (enFrontLoc ~= nil) and GetAmountAlongLane(lane, enFrontLoc) or nil
+	local eqAmt = (enFrontInfo ~= nil and type(enFrontInfo.amount) == "number") and math.max(frontAmt, enFrontInfo.amount) or frontAmt
+	local wavePushed = Strategy.IsLanePushedToEnemyTower(lane, 2800)
+		or (isSafelane and eqAmt >= 0.40)
+		or ((not isSafelane) and eqAmt >= 0.42)
 	if not wavePushed then
 		return 0
+	end
+
+	-- Do not abandon a critically low-HP (<48%) lane core actively under direct attack right on top of them!
+	for i = 1, 5 do
+		local m = GetTeamMember(i)
+		if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion()
+		and J.GetPosition(m) <= 3 and m:GetAssignedLane() == lane
+		and GetUnitToUnitDistance(bot, m) <= 2200 then
+			local enOnCore = #J.GetEnemiesNearLoc(m:GetLocation(), 750)
+			if J.GetHP(m) < 0.48 and enOnCore >= 1 then
+				return 0
+			end
+		end
 	end
 
 	local ms = math.max(270, bot:GetCurrentMovementSpeed() or 300)
@@ -369,9 +403,12 @@ local function EvaluateLanePull(bot, bs)
 			local distToCamp = GetUnitToLocationDistance(bot, camp.loc)
 			local maxDist = (camp.ctype == 0) and 2800 or 2600
 			if distToCamp <= maxDist then
-				local enemiesCamp = J.GetEnemiesNearLoc(camp.loc, 950)
-				local alliesCamp = J.GetAlliesNearLoc(camp.loc, 1000)
-				local campSafe = (#enemiesCamp == 0 or #alliesCamp >= #enemiesCamp)
+				local isSideLarge = (camp.ctype == 2)
+				local scanRad = isSideLarge and 820 or 760
+				local enemiesCamp = J.GetEnemiesNearLoc(camp.loc, scanRad)
+				local alliesCamp = J.GetAlliesNearLoc(camp.loc, 1050)
+				local campSafe = (not isSideLarge or J.GetHP(bot) >= (#enemiesCamp == 0 and 0.42 or 0.62))
+					and (#enemiesCamp == 0 or (isSideLarge and #alliesCamp > #enemiesCamp) or ((not isSideLarge) and #alliesCamp >= #enemiesCamp))
 					and not IsAnyAllyActivelyFarmingCamp(bot, camp.loc)
 				if campSafe and distToCamp <= 900 and IsLocationVisible(camp.loc) then
 					if #GetCampNeutrals(bot, camp.loc, 700) == 0 then
@@ -385,10 +422,10 @@ local function EvaluateLanePull(bot, bs)
 					local travelSec = math.max(0, distToCamp - 250) / ms
 					local reachable = false
 					if waitSec == 0 then
-						local remSec = WrapMod60((win.e + 0.5) - sec)
-						reachable = (remSec <= 6.0 and travelSec <= remSec)
+						local remSec = WrapMod60((win.e + 3.5) - sec)
+						reachable = (remSec <= 9.0 and travelSec <= remSec)
 					else
-						local leadBudget = math.min(11.5, travelSec + 4.0)
+						local leadBudget = math.min(17.5, travelSec + 6.5)
 						reachable = (waitSec <= leadBudget)
 					end
 					if reachable then
@@ -473,6 +510,9 @@ local function EvaluateJungleStack(bot, bs)
 	local myPos = J.GetPosition(bot)
 	local bCore = (myPos <= 3)
 	local pid = bot:GetPlayerID()
+	local isDownHeroes = Strategy.IsTeamDownHeroes and Strategy.IsTeamDownHeroes() or false
+	local isLosingMid = (myPos == 2) and J.IsInLaningPhase() and now >= (J.IsModeTurbo() and 2.5 * 60 or 4 * 60)
+		and (Strategy.IsMidLosingLane and Strategy.IsMidLosingLane() or false)
 
 	-- Continue active pull_out across the :00 minute tick until :01.3!
 	if bs.task == "stack" and bs.phase == "pull_out" and bs.camp ~= nil then
@@ -482,7 +522,7 @@ local function EvaluateJungleStack(bot, bs)
 			ResetState(bs)
 			return 0
 		end
-		if #J.GetEnemiesNearLoc(bot:GetLocation(), 1100) > 0 then
+		if #J.GetEnemiesNearLoc(bot:GetLocation(), 650) > 0 then
 			ResetState(bs)
 			return 0
 		end
@@ -490,8 +530,13 @@ local function EvaluateJungleStack(bot, bs)
 		return 0.88
 	end
 
-	-- Earliest wake-up: supports at :46, cores at :49.5 (no wasted idle time for cores!)
-	local wakeSec = bCore and 49.5 or 46.0
+	-- Earliest wake-up: safelane small-camp double-stack / support triangle stack at :41.5,
+	-- down-hero supports at :42, losing Mid at :47.5, cores at :48.0 (fast clearers self-stack at :51+)
+	local safelaneTeam = (team == TEAM_RADIANT) and LANE_BOT or LANE_TOP
+	local isSafelaneSupEarly = (not bCore) and J.IsInLaningPhase() and (bot:GetAssignedLane() == safelaneTeam)
+	local isMidGameSupStack = (not bCore) and now >= (J.IsModeTurbo() and 3.5 * 60 or 6.0 * 60)
+	local wakeSec = (isSafelaneSupEarly or isMidGameSupStack or (not bCore and isDownHeroes and now >= 5 * 60)) and 41.5
+		or (isLosingMid and 47.5 or (bCore and 48.0 or 44.5))
 	if sec < wakeSec then
 		return 0
 	end
@@ -501,8 +546,10 @@ local function EvaluateJungleStack(bot, bs)
 		return 0
 	end
 
-	-- Safety: no enemy heroes nearby when attempting a stack
-	if #J.GetEnemiesNearLoc(bot:GetLocation(), 1300) > 0 then
+	-- Safety: while actively pulling out at camp, abort if enemy contests within 650u;
+	-- when peeling off lane to walk to a safe allied camp, only block if an enemy is right on top of us (<=420u)!
+	-- (Target camp safety and recent hero damage are checked independently.)
+	if #J.GetEnemiesNearLoc(bot:GetLocation(), 420) > 0 then
 		return 0
 	end
 
@@ -549,11 +596,14 @@ local function EvaluateJungleStack(bot, bs)
 		and not IsCampClaimedByOther(camp.name, pid, nextMin, now) then
 			local dist = GetUnitToLocationDistance(bot, camp.loc)
 			if dist <= 680 then
-				local safeRadius = (camp.team == team) and 1300 or 1600
+				local safeRadius = (camp.team == team) and ((camp.ctype == 0 and inLaning) and 680 or 1050) or 1500
 				if #J.GetEnemiesNearLoc(camp.loc, safeRadius) == 0 then
 					local skip, neutrals = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
 					if not skip and neutrals ~= nil and #neutrals > 0 then
-						local selfTrigger = camp.stackStart - leadTime - 0.35
+						-- Wake right before exact Dota Plus stackStart (leadTime + small buffer); Think() holds
+						-- attacking until exact stackStart so already-aggroed creeps NEVER pull out early & leash back!
+						local extraLead = (camp.ctype >= 2) and 0.25 or 0.15
+						local selfTrigger = camp.stackStart - leadTime - extraLead
 						if sec >= selfTrigger and sec <= camp.stackEnd + 0.4 then
 							bs.task = "stack"
 							bs.phase = "aggro"
@@ -573,42 +623,63 @@ local function EvaluateJungleStack(bot, bs)
 	end
 
 	-- Profile B: Passing-By Allied Camp Stack (works even when an allied core is near the camp!)
-	if bOnlyLaner then
+	if bOnlyLaner and not (isLosingMid and #(bot:GetNearbyLaneCreeps(1100, true) or {}) == 0) then
 		return 0
 	end
-	-- Cores only detour for passing-by stacks outside early laning (or past 6m) and within 850u
-	if bCore and J.IsInLaningPhase() and now < 6 * 60 then
+	-- Cores only detour for passing-by stacks outside early laning (or past 6m, or losing Mid past 4m)
+	if bCore and J.IsInLaningPhase() and now < 6 * 60 and not isLosingMid then
 		return 0
 	end
 
 	local safelane = (team == TEAM_RADIANT) and LANE_BOT or LANE_TOP
 	local safeSmallName = SAFELANE_SMALL_CAMP_NAME[team]
 	local isSafelaneSup = (not bCore) and inLaning and (bot:GetAssignedLane() == safelane)
-	local maxScanDist = bCore and 850 or 1150
+	local downSupStack = (not bCore) and isDownHeroes and now >= 5 * 60
+	local midSupAncientStack = (not bCore) and now >= (J.IsModeTurbo() and 3.5 * 60 or 6.0 * 60) and now <= (J.IsModeTurbo() and 18 * 60 or 32 * 60)
+	local maxScanDist = isLosingMid and 1400 or (bCore and 1100 or ((downSupStack or midSupAncientStack) and 1850 or 1250))
 	local bestCamp = nil
-	local bestDist = 99999
+	local bestScore = 99999
 	for i = 1, #CAMPS_742 do
 		local camp = CAMPS_742[i]
 		local isOwnSafeSmall = isSafelaneSup and (camp.name == safeSmallName)
-		local campMaxDist = isOwnSafeSmall and 1900 or maxScanDist
+		local campMaxDist = isOwnSafeSmall and 2100 or maxScanDist
 		if camp.team == team
 		and not (inLaning and NO_LANING_STACK_CAMPS[camp.name])
 		and SharedCampEmptyMin[camp.name] ~= curMin
-		and not IsCampClaimedByOther(camp.name, pid, nextMin, now) then
+		and not IsCampClaimedByOther(camp.name, pid, nextMin, now)
+		and not IsAnyAllyActivelyFarmingCamp(bot, camp.loc) then
 			local dist = GetUnitToLocationDistance(bot, camp.loc)
-			if dist <= campMaxDist and dist < bestDist then
-				local travelSec = math.max(0, dist - atkRange) / ms
-				local waitBudgetOK = (not bCore) or ((camp.stackStart - leadTime - sec) <= travelSec + 2.5)
-				if waitBudgetOK and (sec + travelSec <= camp.stackEnd - 0.3) then
-					local skip, neutrals = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
-					-- Safelane Small Camp: 2 waves (~5+ creeps) already wipes a full lane wave cleanly;
-					-- don't over-stack a 2-stacked small camp during laning, save it for the next pull!
-					if not skip and isOwnSafeSmall and neutrals ~= nil and #neutrals >= 5 then
-						skip = true
+			if dist <= campMaxDist then
+				local score = dist
+				-- Prefer Ancient (ctype 3) & Large (ctype 2) camps for mid-game support/carry stacking!
+				if midSupAncientStack and camp.ctype >= 2 then
+					score = score - ((camp.ctype == 3) and 550 or 320)
+				end
+				-- During down-hero periods, supports slightly prefer allied camps near our Pos 1/2/3 cores while staying nearest-first
+				if downSupStack then
+					for mIdx = 1, 5 do
+						local ally = GetTeamMember(mIdx)
+						if ally ~= nil and not ally:IsNull() and ally:IsAlive() and not ally:IsIllusion()
+						and J.GetPosition(ally) <= 3 and GetUnitToLocationDistance(ally, camp.loc) <= 2400 then
+							score = score - 420
+							break
+						end
 					end
-					if not skip then
-						bestDist = dist
-						bestCamp = camp
+				end
+				if score < bestScore then
+					local travelSec = math.max(0, dist - atkRange) / ms
+					local waitBudgetOK = (not bCore) or isLosingMid or ((camp.stackStart - leadTime - sec) <= travelSec + 4.0)
+					if waitBudgetOK and (sec + travelSec <= camp.stackEnd - 0.25) then
+						local skip, neutrals = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
+						-- Safelane Small Camp: 2 waves (~5+ creeps) already wipes a full lane wave cleanly;
+						-- don't over-stack a 2-stacked small camp during laning, save it for the next pull!
+						if not skip and isOwnSafeSmall and neutrals ~= nil and #neutrals >= 5 then
+							skip = true
+						end
+						if not skip then
+							bestScore = score
+							bestCamp = camp
+						end
 					end
 				end
 			end
@@ -628,7 +699,7 @@ local function EvaluateJungleStack(bot, bs)
 	bs.aggroIssuedAt = -100
 	bs.pullOutAt = -100
 	ClaimCampForStack(bestCamp.name, pid, nextMin, now)
-	return 0.82
+	return downSupStack and 0.86 or 0.82
 end
 
 -- ============================================================================
@@ -645,31 +716,50 @@ function SP.HasActiveTask(bot)
 end
 
 function SP.GetDesire(bot)
+	local now = DotaTime()
 	if not IsBaseSafeAndFree(bot) then
-		local bs = BotStates[bot:GetPlayerID()]
-		if bs ~= nil then ResetState(bs) end
+		local bs = (bot ~= nil and not bot:IsNull()) and BotStates[bot:GetPlayerID()] or nil
+		if bs ~= nil then
+			ResetState(bs)
+			bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, BOT_MODE_DESIRE_NONE, nil
+		end
 		return BOT_MODE_DESIRE_NONE, nil
 	end
 
 	local bs = GetBotState(bot)
+	if bs.lastEvalTime == now and bs.lastDesire ~= nil then
+		return bs.lastDesire, bs.lastReason
+	end
 
 	-- Priority 1: Sidelane Support Small & Large Camp Pull (Pos 4/5 on Top & Bot)
 	local pullDesire = EvaluateLanePull(bot, bs)
 	if pullDesire > 0 then
 		local reason = (bs.camp ~= nil and bs.camp.ctype == 0) and "safelane_small_pull" or "sidelane_large_pull"
+		bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, pullDesire, reason
 		return pullDesire, reason
 	end
 
 	-- Priority 2: Universal Jungle Stack (Pos 1-5: active-camp self-stack & passing-by stack!)
 	local stackDesire = EvaluateJungleStack(bot, bs)
 	if stackDesire > 0 then
-		return stackDesire, (J.GetPosition(bot) <= 3) and "core_jungle_stack" or "support_jungle_stack"
+		local reason = (J.GetPosition(bot) <= 3) and "core_jungle_stack" or "support_jungle_stack"
+		bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, stackDesire, reason
+		return stackDesire, reason
 	end
 
 	if bs.task ~= nil then
 		ResetState(bs)
 	end
+	bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, BOT_MODE_DESIRE_NONE, nil
 	return BOT_MODE_DESIRE_NONE, nil
+end
+
+-- Same-tick zero-hysteresis handoff query for BOT_MODE_FARM & BOT_MODE_LANING so engine *1.10
+-- active-mode hysteresis NEVER locks out frame-accurate :15/:45 lane pulls or :52-:55 camp stacks!
+function SP.ShouldYieldToStackPull(bot)
+	if bot == nil or bot:IsNull() or not bot:IsAlive() then return false end
+	local d = SP.GetDesire(bot)
+	return (d or 0) > 0
 end
 
 function SP.OnEnd(bot)
@@ -678,6 +768,47 @@ function SP.OnEnd(bot)
 	if bs ~= nil then
 		ResetState(bs)
 	end
+end
+
+local function ResolvePullOutDest(bot, camp, bs)
+	if bs.task == "pull" then
+		local lane = bot:GetAssignedLane()
+		local projOrigin = Vector(camp.loc.x + bs.pullDx * 1150, camp.loc.y + bs.pullDy * 1150, camp.loc.z)
+		local laneInfo = (lane == LANE_TOP or lane == LANE_BOT) and GetAmountAlongLane(lane, projOrigin) or nil
+		if laneInfo ~= nil and type(laneInfo.amount) == "number" then
+			local targetAmt = laneInfo.amount
+			for _, da in ipairs({ 0, 0.02, -0.02, 0.04, -0.04 }) do
+				local pt = GetLocationAlongLane(lane, Clamp(targetAmt + da, 0.05, 0.95))
+				if pt ~= nil and IsLocationPassable(pt) then
+					return pt, targetAmt
+				end
+			end
+			local fallbackPt = GetLocationAlongLane(lane, Clamp(targetAmt, 0.05, 0.95))
+			if fallbackPt ~= nil then return fallbackPt, targetAmt end
+		end
+	end
+	return PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 1180, 680), nil
+end
+
+-- Legal allied-wave ETA estimator for synced sidelane pulls
+local function GetApproachingAlliedWaveETA(lane, dest)
+	if (lane ~= LANE_TOP and lane ~= LANE_BOT) or dest == nil or GetUnitList == nil then return nil end
+	local destInfo = GetAmountAlongLane(lane, dest)
+	if destInfo == nil or type(destInfo.amount) ~= "number" then return nil end
+	local destAmt, bestAmt, bestCreep = destInfo.amount, -1, nil
+	for _, c in pairs(GetUnitList(UNIT_LIST_ALLIED_CREEPS) or {}) do
+		if J.IsValid(c) and c:IsAlive() and not c:IsIllusion() and not c:IsAncientCreep()
+		and string.find(c:GetUnitName() or "", "creep", 1, true) then
+			local ci = GetAmountAlongLane(lane, c:GetLocation())
+			if ci ~= nil and type(ci.distance) == "number" and ci.distance <= 550
+			and type(ci.amount) == "number" and ci.amount < destAmt and (destAmt - ci.amount) <= 0.30
+			and ci.amount > bestAmt then
+				bestAmt, bestCreep = ci.amount, c
+			end
+		end
+	end
+	if bestCreep == nil then return nil end
+	return GetUnitToLocationDistance(bestCreep, dest) / math.max(290, bestCreep:GetCurrentMovementSpeed() or 325)
 end
 
 function SP.Think(bot)
@@ -694,20 +825,19 @@ function SP.Think(bot)
 	local isRanged = (bot:GetAttackRange() or 150) > 300
 	local leadTime = isRanged and 0.55 or 0.30
 
-	-- Pull-out phase: sprint straight along exact Dota Plus pull arrow vector
+	-- Pull-out phase: for lane pulls, sprint directly to the pull-arrow lane intercept (past T1 tower);
+	-- for stacks, sprint straight along the Dota Plus stack arrow vector.
 	if bs.phase == "pull_out" then
-		local dest = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 1180, 680)
+		local dest, minCreepAmt = ResolvePullOutDest(bot, camp, bs)
 		if bs.task == "pull" then
-			-- Verify lane creeps actually aggroed onto pulled neutrals (let neutrals hit hero right next
-			-- to allied lane creeps so lane creeps turn and fight them instead of walking past!)
-			local neutrals = GetCampNeutrals(bot, camp.loc, 1400)
-			local allyCreeps = bot:GetNearbyLaneCreeps(1400, false) or {}
-			local pullElapsed = now - bs.pullOutAt
+			local lane = bot:GetAssignedLane()
+			local neutrals = GetCampNeutrals(bot, camp.loc, 1900)
+			local allyCreeps = bot:GetNearbyLaneCreeps(1600, false) or {}
 			for _, nc in ipairs(neutrals) do
 				for _, lc in ipairs(allyCreeps) do
 					if J.IsValid(lc) and lc:IsAlive() then
 						local engaged = (lc:GetAttackTarget() == nc) or (nc:GetAttackTarget() == lc)
-						if engaged or (pullElapsed >= 1.5 and GetUnitToUnitDistance(nc, lc) <= 240) then
+						if engaged then
 							bs.lastPullDoneAt = now
 							ResetState(bs)
 							return true
@@ -715,22 +845,18 @@ function SP.Think(bot)
 					end
 				end
 			end
-			-- Steer directly onto the nearest approaching allied lane creep so chasing neutrals
-			-- strike our hero in sight of our lane wave!
-			local bestLaneCreep = nil
-			local bestDist = 1250
+			-- Only steer onto allied creeps that have ALREADY reached/passed the T1 pull line (never walk back behind T1!)
+			local bestLaneCreep, bestDist = nil, 650
 			for _, lc in ipairs(allyCreeps) do
 				if J.IsValid(lc) and lc:IsAlive() then
-					local d = GetUnitToLocationDistance(lc, dest)
-					if d < bestDist then
-						bestDist = d
-						bestLaneCreep = lc
+					local ci = (minCreepAmt ~= nil) and GetAmountAlongLane(lane, lc:GetLocation()) or nil
+					if minCreepAmt == nil or (ci ~= nil and type(ci.amount) == "number" and ci.amount >= minCreepAmt - 0.012) then
+						local d = GetUnitToLocationDistance(lc, dest)
+						if d < bestDist then bestDist, bestLaneCreep = d, lc end
 					end
 				end
 			end
-			if bestLaneCreep ~= nil then
-				dest = bestLaneCreep:GetLocation()
-			end
+			if bestLaneCreep ~= nil then dest = bestLaneCreep:GetLocation() end
 		end
 		bot:Action_MoveToLocation(dest)
 		return true
@@ -744,16 +870,23 @@ function SP.Think(bot)
 		return true
 	end
 
-	local triggerSec = (bs.task == "stack") and (camp.stackStart - leadTime) or (bs.pullStartSec - leadTime)
+	local pullDest = (bs.task == "pull") and ResolvePullOutDest(bot, camp, bs) or nil
+	local waveETA = (bs.task == "pull") and GetApproachingAlliedWaveETA(bot:GetAssignedLane(), pullDest) or nil
+	local pullChaseSec = (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 315.0, 2.2, 5.0) + leadTime + 0.35) or 4.5
+	local triggerSec = (bs.task == "stack") and (camp.stackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime)
 	local stagingLoc = PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy)
 
-	-- Approach & hold at exit-side staging point until exact trigger second (modulo-60 wrap-safe for :57..:59!)
+	-- Approach & hold at exit-side staging point until exact trigger second (or synced allied wave ETA!)
 	local aggroReach = math.max(580, (bot:GetAttackRange() or 150) + 150)
 	if bs.phase == "approach" then
 		local readyTime
 		if bs.task == "pull" then
-			local winSpan = WrapMod60(bs.pullEndSec - bs.pullStartSec) + leadTime + 2.0
-			readyTime = WrapMod60(sec - triggerSec) <= winSpan
+			if waveETA ~= nil then
+				readyTime = (waveETA <= pullChaseSec and waveETA >= 1.0)
+			else
+				local winSpan = WrapMod60(bs.pullEndSec - bs.pullStartSec) + leadTime + 3.0
+				readyTime = WrapMod60(sec - triggerSec) <= winSpan
+			end
 		else
 			readyTime = (sec >= triggerSec)
 		end
@@ -769,7 +902,17 @@ function SP.Think(bot)
 			if imminent and distToCamp > aggroReach and GetUnitToLocationDistance(bot, stagingLoc) > distToCamp + 120 then
 				moveGoal = (#neutrals > 0) and neutrals[1]:GetLocation() or camp.loc
 			end
-			if GetUnitToLocationDistance(bot, moveGoal) > 65 then
+			-- Never stand idle inside neutral daytime aggro range taking free hits while waiting for triggerSec!
+			local earlyAggro = bot:WasRecentlyDamagedByCreep(0.6)
+			if not earlyAggro then
+				for _, nc in ipairs(neutrals) do
+					if nc:GetAttackTarget() == bot then earlyAggro = true; break end
+				end
+			end
+			if earlyAggro then
+				local safeBack = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 680, 520)
+				bot:Action_MoveToLocation(safeBack)
+			elseif GetUnitToLocationDistance(bot, moveGoal) > 65 then
 				bot:Action_MoveToLocation(moveGoal)
 			else
 				bot:Action_ClearActions(false)
@@ -791,14 +934,15 @@ function SP.Think(bot)
 			end
 		end
 		-- Never sprint away without ever issuing an attack (fixes pastTrigger empty-handed bailout!).
-		-- Allow full ranged attack windup + projectile flight (~1.15s) before timing out into pull_out.
+		-- For stacking, NEVER enter pull_out before exact Dota Plus stackStart - 0.15s (even when creeps
+		-- are already aggroed from self-farming!), otherwise creeps hit max leash time and walk back inside before :00!
 		local maxAttackWait = isRanged and 1.15 or 0.75
 		local attackCompleted = (bs.aggroIssuedAt > 0 and (now - bs.aggroIssuedAt) >= maxAttackWait)
-		if aggroed or attackCompleted then
+		local stackTimingReady = (bs.task ~= "stack") or (sec >= camp.stackStart - 0.15)
+		if (aggroed or attackCompleted) and stackTimingReady then
 			bs.phase = "pull_out"
 			bs.pullOutAt = now
-			local dest = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 1180, 680)
-			bot:Action_MoveToLocation(dest)
+			bot:Action_MoveToLocation(ResolvePullOutDest(bot, camp, bs))
 			return true
 		end
 

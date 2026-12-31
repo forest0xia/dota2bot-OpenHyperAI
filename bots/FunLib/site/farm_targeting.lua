@@ -157,17 +157,25 @@ ____exports.IsSuitableFarmMode = function(mode)
 end
 ____exports.IsModeSuitableToFarm = function(bot)
     local mode = bot:GetActiveMode()
+    local modeDesire = bot:GetActiveModeDesire()
     local botLevel = bot:GetLevel()
-    if botLevel <= 8 and (mode == BotMode.PushTowerTop or mode == BotMode.PushTowerMid or mode == BotMode.PushTowerBot or mode == BotMode.Laning) then
+    local pos = GetPosition(bot)
+    local pastLaning = DotaTime() >= (IsModeTurbo() and 5.5 * 60 or 9 * 60)
+    local allowFromLaning = pastLaning or pos == 2 and botLevel >= 5 or pos <= 2 and botLevel >= 7
+    local isLowDesireDefOrRoam = modeDesire < 0.7
+    local isResidualUtilityMode = modeDesire < 0.5
+    local isModeSuitable = ____exports.IsSuitableFarmMode(mode) or isResidualUtilityMode and (mode == BotMode.Rune or mode == BotMode.SecretShop or mode == BotMode.SideShop)
+    if not pastLaning and not (pos == 2 and botLevel >= 5) and botLevel <= 7 and (mode == BotMode.PushTowerTop or mode == BotMode.PushTowerMid or mode == BotMode.PushTowerBot or mode == BotMode.Laning) then
         local enemyAncient = GetAncient(GetOpposingTeam())
         if GetUnitToUnitDistance(bot, enemyAncient) > 6300 then
             return false
         end
     end
-    if IsSpecialFarmer(bot) and botLevel >= 8 and botLevel <= 24 and ____exports.IsSuitableFarmMode(mode) and mode ~= BotMode.Roshan and mode ~= BotMode.TeamRoam and mode ~= BotMode.Laning and mode ~= BotMode.Ward then
+    local minCoreLevel = pastLaning and 6 or (pos == 2 and 5 or 8)
+    if IsSpecialFarmer(bot) and botLevel >= minCoreLevel and botLevel <= 30 and isModeSuitable and mode ~= BotMode.Roshan and (isLowDesireDefOrRoam or mode ~= BotMode.TeamRoam) and (allowFromLaning or mode ~= BotMode.Laning) and (isResidualUtilityMode or mode ~= BotMode.Ward) then
         return true
     end
-    if ____exports.IsSuitableFarmMode(mode) and mode ~= BotMode.Ward and mode ~= BotMode.Laning and mode ~= BotMode.DefendTowerTop and mode ~= BotMode.DefendTowerMid and mode ~= BotMode.DefendTowerBot and mode ~= BotMode.Assemble and mode ~= BotMode.TeamRoam and mode ~= BotMode.Roshan and botLevel >= 8 then
+    if isModeSuitable and (isResidualUtilityMode or mode ~= BotMode.Ward) and (allowFromLaning or mode ~= BotMode.Laning) and (isLowDesireDefOrRoam or mode ~= BotMode.DefendTowerTop and mode ~= BotMode.DefendTowerMid and mode ~= BotMode.DefendTowerBot) and (isResidualUtilityMode or mode ~= BotMode.Assemble) and (isLowDesireDefOrRoam or mode ~= BotMode.TeamRoam) and mode ~= BotMode.Roshan and botLevel >= (pos <= 3 and minCoreLevel or 7) then
         return true
     end
     return false

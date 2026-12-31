@@ -201,7 +201,9 @@ function M.Init(S, State, common)
 			local camp = State.pushCampaign
 			State.stickyFocusLane = camp.lane
 			State.stickyFocusUntil = math.max(State.stickyFocusUntil or -100, now + 20.0)
-			local allowOuterDeviator = (camp.targetTier <= 2) and (camp.isCounterPush == true or hgEval.aliveEnemies >= 5)
+			-- On decisive pickoffs (>=2 enemies dead) or HG siege, ALL 5 unite; on 0-1 dead outer push,
+			-- allow a far-away Pos 1 carry (>3000u) to finish core farm while 4 allies take the outer tower!
+			local allowOuterDeviator = (camp.targetTier <= 2) and (hgEval.aliveEnemies >= 4) and (hgEval.aliveAllies >= 4)
 			obj = {
 				active = true,
 				posture = camp.isCounterPush and "defensive" or posture,
@@ -228,9 +230,29 @@ function M.Init(S, State, common)
 			local hModePre, hLanePre = InferHumanIntent(nil, now)
 			local focusLane = nil
 			local focusTier = 0
+			local botSiegeLane, botSiegeTier = nil, 0
+			if hModePre == "push" and hLanePre ~= nil then
+				-- 4+1 split-push guard: if >=3 allied bots are already sieging an undefended outer tower on another lane
+				-- while enemies are drawn to the human's lane, keep bots finishing that free outer tower!
+				local hObj = common.GetLaneObjectiveLocation(hLanePre, S.GetLaneTier(hLanePre))
+				local enemiesOnHuman = (hObj ~= nil) and #J.GetLastSeenEnemiesNearLoc(hObj, 3200) or 0
+				for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+					if ln ~= hLanePre and not S.IsLaneRazed(ln) then
+						local lt = S.GetLaneTier(ln)
+						local oLoc = (lt <= 2) and common.GetLaneObjectiveLocation(ln, lt) or nil
+						if oLoc ~= nil and #J.GetAlliesNearLoc(oLoc, 2800) >= 3 and #J.GetLastSeenEnemiesNearLoc(oLoc, 2600) <= 1 and enemiesOnHuman >= 2 then
+							botSiegeLane, botSiegeTier = ln, lt
+							break
+						end
+					end
+				end
+			end
 			if S.AreAllLanesRazed() then
 				focusLane = LANE_MID
 				focusTier = 4
+			elseif botSiegeLane ~= nil then
+				focusLane = botSiegeLane
+				focusTier = botSiegeTier
 			elseif hModePre == "push" and hLanePre ~= nil and not S.IsLaneRazed(hLanePre) then
 				focusLane = hLanePre
 				focusTier = S.GetLaneTier(hLanePre)
@@ -292,11 +314,19 @@ function M.Init(S, State, common)
 		if obj == nil or not obj.active or obj.isDefaultFocus then
 			return true
 		end
+		local pid = bot:GetPlayerID()
+		local selfAlly = State.allies[pid]
+		-- Aegis carrier ALWAYS joins the active push window (never splits off to farm while holding Aegis!)
+		if obj.type == "push" and selfAlly ~= nil and selfAlly.hasAegis then
+			return false
+		end
+		-- Dynamic Push Squad allocation: bots selected into `pushSquad` unite; unselected extra cores farm freely!
+		if obj.type == "push" and State.pushCampaign ~= nil and State.pushCampaign.active and State.pushCampaign.pushSquad ~= nil then
+			return not State.pushCampaign.pushSquad[pid]
+		end
 		if not obj.allowDeviator then
 			return false
 		end
-
-		local pid = bot:GetPlayerID()
 		-- Manageable-deficit 3-man HG defense: unassigned split-farming carries stay out on safe map!
 		if obj.type == "defend" and S.IsHighGround3ManActive() then
 			return not S.IsAssignedDefender(bot)

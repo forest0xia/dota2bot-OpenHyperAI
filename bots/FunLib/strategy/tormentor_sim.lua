@@ -92,23 +92,63 @@ function M.Init(S, State, common)
 		return targetLoc, nil
 	end
 
-	-- Shared fountain-refill check for BOTH Tormentor & Roshan:
-	-- If HP < 50% OR MP < 50% (ignoring manaless heroes/Huskar) during gather phase or while not already
-	-- inside the objective pit, return to fountain and refill to >= 88% HP & >= 85% MP before moving/TPing!
+	-- Shared fountain-refill check for Tormentor & Roshan:
+	-- Never hike Tranquil/high-regen heroes (32-48% HP -> heals to 85% at tower in 20s!) or full-HP supports
+	-- (>4500u from Fountain with low MP) 8,000u back to Fountain while 4 full-HP allies freeze and abort!
 	local function CheckBotNeedsFountainRefill(bot, flagTable, objLoc, isGatherPhase)
 		if bot == nil or bot:IsNull() then return false end
 		local pid = bot:GetPlayerID()
 		local hp = J.GetHP(bot)
 		local hasMana = (bot:GetMaxMana() or 0) > 10 and bot:GetUnitName() ~= 'npc_dota_hero_huskar'
 		local mp = hasMana and J.GetMP(bot) or 1.0
+		local isSupport = not J.IsCore(bot)
 		local distToObj = GetUnitToLocationDistance(bot, objLoc)
+		local distToFtn = (bot.DistanceFromFountain and bot:DistanceFromFountain()) or 9999
+		local hasFastHpRegen = ((bot.GetHealthRegen and bot:GetHealthRegen()) or 0) >= 12.0
+			or J.HasItem(bot, 'item_tranquil_boots') or J.HasItem(bot, 'item_heart')
+		local lowHpNeed = (hp < 0.32) or (hp < 0.45 and not hasFastHpRegen)
+		local lowMpNeed = isSupport and hasMana and mp < 0.16 and (distToFtn <= 4500 or hp < 0.55)
 
-		if (isGatherPhase or distToObj > 1500) and (hp < 0.50 or mp < 0.50) then
+		if (isGatherPhase or distToObj > 1500) and (lowHpNeed or lowMpNeed) then
 			flagTable[pid] = true
-		elseif flagTable[pid] and hp >= 0.88 and (not hasMana or mp >= 0.85) then
-			flagTable[pid] = false
+		elseif flagTable[pid] then
+			local hpReady = hp >= 0.80 or (hasFastHpRegen and hp >= 0.70)
+			local mpReady = (not isSupport) or (not hasMana) or mp >= 0.48 or (distToFtn > 4500 and hp >= 0.65)
+			if hpReady and mpReady then
+				flagTable[pid] = false
+			end
 		end
 		return flagTable[pid] == true
+	end
+
+	local function MaybeForwardStageAtWaitLoc(pitLoc, stLoc, waitLoc, stSlot, now, nextSpawn)
+		if now == nil or nextSpawn == nil or now < nextSpawn or pitLoc == nil or stLoc == nil or waitLoc == nil then
+			return stLoc, stSlot
+		end
+		if J.GetDistance(stLoc, pitLoc) <= 3800 then
+			return stLoc, stSlot
+		end
+		local forwardHealthy = 0
+		for pid, ally in pairs(State.allies or {}) do
+			if ally.alive and ally.loc ~= nil and (ally.hp or 1.0) >= 0.45 and not State.tormentorHealFlags[pid] then
+				if J.GetDistance(ally.loc, pitLoc) <= 3800 or J.GetDistance(ally.loc, waitLoc) <= 2800 then
+					forwardHealthy = forwardHealthy + 1
+				end
+			end
+		end
+		if forwardHealthy < 3 then
+			return stLoc, stSlot
+		end
+		local enemiesOnPit = 0
+		for _, en in pairs(State.enemies or {}) do
+			if en.alive and en.lastLoc ~= nil and (en.lastSeenAgo or 999) <= 6.0 and J.GetDistance(en.lastLoc, pitLoc) <= 2000 then
+				enemiesOnPit = enemiesOnPit + 1
+			end
+		end
+		if enemiesOnPit >= 3 then
+			return stLoc, stSlot
+		end
+		return waitLoc, nil
 	end
 
 	local function ResolveTormentorLocations(nextSpawn, now)
@@ -127,14 +167,18 @@ function M.Init(S, State, common)
 		if live ~= nil then
 			local loc = live:GetLocation()
 			local corner = (loc.x >= 0) and "day" or "night"
+			local waitLoc = GetTeamWaitingLoc(corner)
 			local stLoc, stSlot = GetNearestAlliedTowerStagingLoc(loc)
-			return loc, stLoc, GetTeamWaitingLoc(corner), live, stSlot
+			stLoc, stSlot = MaybeForwardStageAtWaitLoc(loc, stLoc, waitLoc, stSlot, now, nextSpawn)
+			return loc, stLoc, waitLoc, live, stSlot
 		end
 
 		local corner = State.tormentorPitOverride or clockCorner
 		local pitLoc = (corner == "day") and common.TORMENTOR_DAY_LOC or common.TORMENTOR_NIGHT_LOC
+		local waitLoc = GetTeamWaitingLoc(corner)
 		local stLoc, stSlot = GetNearestAlliedTowerStagingLoc(pitLoc)
-		return pitLoc, stLoc, GetTeamWaitingLoc(corner), nil, stSlot
+		stLoc, stSlot = MaybeForwardStageAtWaitLoc(pitLoc, stLoc, waitLoc, stSlot, now, nextSpawn)
+		return pitLoc, stLoc, waitLoc, nil, stSlot
 	end
 
 	-- Exact 7.42 VPK Tormentor combat model (scripts/npc/npc_units.txt + npc_abilities.txt):
@@ -142,22 +186,22 @@ function M.Init(S, State, common)
 	--   * Unyielding Shield:  4000 + 50/min(since 15m) HP; regen 20 + 5/min HP/s
 	--   * Reflect:            15% + 1.5%/min (+5%/kill, cap +30%) of ALL PRE-MITIGATION incoming damage split as magical across heroes in 1200u
 	--   * The Shining Aura:   20 + 2/min(since 15m) raw magical DPS to EACH hero within 1000u (active while taking damage)
+	-- Single-target physical proc multipliers ONLY (excludes Luna glaives which cannot bounce on solo
+	-- Tormentor, and SF/Slardar minus-armor which are already modeled explicitly in armorRed below!).
 	local TORMENTOR_PROC_HEROES = {
-		npc_dota_hero_ursa = 1.30,
-		npc_dota_hero_troll_warlord = 1.22,
-		npc_dota_hero_templar_assassin = 1.22,
-		npc_dota_hero_phantom_assassin = 1.18,
-		npc_dota_hero_huskar = 1.22,
-		npc_dota_hero_meepo = 1.25,
-		npc_dota_hero_slardar = 1.15,
-		npc_dota_hero_nevermore = 1.15,
-		npc_dota_hero_alchemist = 1.15,
-		npc_dota_hero_clinkz = 1.18,
-		npc_dota_hero_drow_ranger = 1.15,
-		npc_dota_hero_luna = 1.15,
-		npc_dota_hero_sniper = 1.12,
-		npc_dota_hero_terrorblade = 1.22,
-		npc_dota_hero_leshrac = 1.15,
+		npc_dota_hero_ursa = 1.28,
+		npc_dota_hero_troll_warlord = 1.20,
+		npc_dota_hero_templar_assassin = 1.18,
+		npc_dota_hero_phantom_assassin = 1.16,
+		npc_dota_hero_huskar = 1.20,
+		npc_dota_hero_meepo = 1.24,
+		npc_dota_hero_slardar = 1.08,
+		npc_dota_hero_alchemist = 1.14,
+		npc_dota_hero_clinkz = 1.16,
+		npc_dota_hero_drow_ranger = 1.10,
+		npc_dota_hero_sniper = 1.10,
+		npc_dota_hero_terrorblade = 1.20,
+		npc_dota_hero_leshrac = 1.14,
 		npc_dota_hero_lone_druid = 1.20,
 	}
 
@@ -198,7 +242,7 @@ function M.Init(S, State, common)
 		local magicResRed = 0.0
 		local teamHealPerSec = 0.0
 		local hasDeso, hasAC, hasSolar, hasBlight = false, false, false, false
-		local hasVlad, hasPipe, hasMek = false, false, false
+		local hasVlad, hasPipe, hasMek, hasGreaves, hasGlimmer = false, false, false, false, false
 
 		for i = 1, #units do
 			local u = units[i]
@@ -217,9 +261,22 @@ function M.Init(S, State, common)
 					local ab = u.GetAbilityByName and u:GetAbilityByName("slardar_amplify_damage") or nil
 					local lv = (ab ~= nil and ab.GetLevel and ab:GetLevel()) or 0
 					if lv > 0 then armorRed = armorRed + (6.0 + lv * 4.0) end
-				elseif uName == "npc_dota_hero_templar_assassin" or uName == "npc_dota_hero_nevermore"
-				or uName == "npc_dota_hero_dazzle" or uName == "npc_dota_hero_vengefulspirit" then
-					armorRed = armorRed + 4.5
+				elseif uName == "npc_dota_hero_nevermore" then
+					local ab = u.GetAbilityByName and u:GetAbilityByName("nevermore_dark_lord") or nil
+					local lv = (ab ~= nil and ab.GetLevel and ab:GetLevel()) or 0
+					if lv > 0 then armorRed = armorRed + (3.0 + lv) end
+				elseif uName == "npc_dota_hero_templar_assassin" then
+					local ab = u.GetAbilityByName and u:GetAbilityByName("templar_assassin_meld") or nil
+					local lv = (ab ~= nil and ab.GetLevel and ab:GetLevel()) or 0
+					if lv > 0 then armorRed = armorRed + (2.0 + lv * 1.5) end
+				elseif uName == "npc_dota_hero_vengefulspirit" then
+					local ab = u.GetAbilityByName and u:GetAbilityByName("vengefulspirit_wave_of_terror") or nil
+					local lv = (ab ~= nil and ab.GetLevel and ab:GetLevel()) or 0
+					if lv > 0 then armorRed = armorRed + (2.0 + lv) end
+				elseif uName == "npc_dota_hero_dazzle" then
+					local ab = u.GetAbilityByName and u:GetAbilityByName("dazzle_bad_juju") or nil
+					local lv = (ab ~= nil and ab.GetLevel and ab:GetLevel()) or 0
+					if lv > 0 then armorRed = armorRed + 3.0 end
 				end
 
 				if uName == "npc_dota_hero_juggernaut" or uName == "npc_dota_hero_witch_doctor"
@@ -239,7 +296,9 @@ function M.Init(S, State, common)
 							elseif n == "item_blight_stone" then hasBlight = true
 							elseif n == "item_vladmir" then hasVlad = true
 							elseif n == "item_pipe" then hasPipe = true
-							elseif n == "item_mekansm" or n == "item_guardian_greaves" then hasMek = true
+							elseif n == "item_guardian_greaves" then hasGreaves = true
+							elseif n == "item_mekansm" then hasMek = true
+							elseif n == "item_glimmer_cape" then hasGlimmer = true
 							end
 						end
 					end
@@ -251,15 +310,17 @@ function M.Init(S, State, common)
 		if hasAC then armorRed = armorRed + 5.0 end
 		if hasSolar then armorRed = armorRed + 4.0 end
 		if hasBlight and not hasDeso then armorRed = armorRed + 2.0 end
-		if hasPipe then teamHealPerSec = teamHealPerSec + 14.0 end
-		if hasMek then teamHealPerSec = teamHealPerSec + 12.0 end
 		if hasVlad then teamHealPerSec = teamHealPerSec + 4.0 end
+		-- Real AoE burst HP/barrier mitigation (Pipe +420 magic barrier, Greaves +325 / Mek +275 heal per hero!)
+		local teamBurstHp = (hasGreaves and 325.0 or (hasMek and 275.0 or 0.0)) + (hasPipe and 420.0 or 0.0)
+		local glimmerBurstHp = hasGlimmer and 260.0 or 0.0
 
-		local effArmor = math.max(-6.0, 20.0 - math.min(24.0, armorRed))
+		-- 7.42 VPK: Unyielding Shield ("Armor can not go below 0")!
+		local effArmor = math.max(0.0, 20.0 - math.min(20.0, armorRed))
 		local physMult = 1.0 - (0.06 * effArmor) / (1.0 + 0.06 * math.abs(effArmor))
 		local effMagicRes = math.max(0.10, 0.55 - math.min(0.45, magicResRed))
 		local magicMult = 1.0 - effMagicRes
-		return physMult, magicMult, math.min(35.0, teamHealPerSec), hasVlad
+		return physMult, magicMult, math.min(35.0, teamHealPerSec), hasVlad, teamBurstHp, glimmerBurstHp
 	end
 
 	local function GetHeroTormentorAutoDPS(unit)
@@ -278,26 +339,20 @@ function M.Init(S, State, common)
 		if UnitHasAnyItem(unit, PROC_DPS_ITEMS) then
 			procMult = procMult * 1.12
 		end
-		rawAuto = rawAuto * math.min(1.42, procMult)
-
-		-- Conservative sustained spell contribution (most heroes right-click Tormentor and cast only 1-2 low-CD spells)
+		if J.HasItem(unit, 'item_mask_of_madness') then procMult = procMult * 1.20 end
+		if J.HasItem(unit, 'item_manta') then procMult = procMult * 1.25 end
+		if J.HasItem(unit, 'item_orchid') or J.HasItem(unit, 'item_bloodthorn') then procMult = procMult * 1.12 end
+		if J.HasItem(unit, 'item_echo_sabre') or J.HasItem(unit, 'item_harpoon') then procMult = procMult * 1.10 end
+		-- Conservative stationary Tormentor uptime (0.80x) + modest real spell contribution so weak 15-19m squads
+		-- never gamble on a 25s+ border-line Tormentor that triggers a peel-off cascade!
+		rawAuto = rawAuto * math.min(1.78, procMult) * 0.82
 		local lvl = (unit.GetLevel and unit:GetLevel()) or 8
-		local rawSpell = 6.0 + lvl * 1.1
+		local rawSpell = 4.5 + lvl * 0.85
 		local rawTotal = rawAuto + rawSpell
 		local effTotal = rawAuto * physMult + rawSpell * magicMult
 
-		-- Personal lifesteal credit against Tormentor
-		local lifestealPct = 0.0
-		if unit.GetItemInSlot then
-			for slot = 0, 5 do
-				local item = unit:GetItemInSlot(slot)
-				if item ~= nil and item.GetName then
-					local ls = LIFESTEAL_ITEMS[item:GetName()]
-					if ls and ls > lifestealPct then lifestealPct = ls end
-				end
-			end
-		end
-		return rawTotal, effTotal, rawAuto * physMult * lifestealPct
+		-- 7.42: Unyielding Shield is an All-Damage Barrier (StatusHealth=1) -> ZERO lifesteal works on Tormentor!
+		return rawTotal, effTotal, 0.0
 	end
 
 	local function GetHeroTormentorEffectiveDPS(unit)
@@ -307,15 +362,20 @@ function M.Init(S, State, common)
 		return effDps
 	end
 
+	-- Exact Patch 7.42 server.dll formulas (ConVar dota_tormentor_upgrade_rate = 60.0s, timed from DotaTime() 0:00!):
+	--   * shieldMax   = 4000 + 50 * m  (0x1816323a4)
+	--   * shieldRegen = 20 + 5 * floor(m)  (0x18163498b)
+	--   * reflectPct  = 15% + 1.5% * floor(m) + min(30%, 5% * kills)  (0x1816392bc)
+	--   * auraDps     = 20 + 2 * floor(m), SPLIT evenly across heroes in 1000u  (0x1815e01bb)
 	function S.GetTormentorStatsAtTime(now, turbo)
 		local m = math.max(15.0, (turbo and (now * 2.0) or now) / 60.0)
-		local mSinceSpawn = math.max(0.0, m - 15.0)
+		local fm = math.floor(m)
 		local kills = State.tormentorKilledCount or 0
 		return {
-			shieldMax = 4000.0 + 50.0 * mSinceSpawn,
-			shieldRegen = 20.0 + 5.0 * m,
-			reflectPct = 0.15 + 0.015 * m + math.min(0.30, 0.05 * kills),
-			auraDps = 20.0 + 2.0 * mSinceSpawn,
+			shieldMax = 4000.0 + 50.0 * m,
+			shieldRegen = 20.0 + 5.0 * fm,
+			reflectPct = 0.15 + 0.015 * fm + math.min(0.30, 0.05 * kills),
+			auraDps = 20.0 + 2.0 * fm,
 		}
 	end
 
@@ -343,23 +403,22 @@ function M.Init(S, State, common)
 			}
 		end
 
-		local physMult, magicMult, teamHealPerSec, hasVlad = ComputeSquadArmorAndMagicReduction(units)
+		local physMult, magicMult, teamHealPerSec, _, teamBurstHp, glimmerBurstHp = ComputeSquadArmorAndMagicReduction(units)
 		local scale = (dpsScale ~= nil and dpsScale > 0) and dpsScale or 1.0
-		local peelPct = relaxed and 0.19 or 0.26
-		local maxSimSec = relaxed and 23.0 or 17.5
-		local minNetDps = relaxed and 45.0 or 85.0
+		local peelPct = relaxed and 0.16 or 0.19
+		local maxSimSec = relaxed and 30.0 or 21.5
+		local minNetDps = relaxed and 45.0 or 65.0
 
 		local fighters = {}
 		local initEffDps = 0.0
 		local initRawDps = 0.0
+		local lowestMaxHpIdx, lowestMaxHpVal = 1, 999999
 		for i = 1, count do
 			local u = units[i]
 			local rawDps, effDps, selfLs = GetHeroTormentorRawAndEffDPS(u, physMult, magicMult)
 			rawDps = rawDps * scale
 			effDps = effDps * scale
-			if hasVlad and selfLs < (rawDps * physMult * 0.10) then
-				selfLs = rawDps * physMult * 0.10
-			end
+			-- NEVER credit lifesteal (including Vlad's) against Tormentor's 1-HP All-Damage Barrier!
 			local maxHp = (u.GetMaxHealth and u:GetMaxHealth()) or 1100
 			if maxHp < 200 then maxHp = 1100 end
 			local curHp = useFullHp and (maxHp * 0.92) or ((u.GetHealth and u:GetHealth()) or maxHp)
@@ -369,9 +428,10 @@ function M.Init(S, State, common)
 			if regen < 0 then regen = 0 end
 			initEffDps = initEffDps + effDps
 			initRawDps = initRawDps + rawDps
+			if maxHp < lowestMaxHpVal then lowestMaxHpVal, lowestMaxHpIdx = maxHp, i end
 			fighters[i] = {
 				maxHp = maxHp,
-				hp = curHp,
+				hp = curHp + (teamBurstHp or 0.0),
 				peelHp = maxHp * peelPct,
 				magicMult = 1.0 - mr,
 				sustain = regen + selfLs + (teamHealPerSec / count),
@@ -379,6 +439,9 @@ function M.Init(S, State, common)
 				effDps = effDps,
 				peeled = (curHp <= maxHp * peelPct),
 			}
+		end
+		if (glimmerBurstHp or 0.0) > 0 and fighters[lowestMaxHpIdx] ~= nil then
+			fighters[lowestMaxHpIdx].hp = fighters[lowestMaxHpIdx].hp + glimmerBurstHp
 		end
 
 		local simShield = remShield or stats.shieldMax
@@ -420,8 +483,8 @@ function M.Init(S, State, common)
 				break
 			end
 
-			-- Reflect splits PRE-MITIGATION incoming damage across active heroes in 1200u; Shining hits each hero
-			local rawMagicEach = ((stats.reflectPct * activeRaw) / activeCount + stats.auraDps) * dt
+			-- Exact 7.42 server.dll: Reflect splits received damage across heroes in 1200u AND The Shining aura splits across heroes in 1000u!
+			local rawMagicEach = ((stats.reflectPct * activeEff + stats.auraDps) / activeCount) * dt
 			for i = 1, count do
 				local f = fighters[i]
 				if not f.peeled then
@@ -454,9 +517,10 @@ function M.Init(S, State, common)
 				canKill = (survivors >= 2) and (peeledCount <= math.max(1, math.floor((count - 1) / 2)))
 			else
 				local countOk = (count >= 4) or (count >= 3 and elapsed <= 12.0 and minEndHpPct >= 0.34)
-				canKill = countOk and (peeledCount == 0) and (minEndHpPct >= 0.26)
+				local hpOk = (peeledCount == 0 and minEndHpPct >= 0.20)
+				canKill = countOk and hpOk
 				if not canKill then
-					failReason = (peeledCount > 0 or minEndHpPct < 0.26) and "hp_margin_low" or "need_more_allies"
+					failReason = (not hpOk) and "hp_margin_low" or "need_more_allies"
 				end
 			end
 		end

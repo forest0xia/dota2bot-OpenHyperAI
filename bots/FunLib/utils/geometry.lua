@@ -287,13 +287,15 @@ function ____exports.IsTeamPushingSecondTierOrHighGround(bot)
     end
     local enemyAncient = GetAncient(GetOpposingTeam())
     if enemyAncient ~= nil then
-        for ____, playerdId in ipairs(GetTeamPlayers(bot:GetTeam())) do
-            if IsHeroAlive(playerdId) then
-                local teamMember = GetTeamMember(playerdId)
-                if teamMember ~= nil and #teamMember:GetNearbyHeroes(2000, false, BotMode.None) >= 2 and (____exports.IsNearEnemySecondTierTower(teamMember, 2000) or ____exports.IsNearEnemyHighGroundTower(teamMember, 3000) or GetUnitToUnitDistance(teamMember, enemyAncient) < 3000) then
+        do
+            local i = 1
+            while i <= 5 do
+                local teamMember = GetTeamMember(i)
+                if teamMember ~= nil and teamMember:IsAlive() and #teamMember:GetNearbyHeroes(2000, false, BotMode.None) >= 2 and (____exports.IsNearEnemySecondTierTower(teamMember, 2000) or ____exports.IsNearEnemyHighGroundTower(teamMember, 3000) or GetUnitToUnitDistance(teamMember, enemyAncient) < 3000) then
                     SetCachedVars(cacheKey, true)
                     return true
                 end
+                i = i + 1
             end
         end
     end

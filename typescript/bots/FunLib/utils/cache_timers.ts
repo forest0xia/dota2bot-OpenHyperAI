@@ -9,8 +9,8 @@ export function SetFrameProcessTime(bot: Unit): void {
 }
 
 export function GetHumanPing(): LuaMultiReturn<[Unit, Ping] | [null, null]> {
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    for (let i = 1; i <= 5; i++) {
+        const teamMember = GetTeamMember(i);
         if (teamMember !== null && !teamMember.IsBot()) {
             return $multi(teamMember, teamMember.GetMostRecentPing());
         }
@@ -27,8 +27,8 @@ export function IsPingedByAnyPlayer(bot: Unit, pingTimeGap: number, minDistance:
 
     minDistance = minDistance || 1500;
     maxDistance = maxDistance || 10000;
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    for (let i = 1; i <= 5; i++) {
+        const teamMember = GetTeamMember(i);
         if (teamMember === null || teamMember.IsIllusion() || teamMember === bot) {
             continue;
         }

@@ -106,6 +106,7 @@ local State = {
 	stickyFocusLane = nil,
 	stickyFocusUntil = -100,
 	postHGRoshanPendingUntil = -100,
+	postHGRetreatUntil = -100,
 	tormentorWindowOpenedAt = nil,
 	lastTeamObjEval = -100,
 	teamObjectiveCache = nil,
@@ -125,12 +126,15 @@ local MODULES = {
 	'/FunLib/strategy/tower_defense',
 	'/FunLib/strategy/behind_safe_farm',
 	'/FunLib/strategy/control_zone',
+	'/FunLib/strategy/invade_routes',
+	'/FunLib/strategy/organic_macro',
 	'/FunLib/strategy/gank_squad',
 	'/FunLib/strategy/tormentor_sim',
 	'/FunLib/strategy/tormentor_decision',
 	'/FunLib/strategy/roshan',
 	'/FunLib/strategy/neutral_farming',
 	'/FunLib/strategy/laning_swap',
+	'/FunLib/strategy/hazard_avoidance',
 }
 
 for i = 1, #MODULES do
