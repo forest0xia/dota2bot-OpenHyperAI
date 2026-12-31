@@ -1,6 +1,6 @@
 # Dota 2 Bot Architecture Guide
 
-This document is the single source of truth for understanding, maintaining, and updating the dota2bot-OpenHyperAI codebase. It is designed so that a developer (or AI assistant) can quickly make targeted updates without re-scanning the entire repository. See [docs/DOTA2_BOT_API_INTERNALS.md](DOTA2_BOT_API_INTERNALS.md) for undocumented engine/API details.
+This document is the single source of truth for understanding, maintaining, and updating the dota2bot-OpenHyperAI codebase. It is designed so that a developer (or AI assistant) can quickly make targeted updates without re-scanning the entire repository. See [docs/DOTA2_BOT_API_INTERNALS.md](DOTA2_BOT_API_INTERNALS.md) for undocumented engine/API details and [docs/MACRO_DECISIONS_AND_INVARIANTS.md](MACRO_DECISIONS_AND_INVARIANTS.md) for the persistent macro strategy invariants, verified pitfalls, and anti-oscillation change ledger.
 
 Last verified against: **Patch 7.42**
 

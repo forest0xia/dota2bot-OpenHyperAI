@@ -66,3 +66,9 @@ dist
 
 # user's personal customized settings
 game/Customize
+
+# Local agent skills/rules & generated test/python caches
+.agents/
+**/__pycache__/
+*.pyc
+tests/desire_regression/last_report.json
