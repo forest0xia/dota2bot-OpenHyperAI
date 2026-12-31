@@ -177,13 +177,46 @@ function J.IsWithoutTarget( bot )
 end
 
 
+function J.SetCombatTarget( bot, target, ttl )
+	if bot == nil or bot:IsNull() then return end
+	if target ~= nil and not target:IsNull() and target:IsAlive() and target:GetTeam() ~= bot:GetTeam() then
+		bot._luaCombatTarget = target
+		bot._luaCombatTargetUntil = DotaTime() + (ttl or 1.25)
+		bot:SetTarget( target )
+	else
+		bot._luaCombatTarget = nil
+		bot._luaCombatTargetUntil = nil
+		bot:SetTarget( nil )
+	end
+end
+
+function J.ClearCombatTarget( bot )
+	if bot == nil or bot:IsNull() then return end
+	bot._luaCombatTarget = nil
+	bot._luaCombatTargetUntil = nil
+	bot:SetTarget( nil )
+end
+
+function J.GetCombatTarget( bot )
+	if bot == nil or bot:IsNull() then return nil end
+	local t = bot._luaCombatTarget
+	if t ~= nil and not t:IsNull() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam()
+	and (bot._luaCombatTargetUntil == nil or DotaTime() <= bot._luaCombatTargetUntil) then
+		return t
+	end
+	return nil
+end
+
 function J.GetProperTarget( bot )
 
 	local target = nil
 	
 	if ( bot:GetTeam() == GetBot():GetTeam() )
 	then
-		target = bot:GetTarget()
+		target = J.GetCombatTarget( bot )
+		if target == nil then
+			target = bot:GetTarget()
+		end
 	end
 
 	if target == nil and bot:CanBeSeen()

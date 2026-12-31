@@ -17,6 +17,7 @@
 
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
+local StackPull = require(GetScriptDirectory() .. '/FunLib/aba_stack_pull')
 local Customize = require(GetScriptDirectory() .. '/Customize/general')
 
 local L = {}
@@ -256,8 +257,8 @@ local function EvaluatePoolCandidate(bot)
 		return nil, 0, "too_early", 0
 	end
 
-	-- After 30m (Turbo 15m, matching Greater Lotus timing), only supports passing close by grab lotuses
-	local lateCutoff = turbo and (15 * 60) or (30 * 60)
+	-- After 18m (Turbo 9m), only supports passing close by (<=1100u) grab lotuses; never hike 3200u while behind/down!
+	local lateCutoff = turbo and (9 * 60) or (18 * 60)
 	local isLate = now >= lateCutoff
 	local myPos = J.GetPosition(bot)
 	if isLate and myPos <= 3 then
@@ -269,8 +270,18 @@ local function EvaluatePoolCandidate(bot)
 	local nextCycle = curCycle + 1
 	local nextSpawnAt = nextCycle * interval
 	local inPrestage = (nextSpawnAt - now) <= PRESTAGE_LEAD
+	local justSpawned = (curCycle >= 1) and ((now - curCycle * interval) <= 18.0)
 
-	local maxRange = isLate and 1400 or (myPos >= 4 and 3200 or 2300)
+	-- Yield non-urgent leftover lotus checks to an active/imminent pull or stack so supports never
+	-- abandon a timed pull mid-flight to hike 2,500u to check an old pool!
+	if not inPrestage and not justSpawned and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
+		return nil, 0, "yield_stack_pull", 0
+	end
+
+	local maxRange = isLate and 1100 or (myPos >= 4 and 3000 or (myPos <= 2 and not J.IsInLaningPhase() and 1000 or 2200))
+	if not J.IsInLaningPhase() and (Strategy.IsTeamDownHeroes() or Strategy.IsTeamBehind()) then
+		maxRange = math.min(maxRange, 1300)
+	end
 	if now >= 0 and J.IsInLaningPhase() and Strategy.IsOnlyAllyHoldingLane(bot, bot:GetAssignedLane()) then
 		maxRange = math.min(maxRange, 1100)
 	end

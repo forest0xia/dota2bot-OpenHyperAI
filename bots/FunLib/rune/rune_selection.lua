@@ -220,7 +220,7 @@ function M.IsMissing(bot, state, nRune)
 		return true
 	end
 	-- Never treat a rune as missing during the 0:00 horn spawn grace or active respawn arrival window!
-	if (DotaTime() <= 2.2 and (nRune == RUNE_BOUNTY_1 or nRune == RUNE_BOUNTY_2)) or RuneRules.IsNearRuneRespawnWindow(nRune) then
+	if DotaTime() <= 2.4 or RuneRules.IsNearRuneRespawnWindow(nRune) then
 		return false
 	end
 	local preSec = (nRune == RUNE_BOUNTY_1 or nRune == RUNE_BOUNTY_2) and 42 or 48
@@ -274,7 +274,10 @@ function M.GetScaledDesire(bot, nBase, nCurrDist, nMaxDist)
 	end
 	local hp = J.GetHP(bot)
 	local resDesire = Clamp(nBase * RemapValClamped(nCurrDist, 0, nMaxDist, 1, 0.72), 0, maxDesire)
-	if hp < 0.40 then
+	-- Only damp rune desire at 20-40% HP when enemies are actually close (<=1050u); when safe & low-HP,
+	-- grabbing an uncontested Water/Power Rune IS the hero's lifesaving sustain!
+	local enemiesNear = #(bot:GetNearbyHeroes(1050, true, BOT_MODE_NONE) or {})
+	if hp < 0.20 or (hp < 0.40 and enemiesNear >= 1) then
 		resDesire = RemapValClamped(hp, 0, 0.50, 0, resDesire)
 	end
 	return resDesire

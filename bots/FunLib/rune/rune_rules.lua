@@ -187,8 +187,12 @@ function M.MarkRuneUnpickable(nRune)
 	local unlockAt
 	if nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2 then
 		if dt < 110 then
-			-- 0:00 opening river bounty is stored in m_hBountyRune_3/4 (not m_hPowerupRune_1); unlock right before 2:00 water rune
-			unlockAt = 116
+			-- At 0:00..0:08 both river bounties share Valve's single m_hPowerupRune_1 handle; once the enemy grabs
+			-- the other river spot, ours becomes pickable! Retry after 6s on 1st failure before locking to 116s.
+			J.Role._openingRiverFails = J.Role._openingRiverFails or {}
+			local fails = (J.Role._openingRiverFails[nRune] or 0) + 1
+			J.Role._openingRiverFails[nRune] = fails
+			unlockAt = (dt < 18 and fails <= 1) and (dt + 6.0) or 116
 		else
 			local nextEven = (math.floor(dt / 120) + 1) * 120
 			unlockAt = math.max(dt + 25, nextEven - 4)
@@ -201,14 +205,12 @@ function M.MarkRuneUnpickable(nRune)
 	M.GetRuneBlacklistTable()[nRune] = unlockAt
 end
 
--- Valve server.dll hard limitation (verified in 7.42 server.dll @ 0x201ae29, 0x2c01ae4, 0x1f8ed50):
--- At 0:00, river bounties are stored in m_hBountyRune_3/4 (+0x1d10/+0x1d14) while m_hPowerupRune_1 (+0x1d00)
--- stays INVALID_EHANDLE and Action_PickUpRune rejects nRuneLoc >= teamData->runeInfo.Count() (4).
--- Bots CAN pick up 0:00 jungle bounties (RUNE_BOUNTY_1/2), but CANNOT pick up 0:00 river bounties via Bot VM API.
--- Skip 0:00 river bounty pickup attempts post-horn so bots never stall or miss wave 1 chasing an unpickable handle.
-function M.IsUnpickableOpeningRiverBounty(nRune)
-	local dt = DotaTime()
-	return (nRune == RUNE_POWERUP_1 or nRune == RUNE_POWERUP_2) and dt >= 0 and dt < 105
+-- Empirically verified on Patch 7.42 (build 7052): Bot VM Action_PickUpRune(RUNE_POWERUP_1/2)
+-- DOES pick up 0:00 opening river Bounty Runes (Workshop HyperAI grabs 3/4 = +120g/hero at 0:00
+-- using only Action_PickUpRune on {RUNE_BOUNTY_1/2, RUNE_POWERUP_1/2}!).
+-- Keep rune_think.lua's 2.0s failTimeout -> MarkRuneUnpickable as safety net against any stuck handle.
+function M.IsUnpickableOpeningRiverBounty(_nRune)
+	return false
 end
 
 function M.IsNearRuneRespawnWindow(nRune)

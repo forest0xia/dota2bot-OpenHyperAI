@@ -677,6 +677,56 @@ end
 
 
 
+local DISABLE_MODIFIER_PATTERNS = {
+	"stun", "hex", "voodoo", "sheep", "frostbite", "root", "entangle", "ensnare",
+	"berserkers_call", "duel", "fiends_grip", "dismember", "black_hole", "chronosphere",
+	"shackle", "telekinesis", "nightmare", "sleep", "cyclone", "eul", "impale",
+	"ravage", "flaming_lasso", "winters_curse", "rod_of_atos", "gungnir", "gleipnir",
+	"overgrowth", "pit_of_malice", "bashed", "cold_snap", "tornado", "ice_path",
+	"paralyzing_cask", "light_strike_array", "bushwhack", "sprout_tether",
+}
+
+-- Returns the longest remaining hard-disable duration (seconds) currently on `npcTarget`.
+-- Enables zero-gap chain-CC without wasting overlapping stuns/hexes/roots!
+function J.GetRemainingDisableDuration( npcTarget )
+	if npcTarget == nil or npcTarget:IsNull() or not npcTarget:IsAlive() or not npcTarget:CanBeSeen() then
+		return 0
+	end
+	local isEngineDisabled = npcTarget:IsStunned() or npcTarget:IsHexed() or npcTarget:IsRooted()
+		or npcTarget:IsNightmared() or J.IsTaunted( npcTarget )
+	if not isEngineDisabled then
+		return 0
+	end
+	local maxRem = 0
+	local nMods = npcTarget:NumModifiers() or 0
+	for i = 0, nMods - 1 do
+		local mName = npcTarget:GetModifierName( i )
+		if mName ~= nil then
+			local rem = npcTarget:GetModifierRemainingDuration( i ) or 0
+			if rem > maxRem and rem < 20 then
+				for p = 1, #DISABLE_MODIFIER_PATTERNS do
+					if string.find( mName, DISABLE_MODIFIER_PATTERNS[p], 1, true ) ~= nil then
+						maxRem = rem
+						break
+					end
+				end
+			end
+		end
+	end
+	-- Conservative fallback if an uncatalogued 7.42 disable modifier is active
+	if maxRem <= 0 then
+		return 0.55
+	end
+	return maxRem
+end
+
+-- Returns true when `npcTarget` is either un-disabled OR its current disable ends within `leadTime`
+-- seconds (cast point + projectile travel), allowing seamless zero-gap chain-CC before BKB can pop!
+function J.CanChainDisable( npcTarget, leadTime )
+	if not J.IsDisabled( npcTarget ) then return true end
+	return J.GetRemainingDisableDuration( npcTarget ) <= (leadTime or 0.35)
+end
+
 function J.GetRemainStunTime( bot )
 
 	if not bot:HasModifier( "modifier_stunned" ) then return 0 end

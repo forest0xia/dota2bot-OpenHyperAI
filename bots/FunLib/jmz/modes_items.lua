@@ -126,6 +126,9 @@ end
 function J.IsGoingOnSomeone( bot )
 
 	local mode = bot:GetActiveMode()
+	if mode == BOT_MODE_RETREAT or mode == BOT_MODE_EVASIVE_MANEUVERS then
+		return false
+	end
 
 	if mode == BOT_MODE_ROAM
 		or mode == BOT_MODE_TEAM_ROAM
@@ -136,25 +139,22 @@ function J.IsGoingOnSomeone( bot )
 		return true
 	end
 
-	-- Enable full teamfight spells/ultimates/items when fighting contesting enemy heroes
-	-- strictly inside the 1600u Roshan/Tormentor zone (never chase past 1600u leash!),
-	-- OR when focus-firing an enemy hero who stepped within 600u during an active tower push!
-	if mode == BOT_MODE_ROSHAN or (mode == BOT_MODE_OUTPOST and bot.tormentor_state == true) then
-		local t = bot:GetTarget()
-		if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
+	-- Unified Lua-managed combat target check across ALL non-retreat modes
+	-- (DEFEND_TOWER, PUSH_TOWER, ROSHAN, OUTPOST, LANING kills, etc.)
+	local t = J.GetCombatTarget( bot )
+	if t == nil then
+		t = bot:GetTarget()
+		if t == nil or t:IsNull() or not t:IsHero() or not t:IsAlive() or t:GetTeam() == bot:GetTeam() then
+			t = bot:GetAttackTarget()
+		end
+	end
+	if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
+		if mode == BOT_MODE_ROSHAN or (mode == BOT_MODE_OUTPOST and bot.tormentor_state == true) then
 			local anchor = bot._objFightAnchor
-			if anchor == nil
-			or (GetUnitToLocationDistance(bot, anchor) <= 1650 and GetUnitToLocationDistance(t, anchor) <= 1650) then
-				return true
-			end
+			return anchor == nil
+				or (GetUnitToLocationDistance(bot, anchor) <= 1650 and GetUnitToLocationDistance(t, anchor) <= 1650)
 		end
-	elseif mode == BOT_MODE_PUSH_TOWER_TOP or mode == BOT_MODE_PUSH_TOWER_MID or mode == BOT_MODE_PUSH_TOWER_BOT then
-		local t = bot:GetTarget()
-		if t ~= nil and not t:IsNull() and t:IsHero() and t:IsAlive() and t:GetTeam() ~= bot:GetTeam() then
-			if GetUnitToUnitDistance(bot, t) <= 750 then
-				return true
-			end
-		end
+		return GetUnitToUnitDistance(bot, t) <= 1450
 	end
 
 	return false
@@ -647,27 +647,64 @@ end
 function J.GetTeamFightLocation( bot )
 
 	local team = GetTeam()
-
-	-- local res = J.Utils.GetCachedVars('GetTeamFightLocation'..tostring(team), 0.5)
-	-- if res ~= nil then return res end
-
 	local targetLocation = nil
 	local numPlayer = GetTeamPlayers( team )
 
 	for i = 1, #numPlayer
 	do
 		local member = GetTeamMember( i )
-		if member ~= nil and member:IsAlive()
-			and J.IsInTeamFight( member, 1500 )
-			and J.GetEnemyCount( member, 1400 ) >= 2
-		then
-			local allyList = J.GetSpecialModeAllies( member, 1400, BOT_MODE_ATTACK )
-			targetLocation = J.GetCenterOfUnits( allyList )
-			break
+		if member ~= nil and member ~= bot and member:IsAlive() then
+			local mLoc = member:GetLocation()
+			local visEnCnt = J.GetEnemyCount( member, 1600 )
+			local seenEnCnt = (mLoc ~= nil) and #J.GetLastSeenEnemiesNearLoc( mLoc, 1650 ) or 0
+			local enemyCnt = math.max( visEnCnt, seenEnCnt )
+			if enemyCnt >= 2 then
+				-- Detect fight onset on TICK 1 (NOT 3-12s late after allies already died!):
+				-- incoming projectile, damage taken, active combat/spell cast, or enemy hero targeting/casting near ally!
+				local fightOnset = J.IsInTeamFight( member, 1600 )
+					or member:WasRecentlyDamagedByAnyHero( 3.0 )
+					or ( J.IsProjectileIncoming ~= nil and J.IsProjectileIncoming( member, 1200 ) )
+				if not fightOnset then
+					local mMode = member:GetActiveMode()
+					local atkT = member:GetAttackTarget()
+					local memberEngaging = ( mMode == BOT_MODE_ATTACK )
+						or ( atkT ~= nil and not atkT:IsNull() and atkT:IsHero() )
+						or member:IsCastingAbility() or member:IsUsingAbility()
+					local nearEn = J.GetNearbyHeroes( member, 1150, true, BOT_MODE_NONE ) or {}
+					if memberEngaging and #nearEn >= 1 then
+						fightOnset = true
+					else
+						for _, en in ipairs( nearEn ) do
+							if J.IsValidHero( en ) and ( en:GetAttackTarget() == member or en:IsCastingAbility() or en:IsUsingAbility() ) then
+								fightOnset = true
+								break
+							end
+						end
+					end
+				end
+				if fightOnset then
+					local allyList = {}
+					for j = 1, #numPlayer do
+						local al = GetTeamMember( j )
+						if al ~= nil and al:IsAlive() and GetUnitToUnitDistance( member, al ) <= 1600 then
+							local alMode = al:GetActiveMode()
+							if al == member or alMode == BOT_MODE_ATTACK or J.IsDefending( al ) or alMode == BOT_MODE_ROAM
+							or al:WasRecentlyDamagedByAnyHero( 3.5 ) then
+								allyList[#allyList + 1] = al
+							end
+						end
+					end
+					if #allyList > 0 then
+						targetLocation = J.GetCenterOfUnits( allyList )
+					else
+						targetLocation = mLoc
+					end
+					break
+				end
+			end
 		end
 	end
 
-	-- J.Utils.SetCachedVars('GetTeamFightLocation', targetLocation)
 	return targetLocation
 
 end
@@ -1043,13 +1080,14 @@ function J.IsInLaningPhase()
 	local nTime = DotaTime()
 	local bTurbo = J.IsModeTurbo()
 
-	-- Hard time floor: always laning phase before 6min (turbo) / 10min (normal)
+	-- Standard laning phase ends cleanly at 10:00 (Turbo 6:00) so mid-game farming (Pos 1/2)
+	-- and offensive warding / 3v1 hunting (Pos 3/4/5) kick in on time instead of stalling until 14:00!
 	if bTurbo and nTime < 6 * 60 then return true end
 	if not bTurbo and nTime < 10 * 60 then return true end
 
-	-- Soft extension: still laning up to 8min (turbo) / 14min (normal) if networth is low
-	if bTurbo and nTime < 8 * 60 and GetBot():GetNetWorth() < 8000 then return true end
-	if not bTurbo and nTime < 14 * 60 and GetBot():GetNetWorth() < 8000 then return true end
+	-- Brief grace only if a hero is still pre-ult (< Lv 6) right after 10:00
+	if bTurbo and nTime < 6.5 * 60 and GetBot():GetLevel() < 6 then return true end
+	if not bTurbo and nTime < 11 * 60 and GetBot():GetLevel() < 6 then return true end
 
 	return false
 end

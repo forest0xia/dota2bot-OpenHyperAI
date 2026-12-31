@@ -730,6 +730,7 @@ function J.IsThereCoreNearby(nRadius)
 end
 
 function J.GetClosestCore(bot, nRadius)
+	local closest, bestDist = nil, (nRadius or 1600) + 1
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do
 		local member = GetTeamMember(i)
@@ -737,15 +738,18 @@ function J.GetClosestCore(bot, nRadius)
 		if  member ~= nil
 		and member:IsAlive()
 		and member ~= bot
-		and J.IsCore(bot)
-		and GetUnitToUnitDistance(bot, member) <= nRadius
+		and J.IsCore(member)
 		and not J.IsSuspiciousIllusion(member)
 		then
-			return member
+			local d = GetUnitToUnitDistance(bot, member)
+			if d <= (nRadius or 1600) and d < bestDist then
+				bestDist = d
+				closest = member
+			end
 		end
 	end
 
-	return nil
+	return closest
 end
 
 function J.IsCreepBetweenMeAndTarget(hSource, hTarget, vLoc, nRadius)
@@ -998,16 +1002,13 @@ function J.GetTormentorWaitingLocation(team)
 	end
 end
 
-local AllyPIDs = nil
 function J.IsClosestToDustLocation(bot, loc)
-	if AllyPIDs == nil then AllyPIDs = GetTeamPlayers(GetTeam()) end
-
 	local closest = nil
 	local closestDist = 100000
 
-	for _, id in pairs(AllyPIDs)
+	for i = 1, 5
 	do
-		local member = GetTeamMember(id)
+		local member = GetTeamMember(i)
 
 		if J.IsValidHero(member)		
 		and member:GetItemSlotType(member:FindItemSlot('item_dust')) == ITEM_SLOT_TYPE_MAIN

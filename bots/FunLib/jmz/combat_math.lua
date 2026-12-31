@@ -500,8 +500,9 @@ function J.GetEstimatedNetWorth(unit)
 	local assists = (pid ~= nil and GetHeroAssists) and (GetHeroAssists(pid) or 0) or 0
 
 	if invCost > 0 then
-		local unspentEst = math.min(600, 150 + level * 20)
-		local lowFloor = 300 + level * 140 + kills * 180 + assists * 70
+		-- Account realistically for unspent gold + courier/stash components + neutral items scaling with game clock
+		local unspentEst = math.min(1250, 150 + level * 35 + math.floor(dt / 60) * 16)
+		local lowFloor = 300 + level * 160 + kills * 180 + assists * 70
 		return math.max(invCost + unspentEst, lowFloor)
 	end
 

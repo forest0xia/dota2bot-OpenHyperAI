@@ -519,18 +519,31 @@ function M.GetTargetLocation(bot, state, deps, botLoc, fountain, distFountain, v
 		local distToSafeSpot = Dist2D(botLoc, safeTowerSpot)
 		local maxHP = math.max(1, bot:GetMaxHealth() or 1)
 		local hpAfter5s = botHP + ((bot:GetHealthRegen() or 0) * 5.0 / maxHP)
-		local needsFountainRefill = (botHP < 0.25)
-			or (botHP < 0.36 and not (J.IsInLaningPhase() and botHP >= 0.28 and hpAfter5s >= 0.38))
-			or (botName ~= 'npc_dota_hero_huskar' and botMP < 0.30 and distFountain <= 4200)
+		local bInLaning = J.IsInLaningPhase()
+		local hasLaneSustain = bInLaning and (
+			bot:HasModifier('modifier_tango_heal')
+			or bot:HasModifier('modifier_flask_healing')
+			or bot:HasModifier('modifier_bottle_regeneration')
+			or J.HasItem(bot, 'item_flask')
+			or J.HasItem(bot, 'item_tango')
+			or J.HasItem(bot, 'item_bottle')
+			or (bot:GetCourierValue() or 0) >= 80
+			or (botHP >= 0.17 and (bot:GetGold() or 0) >= 110 and GetItemStockCount('item_flask') >= 1)
+		)
+		local needsFountainRefill = (botHP < 0.18)
+			or (botHP < 0.25 and not hasLaneSustain)
+			or (not bInLaning and botHP < 0.36)
+			or (bInLaning and botHP < 0.34 and not hasLaneSustain and hpAfter5s < 0.38)
+			or (not bInLaning and botName ~= 'npc_dota_hero_huskar' and botMP < 0.30 and distFountain <= 4200)
 			or (Strat ~= nil and Strat.ShouldDisbandLowHPPush ~= nil and Strat.ShouldDisbandLowHPPush(bot) and botHP < 0.65)
 		local activeLocalPressure = (#visibleEnemies > 0)
 			or bot:WasRecentlyDamagedByAnyHero(2.5)
 			or bot:WasRecentlyDamagedByCreep(2.0)
-			or J.IsInLaningPhase()
+			or bInLaning
 
-		-- Pull behind a safe allied tower when pressured and NOT critically low / needing fountain heal;
-		-- if already behind the tower (<=260u) while Retreat stays active, continue cleanly to fountain so we never stall!
-		if not needsFountainRefill and activeLocalPressure and enemiesNearTower == 0 and distToSafeSpot > 260 then
+		-- Pull behind a safe allied tower when pressured and NOT critically low / needing fountain heal.
+		-- During laning with sustain (Salve/Tango/Bottle/courier), HOLD safely behind T1 instead of marching 10,000u to fountain!
+		if not needsFountainRefill and activeLocalPressure and enemiesNearTower == 0 and (distToSafeSpot > 260 or bInLaning) then
 			return safeTowerSpot, 'ally_tower', safeTowerSpot
 		end
 	end
@@ -818,6 +831,14 @@ function M.Think(bot, state, deps)
 		return
 	end
 
+	-- 1.5. Perpendicular sidestep out of directional line/circle AoE killzones (Macropyre / Death Ward)
+	--      instead of walking straight down the entire 1450u flame axis toward Fountain!
+	local hazardSide = Strategy.GetLineHazardSidestepLocation and Strategy.GetLineHazardSidestepLocation(bot) or nil
+	if hazardSide ~= nil then
+		bot:Action_MoveToLocation(hazardSide)
+		return
+	end
+
 	-- 2. Gather immediate threats (visible enemy heroes <=1400u, living enemy towers <=1650u)
 	local visibleEnemies = CollectVisibleEnemyHeroes(botLoc, 1400.0)
 	local enemyTowers = CollectEnemyTowers(botLoc, 1650.0)
@@ -828,9 +849,10 @@ function M.Think(bot, state, deps)
 		goalLoc = fountain
 	end
 
-	-- If standing right next to a safe healing ally/aura with zero nearby threats, wait calmly to receive heal
-	if (reason == 'heal_aura' or reason == 'heal_ally') and #visibleEnemies == 0 and #enemyTowers == 0 then
-		if Dist2D(botLoc, goalLoc) <= 180 then
+	-- If standing right next to a safe healing ally/aura OR safe laning tower with zero nearby threats, wait calmly to heal
+	if (reason == 'heal_aura' or reason == 'heal_ally' or (reason == 'ally_tower' and J.IsInLaningPhase()))
+	and #visibleEnemies == 0 and #enemyTowers == 0 then
+		if Dist2D(botLoc, goalLoc) <= 260 then
 			return
 		end
 	end

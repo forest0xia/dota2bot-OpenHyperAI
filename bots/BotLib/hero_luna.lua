@@ -31,7 +31,6 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_double_branches",
 	"item_slippers",
 	"item_circlet",
-	"item_quelling_blade",
 	"item_magic_wand",
 
 	"item_wraith_band",
@@ -39,11 +38,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_mask_of_madness",
 	"item_manta",--
 	"item_black_king_bar",--
-	"item_aghanims_shard",
 	"item_dragon_lance",
-	"item_hurricane_pike",--
-	"item_satanic",--
 	"item_butterfly",--
+	"item_satanic",--
+	"item_aghanims_shard",
+	"item_hurricane_pike",--
 	"item_moon_shard",
 	"item_travel_boots",
 	"item_travel_boots_2",--
@@ -161,10 +160,12 @@ function X.SkillsComplement()
 		return
 	end
 
+	local bUrgentCombat = J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200) or J.IsRetreating(bot) or bot:WasRecentlyDamagedByAnyHero(2.5)
+
 	EclipseDesire = X.ConsiderEclipse()
 	if EclipseDesire > 0
 	then
-		if J.HasPowerTreads(bot)
+		if J.HasPowerTreads(bot) and not bUrgentCombat
 		then
 			J.SetQueuePtToINT(bot, false)
 
@@ -189,7 +190,7 @@ function X.SkillsComplement()
 	LucentBeamDesire, LucentBeamTarget = X.ConsiderLucentBeam()
 	if LucentBeamDesire > 0
 	then
-		if J.HasPowerTreads(bot)
+		if J.HasPowerTreads(bot) and not bUrgentCombat
 		then
 			J.SetQueuePtToINT(bot, false)
 			bot:ActionQueue_UseAbilityOnEntity(LucentBeam, LucentBeamTarget)
@@ -237,7 +238,7 @@ function X.ConsiderLucentBeam()
 		end
 	end
 
-	if J.IsInTeamFight(bot, 1200)
+	if J.IsInTeamFight(bot, 1200) or J.IsDefending(bot) or J.IsPushing(bot) or J.IsGoingOnSomeone(bot)
 	then
 		local npcWeakestEnemy = nil
 		local npcWeakestEnemyHealth = 10000
@@ -280,9 +281,21 @@ function X.ConsiderLucentBeam()
 			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-			and #nInRangeAlly >= #nInRangeEnemy
+			and (#nInRangeAlly + 1 >= #nInRangeEnemy or J.GetHP(botTarget) < 0.75 or bot:WasRecentlyDamagedByAnyHero(2.5) or J.IsDefending(bot))
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget
+			end
+		end
+	end
+
+	-- Self-defense counter-nuke when jumped instead of dying with spells uncast
+	if bot:WasRecentlyDamagedByAnyHero(2.0) and #nEnemyHeroes >= 1 then
+		for _, enemyHero in pairs(nEnemyHeroes) do
+			if J.IsValidHero(enemyHero) and J.IsInRange(bot, enemyHero, nCastRange)
+			and J.CanCastOnNonMagicImmune(enemyHero) and J.CanCastOnTargetAdvanced(enemyHero)
+			and not J.IsSuspiciousIllusion(enemyHero)
+			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time') then
+				return BOT_ACTION_DESIRE_HIGH, enemyHero
 			end
 		end
 	end
@@ -316,22 +329,6 @@ function X.ConsiderLucentBeam()
 
 	if J.IsLaning(bot)
 	then
-		-- Support Lucent Beam lane harass on enemy heroes
-		if not J.IsCore(bot) and J.GetMP(bot) > 0.45
-		then
-			for _, enemyHero in pairs(nEnemyHeroes)
-			do
-				if J.IsValidHero(enemyHero)
-				and J.IsInRange(bot, enemyHero, nCastRange)
-				and J.CanCastOnNonMagicImmune(enemyHero)
-				and J.CanCastOnTargetAdvanced(enemyHero)
-				and not J.IsSuspiciousIllusion(enemyHero)
-				then
-					return BOT_ACTION_DESIRE_MODERATE, enemyHero
-				end
-			end
-		end
-
 		-- Pos 4/5 supports yield lane creep last hits when an allied core is nearby
 		if not (not J.IsCore(bot) and J.IsThereNonSelfCoreNearby(1200))
 		then
@@ -364,6 +361,25 @@ function X.ConsiderLucentBeam()
 				end
 			end
 		end
+
+		-- Core & Support Lucent Beam lane harass on enemy heroes (after ranged/siege secure;
+		-- save Core Lv1 Beam mana for ranged CS & kills instead of emptying mana at minute 1!)
+		local nHarassMP = J.IsCore(bot) and (nAbilityLevel >= 2 and 0.40 or 0.78) or 0.35
+		local nEnemyTowers = bot:GetNearbyTowers(780, true)
+		if J.GetMP(bot) > nHarassMP and #nEnemyTowers == 0
+		then
+			for _, enemyHero in pairs(nEnemyHeroes)
+			do
+				if J.IsValidHero(enemyHero)
+				and J.IsInRange(bot, enemyHero, nCastRange)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and J.CanCastOnTargetAdvanced(enemyHero)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				then
+					return BOT_ACTION_DESIRE_MODERATE, enemyHero
+				end
+			end
+		end
 	end
 
 	if J.IsFarming(bot)
@@ -372,11 +388,10 @@ function X.ConsiderLucentBeam()
 		local targetCreep = J.GetMostHpUnit(nNeutralCreeps)
 
 		if J.IsValid(targetCreep)
-		and (#nNeutralCreeps >= 2 or GetUnitToUnitDistance(targetCreep, bot) <= 400)
+		and (#nNeutralCreeps >= 2 or GetUnitToUnitDistance(targetCreep, bot) <= 450)
 		and not J.IsRoshan(targetCreep)
-		and not J.CanKillTarget(targetCreep, bot:GetAttackDamage() * 1.68, DAMAGE_TYPE_PHYSICAL)
-		and not J.CanKillTarget(targetCreep, nDamage - 10, DAMAGE_TYPE_MAGICAL)
-		and J.GetManaAfter(LucentBeam:GetManaCost()) * bot:GetMaxMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
+		and not J.CanKillTarget(targetCreep, bot:GetAttackDamage() * 1.4, DAMAGE_TYPE_PHYSICAL)
+		and (bot:GetMana() - LucentBeam:GetManaCost()) >= ((Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:IsTrained() and Eclipse:GetManaCost() or 0) + 40)
 		then
 			return BOT_ACTION_DESIRE_HIGH, targetCreep
 		end
@@ -446,9 +461,18 @@ function X.ConsiderLunarOrbit()
 	local nRadius = LunarOrbit:GetSpecialValueInt('rotating_glaives_movement_radius')
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,700, true, BOT_MODE_NONE)
 
-	if J.GetHP(bot) < 0.5
-	and bot:WasRecentlyDamagedByAnyHero(1)
+	if J.GetHP(bot) < 0.65
+	and bot:WasRecentlyDamagedByAnyHero(1.5)
 	and nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
+	then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	-- Activate Lunar Orbit damage-reduction shield proactively in teamfights (Luna is ranged!)
+	if J.IsInTeamFight(bot, 1000)
+	and J.GetMP(bot) > 0.25
+	and nEnemyHeroes ~= nil and #nEnemyHeroes >= 2
+	and (bot:WasRecentlyDamagedByAnyHero(2.0) or J.IsGoingOnSomeone(bot))
 	then
 		return BOT_ACTION_DESIRE_HIGH
 	end
@@ -496,7 +520,7 @@ function X.ConsiderLunarOrbit()
 		and (#nCreeps >= 3 or (#nCreeps >= 2 and nCreeps[1]:IsAncientCreep()))
 		and J.CanBeAttacked(nCreeps[1])
 		and J.IsAttacking(bot)
-		and J.GetManaAfter(LunarOrbit:GetManaCost()) * bot:GetMaxMana() > (Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:GetManaCost() or 0) * 2
+		and (bot:GetMana() - LunarOrbit:GetManaCost()) >= ((Eclipse ~= nil and not Eclipse:IsNull() and Eclipse:IsTrained() and Eclipse:GetManaCost() or 0) + 30)
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -512,23 +536,63 @@ function X.ConsiderEclipse()
 	end
 
 	local nRadius = Eclipse:GetSpecialValueInt('radius')
+	if nRadius == nil or nRadius <= 0 then nRadius = 675 end
 	local nBeamDamage = (LucentBeam ~= nil and not LucentBeam:IsNull() and LucentBeam:GetSpecialValueInt('beam_damage') or 0) + lucentBeamBonusDamage
 	local nTotalBeams = Eclipse:GetSpecialValueInt('beams')
 	local nMaxHits = Eclipse:GetSpecialValueInt('hit_count')
 
-	if J.IsInTeamFight(bot, 1200)
+	-- Hard gate: Eclipse beams scatter onto creeps; only cast when enemy creeps in radius < enemy heroes in radius
+	local nEclipseHeroCount = 0
+	local nEclipseHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 75) or {}
+	for _, e in pairs(nEclipseHeroes) do
+		if J.IsValidHero(e) and J.CanCastOnNonMagicImmune(e) and not J.IsSuspiciousIllusion(e) then
+			nEclipseHeroCount = nEclipseHeroCount + 1
+		end
+	end
+	local nSeenCreeps = {}
+	local nEclipseCreepCount = 0
+	for _, c in pairs(bot:GetNearbyCreeps(nRadius, true) or {}) do
+		if J.IsValid(c) and not nSeenCreeps[c] and not c:IsMagicImmune() and not c:IsInvulnerable() then
+			nSeenCreeps[c] = true
+			nEclipseCreepCount = nEclipseCreepCount + 1
+		end
+	end
+	for _, c in pairs(bot:GetNearbyNeutralCreeps(nRadius) or {}) do
+		if J.IsValid(c) and not nSeenCreeps[c] and not c:IsMagicImmune() and not c:IsInvulnerable() then
+			nSeenCreeps[c] = true
+			nEclipseCreepCount = nEclipseCreepCount + 1
+		end
+	end
+	if nEclipseHeroCount == 0 or nEclipseCreepCount >= nEclipseHeroCount then
+		return BOT_ACTION_DESIRE_NONE
+	end
+	if not bot:IsMagicImmune() then
+		local bmReflecting, nonReflectValid = 0, 0
+		for _, e in pairs(nEclipseHeroes) do
+			if J.IsValidHero(e) and J.CanCastOnNonMagicImmune(e) and not J.IsSuspiciousIllusion(e) then
+				if e:HasModifier('modifier_item_blade_mail_reflect') then
+					bmReflecting = bmReflecting + 1
+				else
+					nonReflectValid = nonReflectValid + 1
+				end
+			end
+		end
+		if bmReflecting >= 1 and (nonReflectValid < 2 or J.GetHP(bot) < 0.65) then
+			return BOT_ACTION_DESIRE_NONE
+		end
+	end
+
+	if J.IsInTeamFight(bot, 1200) or J.IsDefending(bot) or J.IsGoingOnSomeone(bot)
+	or J.IsPushing(bot) or bot:WasRecentlyDamagedByAnyHero(2.5)
 	then
 		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 75)
 		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
 		then
-			local nEstimatedDamage = nBeamDamage * math.min(nMaxHits, math.max(1, math.floor(nTotalBeams / #nInRangeEnemy)))
-			local canKillACore = false
+			local validTargets, woundedOrCore = 0, false
 			for _, enemyHero in pairs(nInRangeEnemy)
 			do
 				if J.IsValidHero(enemyHero)
 				and J.CanCastOnNonMagicImmune(enemyHero)
-				and J.CanKillTarget(enemyHero, nEstimatedDamage, DAMAGE_TYPE_MAGICAL)
-				-- and J.IsCore(enemyHero)
 				and not J.IsSuspiciousIllusion(enemyHero)
 				and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
 				and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -536,13 +600,24 @@ function X.ConsiderEclipse()
 				and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
 				and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
 				then
-					canKillACore = true
-					break
+					validTargets = validTargets + 1
+					if J.GetHP(enemyHero) < 0.85 or J.IsCore(enemyHero) then
+						woundedOrCore = true
+					end
 				end
 			end
 
-			if canKillACore
+			if validTargets >= 2 and (woundedOrCore or validTargets >= 3)
 			then
+				return BOT_ACTION_DESIRE_HIGH
+			end
+		elseif nInRangeEnemy ~= nil and #nInRangeEnemy == 1 then
+			local soloInRad = nInRangeEnemy[1]
+			local widerEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 1350) or {}
+			if #widerEnemies >= 2 and J.IsValidHero(soloInRad) and J.CanCastOnNonMagicImmune(soloInRad)
+			and not J.IsSuspiciousIllusion(soloInRad) and soloInRad:GetHealth() > 350
+			and not soloInRad:HasModifier('modifier_abaddon_borrowed_time')
+			and not soloInRad:HasModifier('modifier_dazzle_shallow_grave') then
 				return BOT_ACTION_DESIRE_HIGH
 			end
 		end
@@ -556,17 +631,33 @@ function X.ConsiderEclipse()
 		and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
 		and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
 		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-		and not (botTarget:GetHealth() <= bot:GetAttackDamage() * 4)
+		and not (botTarget:GetHealth() <= bot:GetAttackDamage() * 3)
 		then
 			local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
 			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-			and #nInRangeAlly >= #nInRangeEnemy
+			and #nInRangeAlly + 1 >= #nInRangeEnemy
 			and not (#nInRangeAlly >= #nInRangeEnemy + 3)
 			then
 				return BOT_ACTION_DESIRE_HIGH
 			end
+		end
+	end
+
+	-- Counter-Eclipse when ambushed in range so Luna never dies with ult off CD
+	if J.GetHP(bot) < 0.62 and bot:WasRecentlyDamagedByAnyHero(2.0) then
+		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 40)
+		local validCnt = 0
+		local maxValidHp = 0
+		for _, e in pairs(nInRangeEnemy or {}) do
+			if J.IsValidHero(e) and J.CanCastOnNonMagicImmune(e) and not J.IsSuspiciousIllusion(e) then
+				validCnt = validCnt + 1
+				if (e:GetHealth() or 0) > maxValidHp then maxValidHp = e:GetHealth() or 0 end
+			end
+		end
+		if validCnt >= 2 or (validCnt == 1 and maxValidHp >= 280) then
+			return BOT_ACTION_DESIRE_HIGH
 		end
 	end
 

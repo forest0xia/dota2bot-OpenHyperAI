@@ -11,6 +11,7 @@ local bDebugMode = ( 1 == 10 )
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -241,6 +242,21 @@ function X.SkillsComplement()
 	end
 
 
+	local blinkHexDesire, blinkItem, blinkLoc, hexTarget, blinkMotive = X.ConsiderBlinkHex()
+	if blinkHexDesire > 0 and blinkItem ~= nil and blinkLoc ~= nil and hexTarget ~= nil
+	then
+		J.SetReportMotive( bDebugMode, blinkMotive )
+		bot:Action_ClearActions( false )
+		bot:ActionQueue_UseAbilityOnLocation( blinkItem, blinkLoc )
+		if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
+		then
+			bot:ActionQueue_UseAbilityOnLocation( abilityW, hexTarget:GetLocation() )
+		else
+			bot:ActionQueue_UseAbilityOnEntity( abilityW, hexTarget )
+		end
+		return
+	end
+
 	castWDesire, castWTarget, sMotive = X.ConsiderW()
 	if ( castWDesire > 0 )
 	then
@@ -396,20 +412,43 @@ function X.ConsiderQ()
 	end
 
 
-	--攻击
-	if J.IsGoingOnSomeone( bot )
+	--攻击/防守/保核心反手控 (无缝链控 + 绝不放任600码外友方核心被追死!)
+	if J.IsGoingOnSomeone( bot ) or J.IsDefending( bot ) or J.IsInTeamFight( bot, 1200 )
 	then
-		if J.IsValidHero( botTarget )
-			and J.CanCastOnNonMagicImmune( botTarget )
-			and J.IsInRange( botTarget, bot, nCastRange + 300 )
+		local qCand = botTarget
+		if not J.IsValidHero( qCand ) or not J.CanCastOnNonMagicImmune( qCand ) or not J.IsInRange( qCand, bot, nCastRange + 300 ) then
+			for _, e in pairs( nInRangeEnemyList ) do
+				if J.IsValidHero( e ) and not J.IsSuspiciousIllusion( e ) and J.CanCastOnNonMagicImmune( e ) then qCand = e; break end
+			end
+		end
+		if J.IsValidHero( qCand )
+			and J.CanCastOnNonMagicImmune( qCand )
+			and J.IsInRange( qCand, bot, nCastRange + 300 )
 		then
-			if nSkillLV >= 2 or nMP > 0.68 or J.GetHP( botTarget ) < 0.5
+			local nDelayTime = nCastPoint + GetUnitToUnitDistance( bot, qCand )/1600
+			if (nSkillLV >= 2 or nMP > 0.68 or J.GetHP( qCand ) < 0.5)
+				and (J.CanChainDisable( qCand, nDelayTime + 0.12 ) or qCand:IsChanneling() or J.WillMagicKillTarget( bot, qCand, nDamage, nDelayTime ))
 			then
-				local nDelayTime = nCastPoint + GetUnitToUnitDistance( bot, botTarget )/2800
-				nTargetLocation = J.GetDelayCastLocation( bot, botTarget, nCastRange, 260, nDelayTime )
+				nTargetLocation = J.GetDelayCastLocation( bot, qCand, nCastRange, 260, nDelayTime )
 				if nTargetLocation ~= nil
 				then
-					return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q-攻击:'..J.Chat.GetNormName( botTarget )
+					return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q-攻击:'..J.Chat.GetNormName( qCand )
+				end
+			end
+		end
+	end
+
+	--保护被追击的友方核心/队友 (哪怕自己在撤退或刚结束推塔，也要反手穿刺保核心!)
+	for _, npcAlly in pairs( hAllyList ) do
+		if npcAlly ~= bot and J.IsValidHero( npcAlly ) and not npcAlly:IsIllusion()
+		and ( J.GetHP( npcAlly ) < 0.72 or J.IsRetreating( npcAlly ) )
+		and npcAlly:WasRecentlyDamagedByAnyHero( 2.5 ) then
+			for _, npcEnemy in pairs( nInRangeEnemyList ) do
+				if J.IsValidHero( npcEnemy ) and not J.IsSuspiciousIllusion( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and GetUnitToUnitDistance( npcAlly, npcEnemy ) <= 900
+				and J.CanChainDisable( npcEnemy, nCastPoint + 0.25 ) then
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'Q-救队友:'..J.Chat.GetNormName( npcEnemy )
 				end
 			end
 		end
@@ -432,18 +471,29 @@ function X.ConsiderQ()
 	end
 
 
-	--对线消耗与补刀
+	--对线消耗与补刀 (never walk Lv1-3 squishy Lion through creep wave into dual-ranged 1v2 without lane partner!)
 	if J.IsLaning( bot )
 	then
 		if ( bCore and nMP > 0.38 ) or ( not bCore and nMP > 0.55 )
 		then
+			local nLaneAlliesQ = #(J.GetAlliesNearLoc(bot:GetLocation(), 900) or {})
+			local nLaneCreepsQ = #(bot:GetNearbyLaneCreeps(450, true) or {})
+			local nRangedEnemiesQ = 0
+			for _, e in pairs( nInRangeEnemyList ) do
+				if J.IsValidHero(e) and (e:GetAttackRange() or 150) >= 500 then nRangedEnemiesQ = nRangedEnemiesQ + 1 end
+			end
 			for _, npcEnemy in pairs( nInRangeEnemyList )
 			do
 				if J.IsValidHero( npcEnemy )
 					and J.CanCastOnNonMagicImmune( npcEnemy )
 					and not J.IsSuspiciousIllusion( npcEnemy )
 				then
-					return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetLocation(), 'Q-对线消耗:'..J.Chat.GetNormName( npcEnemy )
+					local dE = GetUnitToUnitDistance(bot, npcEnemy)
+					local suicidePoke = (not bCore and nLV <= 3 and J.GetHP(npcEnemy) > 0.45
+						and ((nRangedEnemiesQ >= 2 and nLaneAlliesQ <= 1) or (nLaneCreepsQ >= 3 and dE > nCastRange - 40 and #nInRangeEnemyList >= 2)))
+					if not suicidePoke then
+						return BOT_ACTION_DESIRE_MODERATE, npcEnemy:GetLocation(), 'Q-对线消耗:'..J.Chat.GetNormName( npcEnemy )
+					end
 				end
 			end
 		end
@@ -547,17 +597,19 @@ function X.ConsiderQ()
 		end
 	end
 
-	--常规
+	--常规: 任何局部交火/挨打/多打少场景中不要捏着Q去世 (移除原本Lv15才放宽的限制!)
 	if ( #hEnemyList > 0 or bot:WasRecentlyDamagedByAnyHero( 3.0 ) )
-		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or #hAllyList >= 2 )
+		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or #hAllyList >= 2 or nHP < 0.55 )
 		and #nInRangeEnemyList >= 1
-		and nLV >= 15
+		and ( nLV >= 4 or nHP < 0.55 )
 	then
 		for _, npcEnemy in pairs( nInRangeEnemyList )
 		do
-			if J.IsValid( npcEnemy )
+			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy ) 
 				and J.IsInRange( bot, npcEnemy, nCastRange )
+				and J.CanChainDisable( npcEnemy, nCastPoint + 0.25 )
 			then
 				nTargetLocation = npcEnemy:GetLocation()
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'Q-常规'
@@ -571,11 +623,78 @@ function X.ConsiderQ()
 end
 
 
+function X.ConsiderBlinkHex()
+	if not J.CanCastAbility( abilityW ) or bot:IsRooted() or J.IsRetreating( bot ) or nHP < 0.45 then
+		return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+	end
+	local blinkItem = J.IsItemAvailable( "item_blink" ) or J.IsItemAvailable( "item_arcane_blink" )
+	if blinkItem == nil or not blinkItem:IsFullyCastable() then
+		return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+	end
+	if bot:GetMana() < abilityW:GetManaCost() + 80 then
+		return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+	end
+	local nBlinkRange = (blinkItem:GetName() == "item_arcane_blink") and 1400 or 1200
+	local nHexRange = abilityW:GetCastRange() + aetherRange
+	local target = nil
+	for _, e in ipairs( hEnemyList ) do
+		if J.IsValidHero( e ) and not J.IsSuspiciousIllusion( e ) and e:IsChanneling()
+		and J.CanCastOnNonMagicImmune( e ) and J.CanCastOnTargetAdvanced( e ) then
+			target = e
+			break
+		end
+	end
+	if target == nil and (J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot, 1400 )) then
+		if J.IsValidHero( botTarget ) and not J.IsSuspiciousIllusion( botTarget )
+		and J.CanCastOnNonMagicImmune( botTarget ) and J.CanCastOnTargetAdvanced( botTarget )
+		and J.CanChainDisable( botTarget, 0.30 ) then
+			target = botTarget
+		end
+	end
+	if target == nil then return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil end
+	local dist = GetUnitToUnitDistance( bot, target )
+	if dist <= nHexRange + 60 or dist > nBlinkRange + nHexRange - 120 then
+		return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+	end
+	-- Blink to safe Hex cast range (~450u back from target), NEVER 0u melee range!
+	local standDist = math.min( nHexRange - 60, 460 )
+	local blinkDist = math.min( nBlinkRange - 40, math.max( 260, dist - standDist ) )
+	local blinkLoc = J.VectorTowards( bot:GetLocation(), target:GetLocation(), blinkDist )
+	if blinkLoc == nil or not IsLocationPassable( blinkLoc ) then
+		return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+	end
+	local enFtn = J.GetEnemyFountain()
+	if enFtn ~= nil and J.GetDistance( blinkLoc, enFtn ) <= 1400 then
+		return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+	end
+	if Strategy.IsPastEnemyBarracksLine( blinkLoc ) then
+		return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+	end
+	if Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround( bot, blinkLoc ) then
+		local enRecentB = J.GetLastSeenEnemiesNearLoc( blinkLoc, 2200 )
+		local ourAncB = GetAncient( GetTeam() )
+		local ancThreatB = (ourAncB ~= nil and not ourAncB:IsNull() and J.Utils.CountEnemyHeroesNear( ourAncB:GetLocation(), 1650 ) >= 1)
+		if not ancThreatB and (#enRecentB >= 2 or (Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis())) then
+			return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+		end
+	end
+	local alliesNear = J.GetAlliesNearLoc( target:GetLocation(), 1150 )
+	local otherAllies = 0
+	for _, a in ipairs( alliesNear ) do
+		if a ~= bot and J.IsValidHero( a ) then otherAllies = otherAllies + 1 end
+	end
+	local enemiesNear = J.GetEnemiesNearLoc( target:GetLocation(), 1150 )
+	if otherAllies >= 1 and (otherAllies + 1 >= #enemiesNear or target:IsChanneling()) then
+		return BOT_ACTION_DESIRE_HIGH, blinkItem, blinkLoc, target, "BlinkW-安全先手:" .. J.Chat.GetNormName( target )
+	end
+	return BOT_ACTION_DESIRE_NONE, nil, nil, nil, nil
+end
+
 function X.ConsiderW()
 
 
 	if not J.CanCastAbility(abilityW)
-		or lastCastQTime > DotaTime() - 0.8
+		or lastCastQTime > DotaTime() - 0.55
 	then return 0 end
 
 	local nSkillLV = abilityW:GetLevel()
@@ -640,8 +759,7 @@ function X.ConsiderW()
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) )
-				and not J.IsDisabled( npcEnemy )
-				and not J.IsTaunted( npcEnemy )
+				and J.CanChainDisable( npcEnemy, nCastPoint + 0.25 )
 				and not npcEnemy:IsDisarmed()
 			then
 				local npcEnemyDamage = npcEnemy:GetEstimatedDamageToTarget( false, bot, 3.0, DAMAGE_TYPE_PHYSICAL )
@@ -667,22 +785,52 @@ function X.ConsiderW()
 	end
 
 
-	--攻击
-	if J.IsGoingOnSomeone( bot )
+	--攻击/防守/保核心反手羊 (无缝链控: 在斧王吼/冰封/穿刺即将结束的0.25s窗口精准接羊，不给BKB逃生空窗!)
+	if J.IsGoingOnSomeone( bot ) or J.IsDefending( bot ) or J.IsInTeamFight( bot, 1200 )
 	then
-		if J.IsValidHero( botTarget )
-			and J.CanCastOnNonMagicImmune( botTarget )
-			and ( J.CanCastOnTargetAdvanced( botTarget ) or (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) )
-			and J.IsInRange( bot, botTarget, nCastRange + 150 )
-			and not J.IsDisabled( botTarget )
-			and not J.IsTaunted( botTarget )
-			and not botTarget:IsDisarmed()
+		local wCand = botTarget
+		if not J.IsValidHero( wCand ) or not J.CanCastOnNonMagicImmune( wCand ) or not J.IsInRange( bot, wCand, nCastRange + 150 ) then
+			for _, e in pairs( nInRangeEnemyList ) do
+				if J.IsValidHero( e ) and not J.IsSuspiciousIllusion( e ) and J.CanCastOnNonMagicImmune( e )
+				and ( J.CanCastOnTargetAdvanced( e ) or (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) ) then
+					wCand = e; break
+				end
+			end
+		end
+		if J.IsValidHero( wCand )
+			and J.CanCastOnNonMagicImmune( wCand )
+			and ( J.CanCastOnTargetAdvanced( wCand ) or (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) )
+			and J.IsInRange( bot, wCand, nCastRange + 150 )
+			and J.CanChainDisable( wCand, nCastPoint + 0.25 )
+			and not wCand:IsDisarmed()
 		then
 			if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
 			then
-				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), 'W-进攻:'..J.Chat.GetNormName( botTarget )
+				return BOT_ACTION_DESIRE_HIGH, wCand:GetLocation(), 'W-进攻:'..J.Chat.GetNormName( wCand )
 			else
-				return BOT_ACTION_DESIRE_HIGH, botTarget, 'W-进攻:'..J.Chat.GetNormName( botTarget )
+				return BOT_ACTION_DESIRE_HIGH, wCand, 'W-进攻:'..J.Chat.GetNormName( wCand )
+			end
+		end
+	end
+
+	--保护被追击的友方核心/队友
+	for _, npcAlly in pairs( hAllyList ) do
+		if npcAlly ~= bot and J.IsValidHero( npcAlly ) and not npcAlly:IsIllusion()
+		and ( J.GetHP( npcAlly ) < 0.72 or J.IsRetreating( npcAlly ) )
+		and npcAlly:WasRecentlyDamagedByAnyHero( 2.5 ) then
+			for _, npcEnemy in pairs( nInRangeEnemyList ) do
+				if J.IsValidHero( npcEnemy ) and not J.IsSuspiciousIllusion( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) )
+				and GetUnitToUnitDistance( npcAlly, npcEnemy ) <= 900
+				and J.CanChainDisable( npcEnemy, nCastPoint + 0.25 )
+				and not npcEnemy:IsDisarmed() then
+					if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) then
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'W-救队友:'..J.Chat.GetNormName( npcEnemy )
+					else
+						return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'W-救队友:'..J.Chat.GetNormName( npcEnemy )
+					end
+				end
 			end
 		end
 	end
@@ -698,8 +846,7 @@ function X.ConsiderW()
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) )
-				and not J.IsDisabled( npcEnemy )
-				and not J.IsTaunted( npcEnemy )
+				and J.CanChainDisable( npcEnemy, nCastPoint + 0.25 )
 				and not npcEnemy:IsDisarmed()
 			then
 				if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
@@ -723,8 +870,7 @@ function X.ConsiderW()
 						or GetUnitToUnitDistance( bot, npcEnemy ) <= 600 )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and ( J.CanCastOnTargetAdvanced( npcEnemy ) or (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) )
-				and not J.IsDisabled( npcEnemy )
-				and not J.IsTaunted( npcEnemy )
+				and J.CanChainDisable( npcEnemy, nCastPoint + 0.25 )
 				and not npcEnemy:IsDisarmed()
 			then
 				if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained())
@@ -915,16 +1061,19 @@ function X.ConsiderR()
 		end
 	end
 
-	--团战对最弱的敌人
-	if J.IsInTeamFight( bot, 600 )
-		or ( nHP < 0.4 and nSkillLV >= 2 )
+	--团战/守塔/多打少爆发削血与击杀核心 (绝不捏着死亡一指在高地/团战中阵亡!)
+	if J.IsInTeamFight( bot, 1200 )
+		or J.IsDefending( bot )
+		or ( #hAllyList >= 2 and #nInRangeEnemyList >= 1 )
+		or ( nHP < 0.48 and bot:WasRecentlyDamagedByAnyHero( 2.0 ) and nSkillLV >= 1 )
 	then
 		local npcWeakestEnemy = nil
 		local npcWeakestEnemyHealth = 10000
 
 		for _, npcEnemy in pairs( nInBonusEnemyList )
 		do
-			if J.IsValid( npcEnemy )
+			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
 				and X.CanCastAbilityROnTarget( npcEnemy )
 			then
 				local npcEnemyHealth = npcEnemy:GetHealth()
@@ -937,7 +1086,10 @@ function X.ConsiderR()
 		end
 
 		if npcWeakestEnemy ~= nil
-			and J.WillMagicKillTarget( bot, npcWeakestEnemy, nDamage , nCastPoint + 0.25 )
+			and ( J.WillMagicKillTarget( bot, npcWeakestEnemy, nDamage * 1.9, nCastPoint + 0.25 )
+				or J.GetHP( npcWeakestEnemy ) < 0.78
+				or ( J.IsDefending( bot ) and J.IsInRange( bot, npcWeakestEnemy, nCastRange ) and J.GetHP( npcWeakestEnemy ) < 0.88 )
+				or nHP < 0.48 )
 		then
 			return BOT_ACTION_DESIRE_HIGH, npcWeakestEnemy, 'R团战'..J.Chat.GetNormName( npcWeakestEnemy )
 		end
@@ -984,14 +1136,17 @@ function X.ConsiderR()
 	end
 
 
-	--打架
+	--打架 (配合队友集火爆发，不必等死血才大!)
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
+			and not J.IsSuspiciousIllusion( botTarget )
 			and J.IsInRange( botTarget, bot, nCastRange + 200 )
 			and X.CanCastAbilityROnTarget( botTarget )
 		then
-			if J.WillMagicKillTarget( bot, botTarget, nDamage , nCastPoint + 0.25 ) or ( nHP < 0.2 and nSkillLV >= 2 )
+			if J.WillMagicKillTarget( bot, botTarget, nDamage * 1.75, nCastPoint + 0.25 )
+				or ( J.GetHP( botTarget ) < 0.70 and #hAllyList >= 2 )
+				or ( nHP < 0.35 )
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget, "R打架"..J.Chat.GetNormName( botTarget )
 			end
@@ -1080,6 +1235,7 @@ function X.CanCastAbilityROnTarget( nTarget )
 	if J.CanCastOnTargetAdvanced( nTarget )
 		and not nTarget:HasModifier( "modifier_arc_warden_tempest_double" )
 		and not J.IsHaveAegis( nTarget )
+		and not ( nTarget:HasModifier( "modifier_item_blade_mail_reflect" ) and not bot:IsMagicImmune() and J.GetHP( nTarget ) > 0.14 )
 	then
 		return J.CanCastOnNonMagicImmune( nTarget )
 	end

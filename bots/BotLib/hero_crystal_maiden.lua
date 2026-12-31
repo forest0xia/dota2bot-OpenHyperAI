@@ -27,8 +27,12 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
 	"item_blood_grenade",
-	"item_mage_outfit",
+	"item_double_branches",
+	"item_magic_stick",
+	"item_magic_wand",
+	"item_tranquil_boots",
 	"item_glimmer_cape",
 	"item_blink",
 	"item_aghanims_shard",
@@ -42,8 +46,12 @@ sRoleItemsBuyList['pos_4'] = {
 }
 
 sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
 	"item_blood_grenade",
-	"item_mage_outfit",
+	"item_double_branches",
+	"item_magic_stick",
+	"item_magic_wand",
+	"item_tranquil_boots",
 	"item_glimmer_cape",
 	"item_force_staff",
 	"item_blink",
@@ -209,7 +217,7 @@ function X.SkillsComplement()
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
-	botTarget = bot:GetAttackTarget()
+	botTarget = J.GetProperTarget( bot )
 	nKeepMana = 220
 	aetherRange = 0
 	nMP = bot:GetMana()/bot:GetMaxMana()
@@ -358,9 +366,10 @@ function X.ConsiderQ()
 		end
 	end
 
-	--对线期对两名以上敌人使用 / 核心对线压制与补刀
+	--对线期消耗与补刀 (support & core both harass enemy heroes aggressively!)
+	local bSafeFromTowerQ = (#nTowers == 0 or GetUnitToUnitDistance(bot, nTowers[1]) > 780)
 	if J.IsLaning( bot )
-		and #nTowers <= 0
+		and bSafeFromTowerQ
 		and nHP >= 0.4
 	then
 		if nCanHurtHeroLocationAoE.count >= 2
@@ -369,8 +378,8 @@ function X.ConsiderQ()
 			return BOT_ACTION_DESIRE_HIGH, nCanHurtHeroLocationAoE.targetloc
 		end
 
-		if bCore
-			and ( nMP > 0.35 or bot:GetMana() >= nManaCost + 90 )
+		if ( ( bCore and ( nMP > 0.32 or bot:GetMana() >= nManaCost + 90 ) )
+				or ( not bCore and ( nMP > 0.35 or bot:GetMana() >= nManaCost + 110 ) ) )
 			and J.IsValidHero( nWeakestEnemyHeroInRange )
 			and J.CanCastOnNonMagicImmune( nWeakestEnemyHeroInRange )
 		then
@@ -748,7 +757,7 @@ function X.ConsiderW()
 			if J.IsValid( npcEnemy )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
-				and not J.IsDisabled( npcEnemy )
+				and J.CanChainDisable( npcEnemy, nCastPoint + 0.22 )
 				and not npcEnemy:IsDisarmed()
 			then
 				local npcEnemyDamage = npcEnemy:GetEstimatedDamageToTarget( false, bot, 3.0, DAMAGE_TYPE_PHYSICAL )
@@ -785,17 +794,34 @@ function X.ConsiderW()
 		end
 	end
 
-	--对线期消耗与核心补刀
-	if J.IsLaning( bot ) and #nTowers == 0
+	--对线期消耗与核心补刀 (Lv1-2 Frostbite + AA = 200 burst; prioritize squishy/ranged targets over tanks, never walk through creeps 1v2!)
+	local bSafeFromTowerW = (#nTowers == 0 or GetUnitToUnitDistance(bot, nTowers[1]) > 800)
+	if J.IsLaning( bot ) and bSafeFromTowerW
 	then
-		if ( nMP > 0.5 or bot:GetMana() > nKeepMana or ( bCore and nMP > 0.35 ) )
+		local nCloseLaneCreepsW = #(bot:GetNearbyLaneCreeps(450, true) or {})
+		local nCloseAlliesW = #(J.GetAlliesNearLoc(bot:GetLocation(), 950) or {})
+		local bWalkThroughWaveRisk = (nCloseLaneCreepsW >= 3 and #nEnemysHeroesInBonus >= 2 and nCloseAlliesW <= 1)
+		if ( nMP > 0.32 or bot:GetMana() >= nManaCost + 45 ) and not bWalkThroughWaveRisk
 		then
-			if J.IsValid( nWeakestEnemyHeroInRange )
-				and J.CanCastOnNonMagicImmune( nWeakestEnemyHeroInRange )
-				and J.CanCastOnTargetAdvanced( nWeakestEnemyHeroInRange )
-				and not J.IsDisabled( nWeakestEnemyHeroInRange )
-			then
-				return BOT_ACTION_DESIRE_HIGH, nWeakestEnemyHeroInRange
+			local bestLaneW, bestLaneWScore = nil, -9999
+			for _, e in pairs( nEnemysHeroesInRange ) do
+				if J.IsValidHero( e ) and not J.IsSuspiciousIllusion( e )
+				and J.CanCastOnNonMagicImmune( e ) and J.CanCastOnTargetAdvanced( e )
+				and not J.IsDisabled( e ) then
+					local eHpPct = J.GetHP( e )
+					local eMaxHp = e:GetMaxHealth() or 700
+					local eArmor = (e.GetArmor and e:GetArmor()) or 3
+					local isTank = (e:GetUnitName() == 'npc_dota_hero_bristleback' or eMaxHp >= 740 or eArmor >= 6)
+					-- Avoid burning last Lv1-2 mana on a healthy tank when no kill/partner pressure exists
+					local wasteOnTank = (nLV <= 2 and isTank and eHpPct > 0.65 and nMP < 0.65 and nCloseAlliesW <= 1)
+					if not wasteOnTank then
+						local sc = (1.2 - eHpPct) * 100 - (isTank and 45 or 0) + ((e:GetAttackRange() or 150) >= 400 and 25 or 0) - GetUnitToUnitDistance(bot, e) * 0.04
+						if sc > bestLaneWScore then bestLaneWScore, bestLaneW = sc, e end
+					end
+				end
+			end
+			if bestLaneW ~= nil then
+				return BOT_ACTION_DESIRE_HIGH, bestLaneW
 			end
 		end
 
@@ -945,7 +971,7 @@ function X.ConsiderW()
 			and J.CanCastOnNonMagicImmune( npcTarget )
 			and J.CanCastOnTargetAdvanced( npcTarget )
 			and J.IsInRange( npcTarget, bot, nCastRange + 50 )
-			and not J.IsDisabled( npcTarget )
+			and J.CanChainDisable( npcTarget, nCastPoint + 0.22 )
 			and not npcTarget:IsDisarmed()
 		then
 			return BOT_ACTION_DESIRE_HIGH, npcTarget
@@ -1013,7 +1039,7 @@ function X.ConsiderR()
 		if J.IsValid( enemy )
 			and J.CanCastOnNonMagicImmune( enemy )
 			and ( J.IsDisabled( enemy )
-				  or J.IsInRange( bot, enemy, nRadius * 0.82 - enemy:GetCurrentMovementSpeed() ) )
+				  or J.IsInRange( bot, enemy, nRadius * 0.78 ) )
 		then
 			aoeCanHurtCount = aoeCanHurtCount + 1
 		end
@@ -1021,7 +1047,7 @@ function X.ConsiderR()
 	if bot:GetActiveMode() ~= BOT_MODE_RETREAT
 		or ( bot:GetActiveMode() == BOT_MODE_RETREAT and bot:GetActiveModeDesire() <= 0.85 )
 	then
-		if ( #nEnemysHeroesInRange >= 3 or aoeCanHurtCount >= 2 )
+		if ( #nEnemysHeroesInRange >= 3 or aoeCanHurtCount >= 2 or (#nEnemysHeroesInRange >= 2 and #nAllies >= 2) )
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end

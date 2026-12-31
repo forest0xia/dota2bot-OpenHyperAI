@@ -300,10 +300,11 @@ function M.ShouldRun(bot, state)
         end
     end
     if nEnemyTowers[1] ~= nil and botLevel < 16 and not Strategy.CanTankTowerDamage(bot, nEnemyTowers[1])
+        and (#hAllyHeroList <= 1 or nEnemyTowers[1]:GetAttackTarget() == bot or botHP < 0.38)
     then
-        if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1
+        if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1 and #hAllyHeroList <= 1
         then
-            return 2.5;
+            return 1.8;
         end
 
         local safeWipeBasePush = (aliveEnemyCount == 0
@@ -312,13 +313,14 @@ function M.ShouldRun(bot, state)
             and botHP >= 0.38
             and #hAllyHeroList >= 2)
         if  not safeWipeBasePush
+            and #hAllyHeroList <= 1
             and enemyAncientDistance > 2100
             and enemyAncientDistance < GetUnitToUnitDistance(nEnemyTowers[1],enemyAncient) - rushEnemyTowerDistance
         then
             local nTarget = J.GetProperTarget(bot);
             if nTarget == nil
             then
-                return 3.9;
+                return 2.2;
             end
 
             if J.IsValidHero(nTarget) and aliveEnemyCount > 2
@@ -337,7 +339,7 @@ function M.ShouldRun(bot, state)
 
                 if not assistAlly
                 then
-                    return 2.5;
+                    return 1.8;
                 end
             end
         end
@@ -368,8 +370,12 @@ function M.ShouldRun(bot, state)
         end
     end
 
-    if #hAllyHeroList <= 1
-    and botMode ~= BOT_MODE_TEAM_ROAM
+    local alliesWithin2400 = #J.GetAlliesNearLoc(botLocation, 2400)
+    local bInActiveTeamMode = (botMode == BOT_MODE_ATTACK or botMode == BOT_MODE_TEAM_ROAM or botMode == BOT_MODE_ROAM
+        or botMode == BOT_MODE_DEFEND_TOWER_TOP or botMode == BOT_MODE_DEFEND_TOWER_MID or botMode == BOT_MODE_DEFEND_TOWER_BOT
+        or botMode == BOT_MODE_PUSH_TOWER_TOP or botMode == BOT_MODE_PUSH_TOWER_MID or botMode == BOT_MODE_PUSH_TOWER_BOT)
+    if #hAllyHeroList <= 1 and alliesWithin2400 <= 1
+    and not (bInActiveTeamMode and botHP >= 0.55)
     and botMode ~= BOT_MODE_LANING
     and botMode ~= BOT_MODE_RETREAT
     and ( botLevel <= 1 or botLevel > 5 )
@@ -392,25 +398,22 @@ function M.ShouldRun(bot, state)
             end
         end
         if (enemyCount >= 4 or #hEnemyHeroList >= 4)
-            and botMode ~= BOT_MODE_ATTACK
-            and botMode ~= BOT_MODE_TEAM_ROAM
             and bot:GetCurrentMovementSpeed() > 300
         then
             local nNearByHeroes = bot:GetNearbyHeroes(700,true,BOT_MODE_NONE);
             if #nNearByHeroes < 2
             then
-                return 4;
+                return 1.5;
             end
         end
         if  botLevel >= 9 and botLevel <= 17
             and (enemyCount >= 3 or #hEnemyHeroList >= 3)
-            and botMode ~= BOT_MODE_LANING
             and bot:GetCurrentMovementSpeed() > 300
         then
             local nNearByHeroes = bot:GetNearbyHeroes(700,true,BOT_MODE_NONE);
             if #nNearByHeroes < 2
             then
-                return 3;
+                return 1.2;
             end
         end
         local nEnemy = bot:GetNearbyHeroes(800,true,BOT_MODE_NONE);

@@ -140,7 +140,8 @@ function M.Think(bot, state, deps)
 			return
 		end
 
-		if DotaTime() < -10 then
+		-- March from staging to opening bounty rune spots at -26s (travel takes 12-15s from T2) so all 5 arrive BEFORE 0:00 horn!
+		if DotaTime() < -26 then
 			local vLocation = selection.GetGoOutLocation(state)
 			if GetUnitToLocationDistance(bot, vLocation) > 300 then
 				bot:Action_MoveToLocation(vLocation)
@@ -155,37 +156,22 @@ function M.Think(bot, state, deps)
 			return
 		end
 
-		-- Cover our pickable 0:00 jungle bounty (RUNE_BOUNTY_1/2) right until the horn!
-		-- For 0:00 river bounties (unpickable by Bot VM due to server.dll m_hBountyRune_3/4 gap):
-		-- if a human teammate is on our team, escort/contest the river spot until -1s;
-		-- otherwise head to lane by -4s so Mid/offlane arrive cleanly for Wave 1 instead of wasting time.
-		local hasHuman = rules.HasHumanTeammate()
+		-- Contest BOTH our jungle bounty (Pos 1 + Pos 5) AND our safe-side 0:00 river bounty (Pos 2 + Pos 3 + Pos 4)
+		-- right through the 0:00 horn spawn! (Matches 3+2 opening split; failTimeout guards any stuck handle.)
 		if GetTeam() == TEAM_RADIANT then
 			if botAssignedLane == LANE_BOT or botPos == 5 then
-				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_2) + RandomVector(40))
-				return
-			elseif not hasHuman and DotaTime() >= -4 then
-				bot:Action_MoveToLocation(GetLaneFrontLocation(GetTeam(), botAssignedLane or bot:GetAssignedLane(), -450))
-				return
-			elseif botAssignedLane == LANE_MID then
-				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_2) + RandomVector(50))
+				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_2) + RandomVector(15))
 				return
 			else
-				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_1) + RandomVector(50))
+				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_1) + RandomVector(15))
 				return
 			end
 		else
 			if botAssignedLane == LANE_TOP or botPos == 5 then
-				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_1) + RandomVector(40))
-				return
-			elseif not hasHuman and DotaTime() >= -4 then
-				bot:Action_MoveToLocation(GetLaneFrontLocation(GetTeam(), botAssignedLane or bot:GetAssignedLane(), -450))
-				return
-			elseif botAssignedLane == LANE_MID then
-				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_1) + RandomVector(50))
+				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_BOUNTY_1) + RandomVector(15))
 				return
 			else
-				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_2) + RandomVector(50))
+				bot:Action_MoveToLocation(GetRuneSpawnLocation(RUNE_POWERUP_2) + RandomVector(15))
 				return
 			end
 		end
@@ -230,7 +216,7 @@ function M.Think(bot, state, deps)
 				bot._runeTryLast = now
 				local isOpeningRiver = rules.IsOpeningBountyWindow(rune.location)
 					and (rune.location == RUNE_POWERUP_1 or rune.location == RUNE_POWERUP_2)
-				local failTimeout = isOpeningRiver and 1.1 or 2.6
+				local failTimeout = isOpeningRiver and 3.0 or 2.6
 				if now - bot._runeTryStart >= failTimeout then
 					rules.MarkRuneUnpickable(rune.location)
 					bot._runeTryRune = nil
@@ -239,7 +225,8 @@ function M.Think(bot, state, deps)
 				end
 			end
 
-			if liveDist > 260 then
+			local pickDist = rules.IsOpeningBountyWindow(rune.location) and 260 or 180
+			if liveDist > pickDist then
 				-- Only pause to trade/CS when still far (>950u) from an available rune — never lose a rune stopping for a creep!
 				if liveDist > 950 then
 					for _, enemyHero in pairs(nInRangeEnemy) do
@@ -265,6 +252,9 @@ function M.Think(bot, state, deps)
 				bot:Action_MoveToLocation(vRuneLocation)
 				return
 			else
+				if rules.IsRiverPowerSpot(rune.location) and DotaTime() >= 355 then
+					bot._lastPowerRuneCycle = math.floor(DotaTime() / 120)
+				end
 				bot:Action_PickUpRune(rune.location)
 				return
 			end

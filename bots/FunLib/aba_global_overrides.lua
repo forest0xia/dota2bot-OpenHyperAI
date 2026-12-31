@@ -191,6 +191,11 @@ function CDOTA_Bot_Script:IsInvulnerable()
 	if self:HasModifier('modifier_dazzle_nothl_projection_soul_debuff') then
 		return false
 	end
+	-- Patch 7.31-7.42 respawn fountain protection lasts FOREVER until the hero issues an order!
+	-- Treating it as invulnerable freezes every mode (IsInvulnerable() -> return 0) causing 5-10m AFK abandons!
+	if self:GetTeam() == GetTeam() and self:HasModifier('modifier_fountain_invulnerability') then
+		return false
+	end
     return originalIsInvulnerable(self)
 end
 
@@ -524,10 +529,117 @@ if originalActionQueue_UseAbility then
 	end
 end
 
+-- Unified High-Ground Elevation Lock (engine action boundary):
+-- Prevents ANY mode or ANY hero skill (Move / Attack / Spell / Blink) from walking a defender standing ON
+-- our High Ground down the ramp onto low ground into >=2-3 sieging enemies, while still allowing:
+--   * Ranged attacks & spells cast WITHIN range from High Ground (zero down-ramp movement!),
+--   * Single-frame melee creep-aggro pull onto High Ground (_hgCreepAggroPullTick == GameTime()),
+--   * Fighting enemies ON High Ground, winning chases (+2 outnumber), and exiting via a clear opposite lane!
+local function IsBlockedHighGroundRampDrop(unit, targetLoc, allowRange, hAbility)
+	if unit == nil or targetLoc == nil or GetHeightLevel == nil then return false end
+	if unit.IsBot == nil or not unit:IsBot() or unit.IsHero == nil or not unit:IsHero() then return false end
+	if unit.IsIllusion ~= nil and unit:IsIllusion() then return false end
+	if hAbility ~= nil and hAbility.GetName ~= nil then
+		local abName = hAbility:GetName() or ''
+		if abName == 'item_tpscroll' or abName == 'item_travel_boots' or abName == 'item_travel_boots_2' then
+			return false
+		end
+		if abName == 'item_blink' or abName == 'item_overwhelming_blink'
+		or abName == 'item_swift_blink' or abName == 'item_arcane_blink' then
+			allowRange = 0
+		elseif allowRange == nil then
+			local cr = (hAbility.GetCastRange ~= nil) and hAbility:GetCastRange() or 0
+			if cr >= 2400 then return false end
+			allowRange = cr
+		end
+	end
+	local myTeam = unit:GetTeam()
+	local ourAnc = GetAncient ~= nil and GetAncient(myTeam) or nil
+	if ourAnc == nil or ourAnc:IsNull() then return false end
+	local ancLoc = ourAnc:GetLocation()
+	local botLoc = unit:GetLocation()
+	if ancLoc == nil or botLoc == nil then return false end
+	local dBotAnc = math.sqrt((botLoc.x - ancLoc.x)^2 + (botLoc.y - ancLoc.y)^2)
+	if dBotAnc > 3250 then return false end
+	local ancH = GetHeightLevel(ancLoc)
+	if GetHeightLevel(botLoc) < ancH then return false end
+	local dTgtAnc = math.sqrt((targetLoc.x - ancLoc.x)^2 + (targetLoc.y - ancLoc.y)^2)
+	if GetHeightLevel(targetLoc) >= ancH and dTgtAnc <= 3450 then return false end
+	local dToTgt = math.sqrt((targetLoc.x - botLoc.x)^2 + (targetLoc.y - botLoc.y)^2)
+	if (allowRange or 0) > 0 then
+		if dToTgt <= (allowRange - 15) then return false end
+		-- Check the exact cast/attack stop position: if stepping forward to cast still keeps the bot ON High Ground
+		-- (e.g. support standing 350u behind T3 stepping onto the HG edge to Hex/Impale an enemy at the ramp!), ALLOW it!
+		local standBack = math.max(0, (allowRange or 0) - 25)
+		if dToTgt > 1 and standBack > 0 then
+			local ratio = standBack / dToTgt
+			local standX = targetLoc.x + (botLoc.x - targetLoc.x) * ratio
+			local standY = targetLoc.y + (botLoc.y - targetLoc.y) * ratio
+			local standPos = Vector(standX, standY, botLoc.z)
+			local dStandAnc = math.sqrt((standX - ancLoc.x)^2 + (standY - ancLoc.y)^2)
+			if GetHeightLevel(standPos) >= ancH and dStandAnc <= 3450 then
+				return false
+			end
+		end
+	end
+
+	local enTeam = (myTeam == TEAM_RADIANT) and TEAM_DIRE or TEAM_RADIANT
+	local enIds = (GetTeamPlayers ~= nil) and (GetTeamPlayers(enTeam) or {}) or {}
+	local enNearBase, enNearTarget = 0, 0
+	for _, pid in ipairs(enIds) do
+		if IsHeroAlive ~= nil and IsHeroAlive(pid) then
+			local info = GetHeroLastSeenInfo ~= nil and GetHeroLastSeenInfo(pid) or nil
+			if info ~= nil and info[1] ~= nil and info[1].location ~= nil and (info[1].time_since_seen or 999) <= 10.0 then
+				local el = info[1].location
+				if math.sqrt((el.x - ancLoc.x)^2 + (el.y - ancLoc.y)^2) <= 4600 then
+					enNearBase = enNearBase + 1
+				end
+				if math.sqrt((el.x - targetLoc.x)^2 + (el.y - targetLoc.y)^2) <= 2700 then
+					enNearTarget = enNearTarget + 1
+				end
+			end
+		end
+	end
+	if enNearBase < 2 and enNearTarget < 3 then return false end
+
+	local alNearBase = 0
+	for i = 1, 5 do
+		local m = GetTeamMember ~= nil and GetTeamMember(i) or nil
+		if m ~= nil and not m:IsNull() and m:IsAlive() and not m:IsIllusion() then
+			local ml = m:GetLocation()
+			if ml ~= nil and math.sqrt((ml.x - ancLoc.x)^2 + (ml.y - ancLoc.y)^2) <= 3600 then
+				alNearBase = alNearBase + 1
+			end
+		end
+	end
+	if alNearBase >= math.max(enNearBase, enNearTarget) + 2 then return false end
+
+	-- Base-Lockdown Survivor Discipline (engine boundary):
+	-- When <=2 allies are alive near base while >=3 enemies actively surround our base (<=4600u),
+	-- NEVER walk off High Ground in ANY mode (FARM / LANING / PUSH / ROAM / DEFEND)!
+	if alNearBase <= 2 and enNearBase >= 3 then
+		return true
+	end
+
+	local mode = unit.GetActiveMode ~= nil and unit:GetActiveMode() or BOT_MODE_NONE
+	local isDefenseOrFightMode = (mode == BOT_MODE_DEFEND_TOWER_TOP
+		or mode == BOT_MODE_DEFEND_TOWER_MID
+		or mode == BOT_MODE_DEFEND_TOWER_BOT
+		or mode == BOT_MODE_ATTACK
+		or mode == BOT_MODE_TEAM_ROAM)
+	if isDefenseOrFightMode then
+		return (enNearBase >= 3) or (enNearBase >= 2 and alNearBase <= enNearBase) or (enNearTarget >= 3 and alNearBase <= enNearTarget)
+	end
+	return enNearTarget >= 2
+end
+
 local originalAction_UseAbilityOnEntity = CDOTA_Bot_Script.Action_UseAbilityOnEntity
 if originalAction_UseAbilityOnEntity then
 	function CDOTA_Bot_Script:Action_UseAbilityOnEntity(hAbility, hTarget)
 		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
+			return nil
+		end
+		if hTarget.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hTarget:GetLocation(), nil, hAbility) then
 			return nil
 		end
 		return originalAction_UseAbilityOnEntity(self, hAbility, hTarget)
@@ -540,6 +652,9 @@ if originalActionQueue_UseAbilityOnEntity then
 		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
 			return nil
 		end
+		if hTarget.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hTarget:GetLocation(), nil, hAbility) then
+			return nil
+		end
 		return originalActionQueue_UseAbilityOnEntity(self, hAbility, hTarget)
 	end
 end
@@ -550,6 +665,9 @@ if originalAction_UseAbilityOnLocation then
 		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
 			return nil
 		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, nil, hAbility) then
+			return nil
+		end
 		return originalAction_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
 	end
 end
@@ -558,6 +676,9 @@ local originalActionQueue_UseAbilityOnLocation = CDOTA_Bot_Script.ActionQueue_Us
 if originalActionQueue_UseAbilityOnLocation then
 	function CDOTA_Bot_Script:ActionQueue_UseAbilityOnLocation(hAbility, vLocation)
 		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
+			return nil
+		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, nil, hAbility) then
 			return nil
 		end
 		return originalActionQueue_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
@@ -590,6 +711,9 @@ if originalActionPush_UseAbilityOnEntity then
 		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
 			return nil
 		end
+		if hTarget.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hTarget:GetLocation(), nil, hAbility) then
+			return nil
+		end
 		return originalActionPush_UseAbilityOnEntity(self, hAbility, hTarget)
 	end
 end
@@ -598,6 +722,9 @@ local originalActionPush_UseAbilityOnLocation = CDOTA_Bot_Script.ActionPush_UseA
 if originalActionPush_UseAbilityOnLocation then
 	function CDOTA_Bot_Script:ActionPush_UseAbilityOnLocation(hAbility, vLocation)
 		if not CanUnitCastAbilitySafe(self, hAbility) or vLocation == nil then
+			return nil
+		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, nil, hAbility) then
 			return nil
 		end
 		return originalActionPush_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
@@ -652,6 +779,9 @@ if originalAction_MoveToLocation then
 		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
 			return nil
 		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
+			return nil
+		end
 		return originalAction_MoveToLocation(self, ClampLocToMap(vLocation))
 	end
 end
@@ -660,6 +790,9 @@ local originalAction_MoveDirectly = CDOTA_Bot_Script.Action_MoveDirectly
 if originalAction_MoveDirectly then
 	function CDOTA_Bot_Script:Action_MoveDirectly(vLocation)
 		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
 			return nil
 		end
 		return originalAction_MoveDirectly(self, ClampLocToMap(vLocation))
@@ -683,6 +816,13 @@ if originalAction_AttackUnit then
 		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hUnit == nil or hUnit:IsNull() or not hUnit:IsAlive() then
 			return nil
 		end
+		local isAggroPull = (self._hgCreepAggroPullTick ~= nil and GameTime ~= nil and self._hgCreepAggroPullTick == GameTime())
+		if not isAggroPull and hUnit.GetLocation ~= nil then
+			local atkR = (self.GetAttackRange ~= nil and self:GetAttackRange()) or 150
+			if IsBlockedHighGroundRampDrop(self, hUnit:GetLocation(), atkR, nil) then
+				return nil
+			end
+		end
 		return originalAction_AttackUnit(self, hUnit, bOnce)
 	end
 end
@@ -691,6 +831,9 @@ local originalAction_AttackMove = CDOTA_Bot_Script.Action_AttackMove
 if originalAction_AttackMove then
 	function CDOTA_Bot_Script:Action_AttackMove(vLocation)
 		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
 			return nil
 		end
 		return originalAction_AttackMove(self, ClampLocToMap(vLocation))
@@ -786,35 +929,112 @@ function CDOTA_Bot_Script:GetAssignedLane()
 	return originalGetAssignedLane(self)
 end
 
--- local original_Action_AttackMove = CDOTA_Bot_Script.Action_AttackMove
--- function CDOTA_Bot_Script:Action_AttackMove(vLocation)
--- 	if self.isBuggyHero == nil then
--- 		self.isBuggyHero = Utils.BuggyHeroesDueToValveTooLazy[self:GetUnitName()] ~= nil
--- 	end
--- 	if self.isBuggyHero
--- 	then
--- 		self:Action_ClearActions(true);
--- 		print('Override buggy hero movement, make it go assigned lane front with Action_AttackMove.'..self:GetUnitName())
--- 		local assignedLaneLoc = GetLaneFrontLocation(GetTeam(), self:GetAssignedLane(), 0)
--- 		if Utils.GetLocationToLocationDistance(assignedLaneLoc, vLocation) > 1000 and DotaTime() < 2*60 then
--- 			return original_Action_AttackMove(self, assignedLaneLoc )
--- 		end
--- 	end
---     return original_Action_AttackMove(self, vLocation )
--- end
-
-
--- CDOTA_AttackRecordManager::GetRecordByIndex - Could not find attack record (-1)!
--- local originalGetRecordByIndex = CDOTA_AttackRecordManager.GetRecordByIndex
--- function CDOTA_AttackRecordManager:GetRecordByIndex(idx)
---     if idx < 0 then
--- 		print("GetRecordByIndex has been called on unit can't be seen")
--- 		print("Stack Trace:", debug.traceback())
--- 	end
---     return originalGetRecordByIndex(self)
--- end
-
 local originalActionImmediate_SwapItems = CDOTA_Bot_Script.ActionImmediate_SwapItems
+local originalActionImmediate_PurchaseItem = CDOTA_Bot_Script.ActionImmediate_PurchaseItem
+local SLOTLESS_PURCHASE_ITEMS = {
+	item_tpscroll = true, item_aghanims_shard = true, item_ultimate_scepter_2 = true,
+}
+local STACKABLE_PURCHASE_ITEMS = {
+	item_tango = true, item_clarity = true, item_flask = true, item_dust = true,
+	item_smoke_of_deceit = true, item_ward_observer = true, item_ward_sentry = true,
+}
+local cachedItemRecipesTbl = nil
+local function GetCustomRecipeComponents(name)
+	if cachedItemRecipesTbl == nil then
+		local ok, mod = pcall(require, GetScriptDirectory()..'/FunLib/aba_item')
+		if ok and type(mod) == "table" then cachedItemRecipesTbl = mod else cachedItemRecipesTbl = false end
+	end
+	if cachedItemRecipesTbl and type(cachedItemRecipesTbl[name]) == "table" and #cachedItemRecipesTbl[name] >= 2 then
+		return cachedItemRecipesTbl[name]
+	end
+	return nil
+end
+local function CompletesRecipeInRange(unit, targetName, buyName, s0, s1, depth)
+	if targetName == nil or targetName == buyName or (depth or 0) > 3 then return false end
+	local list = GetCustomRecipeComponents(targetName)
+	if list == nil and GetItemComponents ~= nil then
+		local comps = GetItemComponents(targetName)
+		list = comps and comps[1] or nil
+	end
+	if list == nil or #list < 2 then return false end
+	local req, matchedBuy = {}, false
+	for i = 1, #list do
+		local c = list[i]
+		if not matchedBuy and c == buyName then matchedBuy = true
+		else req[c] = (req[c] or 0) + 1 end
+	end
+	if matchedBuy then
+		for s = s0, s1 do
+			local it = unit:GetItemInSlot(s)
+			if it ~= nil and not it:IsCombineLocked() then
+				local nm = it:GetName()
+				if req[nm] and req[nm] > 0 then req[nm] = req[nm] - 1 end
+			end
+		end
+		local ok = true
+		for _, rem in pairs(req) do if rem > 0 then ok = false; break end end
+		if ok then return true end
+	end
+	for i = 1, #list do
+		local c = list[i]
+		if c ~= buyName and string.find(c, "^item_recipe_") == nil and unit:FindItemSlot(c) < 0 then
+			if CompletesRecipeInRange(unit, c, buyName, s0, s1, (depth or 0) + 1) then return true end
+		end
+	end
+	return false
+end
+local UPGRADED_BOOTS_GUARD = {
+	item_phase_boots = true, item_power_treads = true, item_tranquil_boots = true, item_arcane_boots = true,
+	item_guardian_greaves = true, item_travel_boots = true, item_travel_boots_2 = true,
+	item_boots_of_bearing = true, item_berserkers_sabatons = true,
+}
+if originalActionImmediate_PurchaseItem then
+	function CDOTA_Bot_Script:ActionImmediate_PurchaseItem(sItemName)
+		if self ~= nil and not self:IsNull() and self:IsHero() and sItemName ~= nil
+		and not SLOTLESS_PURCHASE_ITEMS[sItemName] then
+			local occupied, canStack, hasRawBoots, hasUpgBoots = 0, false, false, false
+			for s = 0, 14 do
+				local it = self:GetItemInSlot(s)
+				if it ~= nil then
+					occupied = occupied + 1
+					local nm = it:GetName()
+					if nm == 'item_boots' then hasRawBoots = true elseif UPGRADED_BOOTS_GUARD[nm] then hasUpgBoots = true end
+					if STACKABLE_PURCHASE_ITEMS[sItemName] then
+						if nm == sItemName or ((sItemName == 'item_ward_observer' or sItemName == 'item_ward_sentry') and nm == 'item_ward_dispenser') then
+							canStack = true
+						end
+					end
+				end
+			end
+			if sItemName == 'item_boots' then
+				local cour = self.theCourier
+				if cour ~= nil and not cour:IsNull() then
+					for s = 0, 8 do
+						local it = cour:GetItemInSlot(s)
+						if it ~= nil and not it:IsNull() then
+							local nm = it:GetName()
+							if nm == 'item_boots' then hasRawBoots = true elseif UPGRADED_BOOTS_GUARD[nm] then hasUpgBoots = true end
+						end
+					end
+				end
+				if hasRawBoots or (hasUpgBoots and self.currBuyingItemInPurchaseList ~= 'item_travel_boots') then return -99 end
+			end
+			if occupied >= 9 and not canStack then
+				local s0, s1 = 0, 14
+				if self:DistanceFromFountain() > 0 and self:DistanceFromSecretShop() == 0 then
+					s0, s1 = 0, 8
+				elseif self:DistanceFromFountain() > 0 and self:GetItemInSlot(14) ~= nil then
+					s0, s1 = 9, 14
+				end
+				if not CompletesRecipeInRange(self, self.currBuyingItemInPurchaseList, sItemName, s0, s1, 0) then
+					-- IMPORTANT: PURCHASE_ITEM_SUCCESS is -1 in Dota 2 Lua API! Never return -1 on rejection!
+					return -99
+				end
+			end
+		end
+		return originalActionImmediate_PurchaseItem(self, sItemName)
+	end
+end
 local itemSwapGapTime = 6 + 5 -- 6s item cd after swap, 5s delta time for item usage reaction.
 function CDOTA_Bot_Script:ActionImmediate_SwapItems(intnSlot1, intnSlot2)
 	if self == nil or self:IsNull() or not self:IsAlive() then
@@ -867,37 +1087,19 @@ end
 
 local original_GetHealth = CDOTA_Bot_Script.GetHealth
 function CDOTA_Bot_Script:GetHealth()
-    if self == nil or not self:CanBeSeen() then
-		return 666
-	end
-
-	local nCurHealth = original_GetHealth(self)
-    if self ~= nil and self:GetUnitName() == 'npc_dota_hero_medusa' and nCurHealth > 0
-    then
-		local mana = self:GetMana()
-		-- Assuming max level Mana Shield (95% absorption and 2.5 damage absorbed per point of mana)
-		local manaAbsorptionRate = 0.95
-		if self:GetLevel() < 12 then manaAbsorptionRate = 0.5 end -- workaround e.g. to not retreat too often due to low mana.
-		local damagePerMana = 2.6
-		-- Calculate how much damage her current mana can absorb
-		local manaEffectiveHP = mana * damagePerMana * manaAbsorptionRate
-		-- Effective HP is her base HP plus the effective HP from her mana shield
-		return nCurHealth + manaEffectiveHP
+    if self == nil or not self:CanBeSeen() then return 666 end
+    local nCurHealth = original_GetHealth(self)
+    if self:GetUnitName() == 'npc_dota_hero_medusa' and nCurHealth > 0 then
+        local rate = self:GetLevel() < 12 and 0.5 or 0.95
+        return nCurHealth + self:GetMana() * 2.6 * rate
     end
     return nCurHealth
 end
-
 local originalGetMaxHealth = CDOTA_Bot_Script.GetMaxHealth
 function CDOTA_Bot_Script:GetMaxHealth()
-    if self ~= nil and self:GetUnitName() == 'npc_dota_hero_medusa'
-    then
-		-- Assuming max level Mana Shield (95% absorption and 2.5 damage absorbed per point of mana)
-		local manaAbsorptionRate = 0.95
-		if self:GetLevel() < 12 then manaAbsorptionRate = 0.5 end -- workaround e.g. to not retreat too often due to low mana.
-		local damagePerMana = 2.6
-		local maxManaEffectiveHP = self:GetMaxMana() * damagePerMana * manaAbsorptionRate
-		-- Total max effective HP
-        return originalGetMaxHealth(self) + maxManaEffectiveHP
+    if self ~= nil and self:GetUnitName() == 'npc_dota_hero_medusa' then
+        local rate = self:GetLevel() < 12 and 0.5 or 0.95
+        return originalGetMaxHealth(self) + self:GetMaxMana() * 2.6 * rate
     end
     return originalGetMaxHealth(self)
 end

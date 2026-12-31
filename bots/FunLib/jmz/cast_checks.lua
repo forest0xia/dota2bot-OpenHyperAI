@@ -7,7 +7,19 @@ function J.HasQueuedAction( bot )
 	then
 		return false
 	end
-	return bot:NumQueuedActions() > 0
+	if bot:NumQueuedActions() > 0 then
+		local gt = GameTime()
+		if bot._queuedSince == nil then bot._queuedSince = gt end
+		-- Auto-release only if a queue stalls >1.5s while not actively casting/channeling
+		if (gt - bot._queuedSince) >= 1.5 and not bot:IsCastingAbility() and not bot:IsUsingAbility() and not bot:IsChanneling() then
+			bot:Action_ClearActions( false )
+			bot._queuedSince = nil
+			return false
+		end
+		return true
+	end
+	bot._queuedSince = nil
+	return false
 end
 
 function J.IsTryingtoUseAbility(bot)
@@ -64,7 +76,23 @@ function J.CanNotUseAction( bot )
 end
 
 function J.CanNotUseActionExceptQueue( bot )
+	-- Protect active short ability/item queues (e.g. Power Treads -> Eclipse/LucentBeam/Raze/Finger,
+	-- Blink -> BladeMail -> Call, Blink -> Hex, Turn -> Raze) for up to 1.1s so mode Think() never
+	-- wipes them 0.03s later on the next 30Hz tick!
+	local activeShortQueue = false
+	if bot == GetBot() then
+		if bot:NumQueuedActions() > 0 then
+			local gt = GameTime()
+			if bot._queuedSince == nil then bot._queuedSince = gt end
+			if (gt - bot._queuedSince) < 1.1 then
+				activeShortQueue = true
+			end
+		else
+			bot._queuedSince = nil
+		end
+	end
 	return not bot:IsAlive()
+			or activeShortQueue
 			or (bot:IsInvulnerable() and not bot:HasModifier('modifier_fountain_invulnerability') and not bot:HasModifier('modifier_dazzle_nothl_projection_soul_debuff'))
 			or bot:IsCastingAbility()
 			or bot:IsUsingAbility()
@@ -505,11 +533,35 @@ function J.CanBlackKingBar(bot)
     return false
 end
 
+-- Global 120-hero High-Ground ramp-drop spell guard:
+-- When DefendThink is actively holding a defender on High Ground against low-ground siegers (`bot._hgHoldUntil`),
+-- block casting targeted spells on out-of-range low-ground enemy heroes so the engine NEVER walks the bot downhill off the T3 ramp!
+local function IsBlockedLowGroundHoldTarget( npcTarget )
+	if npcTarget == nil or not npcTarget:IsHero() then return false end
+	local curBot = (GetBot ~= nil) and GetBot() or nil
+	if curBot == nil or curBot:IsNull() or curBot._hgHoldUntil == nil or DotaTime() > curBot._hgHoldUntil then
+		return false
+	end
+	if npcTarget:GetTeam() == curBot:GetTeam() then return false end
+	if GetHeightLevel == nil then return false end
+	local ourAnc = GetAncient( curBot:GetTeam() )
+	if ourAnc == nil or ourAnc:IsNull() then return false end
+	local ancH = GetHeightLevel( ourAnc:GetLocation() )
+	local tLoc = npcTarget:GetLocation()
+	if tLoc == nil or GetHeightLevel( tLoc ) >= ancH then return false end
+	local bLoc = curBot:GetLocation()
+	if bLoc == nil or GetHeightLevel( bLoc ) < ancH then return true end
+	local atkR = (curBot.GetAttackRange and curBot:GetAttackRange()) or 150
+	local maxSafeDist = (atkR <= 350) and atkR or math.min( 540, atkR - 20 )
+	return GetUnitToUnitDistance( curBot, npcTarget ) > maxSafeDist
+end
+
 function J.CanCastOnMagicImmune( npcTarget )
 	return npcTarget:CanBeSeen()
 			and not npcTarget:IsInvulnerable()
 			and not J.IsSuspiciousIllusion( npcTarget )
 			and not J.HasForbiddenModifier( npcTarget )
+			and not IsBlockedLowGroundHoldTarget( npcTarget )
 			-- and not J.IsAllyCanKill( npcTarget )
 
 end
@@ -539,6 +591,7 @@ function J.CanCastOnNonMagicImmune( npcTarget )
 			and not npcTarget:IsInvulnerable()
 			and not J.IsSuspiciousIllusion( npcTarget )
 			and not J.HasForbiddenModifier( npcTarget )
+			and not IsBlockedLowGroundHoldTarget( npcTarget )
 
 end
 

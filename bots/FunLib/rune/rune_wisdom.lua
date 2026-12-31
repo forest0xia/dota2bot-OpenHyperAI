@@ -60,14 +60,17 @@ end
 
 function M.GetWisdomAlly(vLocation)
 	local target = nil
-	local targetDistance = math.huge
+	local targetScore = math.huge
 	for i = 1, 5 do
 		local member = GetTeamMember(i)
 		if J.IsValidHero(member) and not J.IsDoingTormentor(member) then
-			local memberDistance = GetUnitToLocationDistance(member, vLocation)
-			if memberDistance < targetDistance then
+			local pos = J.GetPosition(member)
+			-- Prioritize Pos 4/5 supports (and low-level heroes); never pull Pos 1/2 across the map when a support can go!
+			local posPenalty = (pos <= 2 and 3800) or (pos == 3 and 1600) or 0
+			local memberScore = GetUnitToLocationDistance(member, vLocation) + posPenalty
+			if memberScore < targetScore then
 				target = member
-				targetDistance = memberDistance
+				targetScore = memberScore
 			end
 		end
 	end
@@ -77,6 +80,35 @@ end
 function M.GetWisdomDesire(bot, state, vLocation, rules)
 	if (J.IsDefending(bot) and state.botActiveModeDesire > 0.7)
 	or J.IsInTeamFight(bot, 1600) then
+		return 0
+	end
+
+	local botPos = J.GetPosition(bot)
+	local distance = GetUnitToLocationDistance(bot, vLocation)
+	local okS, Strat = pcall(require, GetScriptDirectory() .. '/FunLib/aba_strategy')
+	local isBehindOrDown = okS and Strat ~= nil and ((Strat.IsTeamBehind and Strat.IsTeamBehind()) or (Strat.IsTeamDownHeroes and Strat.IsTeamDownHeroes()))
+	-- NEVER hike across the map into the ENEMY team's Wisdom Shrine while >=4 enemies are alive without a squad!
+	if state ~= nil and state.nShrineOfWisdomTeam ~= nil and state.nShrineOfWisdomTeam ~= GetTeam() then
+		if distance > (isBehindOrDown and 1200 or 1600) then
+			return 0
+		end
+		local tcp = okS and Strat ~= nil and Strat.EvaluateTeamCombatPower and Strat.EvaluateTeamCombatPower() or nil
+		local alliesNear = #J.GetAlliesNearLoc(vLocation, 1800)
+		if distance > 900 and alliesNear < 2 and (tcp == nil or (tcp.aliveEnemies or 5) >= 4) then
+			return 0
+		end
+	end
+	-- Mid/late-game grouping discipline: cores (>=21m) and supports (>=26m) never abandon 5v5s to hike 8,000u to corner Wisdom Shrine!
+	local coreLateWisdom = J.IsModeTurbo() and (10.5 * 60) or (21 * 60)
+	local supLateWisdom = J.IsModeTurbo() and (13 * 60) or (26 * 60)
+	if botPos <= 3 and DotaTime() >= coreLateWisdom and distance > 2200 then
+		return 0
+	end
+	if DotaTime() >= supLateWisdom and distance > (isBehindOrDown and 1800 or 2800) then
+		return 0
+	end
+	-- Pos 1/2 cores never hike across the map for Wisdom Shrine (only grab if already nearby <= 2000u)
+	if botPos <= 2 and distance > 2000 then
 		return 0
 	end
 
@@ -96,16 +128,15 @@ function M.GetWisdomDesire(bot, state, vLocation, rules)
 
 	local nDesire = 0
 	local botLevel = bot:GetLevel()
-	local distance = GetUnitToLocationDistance(bot, vLocation)
 
 	if botLevel < 12 then
-		nDesire = RemapValClamped(distance, 6400, 3200, 0.75, 0.95)
+		nDesire = RemapValClamped(distance, 6400, 3200, 0.72, 0.84)
 	elseif botLevel < 18 then
-		nDesire = RemapValClamped(distance, 6400, 3200, 0.65, 0.95)
+		nDesire = RemapValClamped(distance, 6400, 3200, 0.62, 0.82)
 	elseif botLevel < 25 then
-		nDesire = RemapValClamped(distance, 6400, 2400, 0.55, 0.95)
+		nDesire = RemapValClamped(distance, 6400, 2400, 0.52, 0.80)
 	elseif botLevel < 30 then
-		nDesire = RemapValClamped(distance, 6400, 2400, 0.45, 0.95)
+		nDesire = RemapValClamped(distance, 6400, 2400, 0.45, 0.78)
 	end
 
 	return nDesire
