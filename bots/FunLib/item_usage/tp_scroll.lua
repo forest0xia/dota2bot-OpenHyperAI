@@ -209,11 +209,114 @@ function M.Register( X, state )
 
 	end
 
+	-- Pre-landing secondary safety gate for ANY active teleport (TP scroll / Boots of Travel):
+	-- Runs every frame while channeling; cancels teleport via Action_ClearActions(true) if the landing zone
+	-- has turned into an isolated suicide trap right before arrival (never cancels safe Fountain escapes!).
+	function X.ConsiderCancelDangerousTP( bot )
+		if bot == nil or bot:IsNull() or not bot:IsAlive() then return false end
+		local isTpChan = bot:HasModifier( 'modifier_teleporting' )
+		local activeAb = bot.GetCurrentActiveAbility and bot:GetCurrentActiveAbility() or nil
+		if not isTpChan and bot:IsChanneling() and activeAb ~= nil and not activeAb:IsNull() then
+			local abName = activeAb:GetName()
+			if abName == 'item_tpscroll' or abName == 'item_travel_boots' or abName == 'item_travel_boots_2' then
+				isTpChan = true
+			end
+		end
+		if not isTpChan then return false end
+
+		local myPid = bot:GetPlayerID()
+		local myTeam = bot:GetTeam()
+		local enemyTeam = GetOpposingTeam()
+		local myTp = nil
+		local allTps = GetIncomingTeleports() or {}
+		for _, tp in ipairs( allTps ) do
+			if tp ~= nil and tp.playerid == myPid and tp.location ~= nil then
+				myTp = tp
+				break
+			end
+		end
+		if myTp == nil then return false end
+
+		local tpLoc = myTp.location
+		local ftn = J.GetTeamFountain()
+		if ftn ~= nil and J.GetDistance( tpLoc, ftn ) <= 1800 then
+			return false
+		end
+
+		local rem = myTp.time_remaining
+		if rem == nil then rem = myTp.time end
+		if rem ~= nil and ( rem > 1.85 or rem < 0.10 ) then
+			return false
+		end
+
+		-- Live enemy & ally counts around actual TP landing location (excluding fleeing/retreating allies!)
+		local enAtDest = #J.GetLastSeenEnemiesNearLoc( tpLoc, 1800 )
+		local alAtDest = 0
+		for _, al in ipairs( J.GetAlliesNearLoc( tpLoc, 1600 ) or {} ) do
+			if al ~= bot and J.IsValidHero( al ) and not al:IsIllusion()
+			and J.GetHP( al ) >= 0.30 and not J.IsRetreating( al ) then
+				alAtDest = alAtDest + 1
+			end
+		end
+		for _, tp in ipairs( allTps ) do
+			if tp ~= nil and tp.playerid ~= nil and tp.playerid ~= myPid and tp.location ~= nil then
+				local tpTeam = GetTeamForPlayer( tp.playerid )
+				if tpTeam == myTeam and J.GetDistance( tp.location, tpLoc ) <= 1500 then
+					alAtDest = alAtDest + 1
+				elseif tpTeam == enemyTeam and J.GetDistance( tp.location, tpLoc ) <= 1500 then
+					enAtDest = enAtDest + 1
+				end
+			end
+		end
+
+		local ourAnc = GetAncient( myTeam )
+		local nearAncient = ( ourAnc ~= nil and not ourAnc:IsNull() and J.GetDistance( tpLoc, ourAnc:GetLocation() ) <= 2600 )
+		local recentSacrifice = ( J.GetPosition( bot ) <= 2 and J.GetHP( bot ) >= 0.58
+			and Strategy.HadRecentAllyDeathNear ~= nil
+			and Strategy.HadRecentAllyDeathNear( tpLoc, 2200, 7.0 )
+			and alAtDest >= 1 )
+
+		-- 1) Isolated arrival into overwhelming enemy numbers (e.g., 1v3/1v4/1v5 or 2v5 suicide landing)
+		--    Allow a full-HP Pos 1/2 core to finish landing into a post-sacrifice cleanup ONLY if >=1 ally is still fighting!
+		if not nearAncient and not recentSacrifice and enAtDest >= 3 and ( alAtDest + 1 ) <= ( enAtDest - 2 ) then
+			bot:Action_ClearActions( true )
+			return true
+		end
+		-- 2) Solo arrival straight into 2+ waiting enemies with zero living allies on site (never land 1v3/1v4 on outer graveyard!)
+		if not nearAncient and alAtDest == 0 and ( enAtDest >= 3 or ( enAtDest >= 2 and J.GetHP( bot ) < 0.68 ) ) then
+			bot:Action_ClearActions( true )
+			return true
+		end
+		-- 3) Landing right onto an outer T1/T2 tower that is about to fall while locally outnumbered
+		if not nearAncient and enAtDest >= 2 and ( alAtDest + 1 ) < enAtDest then
+			for _, sl in ipairs( { TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1, TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 } ) do
+				local tw = GetTower( myTeam, sl )
+				if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance( tpLoc, tw:GetLocation() ) <= 750 then
+					local twHp = tw:GetHealth() / math.max( 1, tw:GetMaxHealth() )
+					if twHp < 0.22 or ( Strategy.IsTowerUndefendable and Strategy.IsTowerUndefendable( tw ) ) then
+						bot:Action_ClearActions( true )
+						return true
+					end
+				end
+			end
+		end
+		-- 4) Landing directly inside an active directional line or circular AoE hazard without numbers advantage
+		local inHazard = ( Strategy.IsLocationInHazard and Strategy.IsLocationInHazard( tpLoc, bot:IsMagicImmune() ) )
+			or ( Strategy.IsLocationInLineHazard and Strategy.IsLocationInLineHazard( tpLoc, bot:IsMagicImmune() ) )
+		if not nearAncient and inHazard
+		and ( alAtDest + 1 ) <= enAtDest and enAtDest >= 1 then
+			bot:Action_ClearActions( true )
+			return true
+		end
+
+		return false
+	end
+
 	--TP
 	if state.bot.useProphetTP == nil then state.bot.useProphetTP = false end
 	if state.bot.ProphetTPLocation == nil then state.bot.ProphetTPLocation = state.bot:GetLocation() end
 
-	X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
+	local function EvalTpScrollDesire( hItem )
 		local bot = state.bot
 		local botName = state.botName
 		local team = state.team
@@ -246,9 +349,6 @@ function M.Register( X, state )
 			return BOT_ACTION_DESIRE_NONE
 		end
 
-		local nNearbyEnemyTowers = bot:GetNearbyTowers( 888, true )
-		if #nNearbyEnemyTowers > 0 then return BOT_ACTION_DESIRE_NONE end
-
 		local tpLoc = nil
 		local sCastType = 'ground'
 		local hEffectTarget = nil
@@ -266,10 +366,52 @@ function M.Register( X, state )
 
 		if bot:GetLevel() > 12 and bot:DistanceFromFountain() < 600 then nMinTPDistance = nMinTPDistance + 600 end
 
+		-- Laning-phase return-to-lane TP from fountain for ALL Pos 1-5 (especially post-respawn free TP!)
+		if nMode == BOT_MODE_LANING and J.IsInLaningPhase()
+			and DotaTime() >= 60
+			and bot:DistanceFromFountain() < 1200
+			and botHP > 0.85 and botMP > 0.70
+			and nEnemyCount == 0
+		then
+			local posL = J.GetPosition(bot)
+			local assignedL = bot:GetAssignedLane()
+			local laneFrontL = GetLaneFrontLocation(team, assignedL, 0)
+			if laneFrontL ~= nil then
+				local distFront = GetUnitToLocationDistance(bot, laneFrontL)
+				local minDistL = (posL == 2) and 3800 or 4400
+				if distFront > minDistL then
+					local tpPtL = J.GetNearbyLocationToTp(laneFrontL)
+					if tpPtL ~= nil and GetUnitToLocationDistance(bot, tpPtL) > 2200
+						and J.GetLocationToLocationDistance(tpPtL, laneFrontL) + 1800 < distFront
+					then
+						return BOT_ACTION_DESIRE_HIGH, tpPtL, sCastType, '对线期TP回线'
+					end
+				end
+			end
+		end
+
+		local hgMarchThreat = Strategy.GetEnemyGroupedPushThreat and Strategy.GetEnemyGroupedPushThreat() or nil
+		local bEnemyMarchingOnHG = (hgMarchThreat ~= nil and hgMarchThreat.active and (hgMarchThreat.tier or 1) >= 3)
+		local bEnemyHasAegis = (Strategy.DoesEnemyTeamHaveAegis ~= nil and Strategy.DoesEnemyTeamHaveAegis())
+		local bEnemyGroupedT2Plus = (hgMarchThreat ~= nil and hgMarchThreat.active and (((hgMarchThreat.tier or 1) >= 2 and not hgMarchThreat.canBeatStraight) or bEnemyHasAegis or (hgMarchThreat.attackerCount or 0) >= 4))
+		local ourAncTp = GetAncient( team )
+		local bBaseUnderAttack = (J.Utils.CountEnemyHeroesOnHighGround( team ) >= 1)
+			or (ourAncTp ~= nil and not ourAncTp:IsNull() and J.Utils.CountEnemyHeroesNear( ourAncTp:GetLocation(), 2600 ) >= 1)
+			or Strategy.IsAssignedDefender( bot )
+
+		local bInFountainPostLane = (not J.IsInLaningPhase()) and (bot:DistanceFromFountain() < 1200)
 		if nMode == BOT_MODE_LANING and not J.IsInLaningPhase()
+			and not bEnemyMarchingOnHG
+			and not bEnemyGroupedT2Plus
+			and not bBaseUnderAttack
+			and nEnemyCount == 0
 		then
 			local shouldTp
 			hEffectTarget, shouldTp = X.GetLaningTPLocation(bot, nMinTPDistance, botLocation)
+			-- Preserve 80s Fountain TP post-laning when destination is <6800u away (walk to our own T2 and keep TP for fights!)
+			if shouldTp and bInFountainPostLane and hEffectTarget ~= nil and GetUnitToLocationDistance(bot, hEffectTarget) < 6800 then
+				shouldTp = false
+			end
 			sCastMotive = '出去发育'
 			if shouldTp
 			then
@@ -289,9 +431,13 @@ function M.Register( X, state )
 			end
 		end
 
-		-- Go complete items (fix De Morgan bug: must use `and`, never `or`, so pushing/attacking bots never TP home mid-siege!)
-		if X.IsInvFull(bot) and X.GetNumStashItem(bot) >= 1
+		-- Go complete items: NEVER burn an 80s TP scroll back to Fountain at healthy HP while Courier is alive!
+		local hCourStash = GetCourier ~= nil and GetCourier(0) or nil
+		local bCourierAlive = (hCourStash ~= nil and not hCourStash:IsNull() and GetCourierState ~= nil and GetCourierState(hCourStash) ~= COURIER_STATE_DEAD)
+		if (not bCourierAlive or botHP < 0.35)
+		and X.IsInvFull(bot) and X.GetNumStashItem(bot) >= 1
 		and (X.IsThereRecipeInStash(bot) or (bot:GetStashValue() >= 1000 and bot:GetGold() > 1100))
+		and not J.IsDoingRoshan(bot) and not J.IsDoingTormentor(bot)
 		and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_TOP
 		and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_MID
 		and bot:GetActiveMode() ~= BOT_MODE_PUSH_TOWER_BOT
@@ -329,7 +475,15 @@ function M.Register( X, state )
 				local roshLoc = roshDec.roshanLoc or J.GetCurrentRoshanLocation()
 				local destLoc = (roshDec.phase == "gather" and roshDec.stagingLoc) or roshLoc
 				local targetLoc = J.GetNearbyLocationToTp(destLoc)
-
+				local enAtRoshTp = targetLoc ~= nil and #J.GetLastSeenEnemiesNearLoc(targetLoc, 1800) or 0
+				local alAtRoshTp = targetLoc ~= nil and #J.GetAlliesNearLoc(targetLoc, 1600) or 0
+				if targetLoc ~= nil and enAtRoshTp > 0 and alAtRoshTp < enAtRoshTp then
+					local saferRoshDest = J.VectorTowards(destLoc, J.GetTeamFountain(), 2400)
+					targetLoc = J.GetNearbyLocationToTp(saferRoshDest)
+					enAtRoshTp = targetLoc ~= nil and #J.GetLastSeenEnemiesNearLoc(targetLoc, 1800) or 99
+					alAtRoshTp = targetLoc ~= nil and #J.GetAlliesNearLoc(targetLoc, 1600) or 0
+				end
+				if targetLoc ~= nil and (enAtRoshTp == 0 or alAtRoshTp >= enAtRoshTp) then
 				local tpLocDist = GetUnitToLocationDistance(bot, targetLoc)
 				local destDist = GetUnitToLocationDistance(bot, destLoc)
 				local tpToDestDist = J.GetLocationToLocationDistance(targetLoc, destLoc)
@@ -363,6 +517,18 @@ function M.Register( X, state )
 
 					return BOT_ACTION_DESIRE_HIGH, targetLoc, 'ground', 'tp_roshan'
 				end
+				end
+			end
+		end
+
+		-- Immediate TP extraction after killing an enemy-half Tormentor so enemies cannot trap the corner exit!
+		if nEnemyCount == 0
+		and Strategy.ShouldTPExtractAfterEnemyTormentor ~= nil
+		and Strategy.ShouldTPExtractAfterEnemyTormentor( bot )
+		then
+			local homeFtn = J.GetTeamFountain()
+			if homeFtn ~= nil and GetUnitToLocationDistance( bot, homeFtn ) > 7500 then
+				return BOT_ACTION_DESIRE_HIGH, homeFtn, sCastType, 'tormentor_extract'
 			end
 		end
 
@@ -371,7 +537,7 @@ function M.Register( X, state )
 		and nEnemyCount == 0
 		then
 			local torDec = Strategy.EvaluateTormentorDecision(bot)
-			if torDec ~= nil and torDec.active and not torDec.needHeal then
+			if torDec ~= nil and torDec.active and not torDec.needHeal and torDec.phase ~= "pre_shove" then
 				local destLoc = (torDec.phase == "gather" and torDec.stagingLoc) or torDec.tormentorLoc or J.GetTormentorLocation(team)
 				local distToDest = GetUnitToLocationDistance(bot, destLoc)
 				local minWalkDist = torDec.respawnedTP and 2400 or 3400
@@ -400,26 +566,60 @@ function M.Register( X, state )
 			end
 		end
 
-		--守塔
+		--守塔 (TP directly behind the threatened allied tower — for T3/HG/Ancient, ALWAYS land cleanly INSIDE High Ground!)
 		if J.IsDefending( bot )
-			and nModeDesire > BOT_MODE_DESIRE_MODERATE
-			and nEnemyCount == 0
+			and ( nModeDesire >= 0.72 or Strategy.IsAssignedDefender( bot ) )
 		then
 			local nDefendLane, sLane = LANE_MID, 'tower_mid'
-			if nMode == BOT_MODE_DEFEND_TOWER_TOP then nDefendLane, sLane = LANE_TOP, 'tower_top' end
-			if nMode == BOT_MODE_DEFEND_TOWER_BOT then nDefendLane, sLane = LANE_BOT, 'tower_bot' end
+			local laneSlots = { TOWER_MID_1, TOWER_MID_2, TOWER_MID_3 }
+			if nMode == BOT_MODE_DEFEND_TOWER_TOP then nDefendLane, sLane, laneSlots = LANE_TOP, 'tower_top', { TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3 } end
+			if nMode == BOT_MODE_DEFEND_TOWER_BOT then nDefendLane, sLane, laneSlots = LANE_BOT, 'tower_bot', { TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3 } end
 
-			local botAmount = GetAmountAlongLane( nDefendLane, botLocation )
-			local laneFront = GetLaneFrontAmount( team, nDefendLane, false )
-			if botAmount.distance > nMinTPDistance
-				or botAmount.amount < laneFront / 5
-			then
-				tpLoc = X.GetDefendTPLocation( nDefendLane )
+			local defAnchor, defTier = nil, 4
+			for idx, sl in ipairs( laneSlots ) do
+				local tw = GetTower( team, sl )
+				local doomedOuter = (idx <= 2 and tw ~= nil and not tw:IsNull() and Strategy.IsTowerUndefendable ~= nil and Strategy.IsTowerUndefendable( tw ))
+				if tw ~= nil and not tw:IsNull() and tw:IsAlive() and not doomedOuter then
+					defAnchor = tw:GetLocation()
+					defTier = idx
+					break
+				end
+			end
+			if defAnchor == nil then
+				local ancD = GetAncient( team )
+				defAnchor = ( ancD ~= nil and not ancD:IsNull() ) and ancD:GetLocation() or X.GetDefendTPLocation( nDefendLane )
 			end
 
-			if tpLoc ~= nil
-				and GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 500
-			then
+			local safeToChannelDefTp = ( nEnemyCount == 0 ) or ( defTier >= 3 and J.GetEnemyCount( bot, 950 ) == 0 )
+			if safeToChannelDefTp and defAnchor ~= nil then
+				local distToDef = GetUnitToLocationDistance( bot, defAnchor )
+				local nDefEnemies = #J.GetLastSeenEnemiesNearLoc( defAnchor, 2000 )
+				local minDefDist = ( defTier >= 3 or nDefEnemies >= 2 or Strategy.IsAssignedDefender( bot ) ) and 2200 or 2800
+				if distToDef > minDefDist then
+					local ftnLoc = J.GetTeamFountain()
+					local pullBack = ( defTier >= 3 ) and 520 or 320
+					local safeAnchor = J.VectorTowards( defAnchor, ftnLoc, pullBack )
+					local bestDefTp = J.GetNearbyLocationToTp( safeAnchor )
+					-- High-Ground interior safety: if enemies have ALREADY pushed onto T3's rear landing spot,
+					-- TP directly inside our Ancient/T4 base interior so defenders never land mid-stun on the ramp!
+					if defTier >= 3 and bestDefTp ~= nil and #J.GetLastSeenEnemiesNearLoc( bestDefTp, 850 ) >= 2 then
+						local ancD = GetAncient( team )
+						if ancD ~= nil and not ancD:IsNull() then
+							local ancInterior = J.VectorTowards( ancD:GetLocation(), ftnLoc, 350 )
+							bestDefTp = J.GetNearbyLocationToTp( ancInterior )
+						end
+					end
+					local minSavings = ( defTier >= 3 ) and 900 or 1350
+					if bestDefTp ~= nil
+						and GetUnitToLocationDistance( bot, bestDefTp ) > 1800
+						and J.GetLocationToLocationDistance( bestDefTp, defAnchor ) + minSavings < distToDef
+					then
+						tpLoc = bestDefTp
+					end
+				end
+			end
+
+			if tpLoc ~= nil then
 				hEffectTarget = tpLoc
 				sCastMotive = '前往守塔:'..sLane
 
@@ -440,8 +640,14 @@ function M.Register( X, state )
 		end
 
 
-		--推塔
+		--推塔 (普通TP仅用于已启动的团队推塔战役 `inCampPush`；非战役的普通带线跨图仅限飞鞋，避免把1/2号位每80秒TP去反边路打断刷钱锚点！)
+		local hasBoTPush = J.IsItemAvailable( "item_travel_boots" ) or J.IsItemAvailable( "item_travel_boots_2" )
+		local inCampPush = Strategy.ShouldJoinPushCampaign( bot )
 		if J.IsPushing( bot )
+			and ( inCampPush or hasBoTPush )
+			and not bEnemyMarchingOnHG
+			and not bEnemyGroupedT2Plus
+			and not bBaseUnderAttack
 			and nModeDesire >= BOT_MODE_DESIRE_MODERATE
 			and nEnemyCount == 0
 		then
@@ -449,26 +655,33 @@ function M.Register( X, state )
 			if nMode == BOT_MODE_PUSH_TOWER_TOP then nPushLane, sLane = LANE_TOP, 'tower_top' end
 			if nMode == BOT_MODE_PUSH_TOWER_BOT then nPushLane, sLane = LANE_BOT, 'tower_bot' end
 
+			local pushMinDist = inCampPush and 3600 or nMinTPDistance
 			local botAmount = GetAmountAlongLane( nPushLane, botLocation )
 			local laneFront = GetLaneFrontAmount( team, nPushLane, false )
-			if botAmount.distance > nMinTPDistance
+			local laneFrontLocP = GetLaneFrontLocation( team, nPushLane, 0 )
+			if botAmount.distance > pushMinDist
 				or botAmount.amount < laneFront / 5
+				or ( inCampPush and laneFrontLocP ~= nil and GetUnitToLocationDistance( bot, laneFrontLocP ) > 3800 )
 			then
 				tpLoc = X.GetPushTPLocation( nPushLane )
 			end
 
 			if tpLoc ~= nil
-				and GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 600
+				and GetUnitToLocationDistance( bot, tpLoc ) > ( inCampPush and 2400 or ( nMinTPDistance - 600 ) )
 			then
 				local tpAmt = GetAmountAlongLane( nPushLane, tpLoc )
 				-- Never TP backwards toward our own base when our front wave just died!
 				if tpAmt ~= nil and botAmount ~= nil and tpAmt.amount <= botAmount.amount + 0.08 then
 					tpLoc = nil
+				elseif laneFrontLocP ~= nil and J.GetLocationToLocationDistance( tpLoc, laneFrontLocP ) + 1800 >= GetUnitToLocationDistance( bot, laneFrontLocP ) then
+					tpLoc = nil
+				elseif bInFountainPostLane and not inCampPush and GetUnitToLocationDistance( bot, tpLoc ) < 6800 then
+					tpLoc = nil
 				end
 			end
 
 			if tpLoc ~= nil
-				and GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 600
+				and GetUnitToLocationDistance( bot, tpLoc ) > ( inCampPush and 2400 or ( nMinTPDistance - 600 ) )
 			then
 				hEffectTarget = tpLoc
 				sCastMotive = '前往推塔:'..sLane
@@ -578,9 +791,21 @@ function M.Register( X, state )
 			and not bot:HasModifier( "modifier_arc_warden_tempest_double" )
 		then
 
-			--第一种情况:无敌人无大药回家恢复
-			if botHP < 0.19
-				and ( bot:WasRecentlyDamagedByAnyHero( 8.0 ) or botHP < 0.12 )
+			local bLaningTowerSafe = J.IsInLaningPhase()
+				and #(bot:GetNearbyTowers(750, false) or {}) > 0
+				and J.GetEnemyCount(bot, 700) == 0
+			local bHasLaneRecover = ((bot.GetCourierValue and (bot:GetCourierValue() or 0) > 0) or false)
+				or (J.GetPosition(bot) == 2 and DotaTime() < 8 * 60 and (bot:GetGold() or 0) >= 110)
+				or (J.Item.GetItemCharges(bot, 'item_magic_wand') >= 6)
+				or (J.Item.GetItemCharges(bot, 'item_magic_stick') >= 6)
+				or (J.Item.GetItemCharges(bot, 'item_bottle') > 0)
+				or J.HasItem(bot, 'item_tango')
+
+			--第一种情况:无敌人无大药回家恢复 (never burn laning TP behind own tower while courier/wand/tango can sustain;
+			-- post-laning when critically battered <34% HP far across the map >6200u with 0 enemies, TP cleanly to Fountain instead of walking 9000u into an ambush!)
+			local bPostLaneFarCritical = (not J.IsInLaningPhase()) and botHP < 0.34 and bot:DistanceFromFountain() > 6200
+			if (bPostLaneFarCritical or (botHP < 0.19 and ( bot:WasRecentlyDamagedByAnyHero( 8.0 ) or botHP < 0.12 )))
+				and not ( bLaningTowerSafe and botHP >= 0.15 and bHasLaneRecover )
 				and botName ~= 'npc_dota_hero_huskar'
 				and ( botName ~= 'npc_dota_hero_slark' or bot:GetLevel() <= 5 )
 				and nEnemyCount == 0
@@ -611,9 +836,11 @@ function M.Register( X, state )
 			end
 
 
-			--第二种情况:有多个敌人但可以卡视野TP
+			--第二种情况:有多个敌人但可以卡视野TP (in laning phase NEVER burn TP to Fountain behind own tower at 32%-62% HP!)
 			local nAttackAllyList = J.GetNearbyHeroes(bot, 1500, false, BOT_MODE_ATTACK )
-			if botHP < ( 0.15 + 0.24 * nEnemyCount )
+			local maxJukeTpHp = J.IsInLaningPhase() and 0.24 or ( 0.15 + 0.24 * nEnemyCount )
+			if botHP < maxJukeTpHp
+				and not ( J.IsInLaningPhase() and ( bLaningTowerSafe or ( botHP >= 0.18 and bHasLaneRecover ) ) )
 				and #nAttackAllyList == 0
 				and bot:WasRecentlyDamagedByAnyHero( 6.0 )
 				and X.CanJuke()
@@ -687,25 +914,42 @@ function M.Register( X, state )
 		end
 
 
-		--TP出去发育
+		--TP出去发育 (尊重 I-14 半场线 & I-15 1/2号位左右分边，且敌方成团逼近我方无二塔高地线时绝不从泉水烧TP到反边路！)
+		local bDownHeroesTP = Strategy.IsTeamDownHeroes and Strategy.IsTeamDownHeroes() or false
 		if nMode == BOT_MODE_FARM
+			and not bEnemyMarchingOnHG
+			and not bEnemyGroupedT2Plus
+			and not bBaseUnderAttack
+			and not (bDownHeroesTP and J.GetPosition(bot) >= 3)
 			and bot:DistanceFromFountain() < 800
 			and not X.IsBaseTowerDestroyed()
 			and botHP > 0.9
 			and botMP > 0.8
 		then
-			local mostFarmDesireLane, mostFarmDesire = J.GetMostFarmLaneDesire(bot)
-
-			if mostFarmDesire > 0.1
-			then
-				local farmTpLoc = GetLaneFrontLocation( team, mostFarmDesireLane, 0 )
-				local bestTpLoc = J.GetNearbyLocationToTp( farmTpLoc )
+			local bestFarmTpLoc, bestFarmTpScore = nil, -999999
+			local myPosTp = J.GetPosition(bot)
+			local minFarmFtnDist = bInFountainPostLane and 6800 or 3800
+			for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+				local farmTpLoc = GetLaneFrontLocation( team, ln, 0 )
+				local bestTpLoc = farmTpLoc ~= nil and J.GetNearbyLocationToTp( farmTpLoc ) or nil
 				if bestTpLoc ~= nil and farmTpLoc ~= nil
 					and J.IsLocHaveTower( 2000, false, farmTpLoc )
-					and GetUnitToLocationDistance( bot, bestTpLoc ) > nMinTPDistance
+					and GetUnitToLocationDistance( bot, bestTpLoc ) > minFarmFtnDist
+					and #J.GetLastSeenEnemiesNearLoc( farmTpLoc, 2000 ) == 0
+					and ( Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt( bot, farmTpLoc ) )
 				then
-					tpLoc = farmTpLoc
+					local pref = ( Strategy.GetCoreHalfSidePreference ~= nil ) and Strategy.GetCoreHalfSidePreference( bot, farmTpLoc ) or 0
+					if myPosTp > 2 or pref >= 0 then
+						local sc = pref + ( GetFarmLaneDesire and GetFarmLaneDesire( ln ) or 0.5 ) * 1200
+						if sc > bestFarmTpScore then
+							bestFarmTpScore = sc
+							bestFarmTpLoc = bestTpLoc
+						end
+					end
 				end
+			end
+			if bestFarmTpLoc ~= nil then
+				tpLoc = bestFarmTpLoc
 			end
 
 			if tpLoc ~= nil
@@ -731,7 +975,7 @@ function M.Register( X, state )
 		end
 
 
-		--TP发育带线
+		--TP发育带线 (仅限飞鞋跨图带线！普通TP留给守塔/参团，避免把1/2号位TP到对面半区来回空跑)
 		if bot:GetLevel() >= 10
 			and nMode ~= BOT_MODE_ROSHAN
 			and not X.IsBaseTowerDestroyed()
@@ -753,48 +997,22 @@ function M.Register( X, state )
 				isTravelBootsAvailable = true
 			end
 
-			if mostFarmDesire > ( isTravelBootsAvailable and 0.7 or 0.8 )
+			if isTravelBootsAvailable
+				and mostFarmDesire > 0.7
 				and #nNearEnemyList == 0
 				and #nCreeps == 0
 				and #nAttackAllyList == 0
 			then
-
-				if isTravelBootsAvailable
-				then
-					tpLoc = GetLaneFrontLocation( team, mostFarmDesireLane, - 600 )
-					local nNearAllyList = J.GetAlliesNearLoc( tpLoc, 1600 )
-					if GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 1500
-						and #nNearAllyList == 0
-					then
-						J.Role['lastFarmTpTime'] = DotaTime()
-						sCastMotive = '飞鞋带线'
-
-						if botName == 'npc_dota_hero_furion'
-						then
-							local Teleportation = bot:GetAbilityByName('furion_teleportation')
-							if Teleportation:IsTrained()
-							and Teleportation:IsFullyCastable()
-							then
-								bot.useProphetTP = true
-								bot.ProphetTPLocation = tpLoc
-								return BOT_ACTION_DESIRE_NONE
-							end
-						end
-
-						return BOT_ACTION_DESIRE_HIGH, tpLoc, sCastType, sCastMotive
-					end
-				end
-
-				tpLoc = GetLaneFrontLocation( team, mostFarmDesireLane, 0 )
-				local bestTpLoc = J.GetNearbyLocationToTp( tpLoc )
+				tpLoc = GetLaneFrontLocation( team, mostFarmDesireLane, - 600 )
 				local nNearAllyList = J.GetAlliesNearLoc( tpLoc, 1600 )
-				if bestTpLoc ~= nil
-					and J.IsLocHaveTower( 1850, false, tpLoc )
-					and GetUnitToLocationDistance( bot, bestTpLoc ) > nMinTPDistance - 800
+				if tpLoc ~= nil
+					and GetUnitToLocationDistance( bot, tpLoc ) > nMinTPDistance - 1500
 					and #nNearAllyList == 0
+					and #J.GetLastSeenEnemiesNearLoc( tpLoc, 2200 ) == 0
+					and ( Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt( bot, tpLoc ) )
 				then
 					J.Role['lastFarmTpTime'] = DotaTime()
-					sCastMotive = '线上打钱'
+					sCastMotive = '飞鞋带线'
 
 					if botName == 'npc_dota_hero_furion'
 					then
@@ -803,19 +1021,19 @@ function M.Register( X, state )
 						and Teleportation:IsFullyCastable()
 						then
 							bot.useProphetTP = true
-							bot.ProphetTPLocation = bestTpLoc
+							bot.ProphetTPLocation = tpLoc
 							return BOT_ACTION_DESIRE_NONE
 						end
 					end
 
-					return BOT_ACTION_DESIRE_HIGH, bestTpLoc, sCastType, sCastMotive
+					return BOT_ACTION_DESIRE_HIGH, tpLoc, sCastType, sCastMotive
 				end
 			end
 		end
 
 
-		--支援团战和守家
-		if bot:GetLevel() > 10
+		--支援团战和守家 (含核心TP收割: 己方塔下前排/辅助吃掉第一轮技能和火力时，满状态核心立即TP塔下接管收割!)
+		if bot:GetLevel() >= 7
 			and nMode ~= BOT_MODE_SECRET_SHOP
 			and nMode ~= BOT_MODE_ROSHAN
 			and nMode ~= BOT_MODE_ATTACK
@@ -843,9 +1061,43 @@ function M.Register( X, state )
 				end
 			end
 			
-			if #nNearEnemyList == 0
+			local tfFight = (nTeamFightLocation ~= nil) and Strategy.EvaluateAreaFight(nTeamFightLocation, 2000, bot) or nil
+			local ourAncTf = GetAncient( team )
+			local nearOwnAnc = (nTeamFightLocation ~= nil and ourAncTf ~= nil and J.GetDistance( nTeamFightLocation, ourAncTf:GetLocation() ) <= 2450)
+			local nearConcededOuterTw = (not nearOwnAnc) and nTeamFightLocation ~= nil
+				and Strategy.IsLocationNearUndefendableTower ~= nil
+				and Strategy.IsLocationNearUndefendableTower( nTeamFightLocation, 2800 )
+			local nearOwnTower = (not nearConcededOuterTw) and (nTeamFightLocation ~= nil and J.IsLocHaveTower( 2400, false, nTeamFightLocation ))
+			local recentSacrifice = (nTeamFightLocation ~= nil and Strategy.HadRecentAllyDeathNear ~= nil
+				and Strategy.HadRecentAllyDeathNear( nTeamFightLocation, 2400, 7.0 ))
+			local outerAegisTrap = (not nearOwnAnc) and tfFight ~= nil and tfFight.enemyCount >= 4 and tfFight.allyCount <= 2
+				and Strategy.DoesEnemyTeamHaveAegis ~= nil and Strategy.DoesEnemyTeamHaveAegis()
+			-- tfFight.allyCount ALREADY includes `bot` (extraAllyBot), so >=2 means at least 1 living teammate is still fighting there!
+			local coreTowerCleanup = (nearOwnTower or nearOwnAnc)
+				and not outerAegisTrap
+				and (J.GetPosition( bot ) <= 2)
+				and botHP >= 0.55
+				and tfFight ~= nil
+				and tfFight.enemyCount >= 2
+				and (tfFight.allyCount >= 2 or (nearOwnAnc and recentSacrifice and tfFight.allyCount >= 1))
+			local hgImmediateReinforce = nearOwnAnc and tfFight ~= nil and tfFight.enemyCount >= 1 and tfFight.allyCount >= 1
+			local levelOkForFight = (bot:GetLevel() > 10) or nearOwnAnc or nearOwnTower
+			local fightViable = (not nearConcededOuterTw) and levelOkForFight and (
+				hgImmediateReinforce
+				or nearOwnAnc
+				or coreTowerCleanup
+				or (tfFight ~= nil and tfFight.allyCount >= 2 and not tfFight.suicide and tfFight.ratio >= 0.72)
+			)
+			local minFightTpHp = hgImmediateReinforce and 0.45 or 0.55
+			local minFightTpDist = hgImmediateReinforce and 2500 or 2800
+			local safeChannelFightTp = (#nNearEnemyList == 0) or (hgImmediateReinforce and J.GetEnemyCount(bot, 950) == 0)
+			if safeChannelFightTp
 				and nTeamFightLocation ~= nil
-				and GetUnitToLocationDistance( bot, nTeamFightLocation ) > nMinTPDistance - 1200
+				and fightViable
+				and botHP >= minFightTpHp
+				and Strategy.GetTormentorLockLevel() ~= "hard"
+				and not Strategy.IsRoshanCommitted()
+				and GetUnitToLocationDistance( bot, nTeamFightLocation ) > minFightTpDist
 			then
 
 				if isTravelBootsAvailable
@@ -867,10 +1119,20 @@ function M.Register( X, state )
 					return BOT_ACTION_DESIRE_HIGH, nTeamFightLocation, sCastType, sCastMotive
 				end
 
-				local bestTpLoc = J.GetNearbyLocationToTp( nTeamFightLocation )
+				local tpLookupLoc = nTeamFightLocation
+				if (nearOwnAnc or coreTowerCleanup) and ourAncTf ~= nil then
+					local ftnTf = J.GetTeamFountain()
+					if ftnTf ~= nil and J.GetDistance( nTeamFightLocation, ourAncTf:GetLocation() ) <= 3200 then
+						tpLookupLoc = J.VectorTowards( nTeamFightLocation, ftnTf, 480 )
+					end
+				end
+				local bestTpLoc = J.GetNearbyLocationToTp( tpLookupLoc )
+				local distToFight = GetUnitToLocationDistance( bot, nTeamFightLocation )
+				local maxTpToFight = coreTowerCleanup and 2450 or 1800
 				if bestTpLoc ~= nil
-					and J.GetLocationToLocationDistance( bestTpLoc, nTeamFightLocation ) < 1800
-					and GetUnitToLocationDistance( bot, bestTpLoc ) > nMinTPDistance - 1200
+					and J.GetLocationToLocationDistance( bestTpLoc, nTeamFightLocation ) < maxTpToFight
+					and J.GetLocationToLocationDistance( bestTpLoc, nTeamFightLocation ) + 1500 < distToFight
+					and GetUnitToLocationDistance( bot, bestTpLoc ) > 2000
 				then
 					sCastMotive = '支援团战:'..GetUnitToLocationDistance( bot, nTeamFightLocation )
 
@@ -1087,6 +1349,46 @@ function M.Register( X, state )
 
 		return BOT_ACTION_DESIRE_NONE
 
+	end
+
+	X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
+		local prevFarmTpTime = J.Role['lastFarmTpTime']
+		local desire, tpTarget, castType, motive = EvalTpScrollDesire( hItem )
+		if desire == nil or desire <= BOT_ACTION_DESIRE_NONE then
+			return BOT_ACTION_DESIRE_NONE
+		end
+		local bot = state.bot
+		local nNearbyEnemyTowers = bot:GetNearbyTowers( 888, true )
+		if #nNearbyEnemyTowers > 0 then
+			-- Keep the 888u enemy-tower TP safety gate intact: step outside tower range FIRST, then TP!
+			J.Role['lastFarmTpTime'] = prevFarmTpTime
+			if not bot:IsChanneling() then
+				local tower = nNearbyEnemyTowers[1]
+				local botLoc = bot:GetLocation()
+				local ftnLoc = J.GetTeamFountain()
+				local stepLoc = J.VectorTowards( botLoc, ftnLoc, 1050 )
+				if J.IsValidBuilding( tower ) then
+					local twLoc = tower:GetLocation()
+					local toFtn = J.VectorTowards( twLoc, ftnLoc, 1040 )
+					local awayTw = J.VectorAway( botLoc, twLoc, 1040 )
+					stepLoc = ( J.GetDistance( botLoc, toFtn ) <= J.GetDistance( botLoc, awayTw ) + 350 ) and toFtn or awayTw
+					for i = 2, #nNearbyEnemyTowers do
+						local tw2 = nNearbyEnemyTowers[i]
+						if J.IsValidBuilding( tw2 ) and J.GetDistance( stepLoc, tw2:GetLocation() ) < 960 then
+							stepLoc = J.VectorTowards( botLoc, ftnLoc, 1050 )
+							break
+						end
+					end
+				end
+				bot._stepOutForTpLoc = stepLoc
+				bot._stepOutForTpUntil = DotaTime() + 1.6
+				bot:Action_MoveToLocation( stepLoc )
+			end
+			return BOT_ACTION_DESIRE_NONE
+		end
+		bot._stepOutForTpLoc = nil
+		bot._stepOutForTpUntil = nil
+		return desire, tpTarget, castType, motive
 	end
 
 

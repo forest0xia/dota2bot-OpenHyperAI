@@ -47,13 +47,15 @@ function GetDesireHelper()
 	end
 
 	if invFull then
-		if bot:GetLevel() > 11 and bot:FindItemSlot("item_aegis") < 0 then
+		-- NEVER hijack a bot to walk 6,000u across the map at 0.75-0.95 desire just to sell a tango/bracer!
+		-- Only step into Secret Shop to clear an early item if ALREADY right beside Secret Shop (<=1400u) and carrying stash/courier overflow.
+		if bot:GetLevel() > 11 and bot:FindItemSlot("item_aegis") < 0 and (bot:GetStashValue() > 0 or bot:GetCourierValue() > 0) then
 			hasItemToSell, itemSlot = X.HaveItemToSell();
 			if hasItemToSell then
 				preferedShop = X.GetPreferedSecretShop();
-				if preferedShop ~= nil then
-					return RemapValClamped(  GetUnitToLocationDistance(bot, preferedShop), 6000, 0, 0.75, 0.95 );
-				end	
+				if preferedShop ~= nil and GetUnitToLocationDistance(bot, preferedShop) <= 1400 then
+					return RemapValClamped( GetUnitToLocationDistance(bot, preferedShop), 1400, 0, 0.50, 0.65 );
+				end
 			end
 		end
 		return BOT_MODE_DESIRE_NONE;

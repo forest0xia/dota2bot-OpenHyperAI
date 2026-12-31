@@ -219,7 +219,7 @@ function M.Register( X, state )
 		local nFullRespawnTime = state.bot:GetRespawnTime()
 		local nRemainingRespawnTime = X.GetRemainingRespawnTime()
 
-		if ancient ~= nil and ancient:GetHealth() < 0.8 then
+		if ancient ~= nil and ancient:GetMaxHealth() > 0 and (ancient:GetHealth() / ancient:GetMaxHealth()) < 0.8 then
 			local nEnemyUnitsAroundAncient = J.GetEnemiesAroundLoc(ancient:GetLocation(), 1500)
 			local nAllyUnitsAroundAncient = J.GetAlliesNearLoc(ancient:GetLocation(), 1500)
 			if nEnemyUnitsAroundAncient > 1 and nAllyUnitsAroundAncient == 0 and nRemainingRespawnTime > 20 then
@@ -254,7 +254,23 @@ function M.Register( X, state )
 		then
 			local nEnemyCount = X.GetNumEnemyNearby( ancient )
 			local nAllyCount = J.GetNumOfAliveHeroes( false )
-			if nEnemyCount > 0 and nEnemyCount >= nAllyCount
+			-- NEVER solo-buyback 1v5 / 2v5 into a full team when Ancient/T4s aren't directly dying!
+			-- Require either direct Ancient/T4 assault (<=1850u) OR enough alive/soon-reviving/BB-ready teammates
+			-- so our buyback actually forms a real defense instead of feeding conga-line buyback deaths!
+			local ancLoc = ancient:GetLocation()
+			local directAncientAssault = (J.Utils and J.Utils.CountEnemyHeroesNear and J.Utils.CountEnemyHeroesNear(ancLoc, 1850) or 0) >= 1
+			local soonOrBbAllies = 0
+			for i = 1, 5 do
+				local m = GetTeamMember(i)
+				if m ~= nil and not m:IsNull() and m ~= state.bot and not m:IsAlive() then
+					if (m:GetRespawnTime() or 99) <= 10.0 or (m.HasBuyback and m:HasBuyback()) then
+						soonOrBbAllies = soonOrBbAllies + 1
+					end
+				end
+			end
+			local canFormRealDefense = (nAllyCount + 1 >= math.min(3, nEnemyCount))
+				or (nAllyCount + 1 + soonOrBbAllies >= math.min(4, nEnemyCount) and nAllyCount >= 1)
+			if nEnemyCount > 0 and nEnemyCount >= nAllyCount and (directAncientAssault or canFormRealDefense)
 			then
 				J.Role['lastbbtime'] = DotaTime()
 				state.bot:ActionImmediate_Buyback()

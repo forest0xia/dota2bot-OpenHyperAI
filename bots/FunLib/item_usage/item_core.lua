@@ -8,6 +8,10 @@ function M.Register( X, state )
 
 		X.SetStashItemTimeUpdate()
 
+		if X.ConsiderCancelDangerousTP ~= nil and X.ConsiderCancelDangerousTP( state.bot ) then
+			return BOT_ACTION_DESIRE_NONE
+		end
+
 		if not state.bot:IsAlive()
 			or state.bot:IsMuted()
 			or state.bot:IsHexed()

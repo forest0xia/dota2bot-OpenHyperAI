@@ -8,6 +8,7 @@ local team = GetTeam()
 local bDebugMode = ( 10 == 10 )
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local BotBuild = dofile( GetScriptDirectory().."/BotLib/"..string.gsub( botName, "npc_dota_", "" ) )
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
@@ -116,7 +117,8 @@ function ItemUsageThink()
 	local curBotName = state.botName
 	if curBot:IsInvulnerable() or not curBot:IsHero() or not curBot:IsAlive() or not string.find(curBotName, "hero") or curBot:IsIllusion() then return end
 	if curBot.lastItemFrameProcessTime == nil then curBot.lastItemFrameProcessTime = DotaTime() end
-	if DotaTime() > 30 and (DotaTime() - curBot.lastItemFrameProcessTime < (curBot.frameProcessTime * (1 + Customize.ThinkLess))) then return end
+	local isTeleportChanneling = curBot:HasModifier("modifier_teleporting") or curBot:IsChanneling()
+	if not isTeleportChanneling and DotaTime() > 30 and (DotaTime() - curBot.lastItemFrameProcessTime < (curBot.frameProcessTime * (1 + Customize.ThinkLess))) then return end
 	curBot.lastItemFrameProcessTime = DotaTime()
 	if not J.IsNoItemIllution(curBot) then ItemUsageComplement() end
 end
@@ -132,6 +134,16 @@ function AbilityUsageThink()
 	if curBot.lastAbilityFrameProcessTime == nil then curBot.lastAbilityFrameProcessTime = DotaTime() end
 	if DotaTime() > 30 and (DotaTime() - curBot.lastAbilityFrameProcessTime < (curBot.frameProcessTime * (1 + Customize.ThinkLess))) and curBot.isBear == nil then return end
 	curBot.lastAbilityFrameProcessTime = DotaTime()
+	if Strategy ~= nil and Strategy.UpdateHazards ~= nil then Strategy.UpdateHazards() end
+	if Strategy ~= nil and Strategy.GetLineHazardSidestepLocation ~= nil
+	and not curBot:IsChanneling() and not curBot:HasModifier("modifier_teleporting")
+	and not J.CanNotUseActionExceptQueue(curBot) then
+		local hazSide = Strategy.GetLineHazardSidestepLocation(curBot)
+		if hazSide ~= nil then
+			curBot:Action_MoveToLocation(hazSide)
+			return
+		end
+	end
 	if state.BotBuild ~= nil and not J.IsNoAbilityIllution(curBot) then state.BotBuild.SkillsComplement() end
 end
 

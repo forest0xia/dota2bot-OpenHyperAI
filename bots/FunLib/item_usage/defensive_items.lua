@@ -145,9 +145,9 @@ function M.Register( X, state )
 			and not bot:IsInvulnerable()
 			and not bot:HasModifier( 'modifier_item_lotus_orb_active' )
 			and not bot:HasModifier( 'modifier_antimage_spell_shield' )
-			and ( J.IsGoingOnSomeone( bot ) or J.IsRetreating( bot ) )
+			and ( J.IsGoingOnSomeone( bot ) or J.IsDefending( bot ) or J.IsRetreating( bot ) or J.IsInTeamFight( bot, 1200 ) or bot:WasRecentlyDamagedByAnyHero( 1.5 ) )
 		then
-			local nearEnemyCount = J.GetEnemyCount( bot, 600 )
+			local nearEnemyCount = J.GetEnemyCount( bot, 950 )
 			if bot:IsRooted()
 			then
 				sCastMotive = '解缠绕'
@@ -157,13 +157,13 @@ function M.Register( X, state )
 			if bot:IsSilenced()
 				and bot:GetMana() > 100
 				and not bot:HasModifier( "modifier_item_mask_of_madness_berserk" )
-				and nearEnemyCount >= 2
+				and ( nearEnemyCount >= 2 or ( nearEnemyCount >= 1 and ( J.GetHP( bot ) < 0.85 or bot:WasRecentlyDamagedByAnyHero( 2.0 ) ) ) )
 			then
 				sCastMotive = '解沉默'
 				return BOT_ACTION_DESIRE_HIGH, bot, sCastType, sCastMotive
 			end
 
-			if J.IsNotAttackProjectileIncoming( bot, 350 )
+			if J.IsNotAttackProjectileIncoming( bot, 450 )
 			and nearEnemyCount >= 1
 			then
 				sCastMotive = '防御弹道'
@@ -184,7 +184,9 @@ function M.Register( X, state )
 				return BOT_ACTION_DESIRE_HIGH, bot, sCastType, sCastMotive
 			end
 
-			if J.GetEnemyCount( bot, 800 ) >= 3
+			if J.GetEnemyCount( bot, 1050 ) >= 3
+				or ( J.GetEnemyCount( bot, 950 ) >= 2 and J.IsDefending( bot ) and ( J.GetHP( bot ) < 0.85 or bot:WasRecentlyDamagedByAnyHero( 2.0 ) or #J.GetAlliesNearLoc( bot:GetLocation(), 1100 ) >= 2 ) )
+				or ( J.GetEnemyCount( bot, 1050 ) >= 2 and J.GetHP( bot ) < 0.72 and bot:WasRecentlyDamagedByAnyHero( 1.5 ) )
 			then
 				sCastMotive = '先开BKB切入'
 				return BOT_ACTION_DESIRE_HIGH, bot, sCastType, sCastMotive
@@ -207,6 +209,20 @@ function M.Register( X, state )
 		local sCastMotive = nil
 		local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
+
+		if bot:HasModifier( 'modifier_axe_berserkers_call_armor' ) and #nInRangeEnmyList >= 1 then
+			hEffectTarget = bot
+			sCastMotive = '吼住开刃甲'
+			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+		end
+
+		if bot:WasRecentlyDamagedByAnyHero( 1.2 ) and #nInRangeEnmyList >= 1
+			and ( J.GetHP( bot ) < 0.78 or #nInRangeEnmyList >= 2 )
+		then
+			hEffectTarget = bot
+			sCastMotive = '反弹团战爆发'
+			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+		end
 
 		if J.IsNotAttackProjectileIncoming( bot, 366 )
 			and #nInRangeEnmyList >= 1
@@ -432,6 +448,13 @@ function M.Register( X, state )
 					local nNearbyAllyEnemyTowers = npcAlly:GetNearbyTowers( 888, true )
 					if #nNearbyAllyEnemyTowers == 0
 					then
+						-- Tormentor magical Reflect + The Shining barrier save
+						if J.IsDoingTormentor( npcAlly ) and J.GetHP( npcAlly ) < 0.68 then
+							hEffectTarget = npcAlly
+							sCastMotive = '魔方微光护盾:'..J.Chat.GetNormName( hEffectTarget )
+							return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+						end
+
 						--retreat
 						if J.GetHP( npcAlly ) < 0.35 + ( 0.05 * #hNearbyEnemyHeroList )
 							and J.IsRetreating( npcAlly )
@@ -471,12 +494,13 @@ function M.Register( X, state )
 		local sCastMotive = nil
 
 
+		local inBossFight = J.IsDoingRoshan( bot ) or J.IsDoingTormentor( bot )
 		local hAllyList = J.GetAllyList( bot, nCastRange )
 		for _, npcAlly in pairs( hAllyList ) 
 		do
 			if npcAlly ~= nil and npcAlly:IsAlive()
-				and J.GetHP( npcAlly ) < 0.45
-				and #hNearbyEnemyHeroList > 0
+				and ( ( J.GetHP( npcAlly ) < 0.45 and #hNearbyEnemyHeroList > 0 )
+					or ( inBossFight and J.GetHP( npcAlly ) < 0.62 ) )
 			then
 				hEffectTarget = npcAlly
 				sCastMotive = '治疗队友'..J.Chat.GetNormName( hEffectTarget )
@@ -485,16 +509,20 @@ function M.Register( X, state )
 		end
 
 		local needHPCount = 0
+		local lowHurtAlly = nil
 		for _, npcAlly in pairs( hAllyList )
 		do
-			if npcAlly ~= nil
-				and npcAlly:GetMaxHealth()- npcAlly:GetHealth() > 400
+			if npcAlly ~= nil and npcAlly:IsAlive()
+				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() > ( inBossFight and 260 or 400 )
 			then
 				needHPCount = needHPCount + 1
+				if npcAlly:GetHealth() / npcAlly:GetMaxHealth() < ( inBossFight and 0.72 or 0.55 ) then
+					lowHurtAlly = npcAlly
+				end
 
-				if needHPCount >= 2 and npcAlly:GetHealth() / npcAlly:GetMaxHealth() < 0.55
+				if needHPCount >= 2 and lowHurtAlly ~= nil
 				then
-					hEffectTarget = npcAlly
+					hEffectTarget = lowHurtAlly
 					sCastMotive = '治疗二队友:'..J.Chat.GetNormName( hEffectTarget )
 					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 				end
@@ -697,6 +725,17 @@ function M.Register( X, state )
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end
 
+		-- Out-of-vision sustain pop: when low HP behind own tower / retreating with stacked Wand charges,
+		-- heal immediately to stay in lane instead of holding 12-15 charges and walking/TPing to Fountain!
+		if not bot:HasModifier( 'modifier_fountain_aura_buff' )
+		and bot:DistanceFromFountain() > 2200
+		and ( ( nHPrate < 0.46 and nCharges >= 8 ) or ( nHPrate < 0.32 and nCharges >= 4 ) )
+		then
+			hEffectTarget = bot
+			sCastMotive = '用途1b:低血续航'
+			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+		end
+
 		if ( nHPrate < 0.7 and nMPrate < 0.7 and nCharges >= 12 and nEnemyCount >= 1 ) 
 		then
 			hEffectTarget = bot
@@ -752,12 +791,21 @@ function M.Register( X, state )
 			end
 		end
 
-		if J.IsGoingOnSomeone( bot )
-			and J.IsValidHero( botTarget )
-			and J.CanCastOnMagicImmune( botTarget )
-			and J.IsInRange( bot, botTarget, bot:GetAttackRange() + 80 )
+		if ( J.IsDoingTormentor( bot ) or J.IsDoingRoshan( bot ) )
+			and J.IsValid( botTarget )
+			and ( J.IsTormentor( botTarget ) or J.IsRoshan( botTarget ) )
+			and J.IsInRange( bot, botTarget, bot:GetAttackRange() + 120 )
 		then
-			hEffectTarget = botTarget
+			hEffectTarget = bot
+			sCastMotive = '速杀魔方/肉山'
+			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+		end
+
+		if ( J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot, 1200 ) )
+			and ( ( J.IsValidHero( botTarget ) and J.CanCastOnMagicImmune( botTarget ) and J.IsInRange( bot, botTarget, bot:GetAttackRange() + 120 ) )
+				or ( #nInRangeEnmyList >= 1 and J.IsInRange( bot, nInRangeEnmyList[1], bot:GetAttackRange() + 120 ) ) )
+		then
+			hEffectTarget = J.IsValidHero( botTarget ) and botTarget or nInRangeEnmyList[1]
 			sCastMotive = '进攻:'..J.Chat.GetNormName( hEffectTarget )
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end
@@ -896,12 +944,13 @@ function M.Register( X, state )
 		local sCastMotive = nil
 
 
+		local inBossFight = J.IsDoingRoshan( bot ) or J.IsDoingTormentor( bot )
 		local hAllyList = J.GetAllyList( bot, nCastRange )
 		for _, npcAlly in pairs( hAllyList ) 
 		do
 			if npcAlly ~= nil and npcAlly:IsAlive()
-				and J.GetHP( npcAlly ) < 0.45
-				and #hNearbyEnemyHeroList > 0
+				and ( ( J.GetHP( npcAlly ) < 0.45 and #hNearbyEnemyHeroList > 0 )
+					or ( inBossFight and J.GetHP( npcAlly ) < 0.62 ) )
 			then
 				hEffectTarget = npcAlly
 				sCastMotive = '治疗队友'..J.Chat.GetNormName( hEffectTarget )
@@ -910,16 +959,20 @@ function M.Register( X, state )
 		end
 
 		local needHPCount = 0
+		local lowHurtAlly = nil
 		for _, npcAlly in pairs( hAllyList )
 		do
-			if npcAlly ~= nil
-				and npcAlly:GetMaxHealth()- npcAlly:GetHealth() > 400
+			if npcAlly ~= nil and npcAlly:IsAlive()
+				and npcAlly:GetMaxHealth() - npcAlly:GetHealth() > ( inBossFight and 260 or 400 )
 			then
 				needHPCount = needHPCount + 1
+				if npcAlly:GetHealth() / npcAlly:GetMaxHealth() < ( inBossFight and 0.72 or 0.55 ) then
+					lowHurtAlly = npcAlly
+				end
 
-				if needHPCount >= 2 and npcAlly:GetHealth() / npcAlly:GetMaxHealth() < 0.55
+				if needHPCount >= 2 and lowHurtAlly ~= nil
 				then
-					hEffectTarget = npcAlly
+					hEffectTarget = lowHurtAlly
 					sCastMotive = '治疗二队友:'..J.Chat.GetNormName( hEffectTarget )
 					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 				end
@@ -1050,6 +1103,18 @@ function M.Register( X, state )
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end
 
+		-- Tormentor Reflect & The Shining aura are BOTH Magical damage -> Pipe barrier blocks ~2250 total damage!
+		if J.IsDoingTormentor( bot ) and #nNearbyAllyHeroes >= 2 then
+			local nearTor = bot:GetNearbyNeutralCreeps( 1100 ) or {}
+			for _, nc in pairs( nearTor ) do
+				if J.IsValid( nc ) and J.IsTormentor( nc ) then
+					hEffectTarget = bot
+					sCastMotive = '魔方笛子魔法护盾'
+					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+				end
+			end
+		end
+
 		return BOT_ACTION_DESIRE_NONE
 
 	end
@@ -1105,6 +1170,13 @@ function M.Register( X, state )
 				then
 					hEffectTarget = npcAlly
 					sCastMotive = 'Solar Crest'
+					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+				end
+
+				-- Buff allied core attacking Tormentor for the Attack Speed boost to melt shield faster
+				if J.IsDoingTormentor( npcAlly ) and J.IsCore( npcAlly ) and J.IsTormentor( npcAlly:GetAttackTarget() ) then
+					hEffectTarget = npcAlly
+					sCastMotive = 'Solar Crest Tormentor AS'
 					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 				end
 

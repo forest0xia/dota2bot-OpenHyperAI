@@ -1,6 +1,7 @@
 local Item = require( GetScriptDirectory()..'/FunLib/aba_item' )
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 local CounterItems = require( GetScriptDirectory()..'/FunLib/aba_counter_items' )
+local RecipeSolver = require( GetScriptDirectory()..'/FunLib/purchase/recipe_solver' )
 
 local GAMEMODE_ARDM_ID = GAMEMODE_ARDM or 20
 
@@ -21,15 +22,17 @@ function M.InitBotBuild(bot, state)
 
 	-- track required counts of components to avoid overbuying and to allow re-buying only when missing
 	bot.currBuyingRequiredCounts = nil         -- map[item_name] = required_count for the current target item
+	bot.currBuyingProtectedSet = nil
+	bot._purchasedConsumableOnce = {}
 	bot._lastPurchaseAttempt = { name = nil, t = -999 }
 
 	bot.rebuildCount = 0
 	bot.SecretShop = false
 
-	state.sPurchaseList = BotBuild['sBuyList']
+	state.sPurchaseList = RecipeSolver.NormalizePurchaseList(BotBuild['sBuyList'])
 	state.sItemSellList = BotBuild['sSellList']
 
-	if state.sPurchaseList == nil then
+	if state.sPurchaseList == nil or #state.sPurchaseList == 0 then
 		print("[ERROR] Can't load purchase list for: " .. state.botName)
 		return false
 	end
@@ -60,7 +63,7 @@ function M.HandleARDMSwap(bot, state, deps)
 		local ok, newBuild = pcall(dofile, GetScriptDirectory().."/BotLib/"..heroFile)
 		if ok and newBuild ~= nil and newBuild['sBuyList'] ~= nil then
 			state.BotBuild = newBuild
-			state.sPurchaseList = CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], state.BotBuild)
+			state.sPurchaseList = solver.NormalizePurchaseList(CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], state.BotBuild))
 			state.sItemSellList = newBuild['sSellList']
 		else
 			state.sPurchaseList = {}
@@ -189,7 +192,7 @@ function M.HandlePosSwapRebuild(bot, state, deps)
 		local ok, newBuild = pcall(dofile, GetScriptDirectory().."/BotLib/"..heroFile)
 		if ok and newBuild ~= nil and newBuild['sBuyList'] ~= nil then
 			state.BotBuild = newBuild
-			state.sPurchaseList = CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], state.BotBuild)
+			state.sPurchaseList = solver.NormalizePurchaseList(CounterItems.AdaptPurchaseList(bot, newBuild['sBuyList'], state.BotBuild))
 			state.sItemSellList = newBuild['sSellList']
 		end
 
@@ -246,11 +249,12 @@ end
 
 local function _applyAdaptedPurchaseList(bot, state, solver, adaptedList, bPreserveCurrent)
 	if adaptedList == nil or #adaptedList == 0 then return end
-	state.sPurchaseList = adaptedList
+	state.sPurchaseList = solver.NormalizePurchaseList(adaptedList)
 	local bHasUpgradedBoots = solver.HasUpgradedBoots(bot)
-	local bHasAnyBoots = bHasUpgradedBoots or Item.HasBuyBoots(bot)
+	local bHasAnyBoots = solver.HasAnyBootsEverywhere(bot)
 	local tSkipIfUpgradedBoots = {
 		item_boots = true, item_phase_boots = true, item_power_treads = true,
+		item_power_treads_agi = true, item_power_treads_str = true, item_power_treads_int = true,
 		item_tranquil_boots = true, item_arcane_boots = true,
 	}
 	-- Recursively mark all components of already-owned upgraded items (e.g. Sabatons -> Armlet/Phase,
@@ -281,6 +285,11 @@ local function _applyAdaptedPurchaseList(bot, state, solver, adaptedList, bPrese
 			_markComponentsSatisfied(eq:GetName(), 1)
 		end
 	end
+	if tSatisfiedByUpgrade["item_branches"] or Item.IsItemInHero("item_magic_wand") then
+		tSatisfiedByUpgrade["item_double_branches"] = true
+		tSatisfiedByUpgrade["item_four_branches"] = true
+		tSatisfiedByUpgrade["item_six_branches"] = true
+	end
 
 	local curBuying = bPreserveCurrent and bot.currBuyingItemInPurchaseList or nil
 	local newRev = {}
@@ -288,13 +297,17 @@ local function _applyAdaptedPurchaseList(bot, state, solver, adaptedList, bPrese
 	for i = #state.sPurchaseList, 1, -1 do
 		local itemName = state.sPurchaseList[i]
 		local bSkip = false
-		if Item.IsItemInHero(itemName) or tSatisfiedByUpgrade[itemName] then
+		if solver.IsItemOwnedEverywhere(bot, itemName) or tSatisfiedByUpgrade[itemName] then
 			bSkip = true
 		elseif bHasUpgradedBoots and tSkipIfUpgradedBoots[itemName] then
 			bSkip = true
 		elseif bHasAnyBoots and itemName == 'item_boots' then
 			bSkip = true
+		elseif state.currentTime > 2 * 60 and (itemName == 'item_branches' or itemName == 'item_double_branches') then
+			bSkip = true
 		elseif state.currentTime > 8 * 60 and solver.tARDMNeverRebuy[itemName] then
+			bSkip = true
+		elseif solver.IsOutfitConsumable(itemName) and (state.currentTime > 90 or (bot._purchasedConsumableOnce and bot._purchasedConsumableOnce[itemName])) then
 			bSkip = true
 		elseif curBuying ~= nil and itemName == curBuying then
 			bSkip = true

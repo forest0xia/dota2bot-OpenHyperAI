@@ -74,7 +74,9 @@ function ItemPurchaseThink()
 	BuyListInit.HandlePosSwapRebuild(bot, state, deps)
 
 	if bot.lastItemPurchaseFrameProcessTime == nil then bot.lastItemPurchaseFrameProcessTime = state.currentTime end
-	if state.currentTime > 30 and (state.currentTime - bot.lastItemPurchaseFrameProcessTime < 1) then return end
+	-- Wake up immediately on Tick 1 when our courier just arrived at Secret Shop so it never sits idle!
+	local courierAtSecretReady = (bot.SecretShop == true and bot.theCourier ~= nil and not bot.theCourier:IsNull() and bot.theCourier:DistanceFromSecretShop() == 0)
+	if not courierAtSecretReady and state.currentTime > 30 and (state.currentTime - bot.lastItemPurchaseFrameProcessTime < 1) then return end
 	bot.lastItemPurchaseFrameProcessTime = state.currentTime
 
 	if ( GetGameState() ~= GAME_STATE_PRE_GAME and GetGameState() ~= GAME_STATE_GAME_IN_PROGRESS )

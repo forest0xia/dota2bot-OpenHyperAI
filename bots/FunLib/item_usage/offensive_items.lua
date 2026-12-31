@@ -1027,7 +1027,8 @@ function M.Register( X, state )
 		if ( J.IsValid( nAttackTarget ) or J.IsValidBuilding( nAttackTarget ) )
 			and J.CanBeAttacked( nAttackTarget )
 			and J.IsInRange( bot, nAttackTarget, nCastRange )
-			and ( not J.CanKillTarget( nAttackTarget, bot:GetAttackDamage() * 2, DAMAGE_TYPE_PHYSICAL )
+			and ( J.IsTormentor( nAttackTarget )
+				 or not J.CanKillTarget( nAttackTarget, bot:GetAttackDamage() * 2, DAMAGE_TYPE_PHYSICAL )
 				 or J.GetAroundTargetEnemyUnitCount( bot, nCastRange ) >= 2 )
 		then
 			local nEnemyHeroInView = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
@@ -1041,8 +1042,25 @@ function M.Register( X, state )
 						local bUltReady = hUlt ~= nil and not hUlt:IsNull() and hUlt:IsTrained() and hUlt:GetCooldownTimeRemaining() <= 0
 						-- Never silence Faceless Void while Chronosphere is ready; activate freely inside Chrono or while on CD
 						bAllowMoM = bot:HasModifier( "modifier_faceless_void_chronosphere_speed" ) or not bUltReady
+					elseif botName == "npc_dota_hero_luna" then
+						-- Never silence Luna while Eclipse is ready (or Lucent Beam is ready on an in-range non-BKB target),
+						-- and avoid -8 armor self-debuff when low (<65% HP) against 2+ non-stunned enemy heroes without BKB!
+						local hUlt = bot:GetAbilityByName( "luna_eclipse" )
+						local hBeam = bot:GetAbilityByName( "luna_lucent_beam" )
+						local bUltReady = hUlt ~= nil and not hUlt:IsNull() and hUlt:IsTrained() and hUlt:IsFullyCastable()
+						if bUltReady then
+							-- If enemy creeps around Luna >= enemy heroes, Eclipse is creep-gated and will not cast;
+							-- allow MoM activation instead of starving Luna of +110 AS & lifesteal all fight!
+							local nCr = #(bot:GetNearbyCreeps( 675, true ) or {})
+							local nHr = #(J.GetEnemiesNearLoc( bot:GetLocation(), 750 ) or {})
+							if nCr >= math.max( 1, nHr ) then bUltReady = false end
+						end
+						local bBeamReady = hBeam ~= nil and not hBeam:IsNull() and hBeam:IsTrained() and hBeam:IsFullyCastable()
+							and J.CanCastOnNonMagicImmune( nAttackTarget )
+						local bTooSquishy = ( #nEnemyHeroInView >= 2 and J.GetHP( bot ) < 0.65 and not bot:IsMagicImmune() )
+						bAllowMoM = ( not bUltReady ) and ( not bBeamReady ) and ( not bTooSquishy )
 					else
-						bAllowMoM = true
+						bAllowMoM = ( #nEnemyHeroInView <= 1 or J.GetHP( bot ) >= 0.55 or bot:IsMagicImmune() )
 					end
 				end
 				if bAllowMoM then

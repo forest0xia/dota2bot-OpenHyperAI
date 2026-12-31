@@ -522,12 +522,163 @@ local function FindNthMajorIndex(list, nth)
 	return #list + 1
 end
 
--- Insert `itemName` at the Nth major-item slot if not already present or owned
-local function InsertMajorItemIfAbsent(bot, list, itemName, nthMajor)
+-- Mandatory hero core items (core items ALWAYS finish BEFORE any situational counter item inserts!).
+-- For heroes not explicitly listed, Pos 1-3 automatically protect their first 2 major items and Pos 4-5 protect their first 1 major item.
+local HERO_CORE_ITEMS = {
+	npc_dota_hero_luna = { core = { "item_mask_of_madness", "item_manta" }, sup = { "item_aether_lens" } },
+	npc_dota_hero_axe = { core = { "item_blink", "item_blade_mail" }, sup = { "item_blink" } },
+	npc_dota_hero_nevermore = { core = { "item_cyclone", "item_ultimate_scepter" }, sup = { "item_cyclone" } },
+	npc_dota_hero_drow_ranger = { core = { "item_dragon_lance", "item_manta" }, sup = { "item_force_staff" } },
+	npc_dota_hero_crystal_maiden = { core = { "item_glimmer_cape", "item_aghanims_shard" }, sup = { "item_glimmer_cape" } },
+	npc_dota_hero_lion = { core = { "item_blink", "item_kaya" }, sup = { "item_blink" } },
+	npc_dota_hero_juggernaut = { core = { "item_maelstrom", "item_manta" }, sup = { "item_glimmer_cape" } },
+	npc_dota_hero_antimage = { core = { "item_bfury", "item_manta" }, sup = { "item_glimmer_cape" } },
+	npc_dota_hero_phantom_assassin = { core = { "item_bfury", "item_desolator" }, sup = { "item_glimmer_cape" } },
+	npc_dota_hero_terrorblade = { core = { "item_dragon_lance", "item_manta" }, sup = { "item_glimmer_cape" } },
+	npc_dota_hero_sven = { core = { "item_echo_sabre", "item_blink" }, sup = { "item_blink" } },
+	npc_dota_hero_legion_commander = { core = { "item_blade_mail", "item_blink" }, sup = { "item_blink" } },
+	npc_dota_hero_centaur = { core = { "item_blink", "item_crimson_guard" }, sup = { "item_blink" } },
+	npc_dota_hero_earthshaker = { core = { "item_blink" }, sup = { "item_blink" } },
+	npc_dota_hero_sand_king = { core = { "item_blink" }, sup = { "item_blink" } },
+	npc_dota_hero_slardar = { core = { "item_blink", "item_echo_sabre" }, sup = { "item_blink" } },
+	npc_dota_hero_mars = { core = { "item_blink" }, sup = { "item_blink" } },
+	npc_dota_hero_tidehunter = { core = { "item_blink" }, sup = { "item_blink" } },
+	npc_dota_hero_lina = { core = { "item_maelstrom", "item_orchid" }, sup = { "item_aether_lens" } },
+	npc_dota_hero_bristleback = { core = { "item_vanguard", "item_blade_mail" }, sup = { "item_glimmer_cape" } },
+}
+
+-- Compute the earliest index strictly AFTER the hero's mandatory core items so situational counter items
+-- (BKB promotion, Pipe, Crimson, Shiva, Vessel, Silver Edge, MKB, Nullifier) NEVER cut in front of core items!
+local function FindAfterCoreItemsIndex(bot, list)
+	local pos = J.GetPosition(bot) or 3
+	local botName = bot:GetUnitName()
+	local defaultCoreCount = (pos <= 3) and 2 or 1
+	local minAfterIdx = FindNthMajorIndex(list, defaultCoreCount + 1)
+	local spec = HERO_CORE_ITEMS[botName]
+	local coreList = spec and ((pos <= 3) and spec.core or spec.sup) or nil
+	if coreList ~= nil then
+		for i = 1, #coreList do
+			local cIdx = ListContains(list, coreList[i])
+			if cIdx ~= nil and (cIdx + 1) > minAfterIdx then
+				minAfterIdx = cIdx + 1
+			end
+		end
+	end
+	if pos <= 3 then
+		local blinkIdx = ListContains(list, "item_blink")
+		if blinkIdx ~= nil and blinkIdx <= FindNthMajorIndex(list, 3) and (blinkIdx + 1) > minAfterIdx then
+			minAfterIdx = blinkIdx + 1
+		end
+	end
+	return math.min(minAfterIdx, #list + 1)
+end
+
+local CORE_ITEM_UPGRADES = {
+	item_blink = { "item_swift_blink", "item_overwhelming_blink", "item_arcane_blink" },
+	item_mask_of_madness = { "item_satanic" },
+	item_ultimate_scepter = { "item_ultimate_scepter_2" },
+	item_cyclone = { "item_wind_waker" },
+	item_maelstrom = { "item_mjollnir", "item_gungir" },
+	item_vanguard = { "item_crimson_guard" },
+	item_orchid = { "item_bloodthorn" },
+	item_dragon_lance = { "item_hurricane_pike" },
+}
+
+-- Returns true once `unit` owns all of its mandatory hero core items (or equivalent upgrades),
+-- falling back to an 8.8k NW readiness baseline for heroes without an explicit core table.
+function CI.HasFinishedCoreItems(unit)
+	if unit == nil or unit:IsNull() then return false end
+	local pos = J.GetPosition(unit) or 3
+	local spec = HERO_CORE_ITEMS[unit:GetUnitName()]
+	local coreList = spec and ((pos <= 3) and spec.core or spec.sup) or nil
+	if coreList == nil or #coreList == 0 then
+		return ((unit.GetNetWorth and unit:GetNetWorth()) or 0) >= 8800
+	end
+	for i = 1, #coreList do
+		local req = coreList[i]
+		local owned = Item.HasItem(unit, req)
+		if not owned and CORE_ITEM_UPGRADES[req] ~= nil then
+			for _, upg in ipairs(CORE_ITEM_UPGRADES[req]) do
+				if Item.HasItem(unit, upg) then owned = true; break end
+			end
+		end
+		if not owned then return false end
+	end
+	return true
+end
+
+-- C-09 Resolution: Dynamic GPM-Based Counter-Item Completion ETA ("预期谁做得更快就让谁做")
+-- Computes expected minutes until `unit` finishes `itemName` AFTER any unowned mandatory core items:
+--   * Pos 1-3 cores must finish unowned `HERO_CORE_ITEMS[name].core` first (e.g. Axe Blink+BM, Luna MoM+Manta)
+--   * Pos 4-5 supports have no heavy core gate (their bottleneck is GPM, not core slots!)
+function CI.EstimateCounterItemETA(unit, itemName)
+	if unit == nil or unit:IsNull() or not unit:IsAlive() then return 999 end
+	if Item.HasItem(unit, itemName) then return 0 end
+	local pos = J.GetPosition(unit) or 3
+	local now = DotaTime()
+	local mins = math.max(1.0, now / 60.0)
+	local nw = (unit.GetNetWorth and unit:GetNetWorth()) or 0
+	local defaultGpm = (pos == 1 and 520) or (pos == 2 and 490) or (pos == 3 and 430) or (pos == 4 and 290) or 250
+	local liveGpm = (now >= 180 and nw > 600) and math.max(180, nw / mins) or defaultGpm
+
+	local remCoreGold = 0
+	if pos <= 3 then
+		local spec = HERO_CORE_ITEMS[unit:GetUnitName()]
+		local coreList = spec and spec.core or nil
+		if coreList ~= nil then
+			for i = 1, #coreList do
+				if not Item.HasItem(unit, coreList[i]) then
+					remCoreGold = remCoreGold + (GetItemCost(coreList[i]) or 2200)
+				end
+			end
+		end
+	end
+
+	local itemCost = (type(itemName) == "number") and itemName or (GetItemCost(itemName) or 3000)
+	local gold = (unit.GetGold and unit:GetGold()) or 0
+	local needGold = math.max(0, remCoreGold + itemCost - gold)
+	return needGold / math.max(180, liveGpm)
+end
+
+-- Pick the eligible allied hero who is projected to complete `itemName` in the fewest minutes!
+function CI.PickFastestCounterBuilder(itemName, candidates)
+	local pool = candidates
+	if pool == nil then
+		pool = {}
+		local players = GetTeamPlayers(GetTeam()) or {}
+		for i = 1, #players do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m:IsAlive() and m:IsBot() then
+				local mp = J.GetPosition(m) or 3
+				if mp >= 3 then pool[#pool + 1] = m end
+			end
+		end
+	end
+	local bestPid, bestEta = nil, 9999
+	for i = 1, #pool do
+		local u = pool[i]
+		if u ~= nil and not u:IsNull() then
+			local eta = CI.EstimateCounterItemETA(u, itemName)
+			if eta < bestEta then
+				bestEta = eta
+				bestPid = u:GetPlayerID()
+			end
+		end
+	end
+	return bestPid, bestEta
+end
+
+local function InsertMajorItemIfAbsent(bot, list, itemName, nthMajor, allowBeforeCore)
 	if Item[itemName] == nil then return false end
 	if ListContains(list, itemName) ~= nil then return false end
 	if Item.HasItem(bot, itemName) then return false end
 	local idx = FindNthMajorIndex(list, nthMajor)
+	if not allowBeforeCore then
+		local afterCoreIdx = FindAfterCoreItemsIndex(bot, list)
+		if idx < afterCoreIdx then
+			idx = afterCoreIdx
+		end
+	end
 	if idx > #list + 1 then idx = #list + 1 end
 	table.insert(list, idx, itemName)
 	return true
@@ -570,14 +721,14 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	local isPhysCore = (pos <= 2) and (PHYS_CARRY_HEROES[botName] or (roles.carry or 0) >= 2)
 	local isTankFrontline = (pos == 3) or ((roles.durable or 0) >= 2 and pos <= 3)
 
-	-- 1) BKB timing for Pos 1-3 cores vs heavy hard disables / magic burst
+	-- 1) BKB timing for Pos 1-3 cores vs heavy hard disables / magic burst (ALWAYS after mandatory core items!)
 	if pos <= 3 then
 		local bkbIdx = ListContains(list, "item_black_king_bar")
-		local thirdMajorIdx = FindNthMajorIndex(list, 3)
+		local targetBkbIdx = math.max(FindNthMajorIndex(list, 3), FindAfterCoreItemsIndex(bot, list))
 		if profile.hardDisableScore >= 2.8 or (profile.hardDisableScore >= 2.0 and profile.magicBurstCount >= 3) then
-			if bkbIdx ~= nil and bkbIdx > thirdMajorIdx then
+			if bkbIdx ~= nil and bkbIdx > targetBkbIdx then
 				table.remove(list, bkbIdx)
-				table.insert(list, thirdMajorIdx, "item_black_king_bar")
+				table.insert(list, targetBkbIdx, "item_black_king_bar")
 			elseif bkbIdx == nil and not Item.HasItem(bot, "item_black_king_bar") and profile.hardDisableScore >= 3.2 then
 				-- Avoid forcing BKB on pure illusion/passive carries that never buy BKB (e.g. PL/Naga/Meepo/Medusa)
 				local skipBkb = (botName == "npc_dota_hero_phantom_lancer"
@@ -593,14 +744,25 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 		end
 	end
 
-	-- 2) Heavy Magic Damage -> Pipe (Pos 3 tank) / Glimmer Cape (Pos 4/5 support)
+	-- 2) Heavy Magic Damage -> Pipe assigned dynamically by live GPM-ETA (`PickFastestCounterBuilder` — C-09 Resolution!):
+	--    Whoever finishes Pipe fastest (e.g. high-GPM Pos 3 after Blink+BM, OR rich Pos 5 with 0 core gates) builds Pipe!
+	--    The other support keeps affordable Glimmer / Mekansm for team sustain!
+	local pipeOwnerPid = (profile.magicBurstCount >= 3) and CI.PickFastestCounterBuilder("item_pipe") or nil
 	if profile.magicBurstCount >= 3 then
-		if isTankFrontline and not IsTeamAuraTaken(bot, "item_pipe") then
-			if InsertMajorItemIfAbsent(bot, list, "item_pipe", 2) then
+		if pid == pipeOwnerPid and not IsTeamAuraTaken(bot, "item_pipe") then
+			if InsertMajorItemIfAbsent(bot, list, "item_pipe", (pos <= 3) and 3 or 2, pos >= 4) then
 				TeamAuraClaims["item_pipe"] = pid
 			end
 		elseif pos >= 4 then
 			InsertMajorItemIfAbsent(bot, list, "item_glimmer_cape", 1)
+		end
+	end
+
+	if ListContains(list, "item_mekansm") ~= nil or ListContains(list, "item_guardian_greaves") ~= nil then
+		if TeamAuraClaims["item_mekansm"] == nil then TeamAuraClaims["item_mekansm"] = pid end
+	elseif pos == 5 and pid ~= pipeOwnerPid and not IsTeamAuraTaken(bot, "item_mekansm") and not IsTeamAuraTaken(bot, "item_guardian_greaves") then
+		if InsertMajorItemIfAbsent(bot, list, "item_mekansm", 1, true) then
+			TeamAuraClaims["item_mekansm"] = pid
 		end
 	end
 
@@ -638,9 +800,15 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	end
 
 	-- 6) Breakable Passive Counter -> Silver Edge for Pos 1-2 physical cores (1 per team)
-	if profile.passiveBreakCount >= 1 and isPhysCore and not IsTeamAuraTaken(bot, "item_silver_edge") then
+	-- Never choke Manta agility stat-scaling carries (Luna/Medusa/TB/Naga/PL) out of Butterfly/Satanic!
+	local skipSilverEdge = (botName == "npc_dota_hero_luna" or botName == "npc_dota_hero_medusa"
+		or botName == "npc_dota_hero_terrorblade" or botName == "npc_dota_hero_naga_siren"
+		or botName == "npc_dota_hero_phantom_lancer")
+	if profile.passiveBreakCount >= 1 and isPhysCore and not skipSilverEdge and not IsTeamAuraTaken(bot, "item_silver_edge") then
 		if ListContains(list, "item_silver_edge") == nil and ListContains(list, "item_invis_sword") == nil then
-			if InsertMajorItemIfAbsent(bot, list, "item_silver_edge", 4) then
+			local mantaIdx = ListContains(list, "item_manta")
+			local seSlot = (mantaIdx ~= nil and mantaIdx <= FindNthMajorIndex(list, 4)) and 5 or 4
+			if InsertMajorItemIfAbsent(bot, list, "item_silver_edge", seSlot) then
 				TeamAuraClaims["item_silver_edge"] = pid
 			end
 		end

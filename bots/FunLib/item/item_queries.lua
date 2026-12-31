@@ -315,9 +315,17 @@ function ItemQueries.attach( Item, ItemLists, ItemRecipes )
 		for i = 0, 16
 		do
 			local item = bot:GetItemInSlot( i )
-			if item ~= nil and item:GetName() == itemName
-			then
-				charges = charges + item:GetCurrentCharges()
+			if item ~= nil then
+				local nm = item:GetName()
+				if nm == itemName then
+					charges = charges + (item:GetCurrentCharges() or 0)
+				elseif nm == 'item_ward_dispenser' then
+					if itemName == 'item_ward_observer' then
+						charges = charges + (item:GetCurrentCharges() or 0)
+					elseif itemName == 'item_ward_sentry' then
+						charges = charges + ((item.GetSecondaryCharges and item:GetSecondaryCharges()) or 0)
+					end
+				end
 			end
 		end
 

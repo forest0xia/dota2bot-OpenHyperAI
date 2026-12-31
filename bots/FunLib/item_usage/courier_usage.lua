@@ -74,15 +74,19 @@ function M.Register( X, state )
 			if state.nCourierState == COURIER_STATE_AT_BASE and courierHP < 0.8 
 			then return	end
 
+			-- NEVER yank an idle courier back to base while it is parked at Secret Shop waiting for ItemPurchaseThink to buy!
 			if state.nCourierState == COURIER_STATE_IDLE and npcCourier:DistanceFromFountain() > 800
+				and not (state.bot.SecretShop and npcCourier:DistanceFromSecretShop() == 0)
 			then
 				J.SetReportMotive( bDebugCourier, "让空闲的信使返回" )
 				state.bot:ActionImmediate_Courier( npcCourier, COURIER_ACTION_RETURN_STASH_ITEMS )
 				return
 			end
 
+			local hasDeliverableTP = X.HasDeliverableTPInStash( state.bot )
 			if bAliveBot
 				and ( not X.IsInvFull( state.bot )
+						or hasDeliverableTP
 						or currentTime <= 5 * 60
 						or ( state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 and state.bot.currBuyingItemInPurchaseList ~= 'item_travel_boots' ) )
 				and ( state.nCourierState == COURIER_STATE_AT_BASE
@@ -94,7 +98,8 @@ function M.Register( X, state )
 				if nMSlot > 0
 				-- and Utils.CountBackpackEmptySpace(bot) >= 1
 				then
-					if ( state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 )
+					if hasDeliverableTP
+						or ( state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 )
 						or ( state.bot.currBuyingBasicItem ~= nil
 								and ( IsItemPurchasedFromSecretShop( state.bot.currBuyingBasicItem )
 										or X.GetNumStashItem( state.bot ) == 6
@@ -119,8 +124,9 @@ function M.Register( X, state )
 			end
 
 			if bAliveBot and state.bot.SecretShop
+				and npcCourier:DistanceFromSecretShop() > 0
 				and npcCourier:DistanceFromFountain() < 7000
-				and J.Item.GetEmptyInventoryAmount( npcCourier ) >= 2
+				and J.Item.GetEmptyInventoryAmount( npcCourier ) >= 1
 				and not X.IsEnemyHeroAroundSecretShop() -- 商店附近没有敌人
 				and currentTime > state.nCourierLastActionTime + useCourierCD
 			then
@@ -131,13 +137,17 @@ function M.Register( X, state )
 				return
 			end
 
+			local courierHasTP = X.HasTPOnCourier( npcCourier )
+			local distCourierToBot = GetUnitToUnitDistance( state.bot, npcCourier )
+			local distCourierToFtn = npcCourier:DistanceFromFountain()
+			-- Never force a loaded returning courier to fly 8000+u back to Fountain when our living hero is closer!
+			local closerToOwnerThanBase = (state.bot:GetCourierValue() > 0) and (distCourierToBot < distCourierToFtn + 1500)
 			if bAliveBot
-				and state.bot:GetCourierValue() > 0
-				and state.bot:GetStashValue() < 100
-				and ( not X.IsInvFull( state.bot ) or ( X.GetNumStashItem( state.bot ) == 0 and state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 ) )
-				and ( npcCourier:DistanceFromFountain() < 4000 + botLV * 200 or GetUnitToUnitDistance( state.bot, npcCourier ) < 1800 )
+				and ( state.bot:GetCourierValue() > 0 or courierHasTP )
+				and ( courierHasTP or state.bot:GetStashValue() < 100 or state.bot:GetCourierValue() >= 350 or closerToOwnerThanBase )
+				and ( not X.IsInvFull( state.bot ) or courierHasTP or ( X.GetNumStashItem( state.bot ) == 0 and state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 ) )
+				and ( distCourierToFtn < 4000 + botLV * 200 or distCourierToBot < 1800 or courierHasTP or closerToOwnerThanBase )
 				and currentTime > state.nCourierLastActionTime + useCourierCD
-				-- and Utils.CountBackpackEmptySpace(bot) >= 1
 			then
 				J.SetReportMotive( bDebugCourier, "信使运输背包中的东西" )
 				state.bot:ActionImmediate_Courier( npcCourier, COURIER_ACTION_TRANSFER_ITEMS )
@@ -232,6 +242,7 @@ function M.Register( X, state )
 			end
 		end
 
+		local ownerCloseHandover = state.bot:IsAlive() and GetUnitToUnitDistance( state.bot, courier ) <= 550
 		for i, id in pairs( GetTeamPlayers( GetOpposingTeam() ) )
 		do
 			if IsHeroAlive( id )
@@ -240,9 +251,13 @@ function M.Register( X, state )
 				if info ~= nil
 				then
 					local dInfo = info[1]
+					-- Do NOT yank a courier back to Fountain right as it hands off items to its living owner in lane
+					-- just because an enemy hero was seen 600-800u away on the creep wave!
+					local safeLastSeenRad = ownerCloseHandover and 360 or 620
 					if dInfo ~= nil
-						and GetUnitToLocationDistance( courier, dInfo.location ) <= 800
+						and GetUnitToLocationDistance( courier, dInfo.location ) <= safeLastSeenRad
 						and dInfo.time_since_seen < 1.8
+						and #(J.GetAlliesNearLoc( dInfo.location, 700 ) or {}) == 0
 					then
 						return true
 					end
@@ -253,7 +268,8 @@ function M.Register( X, state )
 		local nEnemysHeroesCanSeen = GetUnitList( UNIT_LIST_ENEMY_HEROES )
 		for _, enemy in pairs( nEnemysHeroesCanSeen )
 		do
-			if GetUnitToUnitDistance( enemy, courier ) <= 700 + botLV * 15
+			local dEC = GetUnitToUnitDistance( enemy, courier )
+			if dEC <= 700 + botLV * 15
 			then
 				local nNearCourierAllyList = J.GetAlliesNearLoc( enemy:GetLocation(), 600 )
 				if #nNearCourierAllyList == 0
@@ -264,12 +280,14 @@ function M.Register( X, state )
 			end
 
 			if enemy:GetUnitName() == 'npc_dota_hero_sniper'
-				and GetUnitToUnitDistance( enemy, courier ) <= 1100 + botLV * 30
+				and dEC <= 1100 + botLV * 30
 			then
 				return true
 			end
 
-			if GetUnitToUnitDistance( enemy, courier ) <= enemy:GetAttackRange() + 88
+			if enemy:GetAttackTarget() == courier
+				or (not ownerCloseHandover and dEC <= enemy:GetAttackRange() + 88)
+				or (ownerCloseHandover and dEC <= math.min(enemy:GetAttackRange() - 40, 420))
 			then
 				return true
 			end
@@ -278,19 +296,24 @@ function M.Register( X, state )
 		local nEnemysHeroes = J.GetNearbyHeroes(state.bot, 1600, true, BOT_MODE_NONE )
 		for _, enemy in pairs( nEnemysHeroes )
 		do
-			if enemy ~= nil and J.IsValidHero( enemy ) and GetUnitToUnitDistance( enemy, courier ) <= 700 + botLV * 15
-			then
-				local nNearCourierAllyList = J.GetAlliesNearLoc( enemy:GetLocation(), 800 )
-				if #nNearCourierAllyList == 0
-					or enemy:GetAttackTarget() == courier
+			if enemy ~= nil and J.IsValidHero( enemy ) then
+				local dEC = GetUnitToUnitDistance( enemy, courier )
+				if dEC <= 700 + botLV * 15
+				then
+					local nNearCourierAllyList = J.GetAlliesNearLoc( enemy:GetLocation(), 800 )
+					if #nNearCourierAllyList == 0
+						or enemy:GetAttackTarget() == courier
+					then
+						return true
+					end
+				end
+
+				if enemy:GetAttackTarget() == courier
+					or (not ownerCloseHandover and dEC <= enemy:GetAttackRange() + 100)
+					or (ownerCloseHandover and dEC <= math.min(enemy:GetAttackRange() - 40, 420))
 				then
 					return true
 				end
-			end
-
-			if enemy ~= nil and J.IsValidHero( enemy ) and GetUnitToUnitDistance( enemy, courier ) <= enemy:GetAttackRange() + 100
-			then
-				return true
 			end
 		end
 
@@ -326,15 +349,37 @@ function M.Register( X, state )
 	end
 
 
+	-- TP scrolls land in dedicated Slot 15 and MUST be delivered from Stash/Courier even when slots 0..8 are full!
+	function X.HasDeliverableTPInStash( unit )
+		if unit == nil or unit:IsNull() then return false end
+		for i = 9, 14 do
+			local it = unit:GetItemInSlot( i )
+			if it ~= nil and not it:IsNull() and it:GetName() == 'item_tpscroll' then
+				return true
+			end
+		end
+		return false
+	end
+
+	function X.HasTPOnCourier( courier )
+		if courier == nil or courier:IsNull() then return false end
+		for i = 0, 8 do
+			local it = courier:GetItemInSlot( i )
+			if it ~= nil and not it:IsNull() and it:GetName() == 'item_tpscroll' then
+				return true
+			end
+		end
+		return false
+	end
+
 	function X.IsEnemyHeroAroundSecretShop()
 
 		local vRadiantShop = GetShopLocation( state.team, SHOP_SECRET )
 		local vDireShop = GetShopLocation( state.team, SHOP_SECRET2 )
 		local vTeamSecretShop = state.team == TEAM_DIRE and vDireShop or vRadiantShop
 
-		local vCenterLocation = ( vTeamSecretShop + GetAncient( state.team ):GetLocation() ) * 0.5
-
-		if J.IsEnemyHeroAroundLocation( vCenterLocation, 2000 )
+		-- Check around the actual Secret Shop (NOT midpoint to Ancient which sits on Top T2 / Mid ramp!)
+		if vTeamSecretShop ~= nil and J.IsEnemyHeroAroundLocation( vTeamSecretShop, 1350 )
 		then
 			return true
 		end

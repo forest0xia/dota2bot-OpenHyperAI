@@ -3,6 +3,11 @@ local Role = require( GetScriptDirectory()..'/FunLib/aba_role' )
 local Utils = require( GetScriptDirectory()..'/FunLib/utils' )
 
 local GAMEMODE_ARDM_ID = GAMEMODE_ARDM or 20
+local STOCK_LIMITED_ITEMS = {
+	item_infused_raindrop = true, item_tome_of_knowledge = true, item_flask = true,
+	item_ward_observer = true, item_ward_sentry = true, item_smoke_of_deceit = true,
+	item_blood_grenade = true, item_gem = true, item_aghanims_shard = true,
+}
 
 local M = {}
 
@@ -119,6 +124,27 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 		return
 	end
 
+	-- Laning emergency Salve reserve: when injured (<54% HP, or <46% HP on final Tango with 0 Tangos left)
+	-- during laning with NO Salve/charged-Bottle, keep 100g reserved for Healing Salve so cores never spend
+	-- their last 100g on Magic Stick/Slippers right before running dry at 24% HP!
+	local nowT = DotaTime()
+	local rawHpShop = bot:GetHealth() / math.max(1, bot:GetMaxHealth())
+	local noTangoLeft = (bot:FindItemSlot('item_tango') < 0 and bot:FindItemSlot('item_tango_single') < 0)
+	local needsUrgentSalveReserve = (rawHpShop < 0.54 and not bot:HasModifier('modifier_tango_heal'))
+		or (rawHpShop < 0.46 and noTangoLeft)
+	local hasChargedBottleShop = bot:FindItemSlot('item_bottle') >= 0 and (Item.GetItemCharges(bot, 'item_bottle') or 0) > 0
+	if nowT > 25 and nowT < 9 * 60 and bot:GetLevel() <= 7
+		and needsUrgentSalveReserve
+		and bot:DistanceFromFountain() > 2000
+		and bot:FindItemSlot('item_flask') < 0
+		and not hasChargedBottleShop
+		and not bot:HasModifier('modifier_flask_healing')
+		and bot.currBuyingBasicItem ~= 'item_flask'
+		and GetItemStockCount('item_flask') >= 1
+	then
+		cost = cost + GetItemCost('item_flask')
+	end
+
 	--达到金钱需要时购物
 	if bot:GetGold() >= cost
 		and bot:GetItemInSlot( 14 ) == nil
@@ -136,14 +162,23 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 		then
 			local res = state.courier:ActionImmediate_PurchaseItem(bot.currBuyingBasicItem)
 			if res == PURCHASE_ITEM_SUCCESS then
+				bot._currentTargetBoughtAnyComp = true
+				bot._pendingBetweenTargetAdjust = nil
+				if solver.IsOutfitConsumable(bot.currBuyingItemInPurchaseList) then
+					bot._boughtCurrentTargetOnce = true
+					bot._purchasedConsumableOnce = bot._purchasedConsumableOnce or {}
+					bot._purchasedConsumableOnce[bot.currBuyingItemInPurchaseList] = true
+				end
 				solver.ClearCurrBuyingBasicItemList(bot, state)
 				bot.SecretShop = false
 				return
-			elseif GetItemStockCount(bot.currBuyingBasicItem) < 1 then
-				-- out of stock → don’t block the queue
+			elseif STOCK_LIMITED_ITEMS[bot.currBuyingBasicItem] and GetItemStockCount(bot.currBuyingBasicItem) < 1 then
+				-- truly out-of-stock limited item -> don't block the queue
 				solver.ClearCurrBuyingBasicItemList(bot, state)
 				bot.SecretShop = false
 				return
+			elseif res ~= -99 then
+				print( state.botName.." 信使未能购买神秘商店物品 "..bot.currBuyingBasicItem.." : "..tostring( res ) )
 			end
 		end
 
@@ -156,19 +191,28 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 		else
 			if Utils.CountBackpackEmptySpace(bot) > 0 -- has empty slot
 			or bot:DistanceFromSecretShop() > 700
+			or solver.ComputeTargetPeakExtraSlots(bot, bot.currBuyingItemInPurchaseList) == 0
 			then
-				if bot:ActionImmediate_PurchaseItem( bot.currBuyingBasicItem ) == PURCHASE_ITEM_SUCCESS
+				local buyRes = bot:ActionImmediate_PurchaseItem( bot.currBuyingBasicItem )
+				if buyRes == PURCHASE_ITEM_SUCCESS
 				then
+					bot._currentTargetBoughtAnyComp = true
+					bot._pendingBetweenTargetAdjust = nil
+					if solver.IsOutfitConsumable(bot.currBuyingItemInPurchaseList) then
+						bot._boughtCurrentTargetOnce = true
+						bot._purchasedConsumableOnce = bot._purchasedConsumableOnce or {}
+						bot._purchasedConsumableOnce[bot.currBuyingItemInPurchaseList] = true
+					end
 					solver.ClearCurrBuyingBasicItemList(bot, state)
 					bot.SecretShop = false
 					return
 				else
-					if GetItemStockCount(bot.currBuyingBasicItem ) < 1 then
-						-- out of stock, skip that item.
+					if STOCK_LIMITED_ITEMS[bot.currBuyingBasicItem] and GetItemStockCount(bot.currBuyingBasicItem) < 1 then
+						-- out of stock limited item, skip that item.
 						solver.ClearCurrBuyingBasicItemList(bot, state)
 						bot.SecretShop = false
-					else
-						print( state.botName.." 未能购买物品 "..bot.currBuyingBasicItem.." : "..tostring( bot:ActionImmediate_PurchaseItem( bot.currBuyingBasicItem ) ) )
+					elseif buyRes ~= -99 then
+						print( state.botName.." 未能购买物品 "..bot.currBuyingBasicItem.." : "..tostring( buyRes ) )
 					end
 				end
 			end
@@ -236,16 +280,22 @@ function M.TurboModeGeneralPurchase(bot, state, solver, sellManager)
 	if bot:GetGold() >= cost
 		and bot:GetItemInSlot( 14 ) == nil
 	then
-		if bot:ActionImmediate_PurchaseItem( bot.currBuyingBasicItem ) == PURCHASE_ITEM_SUCCESS
+		local buyRes = bot:ActionImmediate_PurchaseItem( bot.currBuyingBasicItem )
+		if buyRes == PURCHASE_ITEM_SUCCESS
 		then
+			if solver.IsOutfitConsumable(bot.currBuyingItemInPurchaseList) then
+				bot._boughtCurrentTargetOnce = true
+				bot._purchasedConsumableOnce = bot._purchasedConsumableOnce or {}
+				bot._purchasedConsumableOnce[bot.currBuyingItemInPurchaseList] = true
+			end
 			solver.ClearCurrBuyingBasicItemList(bot, state)
 			return
 		else
-			if GetItemStockCount(bot.currBuyingBasicItem ) < 1 then
-				-- out of stock, skip that item.
+			if STOCK_LIMITED_ITEMS[bot.currBuyingBasicItem] and GetItemStockCount(bot.currBuyingBasicItem) < 1 then
+				-- out of stock limited item, skip that item.
 				solver.ClearCurrBuyingBasicItemList(bot, state)
-			else
-				print( state.botName.." 未能购买物品 "..bot.currBuyingBasicItem.." : "..tostring( bot:ActionImmediate_PurchaseItem( bot.currBuyingBasicItem ) ) )
+			elseif buyRes ~= -99 then
+				print( state.botName.." 未能购买物品 "..bot.currBuyingBasicItem.." : "..tostring( buyRes ) )
 			end
 		end
 	end
@@ -269,21 +319,43 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 	local tRawBootsOnly = {
 		item_boots = true,
 	}
+	local tObsoleteLateTargets = {
+		item_magic_wand = true, item_magic_stick = true, item_branches = true, item_double_branches = true,
+		item_quelling_blade = true, item_bracer = true, item_wraith_band = true, item_null_talisman = true,
+		item_soul_ring = true, item_orb_of_corrosion = true, item_orb_of_venom = true, item_blight_stone = true,
+		item_infused_raindrop = true, item_bottle = true,
+	}
+	local function IsObsoleteLateTarget(name)
+		if name == nil or not tObsoleteLateTargets[name] then return false end
+		if (name == 'item_branches' or name == 'item_double_branches') and currentTime > 5 * 60 then return true end
+		return currentTime > 18 * 60 and ((state.botWorth or 0) >= 6500 or solver.GetTotalOccupiedSlots(bot) >= 6)
+	end
+
+	-- Unlock any active target that is already obsolete late-game (e.g. post-reload/pos-swap magic_wand at 40m with 9/9 slots!)
+	if bot.currBuyingItemInPurchaseList ~= nil
+		and IsObsoleteLateTarget(bot.currBuyingItemInPurchaseList)
+		and not solver.IsItemOwnedEverywhere(bot, bot.currBuyingItemInPurchaseList)
+	then
+		solver.ResetCurrentTarget(bot, state)
+		bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+	end
 
 	if bot.currBuyingItemInPurchaseList == nil
 	and #bot.currBuyingBasicItemList == 0
 	then
-		-- Skip duplicate basic boots (not upgrades like greaves/travel/bearing)
+		-- Skip duplicate raw/early boots (including stash/courier!), stale starting consumables past 90s, and obsolete early items late-game
+		local bHasUpgradedBoots = solver.HasUpgradedBoots(bot)
+		local bHasAnyBoots = bHasUpgradedBoots or solver.HasAnyBootsEverywhere(bot)
 		while #bot.purchaseListInReverseOrder > 0 do
 			local nextItem = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
-			if tRawBootsOnly[nextItem] and (Item.HasBuyBoots(bot)
-				or Item.HasItem(bot, 'item_guardian_greaves')
-				or Item.HasItem(bot, 'item_travel_boots')
-				or Item.HasItem(bot, 'item_travel_boots_2')
-				or Item.HasItem(bot, 'item_boots_of_bearing')
-				or Item.HasItem(bot, 'item_berserkers_sabatons'))
+			if (tRawBootsOnly[nextItem] and bHasAnyBoots)
+			or (solver.EARLY_UPGRADED_BOOTS_SET[nextItem] and bHasUpgradedBoots)
 			then
 				print("[Purchase] Skipping "..nextItem.." — already have boots")
+				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+			elseif solver.IsOutfitConsumable(nextItem) and (currentTime > 90 or (bot._purchasedConsumableOnce and bot._purchasedConsumableOnce[nextItem])) then
+				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+			elseif IsObsoleteLateTarget(nextItem) then
 				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
 			else
 				break
@@ -295,19 +367,46 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 			return
 		end
 
-		bot.currBuyingItemInPurchaseList = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
+		local nextTarget = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
+		-- Between-major-items inventory adjustment: mark pending so even if the previous item
+		-- completed via courier out in lane, adjustment fires cleanly the first time bot visits
+		-- shop BEFORE any component of nextTarget is bought!
+		bot._pendingBetweenTargetAdjust = true
+		bot._currentTargetBoughtAnyComp = false
+		if sellManager.AdjustInventoryBetweenTargets(bot, state, solver, nextTarget) then
+			bot._pendingBetweenTargetAdjust = nil
+		end
+
+		bot.currBuyingItemInPurchaseList = nextTarget
+		bot._boughtCurrentTargetOnce = nil
 		local missingStack, fullReqCounts = solver.BuildMissingComponentsForTarget(bot, bot.currBuyingItemInPurchaseList)
 		bot.currBuyingBasicItemList = missingStack
 		bot.currBuyingBasicItemRefList = Utils.Deepcopy(bot.currBuyingBasicItemList)
-		-- Use FULL recipe component counts (not post-deduction delta counts!) so duplicate components like
-		-- 2x item_branches in item_magic_wand are NEVER dropped when 1x is already owned!
+		-- Use FULL recipe component counts + full sub-composite protection set so owned sub-recipes
+		-- (e.g. headdress/bracer/mekansm) are NEVER sold mid-recipe!
 		bot.currBuyingRequiredCounts = fullReqCounts
+		bot.currBuyingProtectedSet = solver.BuildProtectedSetForTarget(bot.currBuyingItemInPurchaseList)
 		solver.PopIfNoLongerNeeded(bot, state)
+	end
+
+	-- Deferred between-major-items adjustment (fires ONLY while zero components of current target
+	-- have been bought yet — strictly between major items, NEVER mid-recipe!)
+	if bot._pendingBetweenTargetAdjust
+		and not bot._currentTargetBoughtAnyComp
+		and bot.currBuyingItemInPurchaseList ~= nil
+	then
+		if sellManager.AdjustInventoryBetweenTargets(bot, state, solver, bot.currBuyingItemInPurchaseList) then
+			bot._pendingBetweenTargetAdjust = nil
+		end
 	end
 
 	if #bot.currBuyingBasicItemList == 0
 	then
-		if Item.IsItemInHero( bot.currBuyingItemInPurchaseList )
+		if bot._boughtCurrentTargetOnce
+			or solver.IsItemOwnedEverywhere(bot, bot.currBuyingItemInPurchaseList)
+			or bot.currBuyingItemInPurchaseList == "item_double_branches"
+			or solver.IsOutfitConsumable(bot.currBuyingItemInPurchaseList)
+			or (solver.EARLY_UPGRADED_BOOTS_SET[bot.currBuyingItemInPurchaseList] and solver.HasUpgradedBoots(bot))
 			or bot.currBuyingItemInPurchaseList == "item_aghanims_shard"
 			or (
 				bot == Utils.GetLoneDruid(bot).hero
@@ -323,17 +422,27 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 			bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
 		elseif currentTime > bot.lastInvCheck + 1.0 then
 			bot.lastInvCheck = currentTime
-			if bot.rebuildCount < 3 and botCourierValue == 0 and botStashValue == 0 and state.botName ~= "npc_dota_hero_lone_druid" then
-				bot.rebuildCount = bot.rebuildCount + 1
+			local canPeriodicRebuild = (bot.rebuildCount < 3) or (currentTime > (bot.lastPeriodicRebuildAt or -999) + 6.0)
+			-- NEVER rebuild missing components while courier is dead or holding items (dead courier GetCourierValue()==0 caused duplicate boots!)
+			if canPeriodicRebuild and botCourierValue == 0 and botStashValue == 0 and not solver.IsCourierDeadOrBusy(bot) and state.botName ~= "npc_dota_hero_lone_druid" then
+				bot.rebuildCount = (bot.rebuildCount or 0) + 1
+				bot.lastPeriodicRebuildAt = currentTime
 				-- Rebuild missing components cleanly using exact full-recipe counts vs owned counts
 				local missingStack, fullReqCounts = solver.BuildMissingComponentsForTarget(bot, bot.currBuyingItemInPurchaseList)
 				bot.currBuyingBasicItemList = missingStack
 				bot.currBuyingRequiredCounts = fullReqCounts
+				bot.currBuyingProtectedSet = solver.BuildProtectedSetForTarget(bot.currBuyingItemInPurchaseList)
 				solver.PopIfNoLongerNeeded(bot, state)
-			else
-				-- Unlock stuck target if we clearly have enough gold and no courier/stash items in flight
-				local targetCost = GetItemCost(bot.currBuyingItemInPurchaseList) or 0
-				if botCourierValue == 0 and botStashValue == 0 and botGold >= math.max(targetCost * 1.5, 650) then
+			end
+			if #bot.currBuyingBasicItemList == 0 then
+				-- Unlock stuck target ONLY if we have empty space to buy and target is NOT essential boots!
+				local targetName = bot.currBuyingItemInPurchaseList or ""
+				local isProtectedTarget = string.find(targetName, "boots") ~= nil
+					or string.find(targetName, "treads") ~= nil
+				local targetCost = GetItemCost(targetName) or 0
+				if not isProtectedTarget
+				and Item.GetEmptyInventoryAmount(bot) >= 1
+				and botCourierValue == 0 and botStashValue == 0 and botGold >= math.max(targetCost * 1.5, 650) then
 					bot.countInvCheck = bot.countInvCheck + 1
 				end
 			end

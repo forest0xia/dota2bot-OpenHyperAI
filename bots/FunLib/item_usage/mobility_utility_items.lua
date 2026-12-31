@@ -1,5 +1,6 @@
 -- Mobility and utility item handlers.
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 
 local M = {}
 
@@ -109,7 +110,19 @@ function M.Register( X, state )
 			end
 		end
 
+		local bHoldBlinkForInit = (botName == 'npc_dota_hero_axe'
+			or botName == 'npc_dota_hero_earthshaker'
+			or botName == 'npc_dota_hero_magnataur'
+			or botName == 'npc_dota_hero_centaur'
+			or botName == 'npc_dota_hero_slardar'
+			or botName == 'npc_dota_hero_sand_king'
+			or botName == 'npc_dota_hero_tidehunter'
+			or botName == 'npc_dota_hero_enigma'
+			or botName == 'npc_dota_hero_nevermore'
+			or botName == 'npc_dota_hero_lion')
 		if  J.IsProjectileIncoming(bot, 1200)
+		and (J.IsRetreating(bot) or J.GetHP(bot) < 0.42)
+		and not (bHoldBlinkForInit and J.GetHP(bot) >= 0.42)
 		and (botTarget == nil
 			or not botTarget:IsHero()
 			or not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 100))
@@ -142,6 +155,20 @@ function M.Register( X, state )
 				end
 			end
 
+			if botName == 'npc_dota_hero_axe' then
+				local BerserkersCall = bot:GetAbilityByName('axe_berserkers_call')
+				if J.CanCastAbility(BerserkersCall) then
+					return BOT_ACTION_DESIRE_NONE
+				end
+			end
+
+			if botName == 'npc_dota_hero_lion' then
+				local Hex = bot:GetAbilityByName('lion_voodoo')
+				if J.CanCastAbility(Hex) then
+					return BOT_ACTION_DESIRE_NONE
+				end
+			end
+
 			if  J.IsValidTarget(botTarget)
 			and J.IsInRange(bot, botTarget, nCastRange)
 			and J.CanBeAttacked(botTarget)
@@ -166,9 +193,14 @@ function M.Register( X, state )
 				end
 
 				if (#nInRangeAlly >= nNearbyEnemyHeroCount and bWeAreStronger) then
-					local nDistance = Min(nCastRange, GetUnitToUnitDistance(bot, botTarget))
-					local vLocation = J.GetUnitTowardDistanceLocation(bot, botTarget, nDistance) + RandomVector(150)
-					if IsLocationPassable(vLocation) then
+					local rawDist = GetUnitToUnitDistance(bot, botTarget)
+					-- Ranged casters/supports blink to safe attack/cast distance instead of 0u melee face-tanking!
+					local atkR = bot:GetAttackRange() or 150
+					local standOff = (atkR >= 400) and math.min(420, atkR - 80) or 0
+					local nDistance = Min(nCastRange, math.max(250, rawDist - standOff))
+					local vLocation = J.GetUnitTowardDistanceLocation(bot, botTarget, nDistance) + RandomVector(120)
+					local dropOffHG = (Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround(bot, vLocation) and nNearbyEnemyHeroCount >= 2)
+					if IsLocationPassable(vLocation) and not Strategy.IsPastEnemyBarracksLine(vLocation) and not dropOffHG then
 						return BOT_ACTION_DESIRE_HIGH, vLocation, 'ground', nil
 					end
 				end
@@ -265,6 +297,7 @@ function M.Register( X, state )
 						and GetUnitToUnitDistance( hAllyTarget, npcAlly ) < npcAlly:GetAttackRange() + 700
 						and not hAllyTarget:IsFacingLocation( npcAlly:GetLocation(), 40 )
 						and J.GetEnemyCount( npcAlly, 1600 ) <= 3
+						and not Strategy.IsPastEnemyBarracksLine( J.GetFaceTowardDistanceLocation( npcAlly, 600 ) )
 					then
 						hEffectTarget = npcAlly
 						sCastMotive = '帮队友进攻'..J.Chat.GetNormName( hEffectTarget )
@@ -396,6 +429,7 @@ function M.Register( X, state )
 				and bot:IsFacingLocation( botTarget:GetLocation(), 20 )
 				and not botTarget:IsFacingLocation( bot:GetLocation(), 120 )
 				and J.GetEnemyCount( bot, 1600 ) <= 2
+				and not Strategy.IsPastEnemyBarracksLine( J.GetFaceTowardDistanceLocation( bot, 600 ) )
 			then
 				hEffectTarget = bot
 				sCastMotive = "进攻"..J.Chat.GetNormName( hEffectTarget )
@@ -458,15 +492,125 @@ function M.Register( X, state )
 		local hNearbyEnemyHeroList = state.hNearbyEnemyHeroList
 		local botTarget = state.botTarget
 
-		local nCastRange = 650 + aetherRange
+		local nCastRange = 550 + aetherRange
 		local sCastType = 'unit'
 		local hEffectTarget = nil
 		local sCastMotive = nil
-		local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
+		local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange + 140, true, BOT_MODE_NONE )
 
 		if bot:HasModifier('modifier_nyx_assassin_vendetta')
 		then
 			return BOT_ACTION_DESIRE_NONE
+		end
+
+		-- Self-save & self-dispel Orchid/Silence/Root/Projectile FIRST before offensive target checks!
+		if J.CanCastOnNonMagicImmune( bot )
+			and #hNearbyEnemyHeroList > 0
+		then
+			if J.GetHP(bot) < 0.25 and bot:WasRecentlyDamagedByAnyHero( 3.0 )
+			then
+				hEffectTarget = bot
+				sCastMotive = '撤退:'..J.Chat.GetNormName( hEffectTarget )
+				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+			end
+
+			local hasOrchidBurn = bot:HasModifier('modifier_orchid_malevolence_debuff')
+				or bot:HasModifier('modifier_bloodthorn_debuff')
+			if bot:IsRooted()
+				or hasOrchidBurn
+				or ( bot:IsSilenced() and (bot:GetPrimaryAttribute() == ATTRIBUTE_INTELLECT or botName == "npc_dota_hero_nevermore" or J.GetHP(bot) < 0.65) )
+			then
+				hEffectTarget = bot
+				sCastMotive = '风杖驱散沉默/缠绕:'..J.Chat.GetNormName( hEffectTarget )
+				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+			end
+
+			-- Don't let Shadow Fiend waste Eul's CD on minor ranged right-clicks while holding Requiem for Eul-Requiem one-shot!
+			local sfHoldingEulCombo = (botName == "npc_dota_hero_nevermore" and J.GetHP(bot) > 0.35
+				and bot:GetAbilityByName('nevermore_requiem') ~= nil and J.CanCastAbility(bot:GetAbilityByName('nevermore_requiem')))
+			if not sfHoldingEulCombo and J.IsUnitTargetProjectileIncoming( bot, 800 )
+			then
+				hEffectTarget = bot
+				sCastMotive = '防御弹道:'..J.Chat.GetNormName( hEffectTarget )
+				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+			end
+		end
+
+		---- Shadow Fiend Eul's -> stand-on-top -> Requiem + Z-Raze + 2 AA exact lethal combo (full 550u cast range + step-in!) ----
+		if botName == "npc_dota_hero_nevermore" and not bot:IsSilenced() then
+			local abR = bot:GetAbilityByName('nevermore_requiem')
+			local abZ = bot:GetAbilityByName('nevermore_shadowraze1')
+			local mIdx = bot:GetModifierByName('modifier_nevermore_necromastery')
+			local souls = (mIdx ~= nil and mIdx >= 0) and (bot:GetModifierStackCount(mIdx) or 0) or 0
+			-- 2.50s Cyclone - 1.67s Requiem cast point = 0.83s walk window; cap range by actual walk speed so SF lands on top before landing!
+			local sfSpeed = (bot.GetCurrentMovementSpeed and bot:GetCurrentMovementSpeed()) or 360
+			local maxEulRange = math.min(nCastRange, math.floor(sfSpeed * 0.85 + 140))
+			if abR ~= nil and J.CanCastAbility(abR) and souls >= 8
+			and bot:GetMana() >= (abR:GetManaCost() + hItem:GetManaCost()) then
+				local sfCands = {}
+				if J.IsValidHero(botTarget) then sfCands[1] = botTarget end
+				for _, e in pairs(nInRangeEnmyList) do
+					if e ~= botTarget then sfCands[#sfCands + 1] = e end
+				end
+				local conv = abR:GetSpecialValueInt('requiem_soul_conversion')
+				if conv == nil or conv <= 0 then conv = 1 end
+				local maxRel = abR:GetSpecialValueInt('max_soul_release')
+				if maxRel == nil or maxRel <= 0 then maxRel = 20 end
+				local lines = math.min(maxRel, math.floor(souls / conv))
+				local lineDmg = abR:GetAbilityDamage()
+				if lineDmg == nil or lineDmg <= 0 then lineDmg = 40 + (abR:GetLevel() or 1) * 40 end
+				local spellAmp = 1.0 + (bot.GetSpellAmp and bot:GetSpellAmp() or 0)
+				for _, cand in ipairs(sfCands) do
+					if J.IsValidHero(cand) and not J.IsSuspiciousIllusion(cand)
+					and J.CanCastOnNonMagicImmune(cand) and X.IsWithoutSpellShield(cand)
+					and GetUnitToUnitDistance(bot, cand) <= maxEulRange
+					and not cand:HasModifier('modifier_eul_cyclone')
+					and not cand:HasModifier('modifier_wind_waker')
+					and not cand:HasModifier('modifier_brewmaster_storm_cyclone')
+					and not cand:HasModifier('modifier_abaddon_borrowed_time')
+					and not cand:HasModifier('modifier_dazzle_shallow_grave')
+					and not cand:HasModifier('modifier_oracle_false_promise_timer') then
+						local rawMagic = lines * lineDmg + 50
+						if bot:HasScepter() then
+							local scepPct = abR:GetSpecialValueInt('requiem_damage_pct_scepter')
+							if scepPct == nil or scepPct <= 0 then scepPct = 100 end
+							rawMagic = rawMagic + math.min(lines, 2) * lineDmg * (scepPct / 100.0)
+						end
+						if abZ ~= nil and abZ:IsTrained() and (abZ:GetCooldownTimeRemaining() or 0) <= 2.2
+						and bot:GetMana() >= (abR:GetManaCost() + hItem:GetManaCost() + abZ:GetManaCost()) then
+							local zBase = abZ:GetSpecialValueInt('shadowraze_damage')
+							if zBase == nil or zBase <= 0 then zBase = 20 + (abZ:GetLevel() or 1) * 65 end
+							local zPerSoul = abZ:GetSpecialValueInt('damage_per_soul') or 0
+							local zBonus = abZ:GetSpecialValueInt('stack_bonus_damage') or 0
+							rawMagic = rawMagic + zBase + zPerSoul * souls + zBonus * J.GetModifierCount(cand, 'modifier_nevermore_shadowraze_debuff')
+						end
+						local comboDmg = cand:GetActualIncomingDamage(rawMagic * spellAmp, DAMAGE_TYPE_MAGICAL)
+							+ cand:GetActualIncomingDamage((bot:GetAttackDamage() or 80) * 2.0, DAMAGE_TYPE_PHYSICAL)
+						local tgtHP = cand:GetHealth() or 0
+						local alliesNear = J.GetAlliesNearLoc(cand:GetLocation(), 750) or {}
+						local enemiesNear = J.GetEnemiesNearLoc(cand:GetLocation(), 550) or {}
+						if (tgtHP > 240 and comboDmg >= tgtHP * 0.78)
+						or (tgtHP > 380 and (#alliesNear >= 2 or #enemiesNear >= 2) and comboDmg >= tgtHP * 0.58) then
+							bot._eulComboTarget = cand
+							bot._eulComboUntil = DotaTime() + 4.8
+							hEffectTarget = cand
+							sCastMotive = '影魔风杖精准秒杀:'..J.Chat.GetNormName( hEffectTarget )
+							return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+						end
+					end
+				end
+			end
+		end
+
+		-- Interrupt ANY nearby channeling enemy (Death Ward / Freezing Field / Black Hole / TP), not just botTarget!
+		for _, chanEnemy in pairs( nInRangeEnmyList ) do
+			if J.IsValidHero( chanEnemy ) and not J.IsSuspiciousIllusion( chanEnemy )
+			and ( chanEnemy:IsChanneling() or chanEnemy:HasModifier( 'modifier_teleporting' ) )
+			and J.CanCastOnNonMagicImmune( chanEnemy ) and X.IsWithoutSpellShield( chanEnemy ) then
+				hEffectTarget = chanEnemy
+				sCastMotive = '打断持续施法:'..J.Chat.GetNormName( hEffectTarget )
+				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+			end
 		end
 
 		if J.IsValid( botTarget )
@@ -518,32 +662,6 @@ function M.Register( X, state )
 			then
 				hEffectTarget = botTarget
 				sCastMotive = '阻止逃跑:'..J.Chat.GetNormName( hEffectTarget )
-				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-			end
-		end
-
-		if J.CanCastOnNonMagicImmune( bot )
-			and #hNearbyEnemyHeroList > 0
-		then
-			if J.GetHP(bot) < 0.2 and bot:WasRecentlyDamagedByAnyHero( 3.0 )
-			then
-				hEffectTarget = bot
-				sCastMotive = '撤退:'..J.Chat.GetNormName( hEffectTarget )
-				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-			end
-
-			if bot:IsRooted()
-				or ( bot:GetPrimaryAttribute() == ATTRIBUTE_INTELLECT and bot:IsSilenced() )
-			then
-				hEffectTarget = bot
-				sCastMotive = '解缠绕:'..J.Chat.GetNormName( hEffectTarget )
-				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-			end
-
-			if J.IsUnitTargetProjectileIncoming( bot, 800 )
-			then
-				hEffectTarget = bot
-				sCastMotive = '防御弹道:'..J.Chat.GetNormName( hEffectTarget )
 				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 			end
 		end
@@ -956,7 +1074,6 @@ function M.Register( X, state )
 			local nearbyTrees = bot:GetNearbyTrees( 280 )
 			if nearbyTrees ~= nil and #nearbyTrees >= 8
 				and IsLocationVisible( GetTreeLocation( nearbyTrees[1] ) )
-				and IsLocationPassable( GetTreeLocation( nearbyTrees[1] ) )
 			then
 				hEffectTarget = nearbyTrees[1]
 				sCastMotive = '吃先知的树'

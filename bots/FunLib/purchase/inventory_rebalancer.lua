@@ -23,7 +23,6 @@ local NEVER_EVICT_MAIN = {
 	item_aegis = true,
 	item_rapier = true,
 	item_gem = true,
-	item_roshans_banner = true,
 	item_cheese = true,
 	item_refresher_shard = true,
 	item_moon_shard = true,
@@ -33,7 +32,6 @@ local TOP_TIER_PROMOTION_ITEMS = {
 	item_aegis = true,
 	item_rapier = true,
 	item_gem = true,
-	item_roshans_banner = true,
 	item_cheese = true,
 	item_refresher_shard = true,
 }
@@ -93,6 +91,27 @@ local function IsIntentionallyStashedRaindrop(bot, hItem, name, botMode, current
 	return false
 end
 
+local function NeedsConsumableNow(bot, name, currentTime)
+	if bot:DistanceFromFountain() < 1800 then return false end
+	if name == 'item_tango' or name == 'item_tango_single' then
+		local lostHP = bot:GetMaxHealth() - bot:GetHealth()
+		local thresh = (currentTime > 12 * 60) and 25 or 115
+		return (lostHP >= thresh or currentTime > 18 * 60)
+			and not bot:HasModifier('modifier_tango_heal')
+			and not bot:HasModifier('modifier_flask_healing')
+	end
+	if name == 'item_flask' then
+		return (bot:GetMaxHealth() - bot:GetHealth()) >= 260
+			and not bot:HasModifier('modifier_flask_healing')
+	end
+	if name == 'item_clarity' then
+		local mpThresh = (currentTime > 12 * 60) and 0.78 or 0.62
+		return J.GetMP(bot) < mpThresh
+			and not bot:HasModifier('modifier_clarity_potion')
+	end
+	return false
+end
+
 local function IsProtectedMainItem(bot, slot, name, botMode, currentTime, soleBestBootSlot)
 	if slot == soleBestBootSlot then
 		return true
@@ -117,11 +136,14 @@ local function IsProtectedMainItem(bot, slot, name, botMode, currentTime, soleBe
 			return true
 		end
 	end
-	if (name == 'item_clarity' or name == 'item_flask')
-		and bot._consumableProtectedUntil ~= nil
-	then
-		local protectedUntil = bot._consumableProtectedUntil[name]
-		if protectedUntil ~= nil and currentTime < protectedUntil then
+	if (name == 'item_clarity' or name == 'item_flask' or name == 'item_tango' or name == 'item_tango_single') then
+		if bot._consumableProtectedUntil ~= nil then
+			local protectedUntil = bot._consumableProtectedUntil[name]
+			if protectedUntil ~= nil and currentTime < protectedUntil then
+				return true
+			end
+		end
+		if NeedsConsumableNow(bot, name, currentTime) then
 			return true
 		end
 	end
@@ -143,6 +165,12 @@ local function ScoreItem(bot, slot, hItem, name, isBp, botMode, currentTime, nea
 	end
 	if IsIntentionallyStashedRaindrop(bot, hItem, name, botMode, currentTime, nearbyEnemies) then
 		return 0
+	end
+	if NeedsConsumableNow(bot, name, currentTime) then
+		return 6500
+	end
+	if currentTime < 9 * 60 and (name == 'item_tango' or name == 'item_tango_single' or name == 'item_flask' or name == 'item_clarity') then
+		return 1400
 	end
 	if (name == 'item_famango' or name == 'item_great_famango')
 		and J.IsCore(bot)
@@ -196,16 +224,22 @@ function M.RebalanceInventory(bot, state)
 	local soleBestBootSlot = FindSoleBestBootSlot(bot)
 	local nearbyEnemies1600 = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE) or {}
 
-	-- Pass 1: Empty-Main Promotion
+	-- Pass 1: Empty-Main Promotion (prefer highest empty main slot for boots so boots stay away from slot 0)
 	local emptyMainSlot = nil
+	local lastEmptyMainSlot = nil
 	for mainSlot = 0, 5 do
 		if bot:GetItemInSlot(mainSlot) == nil then
-			emptyMainSlot = mainSlot
-			break
+			if emptyMainSlot == nil then emptyMainSlot = mainSlot end
+			lastEmptyMainSlot = mainSlot
 		end
 	end
 
 	if emptyMainSlot ~= nil then
+		-- Preserve a main-inventory slot freshly vacated for high-priority ground pickup (Aegis/Cheese/Rapier/etc.)
+		-- so inventory rebalancer never ping-pongs backpack items back into the empty slot!
+		if bot._pickupEmptyMainSlotUntil ~= nil and currentTime < bot._pickupEmptyMainSlotUntil then
+			return false
+		end
 		local bestBpSlot = nil
 		local bestBpScore = -1
 		local fallbackHornSlot = nil
@@ -238,7 +272,8 @@ function M.RebalanceInventory(bot, state)
 		end
 
 		if bestBpSlot ~= nil then
-			local swapped = bot:ActionImmediate_SwapItems(bestBpSlot, emptyMainSlot)
+			local targetSlot = (bestBpSlot == soleBestBootSlot and lastEmptyMainSlot ~= nil) and lastEmptyMainSlot or emptyMainSlot
+			local swapped = bot:ActionImmediate_SwapItems(bestBpSlot, targetSlot)
 			if swapped then
 				bot._lastRebalanceSwapTime = currentTime
 				return true
@@ -291,9 +326,15 @@ function M.RebalanceInventory(bot, state)
 	end
 
 	if worstMainSlot ~= nil and bestBpScore >= worstMainScore + HYSTERESIS_THRESHOLD then
+		local bpItem = bot:GetItemInSlot(bestBpSlot)
+		local bpName = bpItem ~= nil and not bpItem:IsNull() and bpItem:GetName() or nil
 		local swapped = bot:ActionImmediate_SwapItems(bestBpSlot, worstMainSlot)
 		if swapped then
 			bot._lastRebalanceSwapTime = currentTime
+			if bpName ~= nil and NeedsConsumableNow(bot, bpName, currentTime) then
+				bot._consumableProtectedUntil = bot._consumableProtectedUntil or {}
+				bot._consumableProtectedUntil[bpName] = currentTime + 11.0
+			end
 			return true
 		end
 	end
