@@ -111,10 +111,39 @@ function NeutralItems:RemoveEnhancement(unit)
 	end
 end
 
-function NeutralItems:GetRandomEnhancementByTier(tier)
+-- Returns true if an enhancement entry can roll for this primary attribute
+-- (nil attribute or entry without an attributes list means "any")
+local function IsEnhancementForAttribute(enh, nAttribute)
+    if nAttribute == nil or enh.attributes == nil then return true end
+    for _, a in ipairs(enh.attributes) do
+        if a == nAttribute then return true end
+    end
+    return false
+end
+
+-- Number of lower tiers that also offer this enhancement. The enhancement is created at
+-- level 1 and upgraded this many times, matching how the game levels it when recrafting.
+function NeutralItems:GetEnhancementUpgradeCount(name, tier)
+    local count = 0
+    for t = 1, tier - 1 do
+        for _, enh in ipairs(masterNeutralTable.enhancements) do
+            if enh.tier == t and enh.name == name then
+                count = count + 1
+                break
+            end
+        end
+    end
+    return count
+end
+
+function NeutralItems:GetRandomEnhancementByTier(tier, unit)
+    local nAttribute = nil
+    if unit ~= nil and unit.GetPrimaryAttribute ~= nil then
+        nAttribute = unit:GetPrimaryAttribute()
+    end
     local filtered = {}
     for _, enh in ipairs(masterNeutralTable.enhancements) do
-        if enh.tier == tier then
+        if enh.tier == tier and IsEnhancementForAttribute(enh, nAttribute) then
             table.insert(filtered, enh)
         end
     end
@@ -134,9 +163,12 @@ function NeutralItems:CreateAndInsert(bot, itemName, tier)
 		item:SetPurchaseTime(0)
 		bot:AddItem(item)
 
-		local enhancement = NeutralItems:GetRandomEnhancementByTier(tier)
+		local enhancement = NeutralItems:GetRandomEnhancementByTier(tier, bot)
 		if enhancement then
 			local enha = CreateItem(enhancement.name, bot, bot)
+			for _ = 1, NeutralItems:GetEnhancementUpgradeCount(enhancement.name, tier) do
+				enha:UpgradeAbility(true)
+			end
 			enha:SetPurchaseTime(0)
 			bot:AddItem(enha)
 		end
@@ -424,6 +456,8 @@ end
 -- The value is a linear interpolation of target value at baseline difficulty of 1.0 vs. game default value
 --[[ At baseline of 0 seconds for tier 1 and...
 	(7.41: Tier 1 neutrals now available from 0:00, timingsDefault[1] = 0)
+	(7.42: 4 tiers at 0:00 / 15:00 / 30:00 / 50:00, so timingsDefault = {0, 900, 1800, 3000};
+	 the worked numbers below are from the old 5-tier 7.41 timings)
 -            difficulty 0, we'd have (0-0)*(1-0) resulting in a shift of 0 seconds (neutral matching game default)
 			difficulty 1.0, we'd have (0-0)*(1-1) resulting in a shift of 0 seconds
 		At baseline of 3600 for tier 3 and ...
