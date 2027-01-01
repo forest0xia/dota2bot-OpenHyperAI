@@ -360,6 +360,9 @@ function X.ConsiderTeleportation()
         return BOT_ACTION_DESIRE_HIGH, J.GetTeamFountain()
     end
 
+    -- In a push group: don't leave it for a fight or farm elsewhere
+    if J.IsCommittedToPush(bot) and not J.IsRetreating(bot) and not J.IsDefending(bot) then return BOT_ACTION_DESIRE_NONE, 0 end
+
     -- Teamfight TP
     local nTeamFightLocation = J.GetTeamFightLocation(bot)
     if nTeamFightLocation ~= nil

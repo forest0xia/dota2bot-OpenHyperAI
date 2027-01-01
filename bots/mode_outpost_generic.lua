@@ -40,6 +40,7 @@ function GetDesireHelper()
 		end
 	end
 
+	if J.IsCommittedToPush(bot) then return BOT_MODE_DESIRE_NONE end -- stay with the push group
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
 		return BOT_MODE_DESIRE_NONE;
 	end

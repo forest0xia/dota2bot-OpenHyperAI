@@ -846,9 +846,9 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
-    // Waiting out an enemy glyph with the push group: don't leave for a T1/T2. High ground,
-    // base threats and human pings still go through.
-    if (!basePanic && !isBaseThreatActive && pingFloor === 0 && buildingTier < 3 && jmz.IsHoldingForGlyph(bot)) {
+    // In a group push (or waiting out an enemy glyph with it): don't leave for a T1/T2. High
+    // ground, base threats and human pings still go through.
+    if (!basePanic && !isBaseThreatActive && pingFloor === 0 && buildingTier < 3 && (jmz.IsCommittedToPush(bot) || jmz.IsHoldingForGlyph(bot))) {
         return BotModeDesire.VeryLow;
     }
 

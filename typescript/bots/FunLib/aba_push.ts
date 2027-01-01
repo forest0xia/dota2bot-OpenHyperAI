@@ -68,6 +68,21 @@ const FINISH_MAX_WALK = 6000; // farther bots use a TP scroll
 const RESPAWN_SECONDS_PER_LEVEL = 3; // a low guess on purpose; bots can't read enemy respawn timers
 const ANCIENT_ATTACK_RANGE = 1600; // this close to a hittable Ancient, nothing else is worth hitting
 
+// Holding: bots that push together keep doing so at a steady desire until there is a clear reason to stop.
+const GROUP_DESIRE = 0.7; // above farm (0.6 at most), laning and runes; a real retreat or defence is higher
+const GROUP_FIGHT_DESIRE = 0.4; // enemy heroes are this close: let attack and retreat modes decide
+const GROUP_FIGHT_RADIUS = 900;
+const GROUP_MIN_SIZE = 3;
+const GROUP_JOIN_HP = 0.5;
+const GROUP_STAY_HP = 0.3;
+const GROUP_THERE_RADIUS = 1600; // this close to the lane front counts as being there
+const GROUP_LEASH = 4000; // farther from the lane front: no longer part of the push
+const GROUP_STAY_STRENGTH = 0.8; // go on until the strength ratio is below this; starting needs 1
+const GROUP_LANE_TIME = 120; // rethink after this long without taking a building...
+const GROUP_REST_TIME = 25; // ...and let everyone farm this long
+const GROUP_ELSEWHERE_TIME = 10; // an enemy seen this recently...
+const GROUP_ELSEWHERE_RADIUS = 5000; // ...and this far from the lane front cannot join in time
+
 /** Module-scoped state (cache-ish). Keep small and intentional. */
 let hEnemyAncient: Unit | null = null;
 
@@ -359,6 +374,19 @@ function IsEnemyAncientExposed(): boolean {
     return GetTower(enemyTeam, Tower.Base1) === null && GetTower(enemyTeam, Tower.Base2) === null;
 }
 
+/** The push-group cap against human opponents applies on this lane now. */
+function IsHumanPushCapActive(lane: Lane): boolean {
+    const [nHumans] = jmz.Utils.NumHumanBotPlayersInTeam(GetOpposingTeam());
+    if (nHumans < PUSH_CAP_MIN_HUMANS || nHumans > PUSH_CAP_MAX_HUMANS) return false;
+    const gameState = getGlobalGameState();
+    return (
+        DotaTime() <= (IsModeTurbo() ? PUSH_CAP_END_TIME_TURBO : PUSH_CAP_END_TIME) &&
+        gameState.aliveAllyCount < gameState.aliveEnemyCount + 1 &&
+        !IsLaneT3Down(lane) &&
+        !IsEnemyAncientExposed()
+    );
+}
+
 // Team-wide lane choice; WhichLaneToPush ignores its arguments.
 let pushLaneCache: { t: number; lane: Lane } | null = null;
 function GetTeamPushLane(bot: Unit, lane: Lane): Lane {
@@ -381,6 +409,10 @@ type TeamPush = {
     t: number;
     lane: Lane;
     finish: boolean;
+    ids: number[]; // player ids of the bots in the group; empty when there is none
+    tier: number; // enemy building tier of the lane when the group took it
+    since: number;
+    restUntil: number;
 };
 let teamPush: TeamPush | null = null;
 
@@ -470,14 +502,103 @@ function GetFinishLane(wasFinishing: boolean, oldLane: Lane): Lane | null {
     return best;
 }
 
-/** The team's current push, or null when there is none. */
-function GetTeamPush(): TeamPush | null {
+/** Enemies our Ancient can't be left alone with: two heroes next to it, or one that can already hit it. */
+function IsBaseInDanger(): boolean {
+    const ours = getGlobalGameState().ourAncient;
+    if (ours === null) return false;
+    const enemies = jmz.Utils.CountEnemyHeroesNear(ours.GetLocation(), BASE_ANC_RADIUS);
+    return enemies >= 2 || (enemies === 1 && !ours.IsInvulnerable());
+}
+
+/** Level times health; enemies count as full health. */
+function GetGroupStrength(level: number, hp: number): number {
+    return level * (0.4 + 0.6 * hp);
+}
+
+/** Who pushes together on push.lane. Fills push.ids, or leaves it empty when they are too few for the enemies there. */
+function FillGroup(push: TeamPush, old: TeamPush | null, maxSize: number): void {
+    const gameState = getGlobalGameState();
+    const front = GetLaneFrontLocation(gameState.team, push.lane, 0);
+    const ids: number[] = [];
+    let nThere = 0;
+    let strength = 0;
+    for (let slot = 1, n = GetTeamPlayers(gameState.team).length; slot <= n; slot++) {
+        const member = GetTeamMember(slot);
+        if (member === null || !member.IsAlive()) continue;
+        const dist = GetUnitToLocationDistance(member, front);
+        const hp = jmz.GetHP(member);
+        if (member.IsBot()) {
+            const wasMember = old !== null && old.lane === push.lane && old.ids.includes(member.GetPlayerID());
+            if (ids.length >= maxSize || dist > GROUP_LEASH || hp < (wasMember ? GROUP_STAY_HP : GROUP_JOIN_HP)) continue;
+            if (!wasMember && member.GetActiveMode() !== LANE_PUSH_MODE[push.lane]) continue;
+            ids.push(member.GetPlayerID());
+        } else if (dist > GROUP_THERE_RADIUS) continue;
+        if (dist <= GROUP_THERE_RADIUS) nThere++;
+        strength += GetGroupStrength(member.GetLevel(), hp);
+    }
+
+    // Enemies at the lane front, and how many could still show up there
+    let nEnemies = 0;
+    let nMayCome = 0;
+    let enemyStrength = 0;
+    for (const id of GetTeamPlayers(gameState.enemyTeam)) {
+        if (!IsHeroAlive(id)) continue;
+        const info = GetHeroLastSeenInfo(id);
+        const seen = info !== null && info !== undefined ? info[0] : null;
+        const recent = seen !== null && seen !== undefined && seen.time_since_seen < GROUP_ELSEWHERE_TIME;
+        const dist = recent ? GetLocationToLocationDistance(seen!.location, front) : 0;
+        if (recent && dist <= 2000) {
+            nEnemies++;
+            enemyStrength += GetGroupStrength(GetHeroLevel(id), 1);
+        }
+        if (!recent || dist < GROUP_ELSEWHERE_RADIUS) nMayCome++;
+    }
+
+    const isNew = old === null || old.ids.length === 0;
+    const needed = Math.max(Math.min(GROUP_MIN_SIZE, Math.max(2, nMayCome)), isNew ? nEnemies : nEnemies - 1);
+    if (nThere >= needed && strength >= enemyStrength * (isNew ? 1 : GROUP_STAY_STRENGTH)) push.ids = ids;
+}
+
+/** The team's current push. */
+function GetTeamPush(): TeamPush {
     const now = DotaTime();
     if (teamPush !== null && now >= teamPush.t && now - teamPush.t < TEAM_PUSH_TTL) return teamPush;
     const old = teamPush;
     const finishLane = GetFinishLane(old !== null && old.finish, old !== null ? old.lane : Lane.Mid);
-    teamPush = { t: now, lane: finishLane ?? Lane.Mid, finish: finishLane !== null };
-    return teamPush;
+    const push: TeamPush = {
+        t: now,
+        lane: finishLane ?? Lane.Mid,
+        finish: finishLane !== null,
+        ids: [],
+        tier: 0,
+        since: now,
+        restUntil: old !== null ? old.restUntil : -1,
+    };
+    teamPush = push;
+    if (push.finish) return push;
+
+    const gameState = getGlobalGameState();
+    const [nHumans] = jmz.Utils.NumHumanBotPlayersInTeam(gameState.enemyTeam);
+    if (now < push.restUntil || IsBaseInDanger() || (nHumans > 0 && gameState.currentTime <= StartToPushTime)) return push;
+
+    if (old !== null && old.ids.length > 0) {
+        push.lane = old.lane;
+        push.tier = GetLaneBuildingTier(old.lane);
+        if (push.tier === old.tier) push.since = old.since;
+        if (now - push.since > GROUP_LANE_TIME) {
+            push.restUntil = now + GROUP_REST_TIME;
+            return push;
+        }
+    } else {
+        for (const lane of [Lane.Top, Lane.Bot]) {
+            if (GetPushingBotIds(lane).length > GetPushingBotIds(push.lane).length) push.lane = lane;
+        }
+        if (GetPushingBotIds(push.lane).length === 0) return push;
+        push.tier = GetLaneBuildingTier(push.lane);
+    }
+    if (IsHumanCallingElsewhere(GetLaneFrontLocation(gameState.team, push.lane, 0))) return push;
+    FillGroup(push, old, IsHumanPushCapActive(push.lane) ? PUSH_CAP_MAX_OTHER_BOTS : 5);
+    return push;
 }
 
 /** The team is ending the game on this lane: ignore towers' and creeps' small threats, hit buildings. */
@@ -522,9 +643,18 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // --- End the game while we can ---
     const push = GetTeamPush();
-    (bot as any).finishUntil = push !== null && push.finish ? DotaTime() + PUSH_FLAG_TIME : null;
-    if (push !== null && push.finish && (jmz.GetHP(bot) >= FINISH_MIN_HP || gameState.aliveEnemyCount === 0)) {
+    const bInGroup = push.ids.includes(bot.GetPlayerID());
+    (bot as any).finishUntil = push.finish ? DotaTime() + PUSH_FLAG_TIME : null;
+    (bot as any).pushHoldUntil = push.finish || bInGroup ? DotaTime() + PUSH_FLAG_TIME : null;
+    if (push.finish && (jmz.GetHP(bot) >= FINISH_MIN_HP || gameState.aliveEnemyCount === 0)) {
         return (lane === push.lane ? FINISH_DESIRE : BotModeDesire.VeryLow) as BotModeDesire;
+    }
+
+    // --- In a group push: stay in it. GetTeamPush decides when it ends ---
+    if (bInGroup) {
+        if (lane !== push.lane) return BotModeDesire.VeryLow;
+        const bFighting = getCachedEnemiesNearLoc(bot.GetLocation(), GROUP_FIGHT_RADIUS).length > 0;
+        return (bFighting ? GROUP_FIGHT_DESIRE : GROUP_DESIRE) as BotModeDesire;
     }
 
     // --- Strong base-defense gate for push ---
@@ -701,15 +831,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // Human opponents → cap 4th+ bot on one lane in the mid game (#114). Cheap checks first.
     // After the nMaxDesire assignments above so they cannot lift the cap; the early hold above
     // already returned before StartToPushTime.
-    if (
-        nH >= PUSH_CAP_MIN_HUMANS &&
-        nH <= PUSH_CAP_MAX_HUMANS &&
-        DotaTime() <= (IsModeTurbo() ? PUSH_CAP_END_TIME_TURBO : PUSH_CAP_END_TIME) &&
-        gameState.aliveAllyCount < gameState.aliveEnemyCount + 1 &&
-        !IsLaneT3Down(lane) &&
-        !IsEnemyAncientExposed() &&
-        IsLanePushGroupFull(bot, lane)
-    ) {
+    if (IsHumanPushCapActive(lane) && IsLanePushGroupFull(bot, lane)) {
         nMaxDesire = math.min(nMaxDesire, PUSH_CAP_DESIRE);
     }
 
@@ -1214,9 +1336,11 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const isFinishing = IsFinishing(lane);
 
     // 6) If the nearest enemy tower is shooting (or just shot) us → kite back
-    // (not while finishing: trading some HP for the building is the point)
+    // (not in a healthy group, and even less while finishing: trading some HP for the building is the point)
+    const isGroupHealthy = jmz.IsCommittedToPush(bot) && alliesHere.length >= 3 && botHp > 0.6;
     if (
         !(isFinishing && botHp > 0.4) &&
+        !isGroupHealthy &&
         jmz.IsValidBuilding(nEnemyTowers[0]) &&
         (nEnemyTowers[0].GetAttackTarget() === bot || (nEnemyTowers[0].GetAttackTarget() !== bot && bot.WasRecentlyDamagedByTower(nAllyCreeps.length <= 2 ? 4.0 : 2.0)))
     ) {

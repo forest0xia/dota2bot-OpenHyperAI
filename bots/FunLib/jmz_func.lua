@@ -1689,6 +1689,13 @@ function J.IsFinishingGame( bot )
 	return bot.finishUntil ~= nil and DotaTime() < bot.finishUntil
 end
 
+-- True while the bot is part of a group push or the team is ending the game (pushHoldUntil is
+-- set in aba_push.ts). Modes and items that would take the bot somewhere else check this.
+-- It stays true through a fight on the way; it ends when aba_push.ts ends the group.
+function J.IsCommittedToPush( bot )
+	return bot.pushHoldUntil ~= nil and DotaTime() < bot.pushHoldUntil
+end
+
 function J.MultipleAlliesArePushing()
 	local pushingAlly = 0
 	for i, id in pairs( GetTeamPlayers( GetTeam() ) )
@@ -6818,8 +6825,8 @@ function J.CheckBotIdleState()
 	local botId = bot:GetPlayerID();
 	local botMode = bot:GetActiveMode();
 
-	-- Waiting for an enemy glyph to end is not idling; restart the check afterwards
-	if J.IsHoldingForGlyph(bot) then
+	-- Waiting for an enemy glyph to end or for the push group is not idling; restart the check afterwards
+	if J.IsHoldingForGlyph(bot) or J.IsCommittedToPush(bot) then
 		botIdleStateTracker[botId] = nil
 		return false
 	end

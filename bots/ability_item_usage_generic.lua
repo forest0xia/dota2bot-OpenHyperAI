@@ -5152,6 +5152,18 @@ end
 --TP
 if bot.useProphetTP == nil then bot.useProphetTP = false end
 if bot.ProphetTPLocation == nil then bot.ProphetTPLocation = bot:GetLocation() end
+-- In a push group, TP scrolls and Boots of Travel are only for joining the group from far away,
+-- for getting away in retreat mode, and for defending (defend mode only wins over the group in an emergency).
+function X.IsTpLeavingPush( bot )
+	if not J.IsCommittedToPush( bot ) or J.IsRetreating( bot ) or J.IsDefending( bot ) then return false end
+	local nLane = nil
+	local nMode = bot:GetActiveMode()
+	if nMode == BOT_MODE_PUSH_TOWER_TOP then nLane = LANE_TOP
+	elseif nMode == BOT_MODE_PUSH_TOWER_MID then nLane = LANE_MID
+	elseif nMode == BOT_MODE_PUSH_TOWER_BOT then nLane = LANE_BOT end
+	return nLane == nil or GetUnitToLocationDistance( bot, GetLaneFrontLocation( team, nLane, 0 ) ) < 5000
+end
+
 X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 
 	if nMode == BOT_MODE_RUNE
@@ -5160,6 +5172,7 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		or ( bot:HasModifier( "modifier_kunkka_x_marks_the_spot" ) )
 		or ( bot:HasModifier( "modifier_teleporting" ) )
 		or J.IsHoldingForGlyph( bot ) -- waiting next to a glyphed building, don't leave the push
+		or X.IsTpLeavingPush( bot )
 		or ( bot:HasModifier( "modifier_sniper_assassinate" ) )
 		or ( bot:HasModifier( "modifier_viper_nethertoxin" ) )
 		or ( bot:HasModifier( "modifier_oracle_false_promise_timer" ) and J.GetModifierTime( bot, "modifier_oracle_false_promise_timer" ) <= 3.2 )

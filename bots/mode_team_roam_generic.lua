@@ -120,7 +120,7 @@ function GetDesireHelper()
 
     ItemOpsDesire()
 
-    local nHornDesire = TryPickupGreaterHornOfBattle()
+    local nHornDesire = J.IsCommittedToPush(bot) and 0 or TryPickupGreaterHornOfBattle()
     if nHornDesire > 0 then
         return nHornDesire
     end
@@ -307,7 +307,7 @@ end
 function ConsiderHelpAlly()
     if J.GetHP(bot) < 0.3 then return nil, false end
 
-    local nRadius = 3500
+    local nRadius = J.IsCommittedToPush(bot) and 1600 or 3500 -- a push group only helps its own
     local nModeDesire = bot:GetActiveModeDesire()
     local nClosestAlly = J.GetClosestAlly(bot, nRadius)
 
@@ -831,6 +831,7 @@ function X.CarryFindTarget()
 		and not bot:WasRecentlyDamagedByAnyHero(2.0)
 		and bot:GetAttackTarget() == nil
 		and not J.IsHoldingForGlyph(bot)
+		and not ( J.IsCommittedToPush(bot) and nEnemysCreeps[1]:GetTeam() == TEAM_NEUTRAL )
 		and botLV >= 10
 		and #nAttackAlly == 0
 		and #nEnemyTowers == 0
@@ -1330,7 +1331,7 @@ end
 function X.ConsiderHelpWhenCoreIsTargeted()
     if J.GetHP(bot) < 0.3 then return nil, false end
 
-    local nRadius = 3500
+    local nRadius = J.IsCommittedToPush(bot) and 1600 or 3500 -- a push group only helps its own
     local nModeDesire = bot:GetActiveModeDesire()
     local nClosestCore = J.GetClosestCore(bot, nRadius)
 

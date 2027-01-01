@@ -583,6 +583,7 @@ function X.ShouldRun()
 		end
 	end
     if nEnemyTowers[1] ~= nil and botLevel < 16
+		and not ( J.IsCommittedToPush(bot) and #hAllyHeroList >= #hEnemyHeroList ) -- the push group belongs here
 	then
 		if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1
 		then
