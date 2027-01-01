@@ -73,7 +73,7 @@ local function __TS__ArraySome(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, IsHumanPushCapActive, GetTeamPushLane, LogPush, CountEnemiesWithin, HasMegaCreeps, IsLosingBaseRace, IsHumanCallingElsewhere, UpdatePingPush, GetFinishLane, IsBaseInDanger, GetGroupStrength, IsTeamPushTime, IsFullGroupForced, GetMaxGroupSize, GetLaneBuilding, GetPushDistance, CanBeMember, ChooseMembers, SetPushPhase, StartTeamPush, UpdateTeamPush, FallBack, GetTeamPush, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, TEAM_PUSH_TTL, PUSH_FLAG_TIME, PUSH_MIN_TIME, PUSH_DOUBT_TIME, PUSH_REST_TIME, PUSH_FALL_BACK_TIME, FINISH_REST_TIME, PUSH_STUCK_TIME, PUSH_GATHER_TIME, FINISH_DESIRE, FINISH_JOIN_HP, FINISH_STAY_HP, FINISH_MARGIN, FINISH_MARGIN_MEGA, FINISH_TRAVEL_SPEED, FINISH_MAX_WALK, RESPAWN_SECONDS_PER_LEVEL, PING_PUSH_TIME, PING_PUSH_RANGE, PING_PUSH_DESIRE, GROUP_DESIRE, GROUP_FIGHT_DESIRE, GROUP_FIGHT_RADIUS, GROUP_FIGHT_END_RADIUS, GROUP_MIN_SIZE, GROUP_JOIN_HP, GROUP_STAY_HP, GROUP_THERE_RADIUS, GROUP_LEASH, GROUP_STAY_STRENGTH, GROUP_ELSEWHERE_TIME, GROUP_ELSEWHERE_RADIUS, GATHER_START_TIME, GATHER_START_TIME_TURBO, GATHER_SIZE, GATHER_MIN_LEVEL, GATHER_MIN_NETWORTH, GATHER_MIN_NETWORTH_BASE, GATHER_CARRY_PENALTY, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, teamPush, teamPushTime, groupRestUntil, finishRestUntil, enemyDeadSince, pingPush, glyphCache
+local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, IsHumanPushCapActive, GetTeamPushLane, LogPush, CountEnemiesWithin, HasMegaCreeps, IsFarAhead, IsLosingBaseRace, IsHumanCallingElsewhere, UpdatePingPush, GetFinishLane, IsBaseInDanger, GetGroupStrength, IsTeamPushTime, IsFullGroupForced, GetMaxGroupSize, GetLaneBuilding, GetPushDistance, CanBeMember, ChooseMembers, SetPushPhase, StartTeamPush, UpdateTeamPush, FallBack, GetTeamPush, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, TEAM_PUSH_TTL, PUSH_FLAG_TIME, PUSH_MIN_TIME, PUSH_DOUBT_TIME, PUSH_REST_TIME, PUSH_FALL_BACK_TIME, FINISH_REST_TIME, PUSH_REST_TIME_AHEAD, PUSH_AHEAD_NETWORTH, PUSH_STUCK_TIME, PUSH_GATHER_TIME, FINISH_DESIRE, FINISH_JOIN_HP, FINISH_STAY_HP, FINISH_MARGIN, FINISH_MARGIN_MEGA, FINISH_TRAVEL_SPEED, FINISH_MAX_WALK, RESPAWN_SECONDS_PER_LEVEL, PING_PUSH_TIME, PING_PUSH_RANGE, PING_PUSH_DESIRE, GROUP_DESIRE, GROUP_FIGHT_DESIRE, GROUP_FIGHT_RADIUS, GROUP_FIGHT_END_RADIUS, GROUP_MIN_SIZE, GROUP_JOIN_HP, GROUP_STAY_HP, GROUP_THERE_RADIUS, GROUP_LEASH, GROUP_STAY_STRENGTH, GROUP_ELSEWHERE_TIME, GROUP_ELSEWHERE_RADIUS, GATHER_START_TIME, GATHER_START_TIME_TURBO, GATHER_SIZE, GATHER_MIN_LEVEL, GATHER_MIN_NETWORTH, GATHER_MIN_NETWORTH_BASE, GATHER_CARRY_PENALTY, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, teamPush, teamPushTime, groupRestUntil, finishRestUntil, enemyDeadSince, pingPush, glyphCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -281,6 +281,10 @@ function HasMegaCreeps()
         function(____, lane) return not jmz.Utils.IsAnyBarracksOnLaneAlive(true, lane) end
     )
 end
+function IsFarAhead()
+    local gameState = getGlobalGameState()
+    return gameState.teamNetworth >= PUSH_AHEAD_NETWORTH * gameState.enemyNetworth
+end
 function IsLosingBaseRace()
     local gameState = getGlobalGameState()
     local ours = gameState.ourAncient
@@ -337,20 +341,21 @@ function GetFinishLane(push)
     if enemyAncient == nil or IsLosingBaseRace() then
         return nil
     end
-    local margin = (HasMegaCreeps() and FINISH_MARGIN_MEGA or FINISH_MARGIN) - (wasFinishing and 1 or 0)
+    local baseMargin = (HasMegaCreeps() or not enemyAncient:IsInvulnerable()) and FINISH_MARGIN_MEGA or FINISH_MARGIN - (IsFarAhead() and 1 or 0)
+    local margin = baseMargin - (wasFinishing and 1 or 0)
     local best = nil
     local bestScore = math.huge
     for ____, lane in ipairs({Lane.Top, Lane.Mid, Lane.Bot}) do
         do
-            local __continue60
+            local __continue61
             repeat
                 if ____exports.GetLaneBuildingTier(lane) < 3 then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 local front = GetLaneFrontLocation(gameState.team, lane, 0)
                 if IsHumanCallingElsewhere(front) then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 local heroes = 0
@@ -360,23 +365,23 @@ function GetFinishLane(push)
                     local n = #GetTeamPlayers(gameState.team)
                     while slot <= n do
                         do
-                            local __continue63
+                            local __continue64
                             repeat
                                 local member = GetTeamMember(slot)
                                 if member == nil or not member:IsAlive() or jmz.GetHP(member) < FINISH_STAY_HP then
-                                    __continue63 = true
+                                    __continue64 = true
                                     break
                                 end
                                 local dist = GetUnitToLocationDistance(member, front)
                                 if not member:IsBot() and dist > 4000 then
-                                    __continue63 = true
+                                    __continue64 = true
                                     break
                                 end
                                 heroes = heroes + 1
                                 walk = walk + math.min(dist, FINISH_MAX_WALK)
-                                __continue63 = true
+                                __continue64 = true
                             until true
-                            if not __continue63 then
+                            if not __continue64 then
                                 break
                             end
                         end
@@ -384,13 +389,13 @@ function GetFinishLane(push)
                     end
                 end
                 if heroes == 0 then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 local arrive = walk / heroes / FINISH_TRAVEL_SPEED + 10
                 local enemies = CountEnemiesWithin(wasFinishing and 0 or arrive)
                 if enemies > 0 and heroes < enemies + margin then
-                    __continue60 = true
+                    __continue61 = true
                     break
                 end
                 if push ~= nil and lane == push.lane then
@@ -401,9 +406,9 @@ function GetFinishLane(push)
                     best = lane
                     bestScore = score
                 end
-                __continue60 = true
+                __continue61 = true
             until true
-            if not __continue60 then
+            if not __continue61 then
                 break
             end
         end
@@ -513,11 +518,11 @@ function ChooseMembers(push, front)
         local n = #GetTeamPlayers(gameState.team)
         while slot <= n do
             do
-                local __continue95
+                local __continue96
                 repeat
                     local member = GetTeamMember(slot)
                     if member == nil or not member:IsAlive() then
-                        __continue95 = true
+                        __continue96 = true
                         break
                     end
                     local dist = GetPushDistance(
@@ -540,9 +545,9 @@ function ChooseMembers(push, front)
                             rank = isMember and -1 or dist + (jmz.GetPosition(member) == 1 and GATHER_CARRY_PENALTY or 0)
                         }
                     end
-                    __continue95 = true
+                    __continue96 = true
                 until true
-                if not __continue95 then
+                if not __continue96 then
                     break
                 end
             end
@@ -576,10 +581,10 @@ function ChooseMembers(push, front)
     local enemyStrength = 0
     for ____, id in ipairs(GetTeamPlayers(gameState.enemyTeam)) do
         do
-            local __continue107
+            local __continue108
             repeat
                 if not IsHeroAlive(id) then
-                    __continue107 = true
+                    __continue108 = true
                     break
                 end
                 local info = GetHeroLastSeenInfo(id)
@@ -596,9 +601,9 @@ function ChooseMembers(push, front)
                 if not recent or dist < GROUP_ELSEWHERE_RADIUS then
                     nMayCome = nMayCome + 1
                 end
-                __continue107 = true
+                __continue108 = true
             until true
-            if not __continue107 then
+            if not __continue108 then
                 break
             end
         end
@@ -817,7 +822,7 @@ function GetTeamPush(bot)
     local reason = UpdateTeamPush(teamPush)
     if reason ~= nil then
         LogPush("end " .. reason, teamPush)
-        groupRestUntil = now + PUSH_REST_TIME
+        groupRestUntil = now + (IsFarAhead() and PUSH_REST_TIME_AHEAD or PUSH_REST_TIME)
         if reason == "outmatched" then
             FallBack()
         end
@@ -891,7 +896,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
         return isFighting and GROUP_FIGHT_DESIRE or (isFinishing and FINISH_DESIRE or GROUP_DESIRE)
     end
     if isFinishing or IsTeamPushTime() then
-        return BotModeDesire.VeryLow
+        return bMyLane and BotModeDesire.VeryLow or BOT_MODE_DESIRE_EXTRA_LOW
     end
     local team = gameState.team
     local ourAncient = gameState.ourAncient
@@ -1306,6 +1311,8 @@ PUSH_DOUBT_TIME = 2
 PUSH_REST_TIME = 40
 PUSH_FALL_BACK_TIME = 6
 FINISH_REST_TIME = 10
+PUSH_REST_TIME_AHEAD = 15
+PUSH_AHEAD_NETWORTH = 1.2
 PUSH_STUCK_TIME = 120
 PUSH_GATHER_TIME = 45
 FINISH_DESIRE = 0.92
@@ -1724,20 +1731,14 @@ function ____exports.PushThink(bot, lane)
             end
         end
     end
-    local ____temp_15 = teamPush ~= nil and teamPush.lane == lane
-    if ____temp_15 then
-        local ____temp_14
-        if teamPush.phase == "finish" then
-            ____temp_14 = #alliesHere < 2 and #nAllyCreeps < 2 and botState.distanceToAncient < 4500 and CountEnemiesWithin(FINISH_CLIMB_MARGIN) > 0
-        else
-            ____temp_14 = teamPush.phase == "gather" and __TS__ArrayIncludes(
-                teamPush.ids,
-                bot:GetPlayerID()
-            )
-        end
-        ____temp_15 = ____temp_14
+    local isMember = teamPush ~= nil and teamPush.lane == lane and __TS__ArrayIncludes(
+        teamPush.ids,
+        bot:GetPlayerID()
+    )
+    local isWaiting = IsTeamPushTime()
+    if teamPush ~= nil and isMember then
+        isWaiting = teamPush.phase == "gather" or teamPush.phase == "finish" and #alliesHere < 2 and #nAllyCreeps < 2 and botState.distanceToAncient < 4500 and CountEnemiesWithin(FINISH_CLIMB_MARGIN) > 0
     end
-    local isWaiting = ____temp_15
     if isWaiting then
         local waitLoc = add(
             GetLaneFrontLocation(gameState.team, lane, -GATHER_WAIT_OFFSET),
@@ -1794,24 +1795,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue306
+            local __continue308
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue306 = true
+                    __continue308 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue306 = true
+                    __continue308 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue306 = true
+                    __continue308 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue306 then
+            if not __continue308 then
                 break
             end
         end

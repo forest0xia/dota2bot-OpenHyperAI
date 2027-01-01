@@ -64,6 +64,8 @@ const PUSH_DOUBT_TIME = 2; // too few or too weak for this long ends it
 const PUSH_REST_TIME = 40; // no new group push for this long; the lanes get farmed meanwhile
 const PUSH_FALL_BACK_TIME = 6; // outmatched with enemies close: everyone there backs off together for this long
 const FINISH_REST_TIME = 10; // the same for trying to end the game again
+const PUSH_REST_TIME_AHEAD = 15; // the same when far ahead
+const PUSH_AHEAD_NETWORTH = 1.2; // far ahead: this many times their net worth. Finishing then needs one hero less, too
 const PUSH_STUCK_TIME = 120; // no building of the lane's tier fell for this long: farm and rethink
 const PUSH_GATHER_TIME = 45; // the group is not complete by then: give up
 
@@ -72,7 +74,7 @@ const FINISH_DESIRE = 0.92;
 const FINISH_JOIN_HP = 0.4; // with enemies alive, a hurt bot looks after itself first
 const FINISH_STAY_HP = 0.25;
 const FINISH_MARGIN = 2; // start with this many more heroes than they have; go on while we have more
-const FINISH_MARGIN_MEGA = 0; // the same with all their barracks down: mega creeps do the rest
+const FINISH_MARGIN_MEGA = 0; // the same with mega creeps, or when their Ancient can be hit
 const FINISH_CLIMB_MARGIN = 15; // nobody back within this many seconds: climbing their high ground alone is fine
 const FINISH_TRAVEL_SPEED = 350;
 const FINISH_MAX_WALK = 6000; // farther bots use a TP scroll
@@ -494,6 +496,11 @@ function HasMegaCreeps(): boolean {
     return [Lane.Top, Lane.Mid, Lane.Bot].every(lane => !jmz.Utils.IsAnyBarracksOnLaneAlive(true, lane));
 }
 
+function IsFarAhead(): boolean {
+    const gameState = getGlobalGameState();
+    return gameState.teamNetworth >= PUSH_AHEAD_NETWORTH * gameState.enemyNetworth;
+}
+
 /** Our Ancient is being hit and would fall before theirs. A few creeps don't count: a bot leaving the base clears them. */
 function IsLosingBaseRace(): boolean {
     const gameState = getGlobalGameState();
@@ -551,7 +558,8 @@ function GetFinishLane(push: TeamPush | null): Lane | null {
     const gameState = getGlobalGameState();
     const enemyAncient = gameState.enemyAncient;
     if (enemyAncient === null || IsLosingBaseRace()) return null;
-    const margin = (HasMegaCreeps() ? FINISH_MARGIN_MEGA : FINISH_MARGIN) - (wasFinishing ? 1 : 0);
+    const baseMargin = HasMegaCreeps() || !enemyAncient.IsInvulnerable() ? FINISH_MARGIN_MEGA : FINISH_MARGIN - (IsFarAhead() ? 1 : 0);
+    const margin = baseMargin - (wasFinishing ? 1 : 0);
 
     let best: Lane | null = null;
     let bestScore = Number.POSITIVE_INFINITY;
@@ -847,7 +855,7 @@ function GetTeamPush(bot: Unit): TeamPush | null {
     const reason = UpdateTeamPush(teamPush);
     if (reason !== null) {
         LogPush(`end ${reason}`, teamPush);
-        groupRestUntil = now + PUSH_REST_TIME;
+        groupRestUntil = now + (IsFarAhead() ? PUSH_REST_TIME_AHEAD : PUSH_REST_TIME);
         if (reason === "outmatched") FallBack();
         if (teamPush.phase === "finish") finishRestUntil = now + FINISH_REST_TIME;
         teamPush = null;
@@ -910,8 +918,9 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         if (push.pinged) return PING_PUSH_DESIRE as BotModeDesire;
         return (isFighting ? GROUP_FIGHT_DESIRE : isFinishing ? FINISH_DESIRE : GROUP_DESIRE) as BotModeDesire;
     }
-    // Everyone else farms and keeps the other lanes; no pushes of their own next to the team's decision
-    if (isFinishing || IsTeamPushTime()) return BotModeDesire.VeryLow;
+    // Everyone else farms and keeps the lanes; no pushes of their own next to the team's decision.
+    // With nothing better to do they go to their own lane (PushThink keeps them behind the wave).
+    if (isFinishing || IsTeamPushTime()) return bMyLane ? BotModeDesire.VeryLow : (BOT_MODE_DESIRE_EXTRA_LOW as BotModeDesire);
 
     // --- Strong base-defense gate for push ---
     const team = gameState.team;
@@ -1566,14 +1575,16 @@ export function PushThink(bot: Unit, lane: Lane): void {
         }
     }
 
-    // Wait for the rest of the group behind our wave, out of tower range. While finishing, only don't
-    // climb their high ground alone: that needs an ally, a wave, or no enemy back for a while.
-    const isWaiting =
-        teamPush !== null &&
-        teamPush.lane === lane &&
-        (teamPush.phase === "finish"
-            ? alliesHere.length < 2 && nAllyCreeps.length < 2 && botState.distanceToAncient < 4500 && CountEnemiesWithin(FINISH_CLIMB_MARGIN) > 0
-            : teamPush.phase === "gather" && teamPush.ids.includes(bot.GetPlayerID()));
+    // Wait behind our wave, out of tower range: members until the group is there, and bots that are not
+    // in the team's push. While finishing, only don't climb their high ground alone: that needs an ally,
+    // a wave, or no enemy back for a while.
+    const isMember = teamPush !== null && teamPush.lane === lane && teamPush.ids.includes(bot.GetPlayerID());
+    let isWaiting = IsTeamPushTime();
+    if (teamPush !== null && isMember) {
+        isWaiting =
+            teamPush.phase === "gather" ||
+            (teamPush.phase === "finish" && alliesHere.length < 2 && nAllyCreeps.length < 2 && botState.distanceToAncient < 4500 && CountEnemiesWithin(FINISH_CLIMB_MARGIN) > 0);
+    }
     if (isWaiting) {
         const waitLoc = add(GetLaneFrontLocation(gameState.team, lane, -GATHER_WAIT_OFFSET), RandomVector(150));
         if (GetUnitToLocationDistance(bot, waitLoc) > 600) bot.Action_MoveToLocation(waitLoc);
