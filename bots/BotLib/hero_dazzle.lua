@@ -175,6 +175,7 @@ local abilityF = bot:GetAbilityByName( sAbilityList[5] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
 local NothlProjection = bot:GetAbilityByName("dazzle_nothl_projection")
 local NothlProjectionEnd = bot:GetAbilityByName("dazzle_nothl_projection_end")
+local ThroughTheRealm = bot:GetAbilityByName("dazzle_through_the_realm") -- 7.42 shard sub-ability
 
 local talent3 = bot:GetAbilityByName( sTalentList[3] )
 local talent4 = bot:GetAbilityByName( sTalentList[4] )
@@ -206,6 +207,7 @@ function X.SkillsComplement()
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
 	NothlProjection = bot:GetAbilityByName("dazzle_nothl_projection")
 	NothlProjectionEnd = bot:GetAbilityByName("dazzle_nothl_projection_end")
+	ThroughTheRealm = bot:GetAbilityByName("dazzle_through_the_realm")
 
 	-- Cache per-tick variables
 	nKeepMana = 400
@@ -229,6 +231,11 @@ function X.SkillsComplement()
 		J.SetQueuePtToINT( bot, true )
 
 		bot:ActionQueue_UseAbilityOnEntity( abilityW, castWTarget )
+		return
+	end
+
+	if X.ConsiderThroughTheRealm() > 0 then
+		bot:Action_UseAbility( ThroughTheRealm )
 		return
 	end
 
@@ -338,6 +345,42 @@ function X.ConsiderNothlProjection()
 		end
 	end
 	return BOT_ACTION_DESIRE_NONE, nil
+end
+
+-- 7.42 Aghanim's Shard: Through the Realm pulls the body to the spirit (ends Nothl Projection on contact)
+function X.ConsiderThroughTheRealm()
+	if ThroughTheRealm == nil or not J.CanCastAbility(ThroughTheRealm) then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	local nLeashDistance = 1000
+	if NothlProjection ~= nil then
+		local nLeash = NothlProjection:GetSpecialValueInt('leash_start')
+		if nLeash ~= nil and nLeash > 0 then nLeashDistance = nLeash end
+	end
+
+	local hBody = nil
+	for _, unit in pairs(GetUnitList(UNIT_LIST_ALLIES)) do
+		if J.IsValidHero(unit)
+		and unit ~= bot
+		and string.find(unit:GetUnitName(), 'dazzle')
+		and unit:HasModifier('modifier_dazzle_nothl_projection_physical_body_debuff')
+		then
+			hBody = unit
+			break
+		end
+	end
+
+	if hBody ~= nil
+	and J.IsGoingOnSomeone(bot)
+	and GetUnitToUnitDistance(bot, hBody) > nLeashDistance * 0.8
+	and not hBody:IsRooted()
+	and not hBody:IsStunned()
+	then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	return BOT_ACTION_DESIRE_NONE
 end
 
 function X.ConsiderNothlProjectionEnd()

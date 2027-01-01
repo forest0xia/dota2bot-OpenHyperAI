@@ -434,7 +434,7 @@ function X.ConsiderChronosphere()
 	local nRadius = Chronosphere:GetSpecialValueInt('radius')
 	local nDuration = Chronosphere:GetSpecialValueInt('duration')
 	local nAttackDamage = bot:GetAttackDamage()
-	local nAttackSpeed = bot:GetAttackSpeed()
+	local nAttacksPerSecond = 1 / math.max(bot:GetSecondsPerAttack(), 0.1)
 	local nBotKills = GetHeroKills(bot:GetPlayerID())
 	local nBotDeaths = GetHeroDeaths(bot:GetPlayerID())
 
@@ -496,7 +496,7 @@ function X.ConsiderChronosphere()
 			then
 				local loc = J.Site.GetXUnitsTowardsLocation(bot, botTarget:GetLocation(), nCastRange)
 
-				if J.CanKillTarget(botTarget, nAttackDamage * nAttackSpeed * nDuration, DAMAGE_TYPE_PHYSICAL)
+				if J.CanKillTarget(botTarget, nAttackDamage * nAttacksPerSecond * nDuration, DAMAGE_TYPE_PHYSICAL)
 				and not J.IsLocationInChrono(loc)
 				and not J.IsLocationInBlackHole(loc)
 				and not J.IsLocationInArena(loc, nRadius)

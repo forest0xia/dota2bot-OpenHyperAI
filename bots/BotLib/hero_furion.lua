@@ -252,12 +252,7 @@ function X.SkillsComplement()
         return
     end
 
-    local curseDesire = X.ConsiderCurseOfTheOldGrowth()
-    if curseDesire > 0 then
-        J.SetQueuePtToINT(bot, false)
-        bot:ActionQueue_UseAbility(CurseOfTheOldGrowth)
-        return
-    end
+    -- 7.42: Curse of the Forest is now a passive (Aghanim's Shard) attack debuff; nothing to cast.
 
     local wonDesire, wonTarget = X.ConsiderWrathOfNature()
     if wonDesire > 0 then
@@ -279,6 +274,8 @@ function X.ConsiderSprout()
             and not J.IsSuspiciousIllusion(target)
             and not target:HasModifier('modifier_hoodwink_scurry_active')
             and not target:HasModifier('modifier_item_spider_legs_active')
+            and not target:HasModifier('modifier_broodmother_spin_web')
+            and target:FindItemSlot('item_giants_ring') < 0
             and not target:HasModifier('modifier_enigma_black_hole_pull')
             and not target:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not target:HasModifier('modifier_legion_commander_duel')
@@ -591,6 +588,7 @@ function X.ConsiderWrathOfNature()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
+-- Unused since 7.42 (Curse of the Forest became a passive); kept for reference.
 function X.ConsiderCurseOfTheOldGrowth()
     if not J.CanCastAbility(CurseOfTheOldGrowth) then return BOT_ACTION_DESIRE_NONE end
 
