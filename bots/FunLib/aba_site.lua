@@ -109,6 +109,9 @@ local GetLocationToLocationDistance = ____utils.GetLocationToLocationDistance
 local GetOffsetLocationTowardsTargetLocation = ____utils.GetOffsetLocationTowardsTargetLocation
 local IsModeTurbo = ____utils.IsModeTurbo
 local IsValidCreep = ____utils.IsValidCreep
+local ____native_2Doperators = require(GetScriptDirectory().."/ts_libs/utils/native-operators")
+local add = ____native_2Doperators.add
+local multiply = ____native_2Doperators.multiply
 local visionRad = 2000
 local trueSightRad = 1000
 local RADIANT_RUNE_WARD = Vector(2606, -1547, 0)
@@ -409,6 +412,12 @@ ____exports.RefreshCamp = function(bot)
     local botLevel = bot:GetLevel()
     for ____, aCamp in ipairs(__TS__ObjectValues(camps)) do
         local camp = aCamp
+        if camp.location == nil and camp.min ~= nil and camp.max ~= nil then
+            camp.location = multiply(
+                add(camp.min, camp.max),
+                0.5
+            )
+        end
         if (botLevel <= 7 or bot:GetAttackDamage() <= 80) and not ____exports.IsEnemyCamp(camp) and not ____exports.IsLargeCamp(camp) and not ____exports.IsAncientCamp(camp) then
             allCampList[#allCampList + 1] = {idx = camp.idx, cattr = camp}
         elseif botLevel <= 11 and not ____exports.IsEnemyCamp(camp) and not ____exports.IsAncientCamp(camp) then

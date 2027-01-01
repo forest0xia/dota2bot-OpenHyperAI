@@ -1,5 +1,6 @@
 import { BotModeDesire, Unit, UnitType, Vector, BotMode, Team, Tower, Rune, Shop } from "bots/ts_libs/dota";
 import { HasItem, GetLocationToLocationDistance, GetOffsetLocationTowardsTargetLocation, IsModeTurbo, IsValidCreep } from "bots/FunLib/utils";
+import { add, multiply } from "bots/ts_libs/utils/native-operators";
 
 const visionRad = 2000; //--假眼查重范围
 const trueSightRad = 1000; //--真眼查重范围
@@ -324,6 +325,11 @@ export const RefreshCamp = function (bot: Unit): LuaMultiReturn<[any[], number]>
 
     for (const aCamp of Object.values(camps)) {
         const camp = aCamp as any;
+        // Since the 2025-11-10 game update GetNeutralSpawners() entries may come without
+        // "location" (only the spawn box min/max); farm logic relies on camp.location.
+        if (camp.location === undefined && camp.min !== undefined && camp.max !== undefined) {
+            camp.location = multiply(add(camp.min, camp.max), 0.5);
+        }
         if ((botLevel <= 7 || bot.GetAttackDamage() <= 80) && !IsEnemyCamp(camp) && !IsLargeCamp(camp) && !IsAncientCamp(camp)) {
             allCampList.push({ idx: camp.idx, cattr: camp });
         } else if (botLevel <= 11 && !IsEnemyCamp(camp) && !IsAncientCamp(camp)) {
