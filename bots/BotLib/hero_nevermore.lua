@@ -492,17 +492,22 @@ function X.Consider( nAbility, nDistance )
 	return 0
 end
 
+-- Feast of Souls (nevermore_frenzy): no-target buff (attack/move speed) that also
+-- collects souls from nearby units over its duration, so it no longer needs existing souls.
 function X.ConsiderFeastOfSouls()
-	if not FeastOfSouls:IsFullyCastable()
+	if not J.CanCastAbility(FeastOfSouls)
+	or bot:IsDisarmed()
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
 
 	local nAttackRange = bot:GetAttackRange()
-	local nSoulCount = bot:GetModifierStackCount(bot:GetModifierByName('modifier_nevermore_necromastery'))
-	local nManaAfter = J.GetManaAfter(FeastOfSouls:GetManaCost()) * bot:GetMana()
+	local nRadius = FeastOfSouls:GetSpecialValueInt('soul_collection_radius')
+	if nRadius == nil or nRadius <= 0 then nRadius = 600 end
+	local fManaAfter = J.GetManaAfter(FeastOfSouls:GetManaCost())
 
-	if nSoulCount < 25 then return BOT_ACTION_DESIRE_NONE end
+	local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius, true, BOT_MODE_NONE)
+	local nEnemyCreeps = bot:GetNearbyCreeps(nRadius, true)
 
 	if J.IsGoingOnSomeone(bot)
 	then
@@ -514,11 +519,7 @@ function X.ConsiderFeastOfSouls()
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
+            if #nInRangeEnemy > 0 or #nEnemyCreeps >= 2
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -526,40 +527,28 @@ function X.ConsiderFeastOfSouls()
 	end
 
     if J.IsFarming(bot)
-	and nManaAfter > 0.3
+	and fManaAfter > 0.3
+	and J.IsAttacking(bot)
     then
-        if J.IsAttacking(bot)
-        then
-            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(1000)
-            if nNeutralCreeps ~= nil
-            and (#nNeutralCreeps >= 3
-                or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
-            then
-				return BOT_ACTION_DESIRE_HIGH
-            end
-
-            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true)
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
-            then
-				return BOT_ACTION_DESIRE_HIGH
-            end
-        end
+		if J.IsValid(nEnemyCreeps[1])
+		and (#nEnemyCreeps >= 3 or (#nEnemyCreeps >= 2 and nEnemyCreeps[1]:IsAncientCreep()))
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		end
     end
 
-    if J.IsPushing(bot) or J.IsDefending(bot)
+    if (J.IsPushing(bot) or J.IsDefending(bot))
+	and fManaAfter > 0.3
+	and J.IsAttacking(bot)
     then
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1000, true)
-
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
-		and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-		and nManaAfter > 0.3
+        if #nEnemyCreeps >= 4 and #nInRangeEnemy <= 1
         then
 			return BOT_ACTION_DESIRE_HIGH
         end
 
 		if J.IsValidBuilding(botTarget)
 		and J.CanBeAttacked(botTarget)
-		and J.IsAttacking(bot)
+		and J.GetHP(botTarget) > 0.3
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -569,6 +558,7 @@ function X.ConsiderFeastOfSouls()
 	then
 		if (J.IsRoshan(botTarget) or J.IsTormentor(botTarget))
         and J.IsInRange(bot, botTarget, nAttackRange)
+		and J.GetHP(botTarget) > 0.5
         and J.IsAttacking(bot)
 		then
 			return BOT_ACTION_DESIRE_HIGH

@@ -15,7 +15,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{2,1,4,2,2,6,2,1,1,1,6,4,4,4,6},--pos2
+						{2,1,3,2,2,6,2,1,1,1,6,3,3,3,6},--pos2 (Objurgation is index 3; slot 4 is generic_hidden)
 }
 
 local nAbilityBuildList = J.Skill.GetRandomBuild( tAllAbilityBuildList )
