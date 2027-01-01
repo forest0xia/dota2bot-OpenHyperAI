@@ -8,6 +8,7 @@ This is the **dota2bot-OpenHyperAI** project -- Lua bot scripts for Dota 2 that 
 
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** -- Complete codebase architecture, file map, naming conventions, all systems explained
 - **[docs/PATCH_UPDATE_GUIDE.md](docs/PATCH_UPDATE_GUIDE.md)** -- Step-by-step runbook for updating when a new Dota 2 patch drops
+- **[docs/PERFORMANCE.md](docs/PERFORMANCE.md)** -- FPS rules (read before touching GetDesire, Think, FunLib helpers or caches)
 
 **Read these docs FIRST before making any changes.** They contain everything needed to make targeted updates without scanning the entire repo.
 
@@ -57,4 +58,6 @@ When user says "update for patch X.XX" or provides patch notes:
 - **Use `sAbilityList[N]` references** when possible -- resilient to ability renames
 - **Always update BOTH neutral item files** (Buff/ AND FretBots/)
 - **Verify on Liquipedia** before trusting patch note summaries about ability names
+- **Cache only answers that can't change**, throttle by elapsed time, and guard debug strings with `Utils.DebugMode` (see docs/PERFORMANCE.md)
+- **`GetTeamMember(i)` takes the 1-based team slot**, never a player ID
 - **Test in-game** after changes -- some things can only be verified at runtime
