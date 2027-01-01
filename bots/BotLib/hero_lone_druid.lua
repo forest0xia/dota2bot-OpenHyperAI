@@ -129,11 +129,13 @@ function X.MinionThink(hMinionUnit)
     Minion.MinionThink(hMinionUnit)
 end
 
+local Entangle          = bot:GetAbilityByName('lone_druid_entangle')
 local SummonSpiritBear  = bot:GetAbilityByName('lone_druid_spirit_bear')
 -- local SpiritLink        = bot:GetAbilityByName('lone_druid_spirit_link')
 local SavageRoar        = bot:GetAbilityByName('lone_druid_savage_roar')
 local TrueForm          = bot:GetAbilityByName('lone_druid_true_form')
 
+local EntangleDesire, EntangleLocation
 local SummonSpiritBearDesire
 local SavageRoarDesire
 local TrueFormDesire
@@ -152,6 +154,13 @@ function X.SkillsComplement()
         return
     end
 
+    EntangleDesire, EntangleLocation = X.ConsiderEntangle()
+    if EntangleDesire > 0
+    then
+        bot:Action_UseAbilityOnLocation(Entangle, EntangleLocation)
+        return
+    end
+
     SavageRoarDesire = X.ConsiderSavageRoar()
     if SavageRoarDesire > 0
     then
@@ -165,6 +174,34 @@ function X.SkillsComplement()
         bot:Action_UseAbility(SummonSpiritBear)
         return
     end
+end
+
+-- Entangle (point AoE, 350 radius): the active adds 2 of the 5 hits needed to root every
+-- enemy in the area, so use it on the target the druid is already fighting (from ryndrb).
+function X.ConsiderEntangle()
+    if not J.CanCastAbility(Entangle)
+    then
+        return BOT_ACTION_DESIRE_NONE, 0
+    end
+
+    local nCastRange = Entangle:GetCastRange()
+
+    if J.IsGoingOnSomeone(bot)
+    then
+        if J.IsValidHero(botTarget)
+        and J.CanBeAttacked(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and J.IsInRange(bot, botTarget, bot:GetAttackRange())
+        and not J.IsSuspiciousIllusion(botTarget)
+        and not J.IsDisabled(botTarget)
+        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+        then
+            return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+        end
+    end
+
+    return BOT_ACTION_DESIRE_NONE, 0
 end
 
 function X.ConsiderSummonSpiritBear()
