@@ -227,23 +227,23 @@ function GetDesireHelper()
     return 0.0
 end
 
--- A creep reserved for a core that this support is about to kill. Nil under attack, so that retreat and
--- laning decide as usual.
+-- A creep reserved for a core that this support is about to kill. Nil under tower fire, or when hurt and
+-- under attack, so that retreat and laning decide as usual. Normal lane harassment doesn't count: it is
+-- so frequent that supports would take most of the core's creeps again.
 function X.FindCreepToLeave()
 	local botMode = bot:GetActiveMode()
 	if not IsSupport
 	or (botMode ~= BOT_MODE_LANING and botMode ~= BOT_MODE_TEAM_ROAM)
 	or J.GetHP(bot) < 0.35
 	or bot:WasRecentlyDamagedByTower(2.0)
-	or bot:WasRecentlyDamagedByAnyHero(2.0)
-	or bot:WasRecentlyDamagedByCreep(2.0)
+	or (J.GetHP(bot) < 0.6 and (bot:WasRecentlyDamagedByAnyHero(2.0) or bot:WasRecentlyDamagedByCreep(2.0)))
 	then
 		return nil
 	end
 
 	for _, creep in pairs(bot:GetNearbyLaneCreeps(math.min(bot:GetAttackRange() + 200, 1600), true)) do
 		if J.IsValid(creep)
-		and creep:GetHealth() <= creep:GetActualIncomingDamage(bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL) * 1.5
+		and creep:GetHealth() <= creep:GetActualIncomingDamage(bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL) * 2
 		and J.IsCreepReservedForCore(creep)
 		then
 			return creep
