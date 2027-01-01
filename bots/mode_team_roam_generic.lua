@@ -659,6 +659,7 @@ function X.CarryFindTarget()
 					and not X.IsLastHitCreep(creep,denyDamage)
 					and not J.IsTormentor(creep)
 					and not J.IsRoshan(creep)
+					and J.IsLaneCreep(creep)
 					then
 						local togetherDamage = 0;
 						local togetherCount = 0;
@@ -733,6 +734,7 @@ function X.CarryFindTarget()
 				and not X.IsOthersTarget(creep)
 				and not J.IsTormentor(creep)
 				and not J.IsRoshan(creep)
+				and J.IsLaneCreep(creep)
 				then
 					return creep,BOT_MODE_DESIRE_ABSOLUTE;
 				end

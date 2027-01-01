@@ -98,6 +98,7 @@ declare function IsValidHero(unit: any): boolean;
 declare function IsCore(unit: any): boolean;
 declare function GetDistance(location1: Vector, location2: Vector): number;
 declare function IsTormentor(unit: any): boolean;
+declare function IsLaneCreep(unit: any): boolean;
 declare function IsRoshan(unit: any): boolean;
 declare function IsInRange(unit: any, target: any, range: number): boolean;
 declare function GetRandomLocationWithinDist(location: Vector, minDist: number, maxDist: number): Vector;

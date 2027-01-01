@@ -212,6 +212,7 @@ function GetBestDenyCreep(hCreepList)
 		and J.GetHP(creep) < 0.49
 		and J.CanBeAttacked(creep)
 		and creep:GetHealth() <= bot:GetAttackDamage()
+		and J.IsLaneCreep(creep)
 		then
 			return creep
 		end

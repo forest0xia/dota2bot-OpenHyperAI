@@ -3012,6 +3012,16 @@ function J.IsValidBuilding( nTarget )
 	return J.Utils.IsValidBuilding(nTarget)
 end
 
+-- Lane creeps (melee/ranged/flagbearer/mega are "npc_dota_creep_*"; catapults are
+-- "npc_dota_goodguys_siege*" / "npc_dota_badguys_siege*"). Excludes allied summons and
+-- other units that GetNearbyCreeps returns, e.g. Tidehunter's fish, which must not be denied.
+function J.IsLaneCreep( nUnit )
+	if nUnit == nil or nUnit:IsNull() then return false end
+	local sName = nUnit:GetUnitName()
+	return string.find( sName, 'npc_dota_creep_', 1, true ) ~= nil
+		or string.find( sName, 'siege', 1, true ) ~= nil
+end
+
 function J.IsRoshan( nTarget )
 
 	return nTarget ~= nil
