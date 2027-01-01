@@ -177,7 +177,7 @@ function X.SkillsComplement()
 end
 
 -- Entangle (point AoE, 350 radius): the active adds 2 of the 5 hits needed to root every
--- enemy in the area, so use it on the target the druid is already fighting (from ryndrb).
+-- enemy in the area, so use it on the target the druid is already fighting.
 function X.ConsiderEntangle()
     if not J.CanCastAbility(Entangle)
     then

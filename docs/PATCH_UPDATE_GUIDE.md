@@ -340,8 +340,8 @@ FretBots pick from global + the hero's attribute list, and upgrade the enhanceme
 also offers it (e.g. Tier 3 Brawny = level 3), matching the in-game levels.
 
 Per-hero neutral preferences (`FretBots/neutrals_data.lua`) and matchups (`FretBots/matchups_data.lua`) come from
-Dotabuff via `npm run neutrals` / `npm run matchups` (needs a headless browser). For 7.42 they were copied from
-ryndrb's regenerated `Buff/script/*_data.lua`, which use the same format.
+Dotabuff via `npm run neutrals` / `npm run matchups` (needs a headless browser). The 7.42 copies were regenerated
+from Dotabuff's patch 7.42 data in the same format.
 
 ### 4B. Update FretBots Mode (`bots/FretBots/SettingsNeutralItemTable.lua`)
 
