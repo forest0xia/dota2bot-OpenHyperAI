@@ -1513,6 +1513,7 @@ function ItemOpsDesire()
     TrySwapInvItemForRefresherShard()
     TrySwapInvItemForClarity()
     TrySwapInvItemForFlask()
+    TrySwapInvItemForForagers()
     TrySwapInvItemForSmoke()
     TrySwapInvItemForMoonshard()
 end
@@ -1674,6 +1675,62 @@ function TrySwapInvItemForFlask()
 		end
 
 		SwappedFlaskTime = DotaTime()
+	end
+end
+
+-- Forager's Kit finds can only be used from the main inventory. Bring one forward when
+-- it would be used: the Ironwood Nut any time, the Toadstool / Ringcap when low. The item it
+-- displaces is swapped back once the find is used up, so passives don't stay in the backpack.
+local SwappedForagersTime = -90
+function TrySwapInvItemForForagers()
+	if DotaTime() < SwappedForagersTime + 6.2 or bot:GetActiveMode() == BOT_MODE_WARD then return end
+	SwappedForagersTime = DotaTime()
+
+	local tSwap = bot._foragerSwap
+	if tSwap ~= nil then
+		local hMain = bot:GetItemInSlot(tSwap.mainSlot)
+		local hBack = bot:GetItemInSlot(tSwap.backSlot)
+		if hBack == nil or hBack:GetName() ~= tSwap.evictedName then
+			bot._foragerSwap = nil -- the displaced item moved elsewhere (or the pull never happened)
+		elseif hMain ~= nil and hMain:GetName() ~= tSwap.findName then
+			bot._foragerSwap = nil -- something else took the slot; leave it
+		elseif hMain == nil or DotaTime() > tSwap.time + 60 then
+			-- find used up, or a leftover stack sat unused for a minute: put the item back.
+			-- The swap override skips swaps near enemies or within 11 s of another swap,
+			-- so keep the record until the swap is seen to have happened.
+			if #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) == 0 then
+				bot:ActionImmediate_SwapItems(tSwap.backSlot, tSwap.mainSlot)
+			end
+		end
+		return
+	end
+
+	if bot:HasModifier('modifier_fountain_aura_buff')
+	or #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) > 0
+	then
+		return
+	end
+
+	local tWanted = {
+		{ 'item_foragers_stats', true },
+		{ 'item_foragers_health', J.GetHP(bot) < 0.75 },
+		{ 'item_foragers_mana', bot:GetMaxMana() > 0 and J.GetMP(bot) < 0.6 },
+	}
+	for _, t in ipairs(tWanted) do
+		if t[2] then
+			local cSlot = bot:FindItemSlot(t[1])
+			if cSlot >= 0 and bot:GetItemSlotType(cSlot) == ITEM_SLOT_TYPE_BACKPACK then
+				local lessValItem = J.Item.GetMainInvLessValItemSlot(bot)
+				if lessValItem ~= -1 then
+					local hEvicted = bot:GetItemInSlot(lessValItem)
+					bot:ActionImmediate_SwapItems(cSlot, lessValItem)
+					if hEvicted ~= nil then
+						bot._foragerSwap = { mainSlot = lessValItem, backSlot = cSlot, findName = t[1], evictedName = hEvicted:GetName(), time = DotaTime() }
+					end
+				end
+				return
+			end
+		end
 	end
 end
 

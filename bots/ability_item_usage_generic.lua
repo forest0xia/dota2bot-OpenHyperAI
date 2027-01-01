@@ -2463,6 +2463,60 @@ X.ConsiderItemDesire["item_famango"]         = function(h) return ConsiderHealin
 X.ConsiderItemDesire["item_great_famango"]   = function(h) return ConsiderHealingLotus(h, "great lotus",   0.6, 0.4, 0.5, 3000, true,  false, false) end
 X.ConsiderItemDesire["item_greater_famango"] = function(h) return ConsiderHealingLotus(h, "greater lotus", 0.5, 0.3, 0.5, 1200, false, true,  true)  end
 
+-- Forager's Kit finds (7.42). Bots carried them without ever using them.
+-- Vital Toadstool: 1% max HP regen per second for 10 s on a friendly hero (250 range);
+-- the buff ends if the unit is attacked by a hero or Roshan, so only use it out of combat.
+X.ConsiderItemDesire["item_foragers_health"] = function( hItem )
+	local nCastRange = 250 + aetherRange
+	if #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) > 0 or J.IsDoingRoshan(bot) then return BOT_ACTION_DESIRE_NONE end
+	local hBest, nBestHP = nil, 0.75
+	for _, hAlly in pairs(J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)) do
+		if J.IsValidHero(hAlly)
+		and not hAlly:IsIllusion()
+		and not hAlly:HasModifier('modifier_foragers_health_buff')
+		and not hAlly:HasModifier('modifier_arc_warden_tempest_double')
+		and not hAlly:HasModifier('modifier_fountain_aura_buff')
+		and not hAlly:WasRecentlyDamagedByAnyHero(3.0)
+		and J.GetHP(hAlly) < nBestHP
+		then
+			hBest, nBestHP = hAlly, J.GetHP(hAlly)
+		end
+	end
+	if hBest ~= nil then
+		return BOT_ACTION_DESIRE_HIGH, hBest, 'unit', 'Vital Toadstool'
+	end
+	return BOT_ACTION_DESIRE_NONE
+end
+
+-- Tomo'kan Ringcap: instantly restores 50 + 5% max mana (self, or an ally within 400).
+X.ConsiderItemDesire["item_foragers_mana"] = function( hItem )
+	local nCastRange = 400 + aetherRange
+	local hBest, nBestMissing = nil, 0
+	for _, hAlly in pairs(J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)) do
+		if J.IsValidHero(hAlly)
+		and not hAlly:IsIllusion()
+		and hAlly:GetMaxMana() > 0
+		and not hAlly:HasModifier('modifier_fountain_aura_buff')
+		then
+			local nMissing = hAlly:GetMaxMana() - hAlly:GetMana()
+			local nRestore = 50 + hAlly:GetMaxMana() * 0.05
+			if nMissing >= nRestore and J.GetMP(hAlly) < 0.6 and nMissing > nBestMissing then
+				hBest, nBestMissing = hAlly, nMissing
+			end
+		end
+	end
+	if hBest ~= nil then
+		return BOT_ACTION_DESIRE_HIGH, hBest, 'unit', 'Tomokan Ringcap'
+	end
+	return BOT_ACTION_DESIRE_NONE
+end
+
+-- Ironwood Nut: +1 permanent primary attribute. Eat it right away.
+X.ConsiderItemDesire["item_foragers_stats"] = function( hItem )
+	if #hNearbyEnemyHeroList > 0 then return BOT_ACTION_DESIRE_NONE end -- don't delay fight items
+	return BOT_ACTION_DESIRE_HIGH, bot, 'unit', 'Ironwood Nut'
+end
+
 --推推
 X.ConsiderItemDesire["item_force_staff"] = function( hItem )
 
