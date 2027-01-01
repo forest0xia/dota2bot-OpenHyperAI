@@ -68,7 +68,8 @@ end
 -- Think (reference structure with local additions)
 --------------------------------------------------------------------
 function X.Think()
-	if not bot:IsAlive() or J.CanNotUseAction(bot) or bot:IsUsingAbility() or bot:IsChanneling() or bot:IsDisarmed() then return end
+	if not bot:IsAlive() or J.CanNotUseAction(bot) or bot:IsUsingAbility() or bot:IsChanneling() then return end
+	local bDisarmed = bot:IsDisarmed() -- can't attack, but still position below
 
 	local botAttackRange = bot:GetAttackRange()
 	local botAssignedLane = GetBotTargetLane() or bot:GetAssignedLane()
@@ -87,14 +88,15 @@ function X.Think()
 	-- Safety: retreat if being targeted by heroes, tower, or heavy creep damage (reference pattern)
 	if (bot:WasRecentlyDamagedByAnyHero(2.0) and #J.GetHeroesTargetingUnit(tEnemyHeroes, bot) >= 1)
 	or (J.IsValidBuilding(tEnemyTowers[1]) and tEnemyTowers[1]:GetAttackTarget() == bot)
-	or (bot:WasRecentlyDamagedByCreep(2.0) and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #nAllyCreeps > 0) then
-		local safeLoc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -1200)
+	or (bot:WasRecentlyDamagedByCreep(2.0) and J.GetHP(bot) < 0.5 and not (bot:HasModifier('modifier_tower_aura') or bot:HasModifier('modifier_tower_aura_bonus')) and #nAllyCreeps > 0) then
+		-- step back behind our wave, not all the way home (melee units take creep hits all the time)
+		local safeLoc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -450)
 		bot:Action_MoveToLocation(safeLoc)
 		return
 	end
 
 	-- Drop tower aggro (reference pattern)
-	if bot:WasRecentlyDamagedByTower(1.0) and #nEnemyCreeps > 0 then
+	if not bDisarmed and bot:WasRecentlyDamagedByTower(1.0) and #nEnemyCreeps > 0 then
 		local nEnemyTowersClose = bot:GetNearbyTowers(750, true)
 		if #nEnemyTowersClose > 0 then
 			for _, creep in pairs(nEnemyCreeps) do
@@ -117,7 +119,7 @@ function X.Think()
 
 	-- Last-hit with support suppression (reference: lane partner check)
 	local hitCreep = GetBestLastHitCreep(nEnemyCreeps)
-	if J.IsValid(hitCreep) then
+	if not bDisarmed and J.IsValid(hitCreep) then
 		local nLanePartner = J.GetLanePartner(bot)
 		-- Support defers to core lane partner if partner is alive and nearby
 		if nLanePartner == nil
@@ -136,14 +138,14 @@ function X.Think()
 
 	-- Deny
 	local denyCreep = GetBestDenyCreep(nAllyCreeps)
-	if J.IsValid(denyCreep) then
+	if not bDisarmed and J.IsValid(denyCreep) then
 		bot:Action_AttackUnit(denyCreep, true)
 		return
 	end
 
 	-- Support harass: only when few enemy creeps nearby (low aggro risk)
 	local nCloseEnemyCreeps = bot:GetNearbyLaneCreeps(600, true)
-	if #nCloseEnemyCreeps <= 1 and not J.IsCore(bot) then
+	if not bDisarmed and #nCloseEnemyCreeps <= 1 and not J.IsCore(bot) then
 		local harassTarget = GetHarassTarget(tEnemyHeroes)
 		if J.IsValidHero(harassTarget) then
 			bot:Action_AttackUnit(harassTarget, true)
@@ -160,7 +162,7 @@ function X.Think()
 	local target_loc = J.GetLaningStandLocation(botAssignedLane, nFurthestEnemyAttackRange)
 
 	if DotaTime() >= fNextMovementTime then
-		bot:Action_MoveToLocation(target_loc + RandomVector(300))
+		bot:Action_MoveToLocation(target_loc + RandomVector(75))
 		fNextMovementTime = DotaTime() + RandomFloat(0.05, 0.2)
 	end
 end

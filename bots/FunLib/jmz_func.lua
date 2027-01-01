@@ -6724,19 +6724,11 @@ function J.AreTreesBetween(bot, loc, r)
 	return false
 end
 
--- Where a laning bot should stand: nRange behind whichever lane front is closer to our
--- fountain. Lane front amounts are measured from each team's own base, so comparing them
--- directly is meaningless; and a negative delta on the enemy front points toward the
--- enemy base, which walked bots through the enemy wave. Measure real distances instead.
+-- Where a laning bot should stand: nRange behind our own lane front, along the lane.
+-- (Comparing GetLaneFrontAmount of both teams is meaningless, since each is measured from
+-- its own base, and a negative delta on the enemy front points toward the enemy base,
+-- which walked bots through the enemy wave.)
 function J.GetLaningStandLocation(nLane, nRange)
-	local vOurFountain = J.GetTeamFountain()
-	local vAllyFront = GetLaneFrontLocation(GetTeam(), nLane, 0)
-	local vEnemyFront = GetLaneFrontLocation(GetOpposingTeam(), nLane, 0)
-	if J.GetLocationToLocationDistance(vEnemyFront, vOurFountain) < J.GetLocationToLocationDistance(vAllyFront, vOurFountain) then
-		-- enemy wave is pushed past ours: stand on our side of it
-		return J.VectorTowards(vEnemyFront, vOurFountain, nRange)
-	end
-	-- usual case: behind our own wave, along the lane
 	return GetLaneFrontLocation(GetTeam(), nLane, -nRange)
 end
 

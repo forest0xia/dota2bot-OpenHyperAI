@@ -145,9 +145,6 @@ function Think()
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
 
 	ThinkIndividualRoaming() -- unit special abilities
-	-- The bear and Tempest Double are in roam mode only for their own follow/attack logic
-	-- above; the general part would overwrite it (e.g. debuff stacks send units to the fountain).
-	if botName == 'npc_dota_hero_lone_druid_bear' or bot:HasModifier('modifier_arc_warden_tempest_double') then return end
 	ThinkGeneralRoaming() -- general items or conditions.
 	ThinkActualGankingInLanes()
 end
@@ -814,62 +811,62 @@ function ThinkGeneralRoaming()
 
 	if botName == 'npc_dota_hero_lone_druid' then
 		if J.GetHP(bot) < 0.65 or J.GetMP(bot) < 0.35 then
-			bot:Action_MoveToLocation(J.GetTeamFountain()); return
+			RunToFountain(); return
 		end
 	end
 
 	if bot:HasModifier("modifier_ursa_fury_swipes_damage_increase") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if bot:HasModifier("modifier_monkey_king_quadruple_tap_counter") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if bot:HasModifier("modifier_slark_essence_shift_debuff_counter") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if bot:HasModifier("modifier_silencer_glaives_of_wisdom_debuff_counter") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if bot:HasModifier("modifier_dazzle_poison_touch") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if bot:HasModifier("modifier_maledict") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if bot:HasModifier("modifier_viper_poison_attack_slow") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if J.GetModifierCount(bot, "modifier_huskar_burning_spear_debuff") >= 3 then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if J.GetModifierCount(bot, "modifier_batrider_sticky_napalm") >= 3 then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if bot:HasModifier("modifier_undying_tombstone_zombie_deathstrike_slow") then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if J.GetModifierCount(bot, "modifier_bristleback_quill_spray") >= 3 then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
@@ -882,21 +879,28 @@ function ThinkGeneralRoaming()
 			if distanceFromFountain > towerFromFountain and distanceToTower > 300 then
 				bot:Action_MoveToLocation(allyTowers[1]:GetLocation() + RandomVector(150))
 			else
-				bot:Action_MoveToLocation(J.GetTeamFountain())
+				RunToFountain()
 			end
 			return
 		end
 	end
 
 	if shouldTempRetreat then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
 
 	if shouldGoBackToFountain then
-		bot:Action_MoveToLocation(J.GetTeamFountain())
+		RunToFountain()
 		return
 	end
+end
+
+-- Debuff stacks send a hero home to shed them. Not the Spirit Bear or Tempest Double:
+-- they follow their own orders (issued earlier this frame), which are left in place.
+function RunToFountain()
+	if botName == 'npc_dota_hero_lone_druid_bear' or bot:HasModifier('modifier_arc_warden_tempest_double') then return end
+	bot:Action_MoveToLocation(J.GetTeamFountain())
 end
 
 function GeneralReactToStackedDebuff(enemyHeroName)
