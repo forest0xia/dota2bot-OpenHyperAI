@@ -295,7 +295,7 @@ end
 
 -- no alt-cast support from the api
 function X.ConsiderDrinkingBuddies()
-    if not J.CanCastAbility(DrinkingBuddies) then
+    if not J.CanCastAbility(DrinkingBuddies) or bot:IsRooted() then -- 7.41c: not castable while rooted
         return BOT_ACTION_DESIRE_NONE, nil
     end
 

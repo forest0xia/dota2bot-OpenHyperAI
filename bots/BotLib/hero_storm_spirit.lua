@@ -180,7 +180,7 @@ function X.SkillsComplement()
 				J.SetQueuePtToINT(bot, true)
 				bot:ActionQueue_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)
 				bot:ActionQueue_Delay(0.3 + 0.77)
-				bot:ActionQueue_UseAbility(StaticRemnant)
+				bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, bot:GetLocation()) -- point-targeted; Vortex pulls the target to Storm
 				return
 			else
 				bot:Action_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)

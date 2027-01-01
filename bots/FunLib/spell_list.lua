@@ -474,8 +474,7 @@ X['spells'] = {
         ['meepo_poof'] = {weight = 1},
         ['meepo_ransack'] = {weight = 1},
         ['meepo_petrify'] = {weight = 0.3},
-        ['meepo_megameepo'] = {weight = 1},
-        ['meepo_megameepo_fling'] = {weight = 1},
+        ['meepo_fling_release'] = {weight = 1},
         ['meepo_divided_we_stand'] = {weight = 1},
     },
 
@@ -483,6 +482,7 @@ X['spells'] = {
         ['mirana_starfall'] = {weight = 0.8},
         ['mirana_arrow'] = {weight = 0.5},
         ['mirana_leap'] = {weight = 0.5},
+        ['mirana_celestial_quiver'] = {weight = 0.5},
         ['mirana_invis'] = {weight = 0.5},
     },
 
@@ -716,6 +716,7 @@ X['spells'] = {
         ['shadow_shaman_ether_shock'] = {weight = 0.5},
         ['shadow_shaman_voodoo'] = {weight = 0},
         ['shadow_shaman_shackles'] = {weight = 0},
+        ['shadow_shaman_urnaconda'] = {weight = 0.3},
         ['shadow_shaman_mass_serpent_ward'] = {weight = 0.2},
     },
 
@@ -911,6 +912,7 @@ X['spells'] = {
         ['undying_decay'] = {weight = 0.2},
         ['undying_soul_rip'] = {weight = 0.2},
         ['undying_tombstone'] = {weight = 0.1},
+        ['undying_bite'] = {weight = 0.3},
         ['undying_flesh_golem'] = {weight = 1},
     },
 
@@ -930,6 +932,7 @@ X['spells'] = {
 
     ['npc_dota_hero_venomancer'] = {
         ['venomancer_venomous_gale'] = {weight = 0.4},
+        ['venomancer_snakebite'] = {weight = 0.5},
         ['venomancer_poison_sting'] = {weight = 1},
         ['venomancer_plague_ward'] = {weight = 0.8},
         ['venomancer_latent_poison'] = {weight = 1},
@@ -972,6 +975,7 @@ X['spells'] = {
         ['weaver_shukuchi'] = {weight = 0.2},
         ['weaver_geminate_attack'] = {weight = 1},
         ['weaver_time_lapse'] = {weight = 0.6},
+        ['weaver_time_lapse_ally'] = {weight = 0.6},
     },
 
     ['npc_dota_hero_windrunner'] = {
