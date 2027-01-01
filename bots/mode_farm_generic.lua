@@ -11,7 +11,7 @@ local bot = GetBot();
 local X = {}
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func')
 local RB = Vector(-7174.000000, -6671.00000, 0.000000)
-local DB = Vector(7023.000000, 6450.000000, 0.000000)
+local DB = Vector(6809.000000, 6240.000000, 0.000000) -- 7.42: Dire fountain moved by (-214, -210)
 
 local botName = bot:GetUnitName();
 local sec = 0;

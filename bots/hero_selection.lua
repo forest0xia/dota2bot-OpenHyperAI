@@ -695,10 +695,14 @@ local function PickHeroForBotSlot(i, id)
 	-- Use matchup data most of the time unless user forced picks
 	if not X.IsInCustomizedPicks(preselect) and RandomInt(1, 5) >= 1 then
 		local enemyNames = GetEnemyHeroNames()
-		local scored = ScoreCandidatesForTeam(team, rolePool, enemyNames, i)
+		-- Score with the slot's real position: ShufflePickOrder reorders roles for
+		-- all-bot teams, so slot i is not necessarily position i.
+		local teamKey = (team == TEAM_RADIANT and 'TEAM_RADIANT' or 'TEAM_DIRE')
+		local pos = (Role.RoleAssignment[teamKey] and Role.RoleAssignment[teamKey][i]) or i
+		local scored = ScoreCandidatesForTeam(team, rolePool, enemyNames, pos)
 
 		local teamName = (team == TEAM_RADIANT and 'Radiant' or 'Dire')
-		print('==== top 5 heroes for team: '..teamName..' pos: '..i..' id: '..id..' ====')
+		print('==== top 5 heroes for team: '..teamName..' slot: '..i..' pos: '..pos..' id: '..id..' ====')
 		for k = 1, math.min(5, #scored) do
 			print(k, scored[k].score, scored[k].name)
 		end

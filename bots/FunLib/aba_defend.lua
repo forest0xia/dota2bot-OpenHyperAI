@@ -1088,7 +1088,8 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     local lEnemies = jmz.GetLastSeenEnemiesNearLoc(hub, 2500)
     local nDefendAllies = jmz.GetAlliesNearLoc(hub, 2500)
     local nEffAllies = #nDefendAllies + #jmz.Utils.GetAllyIdsInTpToLocation(hub, 2500)
-    if #lEnemies == 0 and (jmz.IsAnyAllyDefending(bot, lane) or jmz.IsCore(bot)) then
+    local baseUnderCreepAttack = buildingTier >= 3 and shouldDef and #lEnemies == 0 and IsValidBuildingTarget(furthestBuilding) and #furthestBuilding:GetNearbyLaneCreeps(1200, true) > 0
+    if #lEnemies == 0 and not baseUnderCreepAttack and (jmz.IsAnyAllyDefending(bot, lane) or jmz.IsCore(bot)) then
         return BotModeDesire.VeryLow
     end
     if #lEnemies == 1 and (nEffAllies > #lEnemies or jmz.IsAnyAllyDefending(bot, lane) and jmz.GetAverageLevel(false) >= jmz.GetAverageLevel(true)) then
@@ -1324,22 +1325,24 @@ function ____exports.DefendThink(bot, lane)
         local edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane)
         local enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam)
         local nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1200)
-        local nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400)
-        if enemyAtHG == 0 and #nearEdgeEnemies > 0 and #nearEdgeAllies >= #nearEdgeEnemies + 1 then
-            local attackMoveLoc = add(
-                edgeInside,
-                jmz.RandomForwardVector(120)
-            )
-            bot:Action_AttackMove(attackMoveLoc)
-        else
-            local deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 200)
-            local attackMoveLoc = add(
-                deeper,
-                jmz.RandomForwardVector(120)
-            )
-            bot:Action_AttackMove(attackMoveLoc)
+        if enemyAtHG > 0 or #nearEdgeEnemies > 0 then
+            local nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400)
+            if enemyAtHG == 0 and #nearEdgeAllies >= #nearEdgeEnemies + 1 then
+                local attackMoveLoc = add(
+                    edgeInside,
+                    jmz.RandomForwardVector(120)
+                )
+                bot:Action_AttackMove(attackMoveLoc)
+            else
+                local deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 200)
+                local attackMoveLoc = add(
+                    deeper,
+                    jmz.RandomForwardVector(120)
+                )
+                bot:Action_AttackMove(attackMoveLoc)
+            end
+            return
         end
-        return
     end
     local enemiesAtHub = jmz.GetEnemiesNearLoc(hub, SEARCH_RANGE_DEFAULT)
     if jmz.IsValidHero(enemiesAtHub[1]) and jmz.IsInRange(bot, enemiesAtHub[1], nSearchRange) then

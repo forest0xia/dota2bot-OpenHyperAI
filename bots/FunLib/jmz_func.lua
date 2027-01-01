@@ -6,7 +6,7 @@ local tAllyHeroList = {}
 local tAllyHumanList = {}
 
 local RadiantFountain = Vector( -6619, -6336, 384 )
-local DireFountain = Vector( 6928, 6372, 392 )
+local DireFountain = Vector( 6714, 6162, 392 ) -- 7.42: fountain moved by (-214, -210)
 -- 7.41: Tormentor spawns moved to the low ground next to the Lotus Pools
 local RadiantTormentorLoc = Vector(7753, -6217, 0)
 local DireTormentorLoc = Vector(-7678, 6337, 0)

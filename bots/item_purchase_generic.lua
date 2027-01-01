@@ -155,6 +155,23 @@ local function _popIfNoLongerNeeded()
 	return nil
 end
 
+-- Items whose effect doesn't stack: a second copy is wasted gold and a slot (#171).
+local tUniqueTargetItems = {
+	item_magic_wand = true, item_urn_of_shadows = true, item_spirit_vessel = true,
+	item_hand_of_midas = true, item_bottle = true, item_soul_ring = true,
+	item_blink = true, item_overwhelming_blink = true, item_arcane_blink = true, item_swift_blink = true,
+	item_black_king_bar = true, item_aether_lens = true, item_glimmer_cape = true,
+	item_force_staff = true, item_hurricane_pike = true, item_pipe = true, item_mekansm = true,
+	item_guardian_greaves = true, item_lotus_orb = true, item_blade_mail = true, item_sphere = true,
+	item_orchid = true, item_bloodthorn = true, item_sheepstick = true, item_shivas_guard = true,
+	item_refresher = true, item_octarine_core = true, item_cyclone = true, item_wind_waker = true,
+	item_solar_crest = true, item_pavise = true, item_vladmir = true, item_holy_locket = true,
+	item_heavens_halberd = true, item_crimson_guard = true, item_ancient_janggo = true,
+	item_veil_of_discord = true, item_rod_of_atos = true, item_gungir = true,
+	item_armlet = true, item_mask_of_madness = true, item_radiance = true, item_manta = true,
+	item_satanic = true, item_assault = true, item_silver_edge = true, item_nullifier = true,
+}
+
 local function _antiSpamPurchase(name)
 	local t = DotaTime()
 	if bot._lastPurchaseAttempt.name == name and t - bot._lastPurchaseAttempt.t < 0.4 then
@@ -1184,9 +1201,24 @@ function ItemPurchaseThink()
 	end
 
 	if #bot.purchaseListInReverseOrder == 0 then
-		_resetCurrentTarget()
-		bot:SetNextItemPurchaseValue( 0 )
-		return
+		-- Finished build late in the game: queue Boots of Travel 2 once (#156), unless the
+		-- bot carries other final boots. Only when it already has Boots of Travel (needs just
+		-- the recipe) or can pay for the whole item now, so it doesn't sit on a half-built pair.
+		if not bot.hasQueuedLateTravelBoots2
+			and currentTime > (J.IsModeTurbo() and 25 or 45) * 60
+			and not Item.HasItem(bot, 'item_travel_boots_2')
+			and not Item.HasItem(bot, 'item_boots_of_bearing')
+			and not Item.HasItem(bot, 'item_guardian_greaves')
+			and (Item.HasItem(bot, 'item_travel_boots') or botGold >= GetItemCost('item_travel_boots_2'))
+		then
+			bot.hasQueuedLateTravelBoots2 = true
+			bot.purchaseListInReverseOrder[1] = 'item_travel_boots_2'
+			print("[Purchase] "..botName.." build finished, queued item_travel_boots_2")
+		else
+			_resetCurrentTarget()
+			bot:SetNextItemPurchaseValue( 0 )
+			return
+		end
 	end
 
 	-- Only skip raw boots of speed when we already have ANY boots.
@@ -1209,6 +1241,10 @@ function ItemPurchaseThink()
 				or Item.HasItem(bot, 'item_boots_of_bearing'))
 			then
 				print("[Purchase] Skipping "..nextItem.." — already have boots")
+				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+			elseif tUniqueTargetItems[nextItem] and Item.IsItemInHero(nextItem) then
+				-- Guard: don't start buying components for a second copy of a non-stacking item
+				print("[Purchase] Skipping "..nextItem.." — already have one")
 				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
 			else
 				break
