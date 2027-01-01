@@ -263,6 +263,7 @@ function U.CantBeControlled(unit)
 		or unit_name == "npc_dota_clinkz_skeleton_archer"
 		or unit_name == "dota_death_prophet_exorcism_spirit"
 		or unit_name == "npc_dota_dark_willow_creature"
+		or string.find(unit_name, 'npc_dota_bex_', 1, true) == 1 -- Bex's Tendril / Cosmic Horrors
 		or (unit_name == "npc_dota_hero_hoodwink" and unit:HasModifier('modifier_hoodwink_sharpshooter_windup'))
 end
 

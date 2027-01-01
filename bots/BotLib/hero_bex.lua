@@ -148,7 +148,9 @@ X['bDeafaultItem'] = false
 
 -- Cosmic Horrors and the Tendril are uncontrollable; only illusions reach here.
 function X.MinionThink(hMinionUnit)
-	if Minion.IsValidUnit( hMinionUnit )
+	-- the Tendril turret and Cosmic Horrors also come through here; ordering them logs
+	-- "isn't the currently running bot or its minions", so only drive illusions
+	if Minion.IsValidUnit( hMinionUnit ) and hMinionUnit:IsIllusion()
 	then
 		Minion.IllusionThink( hMinionUnit )
 	end
