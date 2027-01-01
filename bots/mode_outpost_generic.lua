@@ -11,6 +11,12 @@ local ClosestOutpost = nil
 local ClosestOutpostDist = 10000
 
 local IsEnemyTier2Down = false
+
+-- Bots may be unable to capture outposts in the current patch. If one stands at an outpost this
+-- long without taking it, the whole team leaves outposts alone for a while. A capture takes 6s.
+local nCaptureTimeout = 10
+local nCaptureRetryDelay = 10 * 60
+local nArrivedTime = nil
 local hAbilityCapture = bot:GetAbilityByName('ability_capture')
 
 function GetDesire()
@@ -55,6 +61,8 @@ function GetDesireHelper()
 
 	if not IsEnemyTier2Down then return BOT_ACTION_DESIRE_NONE end
 
+	if DotaTime() < (J.nOutpostRetryTime or 0) then return BOT_ACTION_DESIRE_NONE end
+
 	if not DidWeGetOutpost
 	then
 		if botName == 'npc_dota_hero_invoker' then return BOT_ACTION_DESIRE_NONE end
@@ -97,7 +105,7 @@ end
 function OnEnd()
 	ClosestOutpost = nil
 	ClosestOutpostDist = 10000
-	ShouldWaitInBaseToHeal = false
+	nArrivedTime = nil
 end
 
 function Think()
@@ -111,6 +119,13 @@ function Think()
 			bot:Action_MoveToLocation(ClosestOutpost:GetLocation())
 			return
 		else
+			nArrivedTime = nArrivedTime or DotaTime()
+			if DotaTime() - nArrivedTime > nCaptureTimeout then
+				J.nOutpostRetryTime = DotaTime() + nCaptureRetryDelay
+				nArrivedTime = nil
+				return
+			end
+
 			if hAbilityCapture then
 				bot:Action_UseAbilityOnEntity(hAbilityCapture, ClosestOutpost)
 			else
