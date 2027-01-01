@@ -6109,6 +6109,9 @@ X.ConsiderItemDesire["item_ash_legion_shield"] = function( hItem )
 end
 
 X.ConsiderItemDesire["item_flayers_bota"] = function( hItem )
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+	local botAttackRange = bot:GetAttackRange()
+	local bAttacking = J.IsAttacking(bot)
 
 	if J.IsGoingOnSomeone(bot) then
 		if  J.IsValidHero(botTarget)
@@ -6159,7 +6162,7 @@ X.ConsiderItemDesire["item_jidi_pollen_bag"] = function( hItem )
 
 	local nRadius = hItem:GetSpecialValueInt('debuff_radius')
 
-	local nInRangeEnemy = J.GetEnemiesNearLoc(botLocation, nRadius)
+	local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
 
 	if J.IsInTeamFight(bot, 1200) then
         if #nInRangeEnemy >= 2 then
@@ -6201,6 +6204,7 @@ X.ConsiderItemDesire["item_jidi_pollen_bag"] = function( hItem )
 end
 
 X.ConsiderItemDesire["item_metamorphic_mandible"] = function( hItem )
+	local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
 
 	local nDuration = hItem:GetSpecialValueInt('duration')
 
@@ -6480,6 +6484,7 @@ X.ConsiderItemDesire["item_gungir"] = function( hItem )
 		and not J.HasInvisCounterBuff(enemyHero)
 		and not J.IsSuspiciousIllusion(enemyHero)
 		then
+			local hEffectTarget = enemyHero
 			if hItem:GetName() == "item_gungir" then hEffectTarget = enemyHero:GetLocation() end
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, 'unit', 'Stop invis'
 		end	
@@ -8279,13 +8284,14 @@ end
 X.ConsiderItemDesire["item_minotaur_horn"] = function( hItem )
 	if bot:IsMagicImmune()
 	or not J.CanBeAttacked(bot)
-	or not bot:HasModifier('modifier_item_lotus_orb_active')
-    or not bot:HasModifier('modifier_antimage_spell_shield')
+	or bot:HasModifier('modifier_item_lotus_orb_active')
+    or bot:HasModifier('modifier_antimage_spell_shield')
 	then
         return BOT_ACTION_DESIRE_NONE
     end
 
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
+    local nAllyHeroes = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
 
 	if (J.IsGoingOnSomeone(bot) or (J.IsRetreating(bot) and not J.IsRealInvisible(bot)))
     and #nEnemyHeroes > 0
@@ -8294,7 +8300,7 @@ X.ConsiderItemDesire["item_minotaur_horn"] = function( hItem )
 			return BOT_ACTION_DESIRE_HIGH, bot, 'none', nil
 		end
 
-        nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 600)
+        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 600)
 		if bot:IsSilenced()
         and #nInRangeEnemy >= 2
         and not bot:HasModifier('modifier_item_mask_of_madness_berserk')

@@ -13,6 +13,15 @@ import { Barracks, BotActionDesire, BotMode, BotModeDesire, Lane, Team, Tower, U
 import { add } from "bots/ts_libs/utils/native-operators";
 import { GetLocationToLocationDistance } from "./utils";
 
+// GetNearbyLaneCreeps only works on bot units; called on a building it logs
+// "called on an entity ... that isn't a bot" and returns nil. Scan the creep list instead.
+function HasEnemyLaneCreepsNear(loc: Vector, radius: number): boolean {
+    for (const creep of GetUnitList(UnitType.EnemyCreeps)) {
+        if (jmz.IsValid(creep) && jmz.IsLaneCreep(creep) && GetUnitToLocationDistance(creep, loc) <= radius) return true;
+    }
+    return false;
+}
+
 Customize.ThinkLess = Customize.Enable ? Customize.ThinkLess : 1;
 
 // == Tunables ==
@@ -834,7 +843,11 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // ShouldDefend can be true with no creeps at all (closest pos 2/3, Boots of Travel holder),
     // so also require enemy lane creeps at the building; checked only in this rare case.
     const baseUnderCreepAttack =
-        buildingTier >= 3 && shouldDef && lEnemies.length === 0 && IsValidBuildingTarget(furthestBuilding) && furthestBuilding.GetNearbyLaneCreeps(1200, true).length > 0;
+        buildingTier >= 3 &&
+        shouldDef &&
+        lEnemies.length === 0 &&
+        IsValidBuildingTarget(furthestBuilding) &&
+        HasEnemyLaneCreepsNear(furthestBuilding.GetLocation(), 1200);
     if (lEnemies.length === 0 && !baseUnderCreepAttack && (jmz.IsAnyAllyDefending(bot, lane) || jmz.IsCore(bot))) {
         return BotModeDesire.VeryLow;
     }
