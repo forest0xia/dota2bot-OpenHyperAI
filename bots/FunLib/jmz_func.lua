@@ -2765,6 +2765,7 @@ function J.SetQueueToInvisible( bot )
 	if bot:IsAlive()
 		and not bot:IsInvisible()
 		and not bot:HasModifier( "modifier_item_dustofappearance" )
+		and not J.IsMeepoClone( bot )
 	then
 		local enemyTowerList = bot:GetNearbyTowers( 888, true )
 
@@ -2808,7 +2809,7 @@ end
 function J.SetQueueSwitchPtToINT( bot )
 
 	local pt = J.IsItemAvailable( "item_power_treads" )
-	if pt ~= nil and pt:IsFullyCastable()
+	if pt ~= nil and pt:IsFullyCastable() and not J.IsMeepoClone( bot )
 	then
 		if pt:GetPowerTreadsStat() == ATTRIBUTE_INTELLECT
 		then
@@ -2829,7 +2830,7 @@ function J.SetQueueUseSoulRing( bot )
 
 	local sr = J.IsItemAvailable( "item_soul_ring" )
 
-	if sr ~= nil and sr:IsFullyCastable()
+	if sr ~= nil and sr:IsFullyCastable() and not J.IsMeepoClone( bot )
 	then
 		local nEnemyCount = J.GetEnemyCount( bot, 1600 )
 		local botHP = J.GetHP( bot )
@@ -5703,6 +5704,21 @@ function J.IsMeepoClone(hero)
 	if J.IsValidHero(hero)
 	and hero:GetUnitName() == 'npc_dota_hero_meepo'
 	then
+		-- Own team: the main Meepo is the player's hero returned by GetTeamMember; every
+		-- other Meepo is a clone. (The boots-only heuristic below misreads the main Meepo
+		-- as a clone while he only has boots or an empty inventory, e.g. early laning.)
+		-- While team members aren't populated yet (script init), only the main Meepo
+		-- exists, so it isn't a clone.
+		if hero:GetTeam() == GetTeam() then
+			for i = 1, #GetTeamPlayers(GetTeam()) do
+				local member = GetTeamMember(i)
+				if member == nil or member == hero then
+					return false
+				end
+			end
+			return true
+		end
+
 		for i = 0, 5
 		do
 			local hItem = hero:GetItemInSlot(i)

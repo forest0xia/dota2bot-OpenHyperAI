@@ -20,7 +20,7 @@ local hTargetSpot = nil
 local fLastWardPlantTime = -math.huge
 
 function GetDesire()
-	if J.GetPosition(bot) <= 3 then return false end
+	if J.GetPosition(bot) <= 3 or J.IsMeepoClone(bot) then return BOT_MODE_DESIRE_NONE end
 	-- local cacheKey = 'GetWardDesire'..tostring(bot:GetPlayerID())
 	-- local cachedVar = J.Utils.GetCachedVars(cacheKey, 0.6 * (1 + Customize.ThinkLess))
 	-- if DotaTime() > 30 and cachedVar ~= nil then return cachedVar end
