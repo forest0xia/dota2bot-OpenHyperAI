@@ -652,7 +652,7 @@ function X.ConsiderR()
 
 	local nRadius = abilityR:GetSpecialValueInt( "epicenter_radius_base" ) -- 7.42 key
 	local nPulses = abilityR:GetSpecialValueInt( "epicenter_pulses" )
-	local nMaxRadius = nRadius + nPulses * 50
+	local nMaxRadius = nRadius + nPulses * abilityR:GetSpecialValueInt( "epicenter_radius_increment" ) -- 7.42: grows per pulse
 
 	--两机会或两个控后Aoe
 	if J.IsInTeamFight( bot, 1600 )

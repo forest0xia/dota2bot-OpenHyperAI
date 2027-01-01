@@ -478,7 +478,7 @@ function X.ConsiderSparkWraith()
 	local nRadius = SparkWraith:GetSpecialValueInt('radius')
 	local nDamage = SparkWraith:GetSpecialValueInt('spark_damage_base') -- 7.42 key
 	local nCastPoint = SparkWraith:GetCastPoint()
-	local nDelay = SparkWraith:GetSpecialValueInt('activation_delay') + nCastPoint
+	local nDelay = SparkWraith:GetSpecialValueFloat('base_activation_delay') + nCastPoint
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)

@@ -611,44 +611,7 @@ function X.ConsiderAS()
 	local nEnemyHeroes = bot:GetNearbyHeroes( nCastRange, true, BOT_MODE_NONE )
 
 
-	if J.IsValidBuilding(aTarget)
-		and J.IsInRange( aTarget, bot, nCastRange )
-	then
-		return BOT_ACTION_DESIRE_HIGH, aTarget
-	end
-
-
-	if aTarget == nil and #nEnemyHeroes == 0
-	then
-		local hEnemyTowerList = bot:GetNearbyTowers( nCastRange + 36, true )
-		local hEnemyBarrackList = bot:GetNearbyBarracks( nCastRange + 36, true )
-		local hTarget = hEnemyTowerList[1]
-		if hTarget == nil then hTarget = hEnemyBarrackList[1] end
-		if hTarget ~= nil
-			and not hTarget:IsAttackImmune()
-			and not hTarget:IsInvulnerable()
-			and not hTarget:HasModifier( "modifier_fountain_glyph" )
-			and not hTarget:HasModifier( "modifier_backdoor_protection_active" )
-		then
-			return BOT_ACTION_DESIRE_HIGH, hTarget
-		end
-	end
-
-
-	if ( J.IsPushing( bot ) or J.IsDefending( bot ) )
-	then
-		local towers = bot:GetNearbyTowers( nCastRange, true )
-		if J.IsValidBuilding(towers[1]) and J.CanBeAttacked(towers[1])
-		then
-			return BOT_ACTION_DESIRE_HIGH, towers[1]
-		end
-		local barracks = bot:GetNearbyBarracks( nCastRange, true )
-		if J.IsValidBuilding(barracks[1]) and J.CanBeAttacked(barracks[1])
-		then
-			return BOT_ACTION_DESIRE_HIGH, barracks[1]
-		end
-	end
-
+	-- 7.42 Liquid Ice targets heroes and creeps only (no buildings, unlike Liquid Fire)
 
 	if J.IsGoingOnSomeone( bot )
 	then
