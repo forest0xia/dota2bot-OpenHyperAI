@@ -1,6 +1,6 @@
 # Open Hyper AI (OHA) - Dota 2 Bot Scripts
 
-**The most feature-rich custom bot script for Dota 2.** Play against bots that actually fight, farm, push, and use items intelligently. **128 heroes, Patch 7.42/7.42a.**
+**The most feature-rich custom bot script for Dota 2.** Play against bots that actually fight, farm, push, and use items intelligently.
 
 > **To play:** Create a **Custom Lobby** and select **Local Host** as the server location. Bots should have names ending with **".OHA"** when installed correctly.
 
