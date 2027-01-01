@@ -6067,7 +6067,7 @@ X.ConsiderItemDesire["item_flayers_bota"] = function( hItem )
 		and not J.IsSuspiciousIllusion(botTarget)
 		and bAttacking
 		then
-			return BOT_ACTION_DESIRE_HIGH, nil, ITEM_TARGET_TYPE_NONE
+			return BOT_ACTION_DESIRE_HIGH, nil, 'none'
 		end
 	end
 
@@ -6078,7 +6078,7 @@ X.ConsiderItemDesire["item_flayers_bota"] = function( hItem )
 		and #nEnemyHeroes == 0
 		and bAttacking
 		then
-			return BOT_ACTION_DESIRE_HIGH, nil, ITEM_TARGET_TYPE_NONE
+			return BOT_ACTION_DESIRE_HIGH, nil, 'none'
 		end
 	end
 
@@ -6088,7 +6088,7 @@ X.ConsiderItemDesire["item_flayers_bota"] = function( hItem )
 		and #nEnemyHeroes == 0
 		and bAttacking
 		then
-			return BOT_ACTION_DESIRE_HIGH, nil, ITEM_TARGET_TYPE_NONE
+			return BOT_ACTION_DESIRE_HIGH, nil, 'none'
 		end
 	end
 
@@ -6099,7 +6099,7 @@ X.ConsiderItemDesire["item_idol_of_screeauk"] = function( hItem )
 
 	if J.IsGoingOnSomeone(bot) then
 		if bot:WasRecentlyDamagedByAnyHero(2.0) and J.IsRunning(bot) then
-			return BOT_ACTION_DESIRE_HIGH, nil, ITEM_TARGET_TYPE_NONE
+			return BOT_ACTION_DESIRE_HIGH, nil, 'none'
 		end
 	end
 
@@ -6129,7 +6129,7 @@ X.ConsiderItemDesire["item_jidi_pollen_bag"] = function( hItem )
             end
 
             if count >= 2 then
-                return BOT_ACTION_DESIRE_HIGH, nil, ITEM_TARGET_TYPE_NONE
+                return BOT_ACTION_DESIRE_HIGH, nil, 'none'
             end
         end
     end
@@ -6144,7 +6144,7 @@ X.ConsiderItemDesire["item_jidi_pollen_bag"] = function( hItem )
 		and not botTarget:HasModifier('modifier_ice_blast')
 		and not botTarget:HasModifier('modifier_item_spirit_vessel_damage')
         then
-			return BOT_ACTION_DESIRE_HIGH, nil, ITEM_TARGET_TYPE_NONE
+			return BOT_ACTION_DESIRE_HIGH, nil, 'none'
         end
 	end
 
@@ -6510,8 +6510,9 @@ end
 --行巫之祸
 X.ConsiderItemDesire["item_heavy_blade"] = function( hItem )
 
-	local nCastRange = 500
-	local sCastType = 'unit'
+	-- Point + AoE cleanse (d2vpkr items.txt); range 700 since 7.41d
+	local nCastRange = hItem:GetCastRange() > 0 and hItem:GetCastRange() or 700
+	local sCastType = 'ground'
 	local hEffectTarget = nil
 	local sCastMotive = nil
 	local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
@@ -6533,7 +6534,7 @@ X.ConsiderItemDesire["item_heavy_blade"] = function( hItem )
 				if J.IsValidHero( npcEnemy )
 					and J.CanCastOnMagicImmune( npcEnemy )
 				then
-					hEffectTarget = npcAlly
+					hEffectTarget = npcAlly:GetLocation()
 					sCastMotive = "行巫之祸驱散友军:"..J.Chat.GetNormName( npcAlly )
 					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 				end
@@ -6554,7 +6555,7 @@ X.ConsiderItemDesire["item_heavy_blade"] = function( hItem )
 			if botTarget:WasRecentlyDamagedByAnyHero( 3.0 )
 				and J.GetHP( botTarget ) < 0.7
 			then
-				hEffectTarget = botTarget
+				hEffectTarget = botTarget:GetLocation()
 				sCastMotive = "行巫之祸驱散敌军:"..J.Chat.GetNormName( botTarget )
 				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 			end
