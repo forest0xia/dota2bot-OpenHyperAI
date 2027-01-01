@@ -639,12 +639,11 @@ function X.ConsiderDemonicCleanse()
 
     if J.IsInTeamFight(bot, 1200)
     then
-        local nInRangeAlly = J.GetEnemiesNearLoc(bot:GetLocation(), nCastRange + 200)
+        local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), nCastRange)
         for _, allyHero in pairs(nInRangeAlly)
         do
             if J.IsValidHero(allyHero)
             and J.IsDisabled(allyHero)
-            and J.IsTaunted(allyHero)
             and not J.IsSuspiciousIllusion(allyHero)
             and not allyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not allyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -654,7 +653,7 @@ function X.ConsiderDemonicCleanse()
             and not allyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                return BOT_ACTION_DESIRE_HIGH, enemyHero
+                return BOT_ACTION_DESIRE_HIGH, allyHero
             end
         end
     end

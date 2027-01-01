@@ -7,5 +7,11 @@ if bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, "hero") 
 	return
 end
 
-function GetDesire() return Defend.GetDefendDesire(bot, LANE_BOT) end
+-- Our defend wish per lane, for J.GetIdleRelocation
+if bot.DefendModeDesire == nil then bot.DefendModeDesire = {0, 0, 0} end
+
+function GetDesire()
+	bot.DefendModeDesire[LANE_BOT] = Defend.GetDefendDesire(bot, LANE_BOT)
+	return bot.DefendModeDesire[LANE_BOT]
+end
 function Think() Defend.DefendThink(bot, LANE_BOT) end

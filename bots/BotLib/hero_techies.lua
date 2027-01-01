@@ -127,7 +127,6 @@ end
 
 local StickyBomb        = bot:GetAbilityByName('techies_sticky_bomb')
 local ReactiveTazer     = bot:GetAbilityByName('techies_reactive_tazer')
-local ReactiveTazerStop = bot:GetAbilityByName('techies_reactive_tazer_stop')
 local BlastOff          = bot:GetAbilityByName('techies_suicide')
 local MineFieldSign     = bot:GetAbilityByName('techies_minefield_sign')
 local ProximityMines    = bot:GetAbilityByName('techies_land_mines')
@@ -160,7 +159,6 @@ function X.SkillsComplement()
     then
         bot:Action_ClearActions(false)
         local nCastPoint = BlastOff:GetCastPoint()
-        local nLeapDuration = BlastOff:GetSpecialValueInt('stun_radius')
 
         if Flag == 1
         then
@@ -173,11 +171,7 @@ function X.SkillsComplement()
 
             bot:ActionQueue_Delay(0.6)
             bot:ActionQueue_UseAbilityOnLocation(BlastOff, ComboLocation)
-            bot:ActionQueue_Delay(nCastPoint + nLeapDuration)
-            if not ReactiveTazerStop:IsHidden()
-            then
-                bot:ActionQueue_UseAbility(ReactiveTazerStop)
-            end
+            bot:ActionQueue_Delay(nCastPoint)
         end
 
         return
@@ -466,7 +460,7 @@ function X.ConsiderReactiveTazer()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nRadius = ReactiveTazer:GetSpecialValueInt('stun_radius')
+    local nRadius = ReactiveTazer:GetSpecialValueInt('explosion_radius')
 
     if J.IsGoingOnSomeone(bot)
     and not CanDoCombo1()

@@ -78,7 +78,6 @@ type CachedGameState = {
     isEarlyGame: boolean;
     isMidGame: boolean;
     isLateGame: boolean;
-    isLaningPhase: boolean;
 };
 
 type CachedLocationState = {
@@ -157,7 +156,6 @@ function updateGameStateCache(): CachedGameState {
         isEarlyGame: jmz.IsEarlyGame(),
         isMidGame: jmz.IsMidGame(),
         isLateGame: jmz.IsLateGame(),
-        isLaningPhase: jmz.IsInLaningPhase(),
     };
 
     return gameStateCache;
@@ -464,7 +462,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // Early laning rules & neutral objectives that override pushing
     if (
-        (!bMyLane && jmz.IsCore(bot) && gameState.isLaningPhase) ||
+        (!bMyLane && jmz.IsCore(bot) && jmz.IsInLaningPhase()) ||
         (jmz.IsDoingRoshan(bot) && jmz.GetAlliesNearLoc(locationState.roshanLocation, 2800).length >= 3) ||
         (isMidOrEarlyGame &&
             (jmz.GetAlliesNearLoc(locationState.tormentorLocation, 1600).length >= 3 || jmz.GetAlliesNearLoc(locationState.tormentorWaitingLocation, 2500).length >= 3))
@@ -719,7 +717,8 @@ function SelectOrStickHGTarget(bot: Unit, lane: Lane, targetLoc?: Vector | null)
 
     const state = ObjectiveState[pid][lane] as LaneState;
     const now = GameTime();
-    const current = state.target || null;
+    // A locked building can fall before the lock ends
+    const current = state.target && jmz.IsValidBuilding(state.target) ? state.target : null;
 
     // Respect stickiness if current is valid
     if (current && now < (state.lockUntil ?? 0)) {

@@ -429,7 +429,7 @@ function X.ConsiderSproink()
 
     local nAllyHeroes = J.GetNearbyHeroes(bot,nAttackRange + 100, false, BOT_MODE_NONE)
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nAttackRange, true, BOT_MODE_NONE)
-    local nImpetusMul = Impetus:GetSpecialValueFloat('value') / 100
+    local nImpetusMul = Impetus:GetSpecialValueFloat('distance_damage_pct') / 100
     local botTarget = J.GetProperTarget(bot)
 
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -487,6 +487,7 @@ function X.ConsiderLittleFriends()
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
+        and J.CanCastOnNonMagicImmune(enemyHero)
         and J.GetHP(enemyHero) < 0.33
         and not J.IsSuspiciousIllusion(enemyHero)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
@@ -499,18 +500,19 @@ function X.ConsiderLittleFriends()
 
     if J.IsGoingOnSomeone(bot, 1200)
     then
-        if J.IsValidTarget(npcTarget)
-        and nInRangeAlly ~= nil and nInRangeEnemy
+        local botTarget = J.GetProperTarget(bot)
+        local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange + 150, false, BOT_MODE_NONE)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
+
+        if J.IsValidTarget(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeAlly >= #nInRangeEnemy
-        and #nTargetInRangeEnemy >= 1
-        and not J.IsSuspiciousIllusion(npcTarget)
-        and not npcTarget:HasModifier('modifier_abaddon_borrowed_time')
-        and not npcTarget:HasModifier('modifier_faceless_void_chronosphere')
+        and not J.IsSuspiciousIllusion(botTarget)
+        and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
+        and not botTarget:HasModifier('modifier_faceless_void_chronosphere')
         then
-            local botTarget = J.GetStrongestUnit(nCastRange, bot, true, false, nDuration)
-            local nTargetInRangeEnemy = J.GetNearbyHeroes(botTarget, nRadius, true, BOT_MODE_NONE)
-            local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange + 150, false, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
             return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
@@ -523,6 +525,7 @@ function X.ConsiderLittleFriends()
         if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeEnemy > #nInRangeAlly
         and J.IsValidHero(nInRangeEnemy[1])
+        and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
         and J.IsInRange(bot, nInRangeEnemy[1], nCastRange)
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         then
