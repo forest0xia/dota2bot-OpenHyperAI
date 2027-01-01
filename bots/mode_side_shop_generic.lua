@@ -46,6 +46,17 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_VERYHIGH
     end
 
+    -- Tormentor's Alleviation aura after it dies (7.41c: 2.25% max HP regen for 15s):
+    -- stay inside it to heal up if nothing threatens us.
+    if bot:HasModifier('modifier_miniboss_alleviation_active')
+    and J.GetHP(bot) < 0.75
+    and #J.GetEnemiesNearLoc(bot:GetLocation(), 1600) == 0
+    and not bot:HasModifier('modifier_doom_bringer_doom_aura_enemy')
+    and not bot:HasModifier('modifier_ice_blast')
+    then
+        return BOT_MODE_DESIRE_VERYHIGH
+    end
+
     J.Utils['GameStates'] = J.Utils['GameStates'] or {}
     J.Utils['GameStates']['defendPings'] = J.Utils['GameStates']['defendPings'] or { pingedTime = GameTime() }
     if GameTime() - J.Utils['GameStates']['defendPings'].pingedTime <= 5.0 then
@@ -291,6 +302,10 @@ local bTormentorAlive = false
 function Think()
     if J.CanNotUseAction(bot) then return end
     if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "side_shop") then return end
+    if bot:HasModifier('modifier_miniboss_alleviation_active') and J.GetHP(bot) < 0.75 then
+        -- healing in the Alleviation aura; stay where we are
+        return
+    end
     if DotaTime() - bot.tormentor_kill_time <= nRestForSeconds then
         bot:Action_MoveToLocation(TormentorLocation + RandomVector(50))
         return
