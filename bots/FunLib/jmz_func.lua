@@ -3484,6 +3484,7 @@ function J.GetMostPushLaneDesire()
 end
 
 function J.GetClosestAlly(bot, nRadius)
+	local hClosest, nClosest = nil, nRadius
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do
 		local member = GetTeamMember(i)
@@ -3491,14 +3492,16 @@ function J.GetClosestAlly(bot, nRadius)
 		if member ~= nil
 		and member:IsAlive()
 		and member ~= bot
-		and GetUnitToUnitDistance(bot, member) <= nRadius
 		and not J.IsSuspiciousIllusion(member)
 		then
-			return member
+			local nDistance = GetUnitToUnitDistance(bot, member)
+			if nDistance <= nClosest then
+				hClosest, nClosest = member, nDistance
+			end
 		end
 	end
 
-	return nil
+	return hClosest
 end
 
 function J.GetNearestLaneFrontLocation( nUnitLoc, bEnemy, fDeltaFromFront )
@@ -5402,6 +5405,7 @@ function J.IsThereCoreNearby(nRadius)
 end
 
 function J.GetClosestCore(bot, nRadius)
+	local hClosest, nClosest = nil, nRadius
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do
 		local member = GetTeamMember(i)
@@ -5410,14 +5414,16 @@ function J.GetClosestCore(bot, nRadius)
 		and member:IsAlive()
 		and member ~= bot
 		and J.IsCore(bot)
-		and GetUnitToUnitDistance(bot, member) <= nRadius
 		and not J.IsSuspiciousIllusion(member)
 		then
-			return member
+			local nDistance = GetUnitToUnitDistance(bot, member)
+			if nDistance <= nClosest then
+				hClosest, nClosest = member, nDistance
+			end
 		end
 	end
 
-	return nil
+	return hClosest
 end
 
 function J.IsCreepBetweenMeAndTarget(hSource, hTarget, vLoc, nRadius)
