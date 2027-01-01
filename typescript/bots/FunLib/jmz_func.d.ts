@@ -114,6 +114,7 @@ declare function ShouldWaitForImportantItemsSpells(location: Vector): boolean;
 declare function HasBackdoorProtect(target: any): boolean;
 declare function IsAnyTargetBackdooredAt(bot: any, lane: Lane): boolean;
 declare function CanCastAbility(ability: any): boolean;
+declare function IsHoldingForGlyph(bot: Unit): boolean;
 declare function GetItem2(bot: Unit, itemName: string): any;
 declare function GetRetreatingAlliesNearLoc(location: Vector, radius: number): Unit[];
 declare function GetNearbyHeroes(unit: Unit, radius: number, includeEnemies: boolean, mode: BotMode): Unit[];

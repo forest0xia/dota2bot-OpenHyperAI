@@ -1674,6 +1674,14 @@ function J.IsPushing( bot )
 
 end
 
+-- True while the bot waits out an enemy glyph next to the building it pushes
+-- (glyphHoldUntil is set by HoldForGlyph in aba_push.ts). A retreating bot is not holding.
+function J.IsHoldingForGlyph( bot )
+	return bot.glyphHoldUntil ~= nil
+		and DotaTime() < bot.glyphHoldUntil
+		and bot:GetActiveMode() ~= BOT_MODE_RETREAT
+end
+
 function J.MultipleAlliesArePushing()
 	local pushingAlly = 0
 	for i, id in pairs( GetTeamPlayers( GetTeam() ) )
@@ -6731,6 +6739,12 @@ function J.CheckBotIdleState()
 	local botName = bot:GetUnitName();
 	local botId = bot:GetPlayerID();
 	local botMode = bot:GetActiveMode();
+
+	-- Waiting for an enemy glyph to end is not idling; restart the check afterwards
+	if J.IsHoldingForGlyph(bot) then
+		botIdleStateTracker[botId] = nil
+		return false
+	end
 
 	-- print('Checking bot '..botName..' idle state.')
 	local botState = botIdleStateTracker[botId]

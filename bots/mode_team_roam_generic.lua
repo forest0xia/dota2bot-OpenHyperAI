@@ -764,6 +764,7 @@ function X.CarryFindTarget()
 		and GetRoshanDesire() < BOT_MODE_DESIRE_HIGH	
 		and not bot:WasRecentlyDamagedByAnyHero(2.0)
 		and bot:GetAttackTarget() == nil
+		and not J.IsHoldingForGlyph(bot)
 		and botLV >= 10
 		and #nAttackAlly == 0
 		and #nEnemyTowers == 0

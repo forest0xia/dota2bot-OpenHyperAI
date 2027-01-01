@@ -21,9 +21,18 @@ local function __TS__StringIncludes(self, searchString, position)
     local index = string.find(self, searchString, position, true)
     return index ~= nil
 end
+
+local function __TS__ArraySome(self, callbackfn, thisArg)
+    for i = 1, #self do
+        if callbackfn(thisArg, self[i], i - 1, self) then
+            return true
+        end
+    end
+    return false
+end
 -- End of Lua Library inline imports
 local ____exports = {}
-local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, GetTeamPushLane, IsEnemyWaveDeepAndUnguarded, presence_adjust, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache
+local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, GetTeamPushLane, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, glyphCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -37,6 +46,7 @@ local UnitType = ____dota.UnitType
 local ____utils = require(GetScriptDirectory().."/FunLib/utils")
 local IsValidUnit = ____utils.IsValidUnit
 local GetLocationToLocationDistance = ____utils.GetLocationToLocationDistance
+local GetOffsetLocationTowardsTargetLocation = ____utils.GetOffsetLocationTowardsTargetLocation
 local RadiantFountainTpPoint = ____utils.RadiantFountainTpPoint
 local DireFountainTpPoint = ____utils.DireFountainTpPoint
 local IsModeTurbo = ____utils.IsModeTurbo
@@ -47,6 +57,8 @@ local getCachedAlliesNearLoc = ____global_cache.getCachedAlliesNearLoc
 local getCachedEnemiesNearLoc = ____global_cache.getCachedEnemiesNearLoc
 local autoCleanupCache = ____global_cache.autoCleanupCache
 local getCachedData = ____global_cache.getCachedData
+local ____native_2Doperators = require(GetScriptDirectory().."/ts_libs/utils/native-operators")
+local add = ____native_2Doperators.add
 function updateGameStateCache()
     local now = DotaTime()
     if gameStateCache and now - gameStateCache.lastUpdate < PUSH_CACHE_TTL then
@@ -176,6 +188,9 @@ function IsEnemyAncientExposed()
 end
 function GetTeamPushLane(bot, lane)
     local now = DotaTime()
+    if pushLaneCache ~= nil and #GetPushingBotIds(pushLaneCache.lane) > 0 and #GetGlyphedEnemyBuildings() > 0 then
+        return pushLaneCache.lane
+    end
     if pushLaneCache == nil or now < pushLaneCache.t or now - pushLaneCache.t >= PUSH_LANE_CACHE_TTL then
         pushLaneCache = {
             t = now,
@@ -516,6 +531,17 @@ function ____exports.WhichLaneToPush(_bot, _lane)
     end
     return Lane.Mid
 end
+function GetGlyphedEnemyBuildings()
+    local now = DotaTime()
+    if glyphCache == nil or now < glyphCache.t or now - glyphCache.t >= GLYPH_CACHE_TTL then
+        local buildings = __TS__ArrayFilter(
+            GetUnitList(UnitType.EnemyBuildings),
+            function(____, b) return jmz.IsValidBuilding(b) and b:HasModifier("modifier_fountain_glyph") end
+        )
+        glyphCache = {t = now, buildings = buildings}
+    end
+    return glyphCache.buildings
+end
 function ____exports.IsEnemyTP(nID)
     local gameState = updateGameStateCache()
     for ____, id in ipairs(GetTeamPlayers(gameState.enemyTeam)) do
@@ -608,11 +634,12 @@ function ____exports.ShouldWaitForImportantItemsSpells(vLocation)
     end
     return false
 end
+--- Backdoor protection only. Glyph is short and handled by HoldForGlyph; jmz.CanBeAttacked is false under glyph.
 function ____exports.HasBackdoorProtect(target)
-    return target:HasModifier("modifier_fountain_glyph") or target:HasModifier("modifier_backdoor_protection") or target:HasModifier("modifier_backdoor_protection_in_base") or target:HasModifier("modifier_backdoor_protection_active")
+    return target:HasModifier("modifier_backdoor_protection") or target:HasModifier("modifier_backdoor_protection_in_base") or target:HasModifier("modifier_backdoor_protection_active")
 end
 --- Returns true if the *nearest* intended target around the enemy lane-front
--- is currently backdoored/glyphed.
+-- is currently backdoored.
 function ____exports.IsAnyTargetBackdooredAt(_bot, lane)
     local locationState = updateLocationStateCache()
     local unitState = updateUnitStateCache()
@@ -652,6 +679,12 @@ PUSHING_BOTS_CACHE_TTL = 0.5
 PUSH_LANE_CACHE_TTL = 1
 LANE_WAVE_DEEP_RATIO = 0.4
 LANE_WAVE_CLEAR_RADIUS = 1600
+GLYPH_CACHE_TTL = 0.25
+local GLYPH_NEAR_RADIUS = 1600
+local GLYPH_TOWER_DANGER = 880
+local GLYPH_HOLD_DISTANCE = 950
+local GLYPH_HOLD_MIN_HP = 0.3
+local GLYPH_HOLD_FLAG_TIME = 1
 hEnemyAncient = nil
 PUSH_CACHE_TTL = 0.5
 local BOT_CACHE_TTL = 0.2
@@ -813,6 +846,84 @@ local function SelectOrStickHGTarget(bot, lane, targetLoc)
     state.lockUntil = nil
     return nil
 end
+glyphCache = nil
+--- While a building near the bot is glyphed: fight heroes if favorable, clear creeps that can be
+-- hit from outside tower range, otherwise wait just outside tower range. Returns false when no
+-- hold applies, including when the bot is hurt or outnumbered (the normal logic backs off then).
+local function HoldForGlyph(bot, lane, botState, alliesHere, enemiesHere)
+    local glyphed = GetGlyphedEnemyBuildings()
+    if #glyphed == 0 then
+        return false
+    end
+    if botState.hp < GLYPH_HOLD_MIN_HP or #alliesHere < #enemiesHere then
+        return false
+    end
+    if not __TS__ArraySome(
+        glyphed,
+        function(____, b) return jmz.IsValidBuilding(b) and GetUnitToUnitDistance(bot, b) <= GLYPH_NEAR_RADIUS end
+    ) then
+        return false
+    end
+    local now = DotaTime()
+    bot.glyphHoldUntil = now + GLYPH_HOLD_FLAG_TIME
+    local attackRange = botState.attackRange
+    local tower = jmz.IsValidBuilding(botState.nearbyTowers[1]) and botState.nearbyTowers[1] or nil
+    local towerDistance = tower ~= nil and GetUnitToUnitDistance(bot, tower) or math.huge
+    local function canHitFromOutside(u)
+        return tower == nil or GetUnitToUnitDistance(u, tower) + attackRange >= GLYPH_HOLD_DISTANCE
+    end
+    if #enemiesHere > 0 and botState.hp > 0.5 and jmz.WeAreStronger(bot, 1600) then
+        local target = nil
+        for ____, enemy in ipairs(enemiesHere) do
+            if jmz.IsValidHero(enemy) and (jmz.IsInRange(bot, enemy, attackRange + 50) or jmz.IsInRange(bot, enemy, attackRange + 400) and canHitFromOutside(enemy)) and jmz.CanBeAttacked(enemy) and (target == nil or enemy:GetHealth() < target:GetHealth()) then
+                target = enemy
+            end
+        end
+        if target ~= nil then
+            bot:Action_AttackUnit(target, true)
+            return true
+        end
+    end
+    if towerDistance >= GLYPH_TOWER_DANGER then
+        local enemyTeam = GetOpposingTeam()
+        for ____, creep in ipairs(botState.nearbyCreeps) do
+            if jmz.IsValid(creep) and creep:GetTeam() == enemyTeam and jmz.IsInRange(bot, creep, attackRange + 500) and canHitFromOutside(creep) and jmz.CanBeAttacked(creep) then
+                bot:Action_AttackUnit(creep, true)
+                return true
+            end
+        end
+    end
+    local ____bot_glyphHoldMoveTime_5 = bot.glyphHoldMoveTime
+    if ____bot_glyphHoldMoveTime_5 == nil then
+        ____bot_glyphHoldMoveTime_5 = 0
+    end
+    if now >= ____bot_glyphHoldMoveTime_5 then
+        local holdLoc = botState.location
+        if tower ~= nil then
+            local towerLoc = tower:GetLocation()
+            local frontDistance = GetUnitToLocationDistance(
+                tower,
+                GetLaneFrontLocation(
+                    GetTeam(),
+                    lane,
+                    0
+                )
+            )
+            local laneLoc = GetLaneFrontLocation(
+                GetTeam(),
+                lane,
+                frontDistance < GLYPH_HOLD_DISTANCE and -(frontDistance + GLYPH_HOLD_DISTANCE) or 0
+            )
+            holdLoc = GetOffsetLocationTowardsTargetLocation(towerLoc, laneLoc, GLYPH_HOLD_DISTANCE)
+        end
+        bot:Action_MoveToLocation(add(
+            holdLoc,
+            RandomVector(60)
+        ))
+        bot.glyphHoldMoveTime = now + 0.5
+    end
+    return true
+end
 local fNextMovementTime = 0
 function ____exports.PushThink(bot, lane)
     local now = DotaTime()
@@ -829,6 +940,15 @@ function ____exports.PushThink(bot, lane)
     local botLocation = botState.location
     local alliesHere = getCachedAlliesNearLoc(botLocation, 1600)
     local enemiesHere = getCachedEnemiesNearLoc(botLocation, 1600)
+    if HoldForGlyph(
+        bot,
+        lane,
+        botState,
+        alliesHere,
+        enemiesHere
+    ) then
+        return
+    end
     local botAttackRange = botState.attackRange
     local botHp = botState.hp
     local fDeltaFromFront = math.min(botHp, 0.7) * 800 - 500 + RemapValClamped(
@@ -911,24 +1031,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue141
+            local __continue163
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue141 = true
+                    __continue163 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue141 = true
+                    __continue163 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue141 = true
+                    __continue163 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue141 then
+            if not __continue163 then
                 break
             end
         end

@@ -1053,7 +1053,9 @@ function X.ShouldRun(bot)
 			and enemyAncientDistance < GetUnitToUnitDistance(nEnemyTowers[1],enemyAncient) - rushEnemyTowerDistance
 		then
 			local nTarget = J.GetProperTarget(bot);
+			-- no target because the tower was just glyphed: keep pushing (aba_push.ts steps back)
 			if nTarget == nil
+				and not ( J.IsPushing(bot) and nEnemyTowers[1]:HasModifier("modifier_fountain_glyph") )
 			then
 				return 3.9;
 			end

@@ -845,6 +845,12 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
+    // Waiting out an enemy glyph with the push group: don't leave for a T1/T2. High ground,
+    // base threats and human pings still go through.
+    if (!basePanic && !isBaseThreatActive && pingFloor === 0 && buildingTier < 3 && jmz.IsHoldingForGlyph(bot)) {
+        return BotModeDesire.VeryLow;
+    }
+
     // Use ShouldDefend to gate/dampen
     const shouldDef = ShouldDefend(bot, furthestBuilding, 1600);
     if (!shouldDef && !basePanic) {

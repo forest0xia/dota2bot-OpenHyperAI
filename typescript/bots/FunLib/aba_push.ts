@@ -2,8 +2,9 @@ import * as jmz from "bots/FunLib/jmz_func";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import Customize = require("bots/Customize/general");
 import { Barracks, BotMode, BotModeDesire, DamageType, Lane, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
-import { IsValidUnit, GetLocationToLocationDistance, RadiantFountainTpPoint, DireFountainTpPoint, IsModeTurbo } from "./utils";
+import { IsValidUnit, GetLocationToLocationDistance, GetOffsetLocationTowardsTargetLocation, RadiantFountainTpPoint, DireFountainTpPoint, IsModeTurbo } from "./utils";
 import { getGlobalGameState, getGlobalLocationState, getCachedAlliesNearLoc, getCachedEnemiesNearLoc, autoCleanupCache, getCachedData } from "./global_cache";
+import { add } from "bots/ts_libs/utils/native-operators";
 
 Customize.ThinkLess = Customize.Enable ? Customize.ThinkLess : 1;
 
@@ -38,6 +39,15 @@ const PUSHING_BOTS_CACHE_TTL = 0.5;
 const PUSH_LANE_CACHE_TTL = 1.0;
 const LANE_WAVE_DEEP_RATIO = 0.4;
 const LANE_WAVE_CLEAR_RADIUS = 1600;
+
+// Glyph of Fortification lasts only a few seconds, so a pushing group waits it out next to the
+// building instead of treating it like backdoor protection. Tower range is 700 plus hull sizes.
+const GLYPH_CACHE_TTL = 0.25;
+const GLYPH_NEAR_RADIUS = 1600; // a glyphed building this close makes the bot hold
+const GLYPH_TOWER_DANGER = 880; // closer than this to a tower: step out
+const GLYPH_HOLD_DISTANCE = 950; // where to wait, measured from the tower
+const GLYPH_HOLD_MIN_HP = 0.3; // below this (or outnumbered) the normal retreat logic applies
+const GLYPH_HOLD_FLAG_TIME = 1.0; // how long J.IsHoldingForGlyph stays true after the last hold
 
 /** Module-scoped state (cache-ish). Keep small and intentional. */
 let hEnemyAncient: Unit | null = null;
@@ -334,6 +344,11 @@ function IsEnemyAncientExposed(): boolean {
 let pushLaneCache: { t: number; lane: Lane } | null = null;
 function GetTeamPushLane(bot: Unit, lane: Lane): Lane {
     const now = DotaTime();
+    // Our wave dies during glyph and the lane front jumps back, which could flip the choice
+    // and send the group to another lane. Keep the lane until the glyph ends.
+    if (pushLaneCache !== null && GetPushingBotIds(pushLaneCache.lane).length > 0 && GetGlyphedEnemyBuildings().length > 0) {
+        return pushLaneCache.lane;
+    }
     if (pushLaneCache === null || now < pushLaneCache.t || now - pushLaneCache.t >= PUSH_LANE_CACHE_TTL) {
         pushLaneCache = { t: now, lane: WhichLaneToPush(bot, lane) };
     }
@@ -847,6 +862,93 @@ export function WhichLaneToPush(_bot: Unit, _lane: Lane): Lane {
 }
 
 /* -----------------------------------------------------------------------------
+ * Enemy glyph
+ * ---------------------------------------------------------------------------*/
+
+// Enemy buildings under glyph right now; shared by the team VM, empty almost all game.
+let glyphCache: { t: number; buildings: Unit[] } | null = null;
+function GetGlyphedEnemyBuildings(): Unit[] {
+    const now = DotaTime();
+    if (glyphCache === null || now < glyphCache.t || now - glyphCache.t >= GLYPH_CACHE_TTL) {
+        const buildings = GetUnitList(UnitType.EnemyBuildings).filter(b => jmz.IsValidBuilding(b) && b.HasModifier("modifier_fountain_glyph"));
+        glyphCache = { t: now, buildings };
+    }
+    return glyphCache.buildings;
+}
+
+/**
+ * While a building near the bot is glyphed: fight heroes if favorable, clear creeps that can be
+ * hit from outside tower range, otherwise wait just outside tower range. Returns false when no
+ * hold applies, including when the bot is hurt or outnumbered (the normal logic backs off then).
+ */
+function HoldForGlyph(bot: Unit, lane: Lane, botState: CachedBotState, alliesHere: Unit[], enemiesHere: Unit[]): boolean {
+    const glyphed = GetGlyphedEnemyBuildings();
+    if (glyphed.length === 0) return false;
+    if (botState.hp < GLYPH_HOLD_MIN_HP || alliesHere.length < enemiesHere.length) return false;
+    if (!glyphed.some(b => jmz.IsValidBuilding(b) && GetUnitToUnitDistance(bot, b) <= GLYPH_NEAR_RADIUS)) return false;
+
+    const now = DotaTime();
+    // Read by J.IsHoldingForGlyph: no TP, farm run, idle relocation or T1/T2 defense meanwhile.
+    (bot as any).glyphHoldUntil = now + GLYPH_HOLD_FLAG_TIME;
+
+    const attackRange = botState.attackRange;
+    const tower = jmz.IsValidBuilding(botState.nearbyTowers[0]) ? botState.nearbyTowers[0] : null;
+    const towerDistance = tower !== null ? GetUnitToUnitDistance(bot, tower) : Number.POSITIVE_INFINITY;
+    const canHitFromOutside = (u: Unit) => tower === null || GetUnitToUnitDistance(u, tower) + attackRange >= GLYPH_HOLD_DISTANCE;
+
+    // Enemy heroes, lowest HP first
+    if (enemiesHere.length > 0 && botState.hp > 0.5 && jmz.WeAreStronger(bot, 1600)) {
+        let target: Unit | null = null;
+        for (const enemy of enemiesHere) {
+            if (
+                jmz.IsValidHero(enemy) &&
+                (jmz.IsInRange(bot, enemy, attackRange + 50) || (jmz.IsInRange(bot, enemy, attackRange + 400) && canHitFromOutside(enemy))) &&
+                jmz.CanBeAttacked(enemy) &&
+                (target === null || enemy.GetHealth() < target.GetHealth())
+            ) {
+                target = enemy;
+            }
+        }
+        if (target !== null) {
+            bot.Action_AttackUnit(target, true);
+            return true;
+        }
+    }
+
+    // Lane creeps that don't pull us under the tower (glyphed creeps fail CanBeAttacked)
+    if (towerDistance >= GLYPH_TOWER_DANGER) {
+        const enemyTeam = GetOpposingTeam();
+        for (const creep of botState.nearbyCreeps) {
+            if (
+                jmz.IsValid(creep) &&
+                creep.GetTeam() === enemyTeam &&
+                jmz.IsInRange(bot, creep, attackRange + 500) &&
+                canHitFromOutside(creep) &&
+                jmz.CanBeAttacked(creep)
+            ) {
+                bot.Action_AttackUnit(creep, true);
+                return true;
+            }
+        }
+    }
+
+    // Wait. Small moves also replace a leftover attack order on the glyphed building.
+    if (now >= ((bot as any).glyphHoldMoveTime ?? 0)) {
+        let holdLoc = botState.location;
+        if (tower !== null) {
+            // The lane on our side of the tower; the front itself may be at or behind the tower.
+            const towerLoc = tower.GetLocation();
+            const frontDistance = GetUnitToLocationDistance(tower, GetLaneFrontLocation(GetTeam(), lane, 0));
+            const laneLoc = GetLaneFrontLocation(GetTeam(), lane, frontDistance < GLYPH_HOLD_DISTANCE ? -(frontDistance + GLYPH_HOLD_DISTANCE) : 0);
+            holdLoc = GetOffsetLocationTowardsTargetLocation(towerLoc, laneLoc, GLYPH_HOLD_DISTANCE);
+        }
+        bot.Action_MoveToLocation(add(holdLoc, RandomVector(60)));
+        (bot as any).glyphHoldMoveTime = now + 0.5;
+    }
+    return true;
+}
+
+/* -----------------------------------------------------------------------------
  * Think loop
  * ---------------------------------------------------------------------------*/
 let fNextMovementTime = 0;
@@ -870,6 +972,9 @@ export function PushThink(bot: Unit, lane: Lane): void {
     // Use global cached threat picture
     const alliesHere = getCachedAlliesNearLoc(botLocation, 1600);
     const enemiesHere = getCachedEnemiesNearLoc(botLocation, 1600);
+
+    // Enemy glyph: hold next to the building until it ends
+    if (HoldForGlyph(bot, lane, botState, alliesHere, enemiesHere)) return;
 
     // 3) Build a lane-front offset depending on our HP and attack range
     const botAttackRange = botState.attackRange;
@@ -1187,9 +1292,9 @@ export function ShouldWaitForImportantItemsSpells(vLocation: Vector): boolean {
     return false;
 }
 
+/** Backdoor protection only. Glyph is short and handled by HoldForGlyph; jmz.CanBeAttacked is false under glyph. */
 export function HasBackdoorProtect(target: Unit): boolean {
     return (
-        target.HasModifier("modifier_fountain_glyph") ||
         target.HasModifier("modifier_backdoor_protection") ||
         target.HasModifier("modifier_backdoor_protection_in_base") ||
         target.HasModifier("modifier_backdoor_protection_active")
@@ -1202,7 +1307,7 @@ export function HasBackdoorProtect(target: Unit): boolean {
 
 /**
  * Returns true if the *nearest* intended target around the enemy lane-front
- * is currently backdoored/glyphed.
+ * is currently backdoored.
  */
 export function IsAnyTargetBackdooredAt(_bot: Unit, lane: Lane): boolean {
     const locationState = updateLocationStateCache();
