@@ -11,7 +11,7 @@ local tTalentTreeList = {
 						['t25'] = {10, 0},
 						['t20'] = {10, 0},
 						['t15'] = {10, 0},
-						['t10'] = {0, 10},
+						['t10'] = {10, 0},--7.42: +Mana Break burn-as-damage talent over Counterspell reflect duration
 }
 
 local tAllAbilityBuildList = {

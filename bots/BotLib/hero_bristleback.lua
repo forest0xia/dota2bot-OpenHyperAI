@@ -127,6 +127,32 @@ sRoleItemsBuyList['pos_5'] = {
 }
 
 
+-- 7.42: Phase + Armlet into Skypiercer / Sabatons of Mordiggian core build
+local tSabatonsBuild = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_phase_boots",
+	"item_armlet",
+	"item_black_king_bar",--
+	"item_heart",--
+	"item_aghanims_shard",
+	"item_skypiercer",--
+	"item_basher",
+	"item_satanic",--
+	"item_berserkers_sabatons",--
+	"item_moon_shard",
+	"item_abyssal_blade",--
+	"item_ultimate_scepter_2",
+}
+
+if (sRole == 'pos_1' or sRole == 'pos_2') and RandomInt(1, 2) == 1 then
+	sRoleItemsBuyList[sRole] = tSabatonsBuild
+end
+
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
@@ -361,12 +387,13 @@ function X.ConsiderViscousNasalGoo()
 end
 
 function X.ConsiderQuillSpray()
-	if not J.CanCastAbility(QuillSpray) then
-		return BOT_ACTION_DESIRE_NONE
+	-- turn autocast off even while the spell is on cooldown, so it never wastes mana
+	if QuillSpray and not QuillSpray:IsNull() and QuillSpray:GetAutoCastState() == true then
+		QuillSpray:ToggleAutoCast()
 	end
 
-	if QuillSpray:GetAutoCastState() == true then
-		QuillSpray:ToggleAutoCast()
+	if not J.CanCastAbility(QuillSpray) then
+		return BOT_ACTION_DESIRE_NONE
 	end
 
 	local nRadius = QuillSpray:GetSpecialValueInt('radius')

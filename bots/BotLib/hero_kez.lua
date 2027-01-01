@@ -306,7 +306,7 @@ function X.ConsiderEchoSlash()
     local nFrontTravelDistance = EchoSlash:GetSpecialValueInt('travel_distance')
     local nRadius = EchoSlash:GetSpecialValueInt('katana_radius')
     local nAttackDamagePercentage = EchoSlash:GetSpecialValueInt('katana_echo_damage') / 100
-    local nBonusHeroDamage = EchoSlash:GetSpecialValueInt('echo_hero_damage')
+    local nBonusHeroDamage = EchoSlash:GetSpecialValueInt('echo_base_damage') -- 7.42: flat base damage replaced bonus hero damage
     local nDamage = bot:GetAttackDamage() * nAttackDamagePercentage
     local nStrikeCount = EchoSlash:GetSpecialValueInt('katana_strikes')
     local nManaAfter = J.GetManaAfter(EchoSlash:GetManaCost())
@@ -491,16 +491,17 @@ function X.ConsiderRaptorDance()
 	local nRadius = RaptorDance:GetSpecialValueInt( "radius" ) - 150
 	local nBaseDamage = RaptorDance:GetSpecialValueInt( "base_damage" )
 	local nStrikes = RaptorDance:GetSpecialValueInt( "strikes" )
-	local nMaxHealthDamagePct = RaptorDance:GetSpecialValueInt( "max_health_damage_pct" )
+	local nMaxHealthDamagePct = RaptorDance:GetSpecialValueFloat( "max_health_damage_pct" )
 
 	--kill
 	for _, npcEnemy in pairs( hEnemyList )
 	do
 		if J.IsValidHero( npcEnemy )
-		and J.IsInRange(bot, botTarget, nRadius)
+		and J.IsInRange(bot, npcEnemy, nRadius)
 		then
-			local nDamage = (nBaseDamage + bot:GetAttackDamage() + nMaxHealthDamagePct * botTarget:GetMaxHealth()) * nStrikes
-			if J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_PURE )
+			-- 7.42: Raptor Dance strikes are fixed-damage attacks (physical) instead of spell damage
+			local nDamage = (nBaseDamage + nMaxHealthDamagePct / 100 * npcEnemy:GetMaxHealth()) * nStrikes
+			if J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_PHYSICAL )
 			then
 				return BOT_ACTION_DESIRE_HIGH, 'r击杀'..J.Chat.GetNormName( npcEnemy )
 			end
@@ -542,6 +543,19 @@ function X.ConsiderRaptorDance()
 		and #hAllyList >= #hEnemyList
 		then
 			return BOT_ACTION_DESIRE_HIGH, "q打架"
+		end
+	end
+
+	if J.IsInTeamFight( bot, 1200 )
+	then
+		local nInRadiusEnemy = J.GetHeroesNearLocation( true, bot:GetLocation(), nRadius )
+		if #nInRadiusEnemy >= 2 or J.GetHP(bot) < 0.4
+		then
+			local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, 0, nRadius, 2)
+			if nAoeLoc ~= nil or ( J.GetHP(bot) < 0.4 and #nInRadiusEnemy >= 1 )
+			then
+				return BOT_ACTION_DESIRE_HIGH, "q团战"
+			end
 		end
 	end
 
@@ -933,7 +947,7 @@ function X.DoCombo()
                             then
                                 local nInRangeAlly = enemy:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
                                 local nInRangeEnemy = enemy:GetNearbyHeroes(1200, false, BOT_MODE_NONE)
-                                local enemyDamage = enemy:GetAttackDamage() * enemy:GetAttackSpeed() + enemy:GetEstimatedDamageToTarget(false, bot, 4.0, DAMAGE_TYPE_ALL)
+                                local enemyDamage = enemy:GetAttackDamage() / enemy:GetSecondsPerAttack() + enemy:GetEstimatedDamageToTarget(false, bot, 4.0, DAMAGE_TYPE_ALL)
                                 if enemyDamage > targetDamage and #nInRangeAlly >= #nInRangeEnemy and not (#nInRangeAlly >= #nInRangeEnemy + 2) then
                                     target = enemy
                                     targetDamage = enemyDamage

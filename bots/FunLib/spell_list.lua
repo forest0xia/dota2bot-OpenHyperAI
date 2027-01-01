@@ -64,9 +64,9 @@ X['spells'] = {
     
     ['npc_dota_hero_beastmaster'] = {
         ['beastmaster_wild_axes'] = {weight = 0.4},
-        ['beastmaster_call_of_the_wild_razorback'] = {weight = 1},
+        ['beastmaster_summon_razorback'] = {weight = 1},
         ['beastmaster_inner_beast'] = {weight = 1},
-        ['beastmaster_call_of_the_wild_raptor'] = {weight = 1},
+        ['beastmaster_summon_raptor'] = {weight = 1},
     },
     
     ['npc_dota_hero_bloodseeker'] = {
@@ -127,7 +127,7 @@ X['spells'] = {
         ['chen_penitence'] = {weight = 0.1},
         ['chen_holy_persuasion'] = {weight = 1},
         ['chen_divine_favor'] = {weight = 0.1},
-        ['chen_summon_convert'] = {weight = 1},
+        ['chen_zealot'] = {weight = 1},
         ['chen_hand_of_god'] = {weight = 0.2},
     },
     
@@ -273,7 +273,6 @@ X['spells'] = {
         ['furion_sprout'] = {weight = 0.1},
         ['furion_teleportation'] = {weight = 0.5},
         ['furion_force_of_nature'] = {weight = 0.8},
-        ['furion_curse_of_the_forest'] = {weight = 0.3},
         ['furion_wrath_of_nature'] = {weight = 0.7},
     },
     
@@ -330,7 +329,7 @@ X['spells'] = {
         ['jakiro_dual_breath'] = {weight = 0.8},
         ['jakiro_ice_path'] = {weight = 0.1},
         ['jakiro_liquid_fire'] = {weight = 1},
-        ['jakiro_liquid_frost'] = {weight = 1},
+        ['jakiro_liquid_ice'] = {weight = 1},
         ['jakiro_macropyre'] = {weight = 0.1},
     },
     
@@ -338,7 +337,6 @@ X['spells'] = {
         ['juggernaut_blade_fury'] = {weight = 0.3},
         ['juggernaut_healing_ward'] = {weight = 0.3},
         ['juggernaut_blade_dance'] = {weight = 1},
-        ['juggernaut_swift_slash'] = {weight = 1},
         ['juggernaut_omni_slash'] = {weight = 1},
     },
     

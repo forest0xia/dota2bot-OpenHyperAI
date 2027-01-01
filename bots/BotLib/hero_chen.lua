@@ -146,13 +146,14 @@ end
 local Penitence         = bot:GetAbilityByName('chen_penitence')
 local HolyPersuasion    = bot:GetAbilityByName('chen_holy_persuasion')
 local DivineFavor       = bot:GetAbilityByName('chen_divine_favor')
-local SummonConvert     = bot:GetAbilityByName('chen_summon_convert')
+-- 7.42: chen_summon_convert (facet) is gone; innate Zealot active resurrects the anointed Zealot
+local Zealot            = bot:GetAbilityByName('chen_zealot')
 local HandOfGod         = bot:GetAbilityByName('chen_hand_of_god')
 
 local PenitenceDesire, PenitenceTarget
 local HolyPersuasionDesire, HolyPersuasionTarget
 local DivineFavorDesire, DivineFavorTarget
-local SummonConvertDesire
+local ZealotDesire
 local HandOfGodDesire
 
 local nChenCreeps = {}
@@ -178,10 +179,10 @@ function X.SkillsComplement()
         return
     end
 
-    SummonConvertDesire = X.ConsiderSummonConvert()
-    if SummonConvertDesire > 0
+    ZealotDesire = X.ConsiderZealot()
+    if ZealotDesire > 0
     then
-        bot:Action_UseAbility(SummonConvert)
+        bot:Action_UseAbility(Zealot)
         return
     end
 
@@ -337,7 +338,36 @@ function X.ConsiderHolyPersuasion()
         "npc_dota_neutral_satyr_hellcaller",
         "npc_dota_neutral_enraged_wildkin",
         "npc_dota_neutral_warpine_raider",
+        "npc_dota_neutral_satyr_soulstealer",
+        "npc_dota_neutral_ogre_mauler",
+        "npc_dota_neutral_ogre_magi",
+        "npc_dota_neutral_mud_golem",
+        "npc_dota_neutral_grown_frog",
+        "npc_dota_neutral_grown_frog_mage",
+        "npc_dota_neutral_odobenus_footman",
+        "npc_dota_neutral_eimermole_foreman",
+        "npc_dota_neutral_odobenus_frostmage",
     }
+
+    -- 7.42: self-cast teleports all controlled creeps to Chen after a delay
+    if #nChenCreeps > 0
+    and (J.IsInTeamFight(bot, 1200) or J.IsDefending(bot) or J.IsGoingOnSomeone(bot))
+    and not J.IsRetreating(bot)
+    then
+        local nFarCreeps = 0
+        for _, unit in pairs(nChenCreeps)
+        do
+            if J.IsValid(unit) and GetUnitToUnitDistance(bot, unit) > 2500
+            then
+                nFarCreeps = nFarCreeps + 1
+            end
+        end
+
+        if nFarCreeps >= math.max(1, math.ceil(#nChenCreeps / 2))
+        then
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
+    end
 
     if nMaxLevel < 5
     then
@@ -488,11 +518,15 @@ function X.ConsiderDivineFavor()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
-function X.ConsiderSummonConvert()
-    if not SummonConvert:IsFullyCastable()
-    or X.IsThereChenCreepAlive()
+function X.ConsiderZealot()
+    if not J.CanCastAbility(Zealot)
     then
         return BOT_ACTION_DESIRE_NONE
+    end
+
+    if not J.IsRetreating(bot) and bot:WasRecentlyDamagedByAnyHero(4.0)
+    then
+        return BOT_ACTION_DESIRE_HIGH
     end
 
     if J.IsGoingOnSomeone(bot)

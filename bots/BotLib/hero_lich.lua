@@ -42,7 +42,7 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
-	"item_hurricane_pike",--
+	"item_caduceus",--
 --	"item_wraith_pact",
 	"item_shivas_guard",--
 	"item_ultimate_scepter",
@@ -98,7 +98,7 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_kaya_and_sange",--
 	"item_rod_of_atos",
 	"item_aghanims_shard",
-	"item_hurricane_pike",--
+	"item_caduceus",--
 	"item_shivas_guard",--
 	"item_octarine_core",--
 	"item_gungir",--
@@ -117,7 +117,7 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_rod_of_atos",
 	"item_aghanims_shard",
 	"item_dagon_5",--
-	"item_hurricane_pike",--
+	"item_caduceus",--
 	"item_shivas_guard",--
 	-- "item_sheepstick",--
 	"item_gungir",--
@@ -209,6 +209,8 @@ local castWDesire, castWTarget
 local castEDesire, castETarget
 local castRDesire, castRTarget
 local castASDesire, castASTarget
+local abilitySacrifice = bot:GetAbilityByName( 'lich_death_charge' ) -- innate (Death Charge), unit target ally creep
+local castSacrificeDesire, castSacrificeTarget
 
 
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
@@ -299,7 +301,48 @@ function X.SkillsComplement()
 
 	end
 
+	castSacrificeDesire, castSacrificeTarget = X.ConsiderSacrifice()
+	if castSacrificeDesire > 0
+	then
+		J.SetQueuePtToINT( bot, false )
+		bot:ActionQueue_UseAbilityOnEntity( abilitySacrifice, castSacrificeTarget )
+		return
+	end
 
+end
+
+function X.ConsiderSacrifice()
+	if not J.CanCastAbility( abilitySacrifice ) then return BOT_ACTION_DESIRE_NONE end
+
+	if bot:HasModifier( 'modifier_rune_regen' )
+	or bot:HasModifier( 'modifier_fountain_aura_buff' )
+	or J.GetMP( bot ) >= 0.5
+	then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	local nCastRange = abilitySacrifice:GetCastRange()
+	local fHealthToManaPct = abilitySacrifice:GetSpecialValueInt( 'active_mana_restore_pct_of_health' ) / 100
+
+	local hTarget = nil
+	local nBestMana = 0
+	local nAllyLaneCreeps = bot:GetNearbyLaneCreeps( math.min( nCastRange + 300, 1600 ), false )
+	for _, creep in pairs( nAllyLaneCreeps or {} )
+	do
+		if J.IsValid( creep ) and J.CanBeAttacked( creep )
+		then
+			local nMana = creep:GetHealth() * fHealthToManaPct -- value grows with hero level (hero_levelup); base value is a safe lower bound
+			if nMana >= 200 and nMana > nBestMana
+			then
+				hTarget = creep
+				nBestMana = nMana
+			end
+		end
+	end
+
+	if hTarget ~= nil then return BOT_ACTION_DESIRE_HIGH, hTarget end
+
+	return BOT_ACTION_DESIRE_NONE
 end
 
 

@@ -130,7 +130,8 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local abilityD = bot:GetAbilityByName( sAbilityList[4] )
+-- 7.42: Swiftslash removed (Aghanim's Scepter now upgrades Blade Fury instead)
+local abilityD = nil
 local talent2 = bot:GetAbilityByName( sTalentList[2] )
 local talent6 = bot:GetAbilityByName( sTalentList[6] )
 
@@ -164,7 +165,7 @@ function X.SkillsComplement()
 
 
 	castDDesire, castDTarget, sMotive = X.ConsiderD()
-	if castDDesire > 0
+	if castDDesire > 0 and abilityD ~= nil
 	then
 		J.SetReportMotive( bDebugMode, sMotive )
 
@@ -240,6 +241,28 @@ function X.ConsiderQ()
 		return BOT_ACTION_DESIRE_HIGH, sCastMotive		
 	end	
 	
+	--Q-躲避致命伤害 (magic immunity during Blade Fury)
+	local nDuration = abilityQ:GetSpecialValueFloat( 'duration' )
+	if nDuration == nil or nDuration <= 0 then nDuration = 5 end
+	local nDmgAll, nDmgMagic = 0, 0
+	for _, npcEnemy in pairs( hEnemyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and ( npcEnemy:GetAttackTarget() == bot or bot:WasRecentlyDamagedByHero( npcEnemy, 2.0 ) )
+		then
+			local fEta = ( GetUnitToUnitDistance( bot, npcEnemy ) - npcEnemy:GetAttackRange() ) / math.max( npcEnemy:GetCurrentMovementSpeed(), 100 )
+			local fReach = math.min( math.max( ( nDuration - fEta ) / nDuration, 0 ), 1 )
+			local fMul = J.IsDisabled( npcEnemy ) and 0.5 or 1
+			nDmgAll = nDmgAll + npcEnemy:GetEstimatedDamageToTarget( true, bot, nDuration, DAMAGE_TYPE_ALL ) * fReach * fMul
+			nDmgMagic = nDmgMagic + npcEnemy:GetEstimatedDamageToTarget( true, bot, nDuration, DAMAGE_TYPE_MAGICAL ) * fReach * fMul
+		end
+	end
+	if nDmgMagic > bot:GetHealth()
+		or ( nDmgAll > bot:GetHealth() and ( bot:GetCurrentMovementSpeed() < 200 or J.IsDisabled( bot ) ) )
+	then
+		return BOT_ACTION_DESIRE_HIGH, 'Q-躲避致命伤害'
+	end
+
 	--打架攻击
 	if J.IsGoingOnSomeone( bot )
 	then
@@ -473,6 +496,10 @@ function X.ConsiderR()
 				if J.IsValid( npcEnemy )
 					and J.CanCastOnNonMagicImmune( npcEnemy )
 					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsInEtherealForm( npcEnemy )
+					and not npcEnemy:HasModifier( 'modifier_omninight_guardian_angel' )
+					and not npcEnemy:HasModifier( 'modifier_winter_wyvern_cold_embrace' )
+					and not npcEnemy:HasModifier( 'modifier_abaddon_borrowed_time' )
 				then
 					hCastTarget = npcEnemy
 					sCastMotive = 'R-攻击:'..J.Chat.GetNormName( hCastTarget )
@@ -510,7 +537,8 @@ end
 function X.ConsiderD()
 
 
-	if	not bot:HasScepter()
+	if	abilityD == nil
+		or not bot:HasScepter()
 		or not abilityD:IsFullyCastable() 
 		or bot:HasModifier('modifier_juggernaut_blade_fury')
 		or bot:HasModifier('modifier_juggernaut_omnislash')

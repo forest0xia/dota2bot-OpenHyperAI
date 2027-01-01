@@ -520,6 +520,22 @@ function X.ConsiderChakraMagic()
 
     local nCastRange = J.GetProperCastRange(false, bot, ChakraMagic:GetCastRange())
     local nManaRestore = ChakraMagic:GetSpecialValueInt('mana_restore')
+    local bCanDispel = ChakraMagic:GetSpecialValueInt('strong_dispel') > 0
+
+    -- talent: Chakra Magic strong-dispels; save disabled allies first
+    if bCanDispel then
+        local nDispelAlly = J.GetAlliesNearLoc(bot:GetLocation(), nCastRange + 350)
+        for _, allyHero in pairs(nDispelAlly) do
+            if J.IsValidHero(allyHero)
+            and not allyHero:IsIllusion()
+            and J.IsDisabled(allyHero)
+            and not allyHero:HasModifier('modifier_teleporting')
+            and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            then
+                return BOT_ACTION_DESIRE_HIGH, allyHero
+            end
+        end
+    end
 
 	if (bot:GetMaxMana() - bot:GetMana()) > nManaRestore * 1.2
     then

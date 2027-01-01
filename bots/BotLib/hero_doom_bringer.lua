@@ -10,15 +10,15 @@ local sRole   = J.Item.GetRoleItemsBuyList( bot )
 local tTalentTreeList = {
 						{--pos2
                             ['t25'] = {0, 10},
-                            ['t20'] = {0, 10},
-                            ['t15'] = {0, 10},
-                            ['t10'] = {10, 0},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {10, 0},
+                            ['t10'] = {0, 10},
                         },
                         {--pos3
                             ['t25'] = {0, 10},
-                            ['t20'] = {0, 10},
-                            ['t15'] = {0, 10},
-                            ['t10'] = {10, 0},
+                            ['t20'] = {10, 0},
+                            ['t15'] = {10, 0},
+                            ['t10'] = {0, 10},
                         }
 }
 
@@ -127,7 +127,6 @@ local Doom          = bot:GetAbilityByName('doom_bringer_doom')
 local DevourAbility1 = bot:GetAbilityByName('doom_bringer_empty1')
 local DevourAbility2 = bot:GetAbilityByName('doom_bringer_empty2')
 
-local DevourAncientTalent = bot:GetAbilityByName('special_bonus_unique_doom_2')
 
 local DevourDesire, DevourTarget
 local ScorchedEarthDesire
@@ -212,6 +211,8 @@ function X.ConsiderDevour()
     end
 
 	local nMaxLevel = Devour:GetSpecialValueInt('creep_level')
+    -- Ancient devour comes from Aghanim's Shard (special value), not from a talent
+    local bCanTargetAncient = Devour:GetSpecialValueInt('can_target_ancient') > 0
     local nCreeps = bot:GetNearbyCreeps(1200, true)
 
     -- local nGoodCreep = {
@@ -246,7 +247,7 @@ function X.ConsiderDevour()
         --         then
         --             if creep:IsAncientCreep()
         --             and creep:GetUnitName() == 'npc_dota_neutral_black_dragon'
-        --             and DevourAncientTalent:IsTrained()
+        --             and bCanTargetAncient
         --             then
         --                 return BOT_ACTION_DESIRE_HIGH, creep
         --             end
@@ -298,6 +299,10 @@ function X.ConsiderDevour()
                     return BOT_ACTION_DESIRE_HIGH, creep
                 end
 
+                if bCanTargetAncient and creep:GetUnitName() == 'npc_dota_neutral_black_dragon' then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
+
                 nCreepTarget = nil
                 if creep
                 and creep:GetTeam() == TEAM_NEUTRAL
@@ -308,7 +313,7 @@ function X.ConsiderDevour()
                 if nCreepTarget ~= nil
                 then
                     if nCreepTarget:IsAncientCreep()
-                    and DevourAncientTalent:IsTrained()
+                    and bCanTargetAncient
                     then
                         return BOT_ACTION_DESIRE_HIGH, nCreepTarget
                     end

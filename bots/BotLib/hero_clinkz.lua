@@ -298,7 +298,9 @@ function X.ConsiderStrafe()
 end
 
 function X.ConsiderTarBomb()
-    if not TarBomb:IsFullyCastable()
+    -- Tar Bomb is no longer on Clinkz's ability bar; guard against a nil handle
+    if TarBomb == nil or TarBomb:IsNull()
+    or not TarBomb:IsFullyCastable()
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -768,7 +770,8 @@ end
 
 --Aghanim's Shard
 function X.ConsiderBurningBarrage()
-    if not BurningBarrage:IsTrained()
+    if BurningBarrage == nil or BurningBarrage:IsNull()
+    or not BurningBarrage:IsTrained()
     or not BurningBarrage:IsFullyCastable()
     then
         return BOT_ACTION_DESIRE_NONE, 0
@@ -856,8 +859,9 @@ end
 
 --Aghanim's Scepter
 function X.ConsiderBurningArmy()
-    if not BurningBarrage:IsTrained()
-    or not BurningBarrage:IsFullyCastable()
+    if BurningArmy == nil or BurningArmy:IsNull()
+    or not BurningArmy:IsTrained()
+    or not BurningArmy:IsFullyCastable()
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end

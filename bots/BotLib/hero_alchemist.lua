@@ -12,7 +12,7 @@ local tTalentTreeList = {
 						['t25'] = {0, 10},
 						['t20'] = {0, 10},
 						['t15'] = {10, 0},
-						['t10'] = {10, 0},
+						['t10'] = {0, 10},--7.41b: Acid Spray armor / Corrosive Weaponry talents swapped levels
 }
 
 local tAllAbilityBuildList = {
