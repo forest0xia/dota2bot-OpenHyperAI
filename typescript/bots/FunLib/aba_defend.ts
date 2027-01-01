@@ -41,7 +41,7 @@ const BASE_PANIC_MIN_HP = 0.3;
 // After dropping out below BASE_PANIC_MIN_HP, a bot rejoins the panic only above this HP, so it
 // doesn't flip between retreating and diving back in around the threshold.
 const BASE_PANIC_REJOIN_HP = 0.45;
-// A panicking bot is pulled back to the Ancient only when no enemy hero is this close to it;
+// During a base threat, DefendThink pulls a bot back to the Ancient only when no enemy hero is this close to it;
 // otherwise it keeps fighting where it is instead of turning its back.
 const BASE_PANIC_LEASH_FREE_RADIUS = 900;
 const BASE_PANIC_OUTNUMBERED = 2;
@@ -700,9 +700,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // Count enemies around Ancient & on our high ground
     const enemiesAtAncient = ancient ? jmz.Utils.CountEnemyHeroesNear(ancient.GetLocation(), 2200) : 0;
     const enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team);
-    const isBaseThreatActive = IsBaseThreatActive();
     // The threatened lane is only read under a base threat; skip its scan otherwise.
-    const threatenedLane = enemiesOnHG >= 2 || enemiesAtAncient >= 1 || isBaseThreatActive ? GetThreatenedLane() : lane;
+    const threatenedLane = enemiesOnHG >= 2 || enemiesAtAncient >= 1 || IsBaseThreatActive() ? GetThreatenedLane() : lane;
     const botHp = jmz.GetHP(bot);
     if (botHp < BASE_PANIC_MIN_HP) ds.panicHpBlocked = true;
     else if (botHp >= BASE_PANIC_REJOIN_HP) ds.panicHpBlocked = false;
@@ -736,6 +735,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     const basePanic = panic.active;
+    // Read after the panic block, which may have just started the base-threat window.
+    const isBaseThreatActive = IsBaseThreatActive();
 
     if (!basePanic) {
         // Cap defend desire when enemy heroes are very close — bot should fight, not defend
@@ -781,7 +782,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // If panic wants to force a safer anchor, do it before distance-dependent math
     if (panic.active && panic.forceLoc) {
-        if (jmz.GetEnemiesNearLoc(bot.GetLocation(), BASE_PANIC_LEASH_FREE_RADIUS).length === 0) ds.defendLoc = panic.forceLoc;
+        ds.defendLoc = panic.forceLoc;
     } else if (isBaseThreatActive && ancient) {
         ds.defendLoc = jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 300);
     }
@@ -994,7 +995,7 @@ export function DefendThink(bot: Unit, lane: Lane) {
         const anchor = jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 200);
 
         const toAnc = GetUnitToUnitDistance(bot, ancient);
-        if (toAnc > BASE_LEASH_OUTBOUND) {
+        if (toAnc > BASE_LEASH_OUTBOUND && jmz.GetEnemiesNearLoc(bot.GetLocation(), BASE_PANIC_LEASH_FREE_RADIUS).length === 0) {
             const moveLoc = add(anchor, jmz.RandomForwardVector(250));
             bot.Action_MoveToLocation(moveLoc);
             return;

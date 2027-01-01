@@ -201,7 +201,7 @@ local function __TS__ArrayForEach(self, callbackFn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local HasEnemyLaneCreepsNear, getDefendState, updateDefendGameStateCache, updateDefendLocationStateCache, updateDefendUnitStateCache, _q, _keyLoc, _recentHeroCountNear, IsValidBuildingTarget, IsBaseThreatActive, nameHas, WeightedEnemiesAroundLocation, GetThreatenedLane, GetClosestAllyPos, IsThereNoTeammateTravelBootsDefender, GetHighGroundEdgeWaitPoint, ConsiderPingedDefend, okLoc, Localization, PING_DELTA, MAX_DESIRE_CAP, BASE_THREAT_RADIUS, BASE_THREAT_HOLD, BASE_PANIC_MIN_HP, BASE_PANIC_REJOIN_HP, BASE_PANIC_LEASH_FREE_RADIUS, BASE_PANIC_OUTNUMBERED, CACHE_ENEMY_AROUND_LOC_HZ, CACHE_LASTSEEN_WINDOW, nTeam, _threatLaneSticky, baseThreatUntil, fTraveBootsDefendTime, _cacheEnemyAroundLoc, DEFEND_CACHE_TTL, defendGameStateCache, defendLocationStateCache, defendUnitStateCache
+local HasEnemyLaneCreepsNear, getDefendState, updateDefendGameStateCache, updateDefendLocationStateCache, updateDefendUnitStateCache, _q, _keyLoc, _recentHeroCountNear, IsValidBuildingTarget, IsBaseThreatActive, nameHas, WeightedEnemiesAroundLocation, GetThreatenedLane, GetClosestAllyPos, IsThereNoTeammateTravelBootsDefender, GetHighGroundEdgeWaitPoint, ConsiderPingedDefend, okLoc, Localization, PING_DELTA, MAX_DESIRE_CAP, BASE_THREAT_RADIUS, BASE_THREAT_HOLD, BASE_PANIC_MIN_HP, BASE_PANIC_REJOIN_HP, BASE_PANIC_OUTNUMBERED, CACHE_ENEMY_AROUND_LOC_HZ, CACHE_LASTSEEN_WINDOW, nTeam, _threatLaneSticky, baseThreatUntil, fTraveBootsDefendTime, _cacheEnemyAroundLoc, DEFEND_CACHE_TTL, defendGameStateCache, defendLocationStateCache, defendUnitStateCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -917,8 +917,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         2200
     ) or 0
     local enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team)
-    local isBaseThreatActive = IsBaseThreatActive()
-    local threatenedLane = (enemiesOnHG >= 2 or enemiesAtAncient >= 1 or isBaseThreatActive) and GetThreatenedLane() or lane
+    local threatenedLane = (enemiesOnHG >= 2 or enemiesAtAncient >= 1 or IsBaseThreatActive()) and GetThreatenedLane() or lane
     local botHp = jmz.GetHP(bot)
     if botHp < BASE_PANIC_MIN_HP then
         ds.panicHpBlocked = true
@@ -976,6 +975,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         end
     end
     local basePanic = panic.active
+    local isBaseThreatActive = IsBaseThreatActive()
     if not basePanic then
         local closeEnemiesDefend = jmz.GetEnemiesNearLoc(
             bot:GetLocation(),
@@ -1031,12 +1031,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         end
     end
     if panic.active and panic.forceLoc then
-        if #jmz.GetEnemiesNearLoc(
-            bot:GetLocation(),
-            BASE_PANIC_LEASH_FREE_RADIUS
-        ) == 0 then
-            ds.defendLoc = panic.forceLoc
-        end
+        ds.defendLoc = panic.forceLoc
     elseif isBaseThreatActive and ancient then
         ds.defendLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
             ancient:GetLocation(),
@@ -1232,7 +1227,7 @@ local BASE_LEASH_OUTBOUND = 1200
 BASE_THREAT_HOLD = 4
 BASE_PANIC_MIN_HP = 0.3
 BASE_PANIC_REJOIN_HP = 0.45
-BASE_PANIC_LEASH_FREE_RADIUS = 900
+local BASE_PANIC_LEASH_FREE_RADIUS = 900
 BASE_PANIC_OUTNUMBERED = 2
 CACHE_ENEMY_AROUND_LOC_HZ = 0.35
 CACHE_LASTSEEN_WINDOW = 5
@@ -1300,7 +1295,10 @@ function ____exports.DefendThink(bot, lane)
             200
         )
         local toAnc = GetUnitToUnitDistance(bot, ancient)
-        if toAnc > BASE_LEASH_OUTBOUND then
+        if toAnc > BASE_LEASH_OUTBOUND and #jmz.GetEnemiesNearLoc(
+            bot:GetLocation(),
+            BASE_PANIC_LEASH_FREE_RADIUS
+        ) == 0 then
             local moveLoc = add(
                 anchor,
                 jmz.RandomForwardVector(250)
