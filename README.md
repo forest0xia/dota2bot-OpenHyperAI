@@ -40,7 +40,7 @@ For **FretBots mode** (harder bots, neutral items, chatbot): [Manual installatio
 On Apple Silicon Macs, Dota 2 can crash a **Local Host** lobby in pre-game or right after the horn (Valve's default bots too; it's a Dota bug). To avoid it, create the lobby with **Enable Cheats**, and **after the map has loaded and you are in the game**, open the console (`\`) and paste this one line:
 
 ```
-sv_cheats 1;tv_stop true;dota_creeps_no_spawning 1
+sv_cheats 1;tv_stop true
 ```
 
 Do it every game. Details: [docs/DEBUG_COMMANDS.md](docs/DEBUG_COMMANDS.md#macos-crash-after-the-horn).
