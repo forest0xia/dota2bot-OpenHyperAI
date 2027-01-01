@@ -671,7 +671,7 @@ function ItemPurchaseThink()
 			local dist = GetUnitToLocationDistance(bot, d.location)
 			if dist > 200 and dist < 1000 then
 				bot:Action_MoveToLocation(d.location)
-			elseif dist <= 100 then
+			elseif dist <= 200 then -- no gap between the move and pick-up ranges
 				bot:Action_PickUpItem(d.item)
 				return
 			end
@@ -719,7 +719,7 @@ function ItemPurchaseThink()
 				if distance > 200 and distance < 1000 and tDropItem.owner == bot
 				then
 					bot:Action_MoveToLocation(tDropItem.location)
-				elseif distance <= 100 then
+				elseif distance <= 200 then
 					bot:Action_PickUpItem(tDropItem.item)
 					return
 				end

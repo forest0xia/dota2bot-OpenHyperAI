@@ -5736,13 +5736,16 @@ function J.IsMeepoClone(hero)
 		-- While team members aren't populated yet (script init), only the main Meepo
 		-- exists, so it isn't a clone.
 		if hero:GetTeam() == GetTeam() then
+			local bAnyMember = false
 			for i = 1, #GetTeamPlayers(GetTeam()) do
 				local member = GetTeamMember(i)
-				if member == nil or member == hero then
+				if member == hero then
 					return false
 				end
+				-- a nil slot (e.g. a player whose hero isn't spawned) says nothing about this Meepo
+				if member ~= nil then bAnyMember = true end
 			end
-			return true
+			return bAnyMember
 		end
 
 		for i = 0, 5
