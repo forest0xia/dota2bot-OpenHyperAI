@@ -132,6 +132,8 @@ const HeroPositions: HeroPositionMap = {
     [HeroName.Zeus]: [25, 60, 15, 40, 20],
     [HeroName.Kez]: [50, 40, 5, 0, 0],
     [HeroName.Largo]: [0, 5, 0, 40, 40],
+    // Bex & Bogg: not in the ts_libs HeroName enum (generated lib), so keyed by unit name.
+    npc_dota_hero_bex: [0, 5, 20, 45, 40],
 };
 
 export function GetHeroPositions(): HeroPositionMap {
