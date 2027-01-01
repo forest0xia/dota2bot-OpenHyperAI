@@ -181,6 +181,40 @@ local function _antiSpamPurchase(name)
 	return false
 end
 
+-- A recipe can end up carried alone: a component was sold, dropped, used up by another
+-- item, or the target was given up on. If a recipe sits in the inventory for 30 s without
+-- being part of what we are building, and we can afford the whole item, queue that item
+-- next. Its owned parts (the recipe included) are skipped, so only the missing ones get bought.
+local fNextOrphanRecipeCheck = 0
+local tOrphanRecipeSince = {}
+function QueueItemForOrphanRecipe()
+	local fNow = DotaTime()
+	if fNow < fNextOrphanRecipeCheck then return end
+	fNextOrphanRecipeCheck = fNow + 5
+	for i = 0, 8 do
+		local hItem = bot:GetItemInSlot(i)
+		local sName = hItem and hItem:GetName()
+		if sName ~= nil and string.find(sName, 'item_recipe_', 1, true) == 1 then
+			local sItem = 'item_'..string.sub(sName, 13)
+			local bInUse = bot.currBuyingItemInPurchaseList == sItem
+				or (bot.currBuyingRequiredCounts ~= nil and bot.currBuyingRequiredCounts[sName] ~= nil)
+			if bInUse or Item.IsItemInHero(sItem) or GetItemCost(sItem) <= 0 then
+				tOrphanRecipeSince[sName] = nil
+			else
+				tOrphanRecipeSince[sName] = tOrphanRecipeSince[sName] or fNow
+				if fNow - tOrphanRecipeSince[sName] > 30 and bot:GetGold() >= GetItemCost(sItem) then
+					tOrphanRecipeSince[sName] = nil
+					local tList = bot.purchaseListInReverseOrder
+					if tList[#tList] ~= sItem then
+						tList[#tList + 1] = sItem
+						print("[Purchase] "..botName.." carries "..sName.." alone, queued "..sItem)
+					end
+				end
+			end
+		end
+	end
+end
+
 local function HasSufficientTp()
 	local tCharges = Item.GetItemCharges( bot, 'item_tpscroll' )
 	return tCharges >= 2
@@ -1204,6 +1238,8 @@ function ItemPurchaseThink()
 		end
 	end
 
+	QueueItemForOrphanRecipe()
+
 	if #bot.purchaseListInReverseOrder == 0 then
 		-- Finished build late in the game: queue Boots of Travel 2 once (#156), unless the
 		-- bot carries other final boots. Only when it already has Boots of Travel (needs just
@@ -1261,6 +1297,9 @@ function ItemPurchaseThink()
 		end
 
 		bot.currBuyingItemInPurchaseList = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
+		-- the rebuild attempts and the give-up timer below are per target, not per game
+		bot.rebuildCount = 0
+		bot.countInvCheck = 0
 		local basicItemTable = Item.GetBasicItems( { bot.currBuyingItemInPurchaseList } )
 		-- original behavior: reverse-half interleave to spread purchases
 		for i = 1, math.ceil( #basicItemTable / 2 )
