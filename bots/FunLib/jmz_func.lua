@@ -5896,6 +5896,10 @@ function J.IsMeepoClone(hero)
 			return bAnyMember
 		end
 
+		-- Enemy team: no clones exist before the ultimate (level 4). The boots-only check below
+		-- would hide the real Meepo from every enemy search during early laning.
+		if hero:GetLevel() < 4 then return false end
+
 		for i = 0, 5
 		do
 			local hItem = hero:GetItemInSlot(i)
