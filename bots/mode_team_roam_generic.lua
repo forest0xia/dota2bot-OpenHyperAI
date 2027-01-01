@@ -1689,13 +1689,18 @@ function TrySwapInvItemForForagers()
 	local tSwap = bot._foragerSwap
 	if tSwap ~= nil then
 		local hMain = bot:GetItemInSlot(tSwap.mainSlot)
-		if hMain == nil or hMain:GetName() ~= tSwap.findName then
-			-- find used up (or moved): put the displaced item back
-			local hBack = bot:GetItemInSlot(tSwap.backSlot)
-			if hBack ~= nil and hBack:GetName() == tSwap.evictedName then
+		local hBack = bot:GetItemInSlot(tSwap.backSlot)
+		if hBack == nil or hBack:GetName() ~= tSwap.evictedName then
+			bot._foragerSwap = nil -- the displaced item moved elsewhere (or the pull never happened)
+		elseif hMain ~= nil and hMain:GetName() ~= tSwap.findName then
+			bot._foragerSwap = nil -- something else took the slot; leave it
+		elseif hMain == nil or DotaTime() > tSwap.time + 60 then
+			-- find used up, or a leftover stack sat unused for a minute: put the item back.
+			-- The swap override skips swaps near enemies or within 11 s of another swap,
+			-- so keep the record until the swap is seen to have happened.
+			if #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) == 0 then
 				bot:ActionImmediate_SwapItems(tSwap.backSlot, tSwap.mainSlot)
 			end
-			bot._foragerSwap = nil
 		end
 		return
 	end
@@ -1720,7 +1725,7 @@ function TrySwapInvItemForForagers()
 					local hEvicted = bot:GetItemInSlot(lessValItem)
 					bot:ActionImmediate_SwapItems(cSlot, lessValItem)
 					if hEvicted ~= nil then
-						bot._foragerSwap = { mainSlot = lessValItem, backSlot = cSlot, findName = t[1], evictedName = hEvicted:GetName() }
+						bot._foragerSwap = { mainSlot = lessValItem, backSlot = cSlot, findName = t[1], evictedName = hEvicted:GetName(), time = DotaTime() }
 					end
 				end
 				return
