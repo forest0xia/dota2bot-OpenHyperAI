@@ -232,6 +232,7 @@ function X.FindCreepToLeave()
 	if not IsSupport
 	or (botMode ~= BOT_MODE_LANING and botMode ~= BOT_MODE_TEAM_ROAM)
 	or J.GetHP(bot) < 0.35
+	or bot:WasRecentlyDamagedByTower(2.0)
 	then
 		return nil
 	end
