@@ -1104,8 +1104,45 @@ function J.CanKillTarget( npcTarget, dmg, dmgType )
 end
 
 
+-- A core this far beyond its attack range still gets to a dying creep in time (about a second's walk)
+local CORE_LAST_HIT_WALK = 350
+
+-- Laning: a support leaves an enemy lane creep alone while a core ally who is free to act can take the last hit.
+-- A human ally counts as a core whatever their assigned position: people often play another one.
+-- A support with no core in reach (alone in lane, roaming, carry dead or away) farms as usual.
+function J.IsCreepReservedForCore( hCreep )
+	local bot = GetBot()
+	if J.IsCore( bot )
+		or not J.IsInLaningPhase()
+		or hCreep:GetTeam() ~= GetOpposingTeam()
+		or not J.IsLaneCreep( hCreep )
+	then
+		return false
+	end
+
+	for i = 1, #GetTeamPlayers( GetTeam() )
+	do
+		local ally = GetTeamMember( i )
+		if ally ~= nil
+			and ally ~= bot
+			and ally:IsAlive()
+			and ( J.IsCore( ally ) or not ally:IsBot() )
+			and not ally:IsStunned() and not ally:IsHexed() and not ally:IsDisarmed() and not ally:IsChanneling()
+			and not ( ally:IsBot() and J.IsRetreating( ally ) )
+			and GetUnitToUnitDistance( ally, hCreep ) <= ally:GetAttackRange() + CORE_LAST_HIT_WALK
+		then
+			return true
+		end
+	end
+
+	return false
+end
+
 --未计算技能增强
+-- Also false for a creep reserved for a core, so that no last-hit check (attack or spell) takes it
 function J.WillKillTarget( npcTarget, dmg, dmgType, nDelay )
+
+	if J.IsCreepReservedForCore( npcTarget ) then return false end
 
 	local targetHealth = npcTarget:GetHealth() + npcTarget:GetHealthRegen() * nDelay + 0.8
 

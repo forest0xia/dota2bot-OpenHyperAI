@@ -464,6 +464,7 @@ function X.ConsiderQ()
 			local targetCreep = nLaneCreeps[1]
 			if J.IsValid( targetCreep )
 				and not targetCreep:HasModifier( "modifier_fountain_glyph" )
+				and not J.IsCreepReservedForCore( targetCreep )
 			then
 				hCastTarget = targetCreep
 				sCastMotive = 'Q-farming creeps'
