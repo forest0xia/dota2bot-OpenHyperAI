@@ -546,6 +546,9 @@ function X.ConsiderW()
 			and not npcTarget:IsAttackImmune()
 			and J.CanCastOnNonMagicImmune( npcTarget )
 			and J.IsInRange( npcTarget, bot, nCastRange + 50 )
+			-- don't waste a recast while the attack speed buff is up and the target is already close
+			and ( not bot:HasModifier( 'modifier_phantom_assassin_phantom_strike' )
+				or not J.IsInRange( bot, npcTarget, bot:GetAttackRange() * 1.8 ) )
 		then
 			local tableNearbyEnemyHeroes = J.GetNearbyHeroes(npcTarget, 800, false, BOT_MODE_NONE )
 			local tableNearbyAllyHeroes = J.GetNearbyHeroes(npcTarget, 800, true, BOT_MODE_NONE )

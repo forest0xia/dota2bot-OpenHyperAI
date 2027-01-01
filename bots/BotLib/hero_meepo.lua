@@ -43,7 +43,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_disperser",--
     "item_ultimate_scepter_2",
     "item_swift_blink",--
-    "item_moon_shard",
+    -- "item_moon_shard", -- reported to crash the game on Meepo since 7.41
     "item_travel_boots_2",--
 }
 
@@ -65,7 +65,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_disperser",--
     "item_ultimate_scepter_2",
     "item_swift_blink",--
-    "item_moon_shard",
+    -- "item_moon_shard", -- reported to crash the game on Meepo since 7.41
     "item_travel_boots_2",--
 }
 
@@ -87,7 +87,7 @@ sRoleItemsBuyList['pos_3'] = {
     "item_disperser",--
     "item_ultimate_scepter_2",
     "item_swift_blink",--
-    "item_moon_shard",
+    -- "item_moon_shard", -- reported to crash the game on Meepo since 7.41
     "item_travel_boots_2",--
 }
 
@@ -158,14 +158,17 @@ end
 local EarthBind         = bot:GetAbilityByName('meepo_earthbind')
 local Poof              = bot:GetAbilityByName('meepo_poof')
 local Dig               = bot:GetAbilityByName('meepo_petrify')
-local MegaMeepo         = bot:GetAbilityByName('meepo_megameepo')
-local MegaMeepoFling    = bot:GetAbilityByName('meepo_megameepo_fling')
+-- 7.42: MegaMeepo removed. Divided We Stand gains a shard active (pick up an
+-- allied Meepo/creep) with the 'meepo_fling_release' sub-ability to throw it.
+local DivideWeStand     = bot:GetAbilityByName('meepo_divided_we_stand')
+local Fling             = bot:GetAbilityByName('meepo_fling_release')
 
 local EarthBindDesire, EarthBindLocation
 local PoofDesire, PoofTarget
 local DigDesire
-local MegaMeepoDesire
-local MegaMeepoFlingDesire, MegaMeepoFlingFlingTarget
+local DivideWeStandDesire, DivideWeStandTarget
+local FlingLocation = nil
+local FlingPickupTime = -100
 
 local Meepos = {}
 
@@ -183,8 +186,8 @@ function X.SkillsComplement()
     EarthBind      = bot:GetAbilityByName('meepo_earthbind')
     Poof           = bot:GetAbilityByName('meepo_poof')
     Dig            = bot:GetAbilityByName('meepo_petrify')
-    MegaMeepo      = bot:GetAbilityByName('meepo_megameepo')
-    MegaMeepoFling = bot:GetAbilityByName('meepo_megameepo_fling')
+    DivideWeStand  = bot:GetAbilityByName('meepo_divided_we_stand')
+    Fling          = bot:GetAbilityByName('meepo_fling_release')
 
     -- Cache per-tick variables
     Meepos       = J.GetMeepos()
@@ -209,11 +212,21 @@ function X.SkillsComplement()
         return
     end
 
-    MegaMeepoDesire = X.ConsiderMegaMeepo()
-    if MegaMeepoDesire > 0
+    -- Throw the carried unit picked up by Divided We Stand (shard).
+    if FlingLocation ~= nil
     then
-        bot:ActionQueue_UseAbility(MegaMeepo)
-        return
+        if J.CanCastAbility(Fling)
+        then
+            bot:Action_UseAbilityOnLocation(Fling, FlingLocation)
+            FlingLocation = nil
+            return
+        end
+
+        -- Pickup failed or the carried unit was dropped.
+        if DotaTime() > FlingPickupTime + 2.0
+        then
+            FlingLocation = nil
+        end
     end
 
     EarthBindDesire, EarthBindLocation = X.ConsiderEarthBind()
@@ -225,10 +238,11 @@ function X.SkillsComplement()
         return
     end
 
-    MegaMeepoFlingDesire, MegaMeepoFlingFlingTarget = X.ConsiderMegaMeepoFling()
-    if MegaMeepoFlingDesire > 0
+    DivideWeStandDesire, DivideWeStandTarget = X.ConsiderDivideWeStand()
+    if DivideWeStandDesire > 0
     then
-        bot:ActionQueue_UseAbilityOnEntity(MegaMeepoFling, MegaMeepoFlingFlingTarget)
+        bot:Action_UseAbilityOnEntity(DivideWeStand, DivideWeStandTarget)
+        FlingPickupTime = DotaTime()
         return
     end
 end
@@ -700,79 +714,103 @@ function X.ConsiderDig()
     return BOT_ACTION_DESIRE_NONE
 end
 
-function X.ConsiderMegaMeepo()
-    if not MegaMeepo:IsTrained()
-    or not MegaMeepo:IsFullyCastable()
+-- 7.42 Aghanim's Shard: Divided We Stand picks up an allied Meepo or creep,
+-- then 'meepo_fling_release' throws it at a location (damage + slow on impact).
+-- Sets FlingLocation for SkillsComplement to throw once the pickup lands.
+function X.ConsiderDivideWeStand()
+    if DivideWeStand == nil
+    or Fling == nil
+    or not J.HasAghanimsShard(bot)
+    or not DivideWeStand:IsTrained()
+    or DivideWeStand:IsHidden()
+    or not DivideWeStand:IsFullyCastable()
     or bot:HasModifier('modifier_meepo_petrify')
+    or FlingLocation ~= nil
     then
-        return BOT_ACTION_DESIRE_NONE
+        return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nRadius = 600
+    local nCastRange = DivideWeStand:GetCastRange()
+    if nCastRange == nil or nCastRange <= 0 then nCastRange = 250 end
+    local nFlingRange = Fling:GetSpecialValueInt('range')
+    if nFlingRange == nil or nFlingRange <= 0 then nFlingRange = 600 end
+    local nFlingDamage = Fling:GetSpecialValueInt('fling_damage')
+    local nFlingSpeed = Fling:GetSpecialValueInt('fling_movespeed')
+    if nFlingSpeed == nil or nFlingSpeed <= 0 then nFlingSpeed = 1000 end
 
-    if J.IsGoingOnSomeone(bot)
+    -- Pick up an allied lane creep to throw at an enemy.
+    local nAllyCreeps = bot:GetNearbyLaneCreeps(nCastRange + 100, false)
+    local hCreep = nil
+    for _, creep in pairs(nAllyCreeps)
+    do
+        if J.IsValid(creep) and not creep:IsBuilding()
+        then
+            hCreep = creep
+            break
+        end
+    end
+
+    if hCreep ~= nil
     then
-        local count = 0
-
-        for _, meepo in pairs(Meepos)
+        for _, enemyHero in pairs(nEnemyHeroes)
         do
-
-            if meepo:WasRecentlyDamagedByAnyHero(1.2)
-            and J.IsMeepoClone(meepo)
-            and J.IsInRange(bot, meepo, nRadius)
-            and not meepo:HasModifier('modifier_meepo_petrify')
+            if J.IsValidHero(enemyHero)
+            and J.CanCastOnNonMagicImmune(enemyHero)
+            and J.IsInRange(bot, enemyHero, nFlingRange)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             then
-                count = count + 1
+                local eta = GetUnitToUnitDistance(bot, enemyHero) / nFlingSpeed + 0.5
+                if J.WillKillTarget(enemyHero, nFlingDamage, DAMAGE_TYPE_MAGICAL, eta)
+                then
+                    FlingLocation = J.GetCorrectLoc(enemyHero, eta)
+                    return BOT_ACTION_DESIRE_HIGH, hCreep
+                end
             end
         end
 
-        if count >= 2
+        if J.IsGoingOnSomeone(bot)
+        and J.IsValidHero(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nFlingRange)
+        and not J.IsInRange(bot, botTarget, bot:GetAttackRange() + 150)
+        and J.IsChasingTarget(bot, botTarget)
+        and not J.IsSuspiciousIllusion(botTarget)
+        and not J.IsDisabled(botTarget)
+        and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
+        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         then
-            return BOT_ACTION_DESIRE_HIGH
+            local eta = GetUnitToUnitDistance(bot, botTarget) / nFlingSpeed + 0.5
+            FlingLocation = J.GetCorrectLoc(botTarget, eta)
+            return BOT_ACTION_DESIRE_HIGH, hCreep
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE
-end
-
-function X.ConsiderMegaMeepoFling()
-    if MegaMeepoFling:IsHidden()
-    or not MegaMeepoFling:IsFullyCastable()
-    then
-        return BOT_ACTION_DESIRE_NONE
-    end
-
-    local nCastRange = MegaMeepoFling:GetCastRange()
-    local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
-    local nInRangeEnemy = J.GetNearbyHeroes(bot,800, true, BOT_MODE_NONE)
-
-    if J.IsGoingOnSomeone(bot)
-    then
-        local weakestTarget = J.GetAttackableWeakestUnit(bot, nCastRange, true, true)
-
-        if weakestTarget ~= nil
-        and bot:WasRecentlyDamagedByAnyHero(3.1)
-        and not J.IsMeepoClone(bot)
-        and not weakestTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
-        and nInRangeAlly ~= nil and nInRangeEnemy
-        and #nInRangeAlly >= #nInRangeEnemy
+    -- Save an allied hero (often another Meepo) that is about to die/be disabled,
+    -- by picking it up and throwing it towards our fountain.
+    for _, allyHero in pairs(nAllyHeroes)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and J.IsInRange(bot, allyHero, nCastRange + 100)
+        and not allyHero:IsMagicImmune()
+        and not allyHero:IsChanneling()
+        and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+        and not allyHero:HasModifier('modifier_abaddon_borrowed_time')
+        and not allyHero:HasModifier('modifier_meepo_petrify')
+        and J.IsRetreating(allyHero)
+        and J.GetHP(allyHero) < 0.35
+        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
         then
-            return BOT_ACTION_DESIRE_HIGH, weakestTarget
+            FlingLocation = J.VectorTowards(allyHero:GetLocation(), J.GetTeamFountain(), nFlingRange)
+            return BOT_ACTION_DESIRE_HIGH, allyHero
         end
     end
 
-    local nCreeps = bot:GetNearbyCreeps(nCastRange, true)
-    if nCreeps ~= nil and #nCreeps >= 1
-    and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
-    then
-        if J.IsValid(nCreeps[1])
-        and not J.IsMeepoClone(bot)
-        then
-            return BOT_ACTION_DESIRE_HIGH, nCreeps[1]
-        end
-    end
-
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X

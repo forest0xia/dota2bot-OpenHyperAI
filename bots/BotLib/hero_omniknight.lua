@@ -222,7 +222,8 @@ function X.SkillsComplement()
 
 		J.SetQueuePtToINT( bot, true )
 
-		bot:ActionQueue_UseAbilityOnLocation( abilityR, castRTarget )
+		-- Guardian Angel is a no-target aura around Omniknight (global with Aghanim's Scepter)
+		bot:ActionQueue_UseAbility( abilityR )
 		return
 	end
 
@@ -647,7 +648,9 @@ function X.ConsiderE()
 	local nCastPoint = abilityE:GetCastPoint()
 	local nManaCost = abilityE:GetManaCost()
 	local nSkillLV = abilityE:GetLevel()
-	local nDamage = 25 * nSkillLV + 25 + bot:GetAttackDamage() * ( 0.5 + nSkillLV * 0.1 )
+	-- base pure damage + bonus % of attack damage, on top of the attack itself (values from the game)
+	local nDamage = abilityE:GetSpecialValueInt( 'base_damage' )
+				+ bot:GetAttackDamage() * ( 1 + abilityE:GetSpecialValueInt( 'bonus_damage' ) / 100 )
 	local nDamageType = DAMAGE_TYPE_PURE
 
 	local allyList =  J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE )

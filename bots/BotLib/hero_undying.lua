@@ -125,8 +125,10 @@ local Decay         = bot:GetAbilityByName('undying_decay')
 local SoulRip       = bot:GetAbilityByName('undying_soul_rip')
 local Tombstone     = bot:GetAbilityByName('undying_tombstone')
 local FleshGolem    = bot:GetAbilityByName('undying_flesh_golem')
+local ZombieBite    = bot:GetAbilityByName('undying_bite') -- 7.42 Aghanim's Shard
 
 local DecayDesire, DecayLocation
+local ZombieBiteDesire, ZombieBiteTarget
 local SoulRipDesire, SoulRipTarget
 local TombstoneDesire, TombstoneLocation
 local FleshGolemDesire
@@ -165,6 +167,107 @@ function X.SkillsComplement()
         bot:Action_UseAbilityOnEntity(SoulRip, SoulRipTarget)
         return
     end
+
+    ZombieBiteDesire, ZombieBiteTarget = X.ConsiderZombieBite()
+    if ZombieBiteDesire > 0
+    then
+        bot:Action_UseAbilityOnEntity(ZombieBite, ZombieBiteTarget)
+        return
+    end
+end
+
+-- 7.42 Aghanim's Shard: Bite lunges at the target and lands an attack with
+-- bonus damage, healing Undying. Heroes become silenced/slowed zombies;
+-- non-ancient creeps die instantly and become a controllable zombie.
+function X.ConsiderZombieBite()
+    if not J.CanCastAbility(ZombieBite)
+    then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+
+    local nCastRange = ZombieBite:GetCastRange()
+    if nCastRange == nil or nCastRange <= 0 then nCastRange = 400 end
+    local nBonusDamage = ZombieBite:GetSpecialValueInt('damage')
+    local nDamage = bot:GetAttackDamage() + nBonusDamage
+    local fManaAfter = J.GetManaAfter(ZombieBite:GetManaCost())
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange + 300, true, BOT_MODE_NONE)
+
+    for _, enemyHero in pairs(nEnemyHeroes)
+    do
+        if J.IsValidHero(enemyHero)
+        and J.CanBeAttacked(enemyHero)
+        and J.IsInRange(bot, enemyHero, nCastRange)
+        and J.CanCastOnTargetAdvanced(enemyHero)
+        and not J.IsSuspiciousIllusion(enemyHero)
+        then
+            if enemyHero:IsChanneling()
+            then
+                return BOT_ACTION_DESIRE_HIGH, enemyHero
+            end
+
+            if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_PHYSICAL)
+            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+            then
+                return BOT_ACTION_DESIRE_HIGH, enemyHero
+            end
+        end
+    end
+
+    if J.IsGoingOnSomeone(bot)
+    then
+        if J.IsValidHero(botTarget)
+        and J.CanBeAttacked(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and J.CanCastOnTargetAdvanced(botTarget)
+        and not J.IsSuspiciousIllusion(botTarget)
+        and not J.IsDisabled(botTarget)
+        and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
+        and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
+        and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
+        then
+            return BOT_ACTION_DESIRE_HIGH, botTarget
+        end
+    end
+
+    if J.IsRetreating(bot)
+    and not J.IsRealInvisible(bot)
+    then
+        for _, enemyHero in pairs(nEnemyHeroes)
+        do
+            if J.IsValidHero(enemyHero)
+            and J.CanBeAttacked(enemyHero)
+            and J.IsInRange(bot, enemyHero, nCastRange)
+            and J.CanCastOnTargetAdvanced(enemyHero)
+            and J.IsChasingTarget(enemyHero, bot)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not J.IsDisabled(enemyHero)
+            and bot:WasRecentlyDamagedByHero(enemyHero, 2.0)
+            then
+                return BOT_ACTION_DESIRE_HIGH, enemyHero
+            end
+        end
+    end
+
+    -- Instantly kills a non-ancient creep (and summons a zombie); only worth it on big creeps.
+    if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot) or J.IsLaning(bot))
+    and fManaAfter > 0.45
+    and #nEnemyHeroes == 0
+    then
+        if J.IsValid(botTarget)
+        and botTarget:IsCreep()
+        and not botTarget:IsAncientCreep()
+        and J.CanBeAttacked(botTarget)
+        and J.IsInRange(bot, botTarget, nCastRange)
+        and botTarget:GetHealth() > nDamage * 1.5
+        then
+            return BOT_ACTION_DESIRE_HIGH, botTarget
+        end
+    end
+
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 function X.ConsiderDecay()

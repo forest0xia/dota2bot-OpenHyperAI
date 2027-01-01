@@ -295,7 +295,7 @@ end
 
 -- no alt-cast support from the api
 function X.ConsiderDrinkingBuddies()
-    if not J.CanCastAbility(DrinkingBuddies) then
+    if not J.CanCastAbility(DrinkingBuddies) or bot:IsRooted() then -- 7.41c: not castable while rooted
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
@@ -336,7 +336,7 @@ function X.ConsiderDrinkingBuddies()
             and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             and not allyHero:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
             then
-                local nDamage = allyHero:GetAttackDamage() * allyHero:GetAttackSpeed()
+                local nDamage = allyHero:GetAttackDamage() / allyHero:GetSecondsPerAttack()
                 if nDamage > nMaxDamage then
                     hTarget = allyHero
                     nMaxDamage = nDamage

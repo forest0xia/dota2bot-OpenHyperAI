@@ -35,7 +35,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_magic_wand",
     "item_blink",
 	"item_kaya_and_sange",--
-	"item_angels_demise",--
+	"item_caduceus",-- 7.42: replaces removed Khanda
     "item_shivas_guard",--
 	"item_ultimate_scepter",
     "item_ultimate_scepter_2",
@@ -55,7 +55,7 @@ sRoleItemsBuyList['pos_3'] = {
     "item_soul_ring",
     "item_blink",
 	"item_kaya_and_sange",--
-	"item_angels_demise",--
+	"item_caduceus",-- 7.42: replaces removed Khanda
     "item_shivas_guard",--
 	"item_ultimate_scepter",
     "item_ultimate_scepter_2",
@@ -319,7 +319,7 @@ function X.ConsiderLaser()
             and not J.IsMeepoClone(enemyHero)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             then
-                local currDPS = enemyHero:GetAttackDamage() * enemyHero:GetAttackSpeed()
+                local currDPS = enemyHero:GetAttackDamage() / enemyHero:GetSecondsPerAttack()
                 if currDPS > bestDPS
                 then
                     bestDPS = currDPS
@@ -352,7 +352,7 @@ function X.ConsiderLaser()
             and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsMeepoClone(enemyHero)
             then
-                local currDMG = enemyHero:GetAttackDamage() * enemyHero:GetAttackSpeed()
+                local currDMG = enemyHero:GetAttackDamage() / enemyHero:GetSecondsPerAttack()
                 if dmg < currDMG
                 then
                     dmg = currDMG

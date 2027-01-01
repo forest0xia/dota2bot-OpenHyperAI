@@ -148,6 +148,7 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
+local Urnaconda = bot:GetAbilityByName( 'shadow_shaman_urnaconda' ) -- Aghanim's Shard
 local talent3 = bot:GetAbilityByName( sTalentList[3] )
 local talent7 = bot:GetAbilityByName( sTalentList[7] )
 
@@ -232,7 +233,104 @@ function X.SkillsComplement()
 		return
 	end
 
+	local castUrnacondaDesire, castUrnacondaLocation = X.ConsiderUrnaconda()
+	if castUrnacondaDesire > 0
+	then
+		J.SetQueuePtToINT( bot, true )
 
+		bot:ActionQueue_UseAbilityOnLocation( Urnaconda, castUrnacondaLocation )
+		return
+	end
+
+
+end
+
+-- Urnaconda (Aghanim's Shard): point-target projectile that deals impact damage and
+-- leaves a big serpent ward for a while. Use it to finish heroes, in fights on slow or
+-- disabled targets, on buildings while pushing and on big neutral camps.
+function X.ConsiderUrnaconda()
+	if not J.CanCastAbility( Urnaconda ) then return BOT_ACTION_DESIRE_NONE, nil end
+
+	local nCastRange = Urnaconda:GetCastRange() + aetherRange
+	local nCastPoint = Urnaconda:GetCastPoint()
+	local nDamage = Urnaconda:GetSpecialValueInt( 'impact_damage' )
+	local nSpeed = Urnaconda:GetSpecialValueInt( 'speed' )
+	if nSpeed == nil or nSpeed <= 0 then nSpeed = 1000 end
+	local nRadius = Urnaconda:GetSpecialValueInt( 'impact_radius' )
+	local fManaAfter = J.GetManaAfter( Urnaconda:GetManaCost() )
+
+	for _, npcEnemy in pairs( hEnemyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and not npcEnemy:HasModifier( 'modifier_abaddon_borrowed_time' )
+			and not npcEnemy:HasModifier( 'modifier_dazzle_shallow_grave' )
+			and not npcEnemy:HasModifier( 'modifier_oracle_false_promise_timer' )
+			and not npcEnemy:HasModifier( 'modifier_templar_assassin_refraction_absorb' )
+		then
+			local eta = GetUnitToUnitDistance( bot, npcEnemy ) / nSpeed + nCastPoint
+			if J.WillKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_MAGICAL, eta )
+			then
+				return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc( npcEnemy, eta )
+			end
+		end
+	end
+
+	if J.IsGoingOnSomeone( bot )
+		and J.IsValidHero( botTarget )
+		and J.IsInRange( bot, botTarget, nCastRange )
+		and J.CanCastOnNonMagicImmune( botTarget )
+		and not J.IsSuspiciousIllusion( botTarget )
+		and not botTarget:HasModifier( 'modifier_abaddon_borrowed_time' )
+		and not botTarget:HasModifier( 'modifier_necrolyte_reapers_scythe' )
+	then
+		if J.IsDisabled( botTarget )
+			or botTarget:GetCurrentMovementSpeed() <= 250
+			or J.IsInTeamFight( bot, 1200 )
+		then
+			local eta = GetUnitToUnitDistance( bot, botTarget ) / nSpeed + nCastPoint
+			return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc( botTarget, eta )
+		end
+	end
+
+	if J.IsPushing( bot ) and fManaAfter > 0.4 and #hEnemyList == 0
+	then
+		local nEnemyTowers = bot:GetNearbyTowers( nCastRange + 300, true )
+		if J.IsValidBuilding( nEnemyTowers[1] )
+			and J.CanBeAttacked( nEnemyTowers[1] )
+			and bot:GetAttackTarget() == nEnemyTowers[1]
+		then
+			return BOT_ACTION_DESIRE_HIGH, J.VectorTowards( nEnemyTowers[1]:GetLocation(), bot:GetLocation(), nRadius )
+		end
+	end
+
+	if J.IsFarming( bot ) and J.IsAttacking( bot ) and fManaAfter > 0.45 and #hEnemyList == 0
+	then
+		local nNeutralCreeps = bot:GetNearbyNeutralCreeps( nCastRange )
+		if #nNeutralCreeps >= 3
+			or ( #nNeutralCreeps >= 2 and J.IsValid( nNeutralCreeps[1] ) and nNeutralCreeps[1]:IsAncientCreep() )
+		then
+			local nLocationAoE = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0 )
+			if nLocationAoE.count >= 2
+			then
+				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+			end
+		end
+	end
+
+	if J.IsDoingRoshan( bot )
+		and J.IsRoshan( botTarget )
+		and J.CanBeAttacked( botTarget )
+		and J.IsInRange( bot, botTarget, nCastRange )
+		and J.IsAttacking( bot )
+		and fManaAfter > 0.4
+	then
+		return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+	end
+
+	return BOT_ACTION_DESIRE_NONE, nil
 end
 
 

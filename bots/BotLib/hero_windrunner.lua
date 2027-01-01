@@ -254,7 +254,7 @@ function X.ConsiderShackleShot()
             and not enemy:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not enemy:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local enemyAttackDamge = enemy:GetAttackDamage() * enemy:GetAttackSpeed()
+                local enemyAttackDamge = enemy:GetAttackDamage() / enemy:GetSecondsPerAttack()
                 if enemyAttackDamge > targetAttackDamage then
                     target = enemy
                     targetAttackDamage = enemyAttackDamge

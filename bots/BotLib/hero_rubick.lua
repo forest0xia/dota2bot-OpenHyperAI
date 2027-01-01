@@ -756,13 +756,13 @@ function X.ConsiderSpellSteal()
             or enemyHero:GetLevel() > 10
             then
                 -- print("Rubick considering spell steal on a valid target enemy that casted an ability...")
-                local ss1Weight = SPL.GetSpellReplaceWeight(StolenSpell1) * 100
+                local ss1Weight = SPL.GetSpellReplaceWeight(StolenSpell1 and StolenSpell1:GetName() or "") * 100
                 local ranInt = RandomInt(1, 70)
                 -- print("Rubick considering spell steal on a valid target enemy that casted an ability: weight="..ss1Weight..", random int="..ranInt)
 
                 if bot:HasScepter()
                 then
-                    local ss2Weight = SPL.GetSpellReplaceWeight(StolenSpell2) * 100
+                    local ss2Weight = SPL.GetSpellReplaceWeight(StolenSpell2 and StolenSpell2:GetName() or "") * 100
 
                     if ss1Weight * 100 >= ranInt
                     and ss2Weight * 100 >= RandomInt(1, 70)

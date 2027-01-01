@@ -222,11 +222,11 @@ function X.ConsiderGorgonGrasp()
 	local nCastPoint = GorgonGrasp:GetCastPoint()
 	-- local nRadius = GorgonGrasp:GetSpecialValueInt('radius')
 	-- local nRadiusGrow = GorgonGrasp:GetSpecialValueInt('radius_grow')
-	local nDelay = GorgonGrasp:GetSpecialValueInt('delay')
+	local nDelay = GorgonGrasp:GetSpecialValueFloat('delay')
 	-- local nVolleyInterval = GorgonGrasp:GetSpecialValueInt('volley_interval')
 	local nDamage = GorgonGrasp:GetSpecialValueInt('damage')
 	local nDPS = GorgonGrasp:GetSpecialValueInt('damage_pers')
-	local nDuration = GorgonGrasp:GetSpecialValueInt('duration')
+	local nDuration = GorgonGrasp:GetSpecialValueFloat('duration')
 	local botTarget = J.GetProperTarget(bot)
 
 	local tAllyHeroes = bot:GetNearbyHeroes(1600, false, BOT_MODE_NONE)
@@ -245,7 +245,7 @@ function X.ConsiderGorgonGrasp()
 				return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
 			end
 
-			if J.CanKillTarget(enemyHero, nDamage + nDPS * nDuration, DAMAGE_TYPE_PHYSICAL)
+			if J.CanKillTarget(enemyHero, nDamage + nDPS * nDuration, DAMAGE_TYPE_MAGICAL) -- 7.42: magical damage
 			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
 			and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
 			and not enemyHero:HasModifier('modifier_enigma_black_hole_pull')

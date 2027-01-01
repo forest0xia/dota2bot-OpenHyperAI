@@ -145,12 +145,8 @@ function X.SkillsComplement()
     VoidDesire, VoidTarget = X.ConsiderVoid()
     if VoidDesire > 0
     then
-        if bot:HasScepter()
-        then
-            bot:Action_UseAbilityOnLocation(Void, VoidTarget)
-        else
-            bot:Action_UseAbilityOnEntity(Void, VoidTarget)
-        end
+        -- Void is unit-target only (no scepter point-cast any more)
+        bot:Action_UseAbilityOnEntity(Void, VoidTarget)
 
         return
     end
@@ -192,12 +188,7 @@ function X.ConsiderVoid()
             if enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero)
             and timeOfDay == 'night'
             then
-                if bot:HasScepter()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
-                else
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero
-                end
+                return BOT_ACTION_DESIRE_HIGH, enemyHero
             end
 
             if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
@@ -206,12 +197,7 @@ function X.ConsiderVoid()
             and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             then
-                if bot:HasScepter()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nCastPoint)
-                else
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero
-                end
+                return BOT_ACTION_DESIRE_HIGH, enemyHero
             end
         end
     end
@@ -220,20 +206,10 @@ function X.ConsiderVoid()
 	then
         local strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, false, nDuration)
 
-        if bot:HasScepter()
+        if strongestTarget == nil
         then
-            local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
-            local realEnemyCount = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius)
-
-            if realEnemyCount ~= nil and #realEnemyCount >= 2
-            then
-                return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
-            end
-        else
-            if strongestTarget == nil
-            then
-                strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, true, nDuration)
-            end
+            strongestTarget = J.GetStrongestUnit(nCastRange, bot, true, true, nDuration)
+        end
 
             if J.IsValidTarget(strongestTarget)
             and J.CanCastOnNonMagicImmune(strongestTarget)
@@ -244,7 +220,6 @@ function X.ConsiderVoid()
             then
                 return BOT_ACTION_DESIRE_HIGH, strongestTarget
             end
-        end
 	end
 
     if J.IsGoingOnSomeone(bot)
@@ -267,16 +242,7 @@ function X.ConsiderVoid()
             if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
             then
-                if bot:HasScepter()
-                and not botTarget:HasModifier('modifier_enigma_black_hole_pull')
-                and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
-                and not botTarget:HasModifier('modifier_legion_commander_duel')
-                and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-                then
-                    return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
-                else
-                    return BOT_ACTION_DESIRE_HIGH, botTarget
-                end
+                return BOT_ACTION_DESIRE_HIGH, botTarget
             end
         end
 	end
@@ -299,12 +265,7 @@ function X.ConsiderVoid()
             and ((#nTargetInRangeAlly > #nInRangeAlly)
                 or (J.GetHP(bot) < 0.52 and bot:WasRecentlyDamagedByAnyHero(2)))
             then
-                if bot:HasScepter()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]:GetExtrapolatedLocation(nCastPoint)
-                else
-                    return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
-                end
+                return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
             end
         end
     end
@@ -337,12 +298,7 @@ function X.ConsiderVoid()
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
         then
-            if bot:HasScepter()
-            then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
-            else
-                return BOT_ACTION_DESIRE_HIGH, botTarget
-            end
+            return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
@@ -352,12 +308,7 @@ function X.ConsiderVoid()
         and J.IsInRange(bot, botTarget, 400)
         and J.IsAttacking(bot)
         then
-            if bot:HasScepter()
-            then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
-            else
-                return BOT_ACTION_DESIRE_HIGH, botTarget
-            end
+            return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
@@ -384,12 +335,7 @@ function X.ConsiderVoid()
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_enigma_black_hole_pull')
             and not nAllyInRangeEnemy[1]:HasModifier('modifier_faceless_void_chronosphere_freeze')
             then
-                if bot:HasScepter()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]:GetLocation()
-                else
-                    return BOT_ACTION_DESIRE_HIGH, botTarget
-                end
+                return BOT_ACTION_DESIRE_HIGH, nAllyInRangeEnemy[1]
             end
         end
     end

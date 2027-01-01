@@ -170,6 +170,9 @@ X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalent
 X['bDeafaultAbility'] = false
 X['bDeafaultItem'] = true
 
+-- Declared before MinionThink so the ward handle it stores is the same local the Consider functions read.
+local hNetherWard = nil
+
 function X.MinionThink(hMinionUnit)
 
 	if Minion.IsValidUnit( hMinionUnit )
@@ -227,8 +230,6 @@ local castRDesire, castRTarget
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
 local talent7Damage = 0
-
-local hNetherWard = nil
 
 function X.SkillsComplement()
 
@@ -648,6 +649,10 @@ function X.ConsiderE()
 
 
 	if not abilityE:IsFullyCastable() then return 0 end
+
+	-- 7.42: casting Nether Ward again destroys the existing ward (and Oblivion Savant can recast),
+	-- so keep a living ward instead of replacing it.
+	if J.IsValid( hNetherWard ) and hNetherWard:IsAlive() then return 0 end
 
 	local nSkillLV = abilityE:GetLevel()
 	local nCastRange = abilityE:GetCastRange() + aetherRange

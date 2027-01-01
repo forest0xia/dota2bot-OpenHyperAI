@@ -226,9 +226,12 @@ function X.ConsiderBodyguard()
 
     local tEnemyLaneCreeps = bot:GetNearbyLaneCreeps(1200, true)
 
-    if J.IsGoingOnSomeone(bot)
-    or J.IsPushing(bot)
-    or J.IsDefending(bot)
+    local tEnemyHeroes = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
+
+    -- Shared barrier: only worth casting when enemy heroes are actually around.
+    if (J.IsGoingOnSomeone(bot) and bot:WasRecentlyDamagedByAnyHero(5.0))
+    or (J.IsPushing(bot) and #tEnemyHeroes > 0)
+    or (J.IsDefending(bot) and #tEnemyHeroes > 0)
     or (J.IsLaning(bot) and #tEnemyLaneCreeps >= 3)
     or (J.IsDoingRoshan(bot) and J.IsRoshan(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
     or (J.IsDoingTormentor(bot) and J.IsTormentor(botTarget) and J.IsInRange(bot, botTarget, 800) and J.IsAttacking(bot) and J.CanBeAttacked(botTarget))
@@ -236,7 +239,7 @@ function X.ConsiderBodyguard()
         local nAllyHeroes = bot:GetNearbyHeroes(nCastRange, false, BOT_MODE_NONE)
 
         local target = nil
-        local targetAttackDamage = 0
+        local targetHealth = math.huge
         for _, ally in pairs(nAllyHeroes) do
             if J.IsValidHero(ally)
             and bot ~= ally
@@ -247,9 +250,10 @@ function X.ConsiderBodyguard()
             and not ally:HasModifier('modifier_marci_guardian_buff')
             and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local allyAttackDamage = ally:GetAttackDamage() * ally:GetAttackSpeed()
-                if allyAttackDamage > targetAttackDamage then
-                    targetAttackDamage = allyAttackDamage
+                -- Barrier goes to the ally most in need of it.
+                local allyHealth = ally:GetHealth()
+                if allyHealth < targetHealth then
+                    targetHealth = allyHealth
                     target = ally
                 end
             end
@@ -522,7 +526,7 @@ function X.ConsiderSidekick()
             and not ally:HasModifier('modifier_marci_guardian_buff')
             and not ally:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local allyAttackDamage = ally:GetAttackDamage() * ally:GetAttackSpeed()
+                local allyAttackDamage = ally:GetAttackDamage() / ally:GetSecondsPerAttack()
                 if allyAttackDamage > targetAttackDamage then
                     targetAttackDamage = allyAttackDamage
                     target = ally

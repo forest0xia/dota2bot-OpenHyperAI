@@ -234,6 +234,12 @@ function X.ConsiderWhirlingDeath()
 	local nMana = bot:GetMana() / bot:GetMaxMana()
 	local botTarget = J.GetProperTarget(bot)
 
+	-- Whirling Death destroys trees around Timbersaw, so it frees him when stuck in trees.
+	if J.IsStuck(bot)
+	then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
 	local nEnemyHeroes = bot:GetNearbyHeroes(nRadius, true, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)
 	do

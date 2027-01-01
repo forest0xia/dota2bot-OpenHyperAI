@@ -185,7 +185,6 @@ function X.SkillsComplement()
     if J.CanNotUseAbility(bot)
     or bot:HasModifier('modifier_prevent_taunts')
     or bot:HasModifier('modifier_primal_beast_onslaught_movement_adjustable')
-    or bot:HasModifier('modifier_primal_beast_trample')
     or bot:HasModifier('modifier_primal_beast_pulverize_self')
     then
         return
@@ -249,6 +248,7 @@ function X.ConsiderOnslaught()
     if not J.CanCastAbility(Onslaught)
     or bot:IsRooted()
     or bot:HasModifier('modifier_bloodseeker_rupture')
+    or bot:HasModifier('modifier_primal_beast_trample') -- other spells are fine during Trample, Onslaught is not
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end

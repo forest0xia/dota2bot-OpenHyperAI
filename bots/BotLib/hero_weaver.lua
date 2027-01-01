@@ -84,6 +84,8 @@ local TheSwarm          = bot:GetAbilityByName('weaver_the_swarm')
 local Shukuchi          = bot:GetAbilityByName('weaver_shukuchi')
 -- local GeminateAttack    = bot:GetAbilityByName('weaver_geminate_attack')
 local TimeLapse         = bot:GetAbilityByName('weaver_time_lapse')
+-- 7.42: the Aghanim's Scepter ally-cast moved into a separate ability (shared cooldown).
+local TimeLapseAlly     = bot:GetAbilityByName('weaver_time_lapse_ally')
 
 local TheSwarmDesire, TheSwarmLocation
 local ShukuchiDesire
@@ -110,8 +112,9 @@ function X.SkillsComplement()
             bot:Action_UseAbility(TimeLapse)
         else
             if bot:HasScepter()
+            and J.CanCastAbility(TimeLapseAlly)
             then
-                bot:Action_UseAbilityOnEntity(TimeLapse, Target)
+                bot:Action_UseAbilityOnEntity(TimeLapseAlly, Target)
             end
         end
 
@@ -497,8 +500,9 @@ function X.ConsiderTimeLapse()
 	end
 
 	if bot:HasScepter()
+    and J.CanCastAbility(TimeLapseAlly)
 	then
-        local nCastRange = TimeLapse:GetCastRange()
+        local nCastRange = TimeLapseAlly:GetCastRange()
 		local nInRangeAlly = J.GetNearbyHeroes(bot,nCastRange, false, BOT_MODE_NONE)
 
 		for _, allyHero in pairs(nInRangeAlly)
