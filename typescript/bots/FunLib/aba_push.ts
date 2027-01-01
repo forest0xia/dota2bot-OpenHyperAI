@@ -2,7 +2,7 @@ import * as jmz from "bots/FunLib/jmz_func";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import Customize = require("bots/Customize/general");
 import { Barracks, BotMode, BotModeDesire, DamageType, Lane, Team, Tower, Unit, UnitType, Vector } from "bots/ts_libs/dota";
-import { IsValidUnit, GetLocationToLocationDistance, RadiantFountainTpPoint, DireFountainTpPoint } from "./utils";
+import { IsValidUnit, GetLocationToLocationDistance, RadiantFountainTpPoint, DireFountainTpPoint, IsModeTurbo } from "./utils";
 import { getGlobalGameState, getGlobalLocationState, getCachedAlliesNearLoc, getCachedEnemiesNearLoc, autoCleanupCache, getCachedData } from "./global_cache";
 
 Customize.ThinkLess = Customize.Enable ? Customize.ThinkLess : 1;
@@ -14,6 +14,21 @@ Customize.ThinkLess = Customize.Enable ? Customize.ThinkLess : 1;
 const pingTimeDelta = 5;
 const StartToPushTime = 16 * 60; // after X mins, start considering to push.
 const BOT_MODE_DESIRE_EXTRA_LOW = 0.02;
+
+// Push-group cap vs human opponents (#114): humans punish 4-5 bots stacked on one lane.
+// Applies only when the enemy team has PUSH_CAP_MIN_HUMANS..PUSH_CAP_MAX_HUMANS humans, from
+// StartToPushTime (game-state time, doubled in Turbo, so 8 real min there) until
+// PUSH_CAP_END_TIME (real DotaTime; Turbo uses PUSH_CAP_END_TIME_TURBO).
+// If PUSH_CAP_MAX_OTHER_BOTS other allied bots already push a lane, this bot's desire for that
+// lane is capped at PUSH_CAP_DESIRE. No cap when we have 1+ more heroes alive, the lane's enemy
+// T3 is down, or both enemy T4s are down.
+const PUSH_CAP_MIN_HUMANS = 1;
+const PUSH_CAP_MAX_HUMANS = 2;
+const PUSH_CAP_END_TIME = 35 * 60;
+const PUSH_CAP_END_TIME_TURBO = 22 * 60;
+const PUSH_CAP_MAX_OTHER_BOTS = 3;
+const PUSH_CAP_DESIRE = 0.25;
+const PUSHING_BOTS_CACHE_TTL = 0.5;
 
 /** Module-scoped state (cache-ish). Keep small and intentional. */
 let hEnemyAncient: Unit | null = null;
@@ -253,6 +268,60 @@ export function GetPushDesire(bot: Unit, lane: Lane): BotModeDesire {
 }
 
 /* -----------------------------------------------------------------------------
+ * Push-group cap helpers (#114)
+ * ---------------------------------------------------------------------------*/
+const LANE_PUSH_MODE: Record<Lane, BotMode> = {
+    [Lane.Top]: BotMode.PushTowerTop,
+    [Lane.Mid]: BotMode.PushTowerMid,
+    [Lane.Bot]: BotMode.PushTowerBot,
+};
+// Player ids of allied bots whose active mode is each lane's push mode; shared by the team VM.
+let pushingBotsCache: { t: number; ids: Record<Lane, number[]> } | null = null;
+function GetPushingBotIds(lane: Lane): number[] {
+    const now = DotaTime();
+    if (pushingBotsCache === null || now < pushingBotsCache.t || now - pushingBotsCache.t >= PUSHING_BOTS_CACHE_TTL) {
+        const ids: Record<Lane, number[]> = { [Lane.Top]: [], [Lane.Mid]: [], [Lane.Bot]: [] };
+        for (let slot = 1, n = GetTeamPlayers(GetTeam()).length; slot <= n; slot++) {
+            const member = GetTeamMember(slot);
+            if (member !== null && member.IsBot() && member.IsAlive()) {
+                const mode = member.GetActiveMode();
+                if (mode === BotMode.PushTowerTop) ids[Lane.Top].push(member.GetPlayerID());
+                else if (mode === BotMode.PushTowerMid) ids[Lane.Mid].push(member.GetPlayerID());
+                else if (mode === BotMode.PushTowerBot) ids[Lane.Bot].push(member.GetPlayerID());
+            }
+        }
+        pushingBotsCache = { t: now, ids };
+    }
+    return pushingBotsCache.ids[lane];
+}
+
+/**
+ * True when PUSH_CAP_MAX_OTHER_BOTS other bots already hold this lane. A bot already pushing the
+ * lane only counts the ones with a lower player id, so a group of 4+ sheds its extra members
+ * instead of all of them dropping the lane at once.
+ */
+function IsLanePushGroupFull(bot: Unit, lane: Lane): boolean {
+    const myId = bot.GetPlayerID();
+    const alreadyPushing = bot.GetActiveMode() === LANE_PUSH_MODE[lane];
+    let ahead = 0;
+    for (const id of GetPushingBotIds(lane)) {
+        if (id !== myId && (!alreadyPushing || id < myId)) ahead++;
+    }
+    return ahead >= PUSH_CAP_MAX_OTHER_BOTS;
+}
+
+function IsLaneT3Down(lane: Lane): boolean {
+    const enemyTeam = GetOpposingTeam();
+    const t3 = lane === Lane.Top ? Tower.Top3 : lane === Lane.Mid ? Tower.Mid3 : Tower.Bot3;
+    return GetTower(enemyTeam, t3) === null;
+}
+
+function IsEnemyAncientExposed(): boolean {
+    const enemyTeam = GetOpposingTeam();
+    return GetTower(enemyTeam, Tower.Base1) === null && GetTower(enemyTeam, Tower.Base2) === null;
+}
+
+/* -----------------------------------------------------------------------------
  * Desire core
  * ---------------------------------------------------------------------------*/
 export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
@@ -445,6 +514,21 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         bot.SetTarget(hEnemyAncient);
         bot.Action_AttackUnit(hEnemyAncient, true);
         return RemapValClamped(jmz.GetHP(bot), 0, 0.5, BotModeDesire.None, 0.98) as BotModeDesire;
+    }
+
+    // Human opponents → cap 4th+ bot on one lane in the mid game (#114). Cheap checks first.
+    // After the nMaxDesire assignments above so they cannot lift the cap; the early hold above
+    // already returned before StartToPushTime.
+    if (
+        nH >= PUSH_CAP_MIN_HUMANS &&
+        nH <= PUSH_CAP_MAX_HUMANS &&
+        DotaTime() <= (IsModeTurbo() ? PUSH_CAP_END_TIME_TURBO : PUSH_CAP_END_TIME) &&
+        gameState.aliveAllyCount < gameState.aliveEnemyCount + 1 &&
+        !IsLaneT3Down(lane) &&
+        !IsEnemyAncientExposed() &&
+        IsLanePushGroupFull(bot, lane)
+    ) {
+        nMaxDesire = math.min(nMaxDesire, PUSH_CAP_DESIRE);
     }
 
     // Decide which lane to push; consider mid early, ally proximity, etc.
