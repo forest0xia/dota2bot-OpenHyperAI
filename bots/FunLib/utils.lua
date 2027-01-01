@@ -910,33 +910,38 @@ function ____exports.PrintUnitModifiers(unit)
 end
 function ____exports.PrintPings(pingTimeGap)
     local listPings = {}
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        do
-            local __continue13
-            repeat
-                local allyHero = GetTeamMember(playerId)
-                if allyHero == nil or allyHero:IsIllusion() then
-                    __continue13 = true
-                    break
-                end
-                local ping = allyHero:GetMostRecentPing()
-                if ping.time ~= 0 and GameTime() - ping.time < pingTimeGap then
-                    listPings[#listPings + 1] = ping
-                    for ____, unit in ipairs(GetUnitList(UnitType.All)) do
-                        if ____exports.IsValidHero(unit) and ____exports.GetLocationToLocationDistance(
-                            ping.location,
-                            unit:GetLocation()
-                        ) < 400 then
-                            print(unit:GetUnitName())
-                            ____exports.PrintUnitModifiers(unit)
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(GetTeam())
+        while slot <= nSlots do
+            do
+                local __continue13
+                repeat
+                    local allyHero = GetTeamMember(slot)
+                    if allyHero == nil or allyHero:IsIllusion() then
+                        __continue13 = true
+                        break
+                    end
+                    local ping = allyHero:GetMostRecentPing()
+                    if ping.time ~= 0 and GameTime() - ping.time < pingTimeGap then
+                        listPings[#listPings + 1] = ping
+                        for ____, unit in ipairs(GetUnitList(UnitType.All)) do
+                            if ____exports.IsValidHero(unit) and ____exports.GetLocationToLocationDistance(
+                                ping.location,
+                                unit:GetLocation()
+                            ) < 400 then
+                                print(unit:GetUnitName())
+                                ____exports.PrintUnitModifiers(unit)
+                            end
                         end
                     end
+                    __continue13 = true
+                until true
+                if not __continue13 then
+                    break
                 end
-                __continue13 = true
-            until true
-            if not __continue13 then
-                break
             end
+            slot = slot + 1
         end
     end
     if #listPings > 0 then
@@ -1006,10 +1011,15 @@ function ____exports.SetFrameProcessTime(bot)
     end
 end
 function ____exports.GetHumanPing()
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and not teamMember:IsBot() then
-            return teamMember, teamMember:GetMostRecentPing()
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(GetTeam())
+        while slot <= nSlots do
+            local teamMember = GetTeamMember(slot)
+            if teamMember ~= nil and not teamMember:IsBot() then
+                return teamMember, teamMember:GetMostRecentPing()
+            end
+            slot = slot + 1
         end
     end
     return nil, nil
@@ -1021,24 +1031,29 @@ function ____exports.IsPingedByAnyPlayer(bot, pingTimeGap, minDistance, maxDista
     local pings = {}
     minDistance = minDistance or 1500
     maxDistance = maxDistance or 10000
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        do
-            local __continue42
-            repeat
-                local teamMember = GetTeamMember(playerId)
-                if teamMember == nil or teamMember:IsIllusion() or teamMember == bot then
-                    __continue42 = true
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(GetTeam())
+        while slot <= nSlots do
+            do
+                local __continue40
+                repeat
+                    local teamMember = GetTeamMember(slot)
+                    if teamMember == nil or teamMember:IsIllusion() or teamMember == bot then
+                        __continue40 = true
+                        break
+                    end
+                    local ping = teamMember:GetMostRecentPing()
+                    if ping and ping.time and GameTime() - ping.time < pingTimeGap then
+                        pings[#pings + 1] = ping
+                    end
+                    __continue40 = true
+                until true
+                if not __continue40 then
                     break
                 end
-                local ping = teamMember:GetMostRecentPing()
-                if ping and ping.time and GameTime() - ping.time < pingTimeGap then
-                    pings[#pings + 1] = ping
-                end
-                __continue42 = true
-            until true
-            if not __continue42 then
-                break
             end
+            slot = slot + 1
         end
     end
     for ____, ping in ipairs(pings) do
@@ -1248,11 +1263,16 @@ end
 function ____exports.GetNearbyAllyAverageHpPercent(bot, radius)
     local sum = 0
     local cnt = 0
-    for ____, playerId in ipairs(GetTeamPlayers(bot:GetTeam())) do
-        local ally = GetTeamMember(playerId)
-        if ally and ally:IsAlive() and GetUnitToUnitDistance(ally, bot) <= radius then
-            sum = sum + ally:GetHealth() / ally:GetMaxHealth()
-            cnt = cnt + 1
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(bot:GetTeam())
+        while slot <= nSlots do
+            local ally = GetTeamMember(slot)
+            if ally and ally:IsAlive() and GetUnitToUnitDistance(ally, bot) <= radius then
+                sum = sum + ally:GetHealth() / ally:GetMaxHealth()
+                cnt = cnt + 1
+            end
+            slot = slot + 1
         end
     end
     return cnt ~= nil and sum / cnt or 0
@@ -1700,13 +1720,18 @@ function ____exports.IsTeamPushingSecondTierOrHighGround(bot)
     end
     local enemyAncient = GetAncient(GetOpposingTeam())
     if enemyAncient ~= nil then
-        for ____, playerdId in ipairs(GetTeamPlayers(bot:GetTeam())) do
-            if IsHeroAlive(playerdId) then
-                local teamMember = GetTeamMember(playerdId)
-                if teamMember ~= nil and #teamMember:GetNearbyHeroes(2000, false, BotMode.None) >= 2 and (____exports.IsNearEnemySecondTierTower(teamMember, 2000) or ____exports.IsNearEnemyHighGroundTower(teamMember, 3000) or GetUnitToUnitDistance(teamMember, enemyAncient) < 3000) then
-                    ____exports.SetCachedVars(cacheKey, true)
-                    return true
+        local teamPlayers = GetTeamPlayers(bot:GetTeam())
+        do
+            local slot = 1
+            while slot <= #teamPlayers do
+                if IsHeroAlive(teamPlayers[slot]) then
+                    local teamMember = GetTeamMember(slot)
+                    if teamMember ~= nil and #teamMember:GetNearbyHeroes(2000, false, BotMode.None) >= 2 and (____exports.IsNearEnemySecondTierTower(teamMember, 2000) or ____exports.IsNearEnemyHighGroundTower(teamMember, 3000) or GetUnitToUnitDistance(teamMember, enemyAncient) < 3000) then
+                        ____exports.SetCachedVars(cacheKey, true)
+                        return true
+                    end
                 end
+                slot = slot + 1
             end
         end
     end
@@ -1737,7 +1762,7 @@ function ____exports.CountMissingEnemyHeroes()
     local count = 0
     for ____, playerdId in ipairs(GetTeamPlayers(GetOpposingTeam())) do
         do
-            local __continue264
+            local __continue259
             repeat
                 if IsHeroAlive(playerdId) then
                     local lastSeenInfo = GetHeroLastSeenInfo(playerdId)
@@ -1745,14 +1770,14 @@ function ____exports.CountMissingEnemyHeroes()
                         local firstInfo = lastSeenInfo[1]
                         if firstInfo.time_since_seen >= 2.5 then
                             count = count + 1
-                            __continue264 = true
+                            __continue259 = true
                             break
                         end
                     end
                 end
-                __continue264 = true
+                __continue259 = true
             until true
-            if not __continue264 then
+            if not __continue259 then
                 break
             end
         end
@@ -1769,10 +1794,15 @@ function ____exports.FindAllyWithAtLeastDistanceAway(bot, nDistance)
         print("[ERROR] Wrong usage of the method")
         return nil
     end
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and teamMember:IsAlive() and GetUnitToUnitDistance(teamMember, bot) >= nDistance then
-            return teamMember
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(GetTeam())
+        while slot <= nSlots do
+            local teamMember = GetTeamMember(slot)
+            if teamMember ~= nil and teamMember:IsAlive() and GetUnitToUnitDistance(teamMember, bot) >= nDistance then
+                return teamMember
+            end
+            slot = slot + 1
         end
     end
     return nil
@@ -1808,31 +1838,31 @@ local blinkBuffer = 1200
 function ____exports.IsAnySpecialAOEThreatNearby(bot, nRadius)
     for ____, enemy in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue293
+            local __continue287
             repeat
                 if not ____exports.IsValidHero(enemy) then
-                    __continue293 = true
+                    __continue287 = true
                     break
                 end
                 local enemyName = enemy:GetUnitName()
                 if not (SpecialAOEHeroesDetails[enemyName] ~= nil) then
-                    __continue293 = true
+                    __continue287 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, enemy) > nRadius + blinkBuffer then
-                    __continue293 = true
+                    __continue287 = true
                     break
                 end
                 if #bot:GetNearbyHeroes(nRadius, false, BotMode.None) <= 1 and #bot:GetNearbyLaneCreeps(nRadius, false) <= 2 then
-                    __continue293 = true
+                    __continue287 = true
                     break
                 end
                 if DoesHeroMeetThreatConditions(enemy, SpecialAOEHeroesDetails[enemyName]) then
                     return true
                 end
-                __continue293 = true
+                __continue287 = true
             until true
-            if not __continue293 then
+            if not __continue287 then
                 break
             end
         end
@@ -2091,13 +2121,18 @@ end
 -- @param targetLoc - The location to check.
 -- @returns True if the team has a member with a critical spell in cooldown, false otherwise.
 function ____exports.HasTeamMemberWithCriticalSpellInCooldown(targetLoc)
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and teamMember:IsAlive() then
-            local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
-            if ____exports.HasCriticalSpellWithCooldown(teamMember, nDuration) then
-                return true
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(GetTeam())
+        while slot <= nSlots do
+            local teamMember = GetTeamMember(slot)
+            if teamMember ~= nil and teamMember:IsAlive() then
+                local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
+                if ____exports.HasCriticalSpellWithCooldown(teamMember, nDuration) then
+                    return true
+                end
             end
+            slot = slot + 1
         end
     end
     return false
@@ -2108,16 +2143,21 @@ end
 -- @param targetLoc - The location to check.
 -- @returns True if the team has a member with a critical item in cooldown, false otherwise.
 function ____exports.HasTeamMemberWithCriticalItemInCooldown(targetLoc)
-    for ____, playerId in ipairs(GetTeamPlayers(GetTeam())) do
-        local teamMember = GetTeamMember(playerId)
-        if teamMember ~= nil and teamMember:IsAlive() then
-            local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
-            for ____, itemName in ipairs(____exports.ImportantItems) do
-                local item = ____exports.GetItem(teamMember, itemName)
-                if item and item:GetCooldownTimeRemaining() > nDuration then
-                    return true
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(GetTeam())
+        while slot <= nSlots do
+            local teamMember = GetTeamMember(slot)
+            if teamMember ~= nil and teamMember:IsAlive() then
+                local nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember:GetCurrentMovementSpeed()
+                for ____, itemName in ipairs(____exports.ImportantItems) do
+                    local item = ____exports.GetItem(teamMember, itemName)
+                    if item and item:GetCooldownTimeRemaining() > nDuration then
+                        return true
+                    end
                 end
             end
+            slot = slot + 1
         end
     end
     return false

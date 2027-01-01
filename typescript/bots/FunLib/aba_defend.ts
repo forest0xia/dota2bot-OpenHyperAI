@@ -324,8 +324,8 @@ function GetClosestAllyPos(tPosList: number[], vLocation: Vector): number {
         const m = GetTeamMember(i);
         if (jmz.IsValidHero(m)) {
             const p = jmz.GetPosition(m);
-            for (let j = 1; j <= tPosList.length; j++) {
-                if (p === tPosList[j]) {
+            for (const wanted of tPosList) {
+                if (p === wanted) {
                     const d = GetUnitToLocationDistance(m, vLocation);
                     if (d < bestDist) {
                         bestDist = d;

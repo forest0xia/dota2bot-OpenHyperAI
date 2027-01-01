@@ -1,3 +1,4 @@
+local IsSuitableToPlaceMine, IsIBecameTheTarget, IsEnemyCloserToWardLocation -- file-local; a global would be shared with every hero on the team
 local X             = {}
 local bot           = GetBot()
 

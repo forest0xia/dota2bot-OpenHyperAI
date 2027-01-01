@@ -1,3 +1,4 @@
+local IsWithoutSpellShield -- file-local; a global would be shared with every hero on the team
 ----------------------------------------------------------------------------------------------------
 --- The Creation Come From: BOT EXPERIMENT Credit:FURIOUSPUPPY
 --- BOT EXPERIMENT Author: Arizona Fauzie 2018.11.21

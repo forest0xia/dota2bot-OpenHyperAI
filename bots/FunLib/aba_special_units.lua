@@ -39,15 +39,17 @@ function X.GetDesire(bot__)
 		end
 	end
 
+	-- Doesn't depend on the unit: compute once, not per enemy unit.
+	local nBotAttackDamage8s = X.GetUnitAttackDamageWithinTime(bot, 8.0)
 	for _, unit in pairs(GetUnitList(UNIT_LIST_ENEMIES))
 	do
 		if J.IsValid(unit)
+        and J.IsInRange(bot, unit, 1600) -- range before the costlier CanBeAttacked
         and J.CanBeAttacked(unit)
-        and J.IsInRange(bot, unit, 1600)
 		then
             targetUnit = unit
             local unitName = unit:GetUnitName()
-            local botAttackDamage = X.GetUnitAttackDamageWithinTime(bot, 8.0)
+            local botAttackDamage = nBotAttackDamage8s -- some branches below overwrite it
             local unitHP = J.GetHP(unit)
             local unitLocation = unit:GetLocation()
             local withinAttackRange = GetUnitToUnitDistance(bot, unit) <= botAttackRange

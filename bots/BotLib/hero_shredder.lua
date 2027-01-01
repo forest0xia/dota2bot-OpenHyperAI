@@ -1,3 +1,4 @@
+local StillTraveling -- file-local; a global would be shared with every hero on the team
 -- Credit goes to Furious Puppy for Bot Experiment
 
 local X = {}

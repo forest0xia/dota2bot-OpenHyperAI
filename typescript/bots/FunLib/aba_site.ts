@@ -384,8 +384,9 @@ export const IsTheClosestOne = function (bot: Unit, loc: Vector): boolean {
     let minDist = GetUnitToLocationDistance(bot, loc);
     let closestMember = bot;
 
-    for (const id of GetTeamPlayers(GetTeam())) {
-        const member = GetTeamMember(id);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(GetTeam()).length; slot <= nSlots; slot++) {
+        const member = GetTeamMember(slot);
         if (member && member.IsAlive() && member.GetActiveMode() === BotMode.Farm) {
             const memberDist = GetUnitToLocationDistance(member, loc);
             if (memberDist < minDist) {

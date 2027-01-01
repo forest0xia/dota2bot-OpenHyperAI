@@ -779,12 +779,13 @@ function J.IsSuspiciousIllusion( npcTarget )
 	if npcTarget.is_suspicious_illusion ~= nil then
 		return npcTarget.is_suspicious_illusion
 	end
+	-- Only answers that can't change for this handle are cached (is_suspicious_illusion).
+	-- Unseen: don't cache, or an illusion first met in fog would count as a real hero all game.
 	if not npcTarget:CanBeSeen() then
-		npcTarget.is_suspicious_illusion = false
 		return false
 	end
 
-	if npcTarget:CanBeSeen() and (
+	if (
 		not npcTarget:IsHero()
 		or npcTarget:IsCastingAbility()
 		or npcTarget:IsUsingAbility()
@@ -816,11 +817,17 @@ function J.IsSuspiciousIllusion( npcTarget )
 		or npcTarget:HasModifier( 'modifier_darkseer_wallofreplica_illusion' )
 		or npcTarget:HasModifier( 'modifier_phantom_lancer_doppelwalk_illusion' )
 		or npcTarget:HasModifier( 'modifier_phantom_lancer_juxtapose_illusion' )
-		or npcTarget:HasModifier( 'modifier_skeleton_king_reincarnation_scepter_active' )
-		or npcTarget:HasModifier( 'modifier_item_helm_of_the_undying_active' )
 		or npcTarget:HasModifier( 'modifier_terrorblade_conjureimage' )
 		then
 			npcTarget.is_suspicious_illusion = true
+			return true
+		end
+
+		-- Temporary states on a real hero: answer true now but don't cache it, or the real
+		-- hero would be treated as an illusion for the rest of the game.
+		if npcTarget:HasModifier( 'modifier_skeleton_king_reincarnation_scepter_active' )
+		or npcTarget:HasModifier( 'modifier_item_helm_of_the_undying_active' )
+		then
 			return true
 		end
 
@@ -828,7 +835,6 @@ function J.IsSuspiciousIllusion( npcTarget )
 
 		if not IsHeroAlive( tID )
 		then
-			npcTarget.is_suspicious_illusion = true
 			return true
 		end
 
@@ -1175,15 +1181,18 @@ function J.HasForbiddenModifier( npcTarget )
 
 	if npcTarget:IsHero()
 	then
-		local enemies = J.GetNearbyHeroes(npcTarget, 800, false, BOT_MODE_NONE )
-		if enemies ~= nil and #enemies >= 2
-		then
-			for _, mod in pairs( J.Buff['enemy_is_undead'] )
-			do
-				if npcTarget:HasModifier( mod )
+		-- Modifier test first (rarely true); only then count nearby heroes. Same result,
+		-- but the common case no longer builds a nearby-hero list on every cast check.
+		for _, mod in pairs( J.Buff['enemy_is_undead'] )
+		do
+			if npcTarget:HasModifier( mod )
+			then
+				local enemies = J.GetNearbyHeroes(npcTarget, 800, false, BOT_MODE_NONE )
+				if enemies ~= nil and #enemies >= 2
 				then
 					return true
 				end
+				break
 			end
 		end
 		
@@ -2586,10 +2595,10 @@ function J.GetAroundBotUnitList( bot, nRadius, bEnemy )
 
 	if #heroList > 0 and #creepList > 0
 	then
-		unitList = heroList
+		for i = 1, #heroList do unitList[i] = heroList[i] end -- copy: don't grow the caller's hero list
 		for i = 1, #creepList
 		do
-			table.insert( unitList, creepList[1] )
+			table.insert( unitList, creepList[i] )
 		end
 	elseif #heroList == 0
 	then
@@ -5819,9 +5828,18 @@ function J.NumHumanBotPlayersInTeam()
 	return nHuman, nBot
 end
 
+-- Several modes ask this from GetDesire for every bot; the answer is the same for the whole team,
+-- so it is shared for 0.5 s (scans every enemy unit otherwise).
+local tEnemiesAroundAncientCache = {}
 function J.GetEnemiesAroundAncient(bot, nRadius)
 	if bot == nil then bot = GetBot() end
-	return J.GetEnemiesAroundLoc(GetAncient(bot:GetTeam()):GetLocation(), nRadius)
+	local key = bot:GetTeam() * 100000 + (nRadius or 2000)
+	local now = DotaTime()
+	local c = tEnemiesAroundAncientCache[key]
+	if c ~= nil and now - c.t >= 0 and now - c.t < 0.5 then return c.v end
+	local v = J.GetEnemiesAroundLoc(GetAncient(bot:GetTeam()):GetLocation(), nRadius)
+	tEnemiesAroundAncientCache[key] = { t = now, v = v }
+	return v
 end
 function J.DoesUnitHaveTemporaryBuff(hUnit)
 	local sUnitName = hUnit:GetUnitName()
@@ -5910,10 +5928,15 @@ end
 
 local hAllyTeamList = {}
 local hEnemyTeamList = {}
+-- Rescans at most every 2 s (the old `floor(DotaTime()) % 2 == 0` test rescanned on every call for a
+-- whole second out of two).
+local fLastInventoryNetworthScan = nil
 function J.GetInventoryNetworth()
 	local allyInventoryNet = 0
 	local enemyInventoryNet = 0
-	if math.floor(DotaTime()) % 2 == 0 then
+	local now = DotaTime()
+	if fLastInventoryNetworthScan == nil or now - fLastInventoryNetworthScan >= 2 or now < fLastInventoryNetworthScan then
+		fLastInventoryNetworthScan = now
 		for i = 1, #GetTeamPlayers( GetTeam() ) do
 			local ally = GetTeamMember(i)
 			if ally then
@@ -6107,9 +6130,9 @@ function J.IsClosestToDustLocation(bot, loc)
 	local closest = nil
 	local closestDist = 100000
 
-	for _, id in pairs(AllyPIDs)
+	for i = 1, #AllyPIDs -- GetTeamMember takes the 1-based team slot, not the player id
 	do
-		local member = GetTeamMember(id)
+		local member = GetTeamMember(i)
 
 		if J.IsValidHero(member)		
 		and member:GetItemSlotType(member:FindItemSlot('item_dust')) == ITEM_SLOT_TYPE_MAIN

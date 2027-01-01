@@ -69,7 +69,8 @@ function GetTeamPlayers(nTeam, bypass)
 	return nIDs
 end
 
--- Override the print function
+-- Override the print function. It drops everything outside DebugMode, but callers still build the
+-- arguments, so hot paths guard string building and tracebacks with Utils.DebugMode themselves.
 local orig_print = print
 function print(...)
     if not Utils.DebugMode then return end
@@ -87,13 +88,13 @@ local original_GetUnitToUnitDistance = GetUnitToUnitDistance
 function GetUnitToUnitDistance(unit1, unit2)
 	if not unit1 then
 		print("[Error] GetUnitToUnitDistance called with invalid unit 1")
-		print("Stack Trace:", debug.traceback())
+		if Utils.DebugMode and debug then print("Stack Trace:", debug.traceback()) end
 		return 1000
 	end
 	if unit2 == nil or (not unit2:IsBuilding() and not unit2:CanBeSeen()) then -- same test as the GetLocation wrapper, without fetching it
 		if unit1 then
-			print("[Error] GetUnitToUnitDistance called with invalid unit 2, the unit 1 is: " .. unit1:GetUnitName())
-			print("Stack Trace:", debug.traceback())
+			if Utils.DebugMode then print("[Error] GetUnitToUnitDistance called with invalid unit 2, the unit 1 is: " .. tostring(unit1:GetUnitName())) end
+			if Utils.DebugMode and debug then print("Stack Trace:", debug.traceback()) end
 		end
 		return 1000
 	end
@@ -292,6 +293,10 @@ local originalGetUnitName = CDOTA_Bot_Script.GetUnitName
 -- Called from almost every hot path (and by the GetHealth/GetMana wrappers below), so the
 -- name is read from the engine once per unit handle and cached on it; a handle always
 -- refers to the same entity, whose name doesn't change.
+-- Not in All Random Deathmatch: there a player's hero is swapped on the same handle and
+-- the ARDM stale-hero checks rely on seeing the new name. The game mode can't change
+-- mid-game, so it is read once.
+local bCacheUnitNames = nil
 function CDOTA_Bot_Script:GetUnitName()
 	local uName = self._ohaUnitName
 	if uName ~= nil then return uName end
@@ -300,7 +305,8 @@ function CDOTA_Bot_Script:GetUnitName()
 	if string.find( uName, "lone_druid_bear", 1, true ) then
 		uName = 'npc_dota_hero_lone_druid_bear'
 	end
-	self._ohaUnitName = uName
+	if bCacheUnitNames == nil then bCacheUnitNames = GetGameMode() ~= (GAMEMODE_ARDM or 20) end
+	if bCacheUnitNames then self._ohaUnitName = uName end
 	return uName
 end
 
@@ -308,7 +314,7 @@ local originalAction_UseAbility = CDOTA_Bot_Script.Action_UseAbility
 function CDOTA_Bot_Script:Action_UseAbility(hAbility)
     if hAbility == nil or hAbility:IsHidden() then
 		print("Action_UseAbility has been called on ability that's hidden")
-		print("Stack Trace:", debug.traceback())
+		if Utils.DebugMode and debug then print("Stack Trace:", debug.traceback()) end
 		return nil
 	end
     return originalAction_UseAbility(self, hAbility)
@@ -318,7 +324,7 @@ local originalActionPush_UseAbility = CDOTA_Bot_Script.ActionPush_UseAbility
 function CDOTA_Bot_Script:ActionPush_UseAbility(hAbility)
     if hAbility == nil or hAbility:IsHidden() then
 		print("ActionPush_UseAbility has been called on ability that's hidden")
-		print("Stack Trace:", debug.traceback())
+		if Utils.DebugMode and debug then print("Stack Trace:", debug.traceback()) end
 		return nil
 	end
     return originalActionPush_UseAbility(self, hAbility)
@@ -406,7 +412,7 @@ local originalGetUnitToLocationDistance = CDOTA_Bot_Script.GetUnitToLocationDist
 function CDOTA_Bot_Script:GetUnitToLocationDistance(unit, location)
     if location == nil then
 		print("GetUnitToLocationDistance error arg.")
-		print("Stack Trace:", debug.traceback())
+		if Utils.DebugMode and debug then print("Stack Trace:", debug.traceback()) end
 		return 200
 	end
     return originalGetUnitToLocationDistance(self, unit, location)

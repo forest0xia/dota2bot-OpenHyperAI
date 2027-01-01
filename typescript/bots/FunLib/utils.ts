@@ -303,8 +303,9 @@ export function PrintPings(pingTimeGap: number): void {
     //     PrintTable(zone);
     // }
 
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const allyHero = GetTeamMember(playerId);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(GetTeam()).length; slot <= nSlots; slot++) {
+        const allyHero = GetTeamMember(slot);
         if (allyHero === null || allyHero.IsIllusion()) {
             continue;
         }
@@ -391,8 +392,9 @@ export function SetFrameProcessTime(bot: Unit): void {
 }
 
 export function GetHumanPing(): LuaMultiReturn<[Unit, Ping] | [null, null]> {
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(GetTeam()).length; slot <= nSlots; slot++) {
+        const teamMember = GetTeamMember(slot);
         if (teamMember !== null && !teamMember.IsBot()) {
             return $multi(teamMember, teamMember.GetMostRecentPing());
         }
@@ -409,8 +411,9 @@ export function IsPingedByAnyPlayer(bot: Unit, pingTimeGap: number, minDistance:
 
     minDistance = minDistance || 1500;
     maxDistance = maxDistance || 10000;
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(GetTeam()).length; slot <= nSlots; slot++) {
+        const teamMember = GetTeamMember(slot);
         if (teamMember === null || teamMember.IsIllusion() || teamMember === bot) {
             continue;
         }
@@ -694,8 +697,9 @@ export function NumHumanBotPlayersInTeam(team: Team): LuaMultiReturn<[number, nu
 export function GetNearbyAllyAverageHpPercent(bot: Unit, radius: number): number {
     let sum = 0,
         cnt = 0;
-    for (const playerId of GetTeamPlayers(bot.GetTeam())) {
-        const ally = GetTeamMember(playerId);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(bot.GetTeam()).length; slot <= nSlots; slot++) {
+        const ally = GetTeamMember(slot);
         if (ally && ally.IsAlive() && GetUnitToUnitDistance(ally, bot) <= radius) {
             sum += ally.GetHealth() / ally.GetMaxHealth();
             cnt++;
@@ -1251,9 +1255,11 @@ export function IsTeamPushingSecondTierOrHighGround(bot: Unit): boolean {
     }
     const enemyAncient = GetAncient(GetOpposingTeam());
     if (enemyAncient !== null) {
-        for (let playerdId of GetTeamPlayers(bot.GetTeam())) {
-            if (IsHeroAlive(playerdId)) {
-                const teamMember = GetTeamMember(playerdId);
+        const teamPlayers = GetTeamPlayers(bot.GetTeam());
+        // GetTeamMember takes the 1-based team slot, IsHeroAlive the player id
+        for (let slot = 1; slot <= teamPlayers.length; slot++) {
+            if (IsHeroAlive(teamPlayers[slot - 1])) {
+                const teamMember = GetTeamMember(slot);
                 if (
                     teamMember !== null &&
                     teamMember.GetNearbyHeroes(2000, false, BotMode.None).length >= 2 &&
@@ -1340,8 +1346,9 @@ export function FindAllyWithAtLeastDistanceAway(bot: Unit, nDistance: number) {
         return null;
     }
 
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(GetTeam()).length; slot <= nSlots; slot++) {
+        const teamMember = GetTeamMember(slot);
         if (teamMember !== null && teamMember.IsAlive() && GetUnitToUnitDistance(teamMember, bot) >= nDistance) {
             return teamMember;
         }
@@ -1814,8 +1821,9 @@ export function HasTeamMemberWithCriticalSpellInCooldown(targetLoc: Vector): boo
     // if (cachedRes !== null) {
     //     return cachedRes;
     // }
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(GetTeam()).length; slot <= nSlots; slot++) {
+        const teamMember = GetTeamMember(slot);
         if (teamMember !== null && teamMember.IsAlive()) {
             const nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember.GetCurrentMovementSpeed();
             if (HasCriticalSpellWithCooldown(teamMember, nDuration)) {
@@ -1841,8 +1849,9 @@ export function HasTeamMemberWithCriticalItemInCooldown(targetLoc: Vector): bool
     // if (cachedRes !== null) {
     //     return cachedRes;
     // }
-    for (const playerId of GetTeamPlayers(GetTeam())) {
-        const teamMember = GetTeamMember(playerId);
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(GetTeam()).length; slot <= nSlots; slot++) {
+        const teamMember = GetTeamMember(slot);
         if (teamMember !== null && teamMember.IsAlive()) {
             const nDuration = GetUnitToLocationDistance(teamMember, targetLoc) / teamMember.GetCurrentMovementSpeed();
             for (const itemName of ImportantItems) {
