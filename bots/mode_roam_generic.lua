@@ -1693,6 +1693,11 @@ ConsiderHeroSpecificRoaming['npc_dota_hero_batrider'] = function ()
 	return BOT_MODE_DESIRE_NONE
 end
 
+-- Keep other modes from walking Bex out of the Shriek channel; hero_bex casts Shriek Stop itself.
+ConsiderHeroSpecificRoaming['npc_dota_hero_bex'] = function ()
+	return CheckHighPriorityChannelAbility("bex_shriek")
+end
+
 ConsiderHeroSpecificRoaming['npc_dota_hero_enigma'] = function ()
 	return CheckHighPriorityChannelAbility("enigma_black_hole")
 end
