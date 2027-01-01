@@ -717,7 +717,8 @@ function SelectOrStickHGTarget(bot: Unit, lane: Lane, targetLoc?: Vector | null)
 
     const state = ObjectiveState[pid][lane] as LaneState;
     const now = GameTime();
-    const current = state.target || null;
+    // A locked building can fall before the lock ends
+    const current = state.target && jmz.IsValidBuilding(state.target) ? state.target : null;
 
     // Respect stickiness if current is valid
     if (current && now < (state.lockUntil ?? 0)) {
