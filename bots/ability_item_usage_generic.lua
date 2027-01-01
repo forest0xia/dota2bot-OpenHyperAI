@@ -1024,6 +1024,23 @@ local function ItemUsageComplement()
 		end
 	end
 
+	-- 7.42 Greater Horn of Battle can be used straight from the backpack
+	for nSlot = 6, 8
+	do
+		local hItem = bot:GetItemInSlot( nSlot )
+		if hItem ~= nil
+			and hItem:GetName() == 'item_horn_of_battle_greater'
+			and J.CanCastAbility( hItem )
+		then
+			local nItemDesire, hItemTarget, sCastType = X.ConsiderItemDesire['item_horn_of_battle_greater']( hItem )
+			if nItemDesire > 0
+			then
+				X.SetUseItem( hItem, hItemTarget, sCastType )
+				return nSlot + 1
+			end
+		end
+	end
+
 	return BOT_ACTION_DESIRE_NONE
 
 end
@@ -2879,7 +2896,8 @@ end
 --天堂
 X.ConsiderItemDesire["item_heavens_halberd"] = function( hItem )
 
-	local nCastRange = 700 + aetherRange
+	-- 7.42: Disarm cast range decreased to 500 (same spell on Skypiercer)
+	local nCastRange = 500 + aetherRange
 	local sCastType = 'unit'
 	local hEffectTarget = nil
 	local sCastMotive = nil
@@ -2982,7 +3000,7 @@ X.ConsiderItemDesire["item_helm_of_the_dominator"] = function( hItem )
 end
 
 
---大支配
+--大支配 (Helm of the Overlord removed from the game in 7.42; kept harmless for old builds)
 X.ConsiderItemDesire["item_helm_of_the_overlord"] = function( hItem )
 
 	return X.ConsiderItemDesire["item_helm_of_the_dominator"]( hItem )
@@ -6369,6 +6387,9 @@ end
 --风暴宝器
 X.ConsiderItemDesire["item_stormcrafter"] = function( hItem )
 
+	-- d2vpkr items.txt (7.42a): Stormcrafter is DOTA_ABILITY_BEHAVIOR_PASSIVE; nothing to cast
+	if true then return BOT_ACTION_DESIRE_NONE end
+
 	local nCastRange = 300 + aetherRange
 	local sCastType = 'unit'
 	local hEffectTarget = nil
@@ -6547,6 +6568,9 @@ end
 
 --亡魂胸针
 X.ConsiderItemDesire["item_revenants_brooch"] = function( hItem )
+
+	-- 7.42: reworked into a passive Tier 3 neutral artifact (Ghastly Strike); no active to cast
+	if true then return BOT_ACTION_DESIRE_NONE end
 
 	local nCastRange = bot:GetAttackRange() + 100
 	local sCastType = 'none'
@@ -6847,10 +6871,12 @@ X.ConsiderItemDesire['item_disperser'] = function(item)
 end
 
 X.ConsiderItemDesire['item_blood_grenade'] = function(item)
-	local nCastRange = 900
+	-- 7.42 Bloodslinger (upgrade of Blood Grenade): 1200 range, 100 health cost (7.42a), stronger slow
+	local bSlinger = item:GetName() == 'item_bloodslinger'
+	local nCastRange = bSlinger and 1200 or 900
 	local nRadius = 300
 	local nHealth = bot:GetHealth()
-	local nHealthCost = 75
+	local nHealthCost = bSlinger and 100 or 75
 	local nImpactDamage = 50
 	local nDPS = 15
 	local nDuration = 5
@@ -8372,6 +8398,164 @@ local function UseGlyph()
 	end
 
 end
+
+---------- 7.42 NEW ITEMS ----------
+
+-- Bloodslinger: stronger Blood Grenade (shares its cooldown)
+X.ConsiderItemDesire['item_bloodslinger'] = function( hItem )
+
+	return X.ConsiderItemDesire['item_blood_grenade']( hItem )
+
+end
+
+-- Caduceus: Force is identical to Force Staff's active
+X.ConsiderItemDesire["item_caduceus"] = function( hItem )
+
+	return X.ConsiderItemDesire["item_force_staff"]( hItem )
+
+end
+
+-- Skypiercer: Disarm identical to Heaven's Halberd (cooldown shared)
+X.ConsiderItemDesire["item_skypiercer"] = function( hItem )
+
+	return X.ConsiderItemDesire["item_heavens_halberd"]( hItem )
+
+end
+
+-- Sabatons of Mordiggian: toggle, drains health like Armlet (cannot kill the wielder)
+X.ConsiderItemDesire["item_berserkers_sabatons"] = function( hItem )
+
+	return X.ConsiderItemDesire["item_armlet"]( hItem )
+
+end
+
+-- Meteor Hammer / Starforge: channelled ground AoE (Starforge's is a stronger Meteor Hammer)
+X.ConsiderItemDesire["item_meteor_hammer"] = function( hItem )
+
+	local nCastRange = J.GetProperCastRange( false, bot, hItem:GetCastRange() )
+	local nRadius = hItem:GetSpecialValueInt( 'impact_radius' )
+	if nRadius == nil or nRadius <= 0 then nRadius = 315 end
+	local sCastType = 'ground'
+	local nInRangeEnmyList = J.GetNearbyHeroes( bot, nCastRange + nRadius, true, BOT_MODE_NONE )
+
+	-- don't start a ~2.5s channel while being focused
+	if J.IsStunProjectileIncoming( bot, 800 )
+		or ( bot:WasRecentlyDamagedByAnyHero( 2.0 ) and J.GetHP( bot ) < 0.5 )
+		or J.IsRetreating( bot )
+	then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	-- enemy that can't walk out of the impact (disabled, teleporting, channelling)
+	for _, npcEnemy in pairs( nInRangeEnmyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and not J.IsSuspiciousIllusion( npcEnemy )
+			and ( npcEnemy:HasModifier( 'modifier_teleporting' )
+				or npcEnemy:IsChanneling()
+				or ( J.IsDisabled( npcEnemy ) and J.GetHP( npcEnemy ) > 0.2 ) )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), sCastType, 'Meteor: '..J.Chat.GetNormName( npcEnemy )
+		end
+	end
+
+	-- several slow/disabled enemies clumped in a fight
+	if J.IsInTeamFight( bot, 1200 )
+	then
+		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nCastRange, nRadius, 2 )
+		if nAoeLoc ~= nil
+		then
+			return BOT_ACTION_DESIRE_HIGH, nAoeLoc, sCastType, 'Meteor teamfight'
+		end
+	end
+
+	-- buildings while pushing with no enemy heroes around
+	if J.IsPushing( bot ) and #nInRangeEnmyList == 0
+	then
+		local hTowerList = bot:GetNearbyTowers( nCastRange, true )
+		local hBarrackList = bot:GetNearbyBarracks( nCastRange, true )
+		local hBuilding = hTowerList[1] or hBarrackList[1]
+		if J.IsValidBuilding( hBuilding )
+			and not hBuilding:HasModifier( 'modifier_backdoor_protection_active' )
+			and not hBuilding:IsInvulnerable()
+			and J.GetMP( bot ) > 0.4
+		then
+			return BOT_ACTION_DESIRE_HIGH, hBuilding:GetLocation(), sCastType, 'Meteor building'
+		end
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+X.ConsiderItemDesire["item_starforge"] = function( hItem )
+
+	return X.ConsiderItemDesire["item_meteor_hammer"]( hItem )
+
+end
+
+-- Greater Horn of Battle (Tormentor drop): summons a mega creep wave in every lane. Single charge.
+X.ConsiderItemDesire["item_horn_of_battle_greater"] = function( hItem )
+
+	if J.IsPushing( bot )
+		or J.IsDefending( bot )
+		or J.IsInTeamFight( bot, 1600 )
+	then
+		bot.fHornOfBattleSeenTime = nil
+		return BOT_ACTION_DESIRE_HIGH, nil, 'none', 'Greater Horn of Battle'
+	end
+
+	-- don't sit on it: it only helps while lanes are being pushed
+	if bot.fHornOfBattleSeenTime == nil then bot.fHornOfBattleSeenTime = DotaTime() end
+	if DotaTime() > bot.fHornOfBattleSeenTime + 60
+	then
+		bot.fHornOfBattleSeenTime = nil
+		return BOT_ACTION_DESIRE_HIGH, nil, 'none', 'Greater Horn of Battle (held 60s)'
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
+-- Brick (Tier 2 neutral): 150 physical damage and strips up to 200 barrier from an enemy
+X.ConsiderItemDesire["item_brick"] = function( hItem )
+
+	local nCastRange = J.GetProperCastRange( false, bot, hItem:GetCastRange() )
+	local nDamage = hItem:GetSpecialValueInt( 'damage' )
+	if nDamage == nil or nDamage <= 0 then nDamage = 150 end
+	local nInRangeEnmyList = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
+
+	for _, npcEnemy in pairs( nInRangeEnmyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnTargetAdvanced( npcEnemy )
+			and J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_PHYSICAL )
+			and not npcEnemy:HasModifier( 'modifier_abaddon_borrowed_time' )
+			and not npcEnemy:HasModifier( 'modifier_dazzle_shallow_grave' )
+			and not npcEnemy:HasModifier( 'modifier_oracle_false_promise_timer' )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'unit', 'Brick kill: '..J.Chat.GetNormName( npcEnemy )
+		end
+	end
+
+	if J.IsGoingOnSomeone( bot )
+		and J.IsValidHero( botTarget )
+		and J.IsInRange( bot, botTarget, nCastRange )
+		and J.CanCastOnNonMagicImmune( botTarget )
+		and J.CanCastOnTargetAdvanced( botTarget )
+		and not J.IsSuspiciousIllusion( botTarget )
+		and J.GetHP( botTarget ) < 0.7
+	then
+		return BOT_ACTION_DESIRE_HIGH, botTarget, 'unit', 'Brick: '..J.Chat.GetNormName( botTarget )
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+
+end
+
 
 function ItemUsageThink()
 	if RefreshBotHandle() then return end
