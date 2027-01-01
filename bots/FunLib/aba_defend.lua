@@ -1295,10 +1295,15 @@ function ____exports.DefendThink(bot, lane)
             200
         )
         local toAnc = GetUnitToUnitDistance(bot, ancient)
-        if toAnc > BASE_LEASH_OUTBOUND and #jmz.GetEnemiesNearLoc(
-            bot:GetLocation(),
-            BASE_PANIC_LEASH_FREE_RADIUS
-        ) == 0 then
+        if toAnc > BASE_LEASH_OUTBOUND then
+            local closeEnemies = jmz.GetEnemiesNearLoc(
+                bot:GetLocation(),
+                BASE_PANIC_LEASH_FREE_RADIUS
+            )
+            if #closeEnemies > 0 and jmz.IsValidHero(closeEnemies[1]) then
+                bot:Action_AttackUnit(closeEnemies[1], true)
+                return
+            end
             local moveLoc = add(
                 anchor,
                 jmz.RandomForwardVector(250)

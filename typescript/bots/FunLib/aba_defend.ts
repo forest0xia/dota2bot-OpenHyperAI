@@ -995,7 +995,13 @@ export function DefendThink(bot: Unit, lane: Lane) {
         const anchor = jmz.AdjustLocationWithOffsetTowardsFountain(ancient.GetLocation(), 200);
 
         const toAnc = GetUnitToUnitDistance(bot, ancient);
-        if (toAnc > BASE_LEASH_OUTBOUND && jmz.GetEnemiesNearLoc(bot.GetLocation(), BASE_PANIC_LEASH_FREE_RADIUS).length === 0) {
+        if (toAnc > BASE_LEASH_OUTBOUND) {
+            // An enemy hero next to the bot: fight it rather than turn its back on it.
+            const closeEnemies = jmz.GetEnemiesNearLoc(bot.GetLocation(), BASE_PANIC_LEASH_FREE_RADIUS);
+            if (closeEnemies.length > 0 && jmz.IsValidHero(closeEnemies[0])) {
+                bot.Action_AttackUnit(closeEnemies[0], true);
+                return;
+            }
             const moveLoc = add(anchor, jmz.RandomForwardVector(250));
             bot.Action_MoveToLocation(moveLoc);
             return;
