@@ -37,21 +37,13 @@ For **FretBots mode** (harder bots, neutral items, chatbot): [Manual installatio
 
 ## macOS: Game Crashes Right After the Horn
 
-On Apple Silicon Macs, Dota 2 (running under Rosetta) can crash a **Local Host** lobby in pre-game or within seconds of the horn. It happens with Valve's default bots too, so it is a Dota bug, not this script. The crash is in Dota's networking code and lines up with Dota TV (SourceTV) broadcasting the lobby.
+On Apple Silicon Macs, Dota 2 can crash a **Local Host** lobby in pre-game or right after the horn (Valve's default bots too; it's a Dota bug). To avoid it, create the lobby with **Enable Cheats**, and **after the map has loaded and you are in the game**, open the console (`\`) and paste this one line:
 
-**Workaround (tested on an M3 Pro, macOS 26.7.5, client 7052):**
+```
+sv_cheats 1;tv_stop true;dota_creeps_no_spawning 1
+```
 
-1. Create the lobby with **Enable Cheats** ticked.
-2. Start the game and **wait until the map has loaded and you are in the game** (pre-game is fine). Running the commands earlier, in the lobby or while the map is loading, does not stick.
-3. Open the console (`\`) and run:
-
-   ```
-   sv_cheats 1;tv_stop true;dota_creeps_no_spawning 1
-   ```
-
-4. Check with `tv_status` that SourceTV is off.
-
-Do this **every game**: SourceTV starts again with each new lobby. `dota_creeps_no_spawning 1` stops lane creeps, so it was part of the tested combination but makes a normal game impossible. `tv_stop true` is the likely fix; try without the creep command and report whether it still holds. Details: [docs/DEBUG_COMMANDS.md](docs/DEBUG_COMMANDS.md#macos-crash-after-the-horn).
+Do it every game. Details: [docs/DEBUG_COMMANDS.md](docs/DEBUG_COMMANDS.md#macos-crash-after-the-horn).
 
 ---
 

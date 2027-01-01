@@ -68,10 +68,10 @@ Symptom: on Apple Silicon Macs (Dota 2 is x86_64 under Rosetta), a Local Host lo
 
 1. Lobby with **Enable Cheats**.
 2. **Wait until the map has loaded and you are in the game.** Commands run in the lobby or during loading don't stick, and SourceTV restarts with every new lobby, so repeat this each game.
-3. Console: `sv_cheats 1;tv_stop true;dota_creeps_no_spawning 1`
+3. Paste this one line in the console: `sv_cheats 1;tv_stop true;dota_creeps_no_spawning 1`
 4. Check: `tv_status` says SourceTV is off.
 
-What we tried that did **not** help on its own: rebooting, `tv_stop true` in a game where SourceTV later ran again, and `dota_creeps_no_spawning 1` without `tv_stop`. `dota_creeps_no_spawning 1` disables lane creeps; keep it only while testing, and check whether `tv_stop true` alone is enough.
+What did **not** help: rebooting, running the commands before the map had loaded, and `dota_creeps_no_spawning 1` without `tv_stop true`.
 
 Reported upstream: ValveSoftware/Dota-2 issues #3568, #3618, #3279; ValveSoftware/Dota2-Gameplay #14959.
 
