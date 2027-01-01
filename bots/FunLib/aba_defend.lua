@@ -299,20 +299,22 @@ function updateDefendUnitStateCache()
             i = i + 1
         end
     end
+    local enemies = GetUnitList(UnitType.Enemies)
     defendUnitStateCache = {
         lastUpdate = now,
         enemyBuildings = GetUnitList(UnitType.EnemyBuildings),
         alliedHeroes = GetUnitList(UnitType.AlliedHeroes),
         enemyHeroes = __TS__ArrayFilter(
-            GetUnitList(UnitType.Enemies),
+            enemies,
             function(____, u) return jmz.IsValidHero(u) end
         ),
         alliedCreeps = GetUnitList(UnitType.AlliedCreeps),
         enemyCreeps = __TS__ArrayFilter(
-            GetUnitList(UnitType.Enemies),
+            enemies,
             function(____, u) return u:IsCreep() or u:IsAncientCreep() end
         ),
-        teamMembers = teamMembers
+        teamMembers = teamMembers,
+        enemies = enemies
     }
     return defendUnitStateCache
 end
@@ -364,7 +366,7 @@ function WeightedEnemiesAroundLocation(vLoc, nRadius)
     end
     local unitState = updateDefendUnitStateCache()
     local count = 0
-    for ____, unit in ipairs(unitState.enemyHeroes) do
+    for ____, unit in ipairs(unitState.enemies) do
         if jmz.IsValid(unit) and GetUnitToLocationDistance(unit, vLoc) <= nRadius then
             local name = unit:GetUnitName()
             if jmz.IsValidHero(unit) and not jmz.IsSuspiciousIllusion(unit) then

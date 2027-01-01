@@ -99,6 +99,7 @@ type CachedDefendUnitState = {
     alliedCreeps: Unit[];
     enemyCreeps: Unit[];
     teamMembers: Unit[];
+    enemies: Unit[];
 };
 
 const DEFEND_CACHE_TTL = 0.5; // 500ms cache TTL - increased for better performance
@@ -190,14 +191,16 @@ function updateDefendUnitStateCache(): CachedDefendUnitState {
         }
     }
 
+    const enemies = GetUnitList(UnitType.Enemies);
     defendUnitStateCache = {
         lastUpdate: now,
         enemyBuildings: GetUnitList(UnitType.EnemyBuildings),
         alliedHeroes: GetUnitList(UnitType.AlliedHeroes),
-        enemyHeroes: GetUnitList(UnitType.Enemies).filter(u => jmz.IsValidHero(u)),
+        enemyHeroes: enemies.filter(u => jmz.IsValidHero(u)),
         alliedCreeps: GetUnitList(UnitType.AlliedCreeps),
-        enemyCreeps: GetUnitList(UnitType.Enemies).filter(u => u.IsCreep() || u.IsAncientCreep()),
+        enemyCreeps: enemies.filter(u => u.IsCreep() || u.IsAncientCreep()),
         teamMembers,
+        enemies,
     };
 
     return defendUnitStateCache;
@@ -242,7 +245,8 @@ function WeightedEnemiesAroundLocation(vLoc: Vector, nRadius: number): number {
 
     const unitState = updateDefendUnitStateCache();
     let count = 0;
-    for (const unit of unitState.enemyHeroes) {
+    // all enemy units: heroes, lane creeps (incl. siege/mega) and summons are weighted below
+    for (const unit of unitState.enemies) {
         if (jmz.IsValid(unit) && GetUnitToLocationDistance(unit, vLoc) <= nRadius) {
             const name = unit.GetUnitName();
             if (jmz.IsValidHero(unit) && !jmz.IsSuspiciousIllusion(unit)) {
