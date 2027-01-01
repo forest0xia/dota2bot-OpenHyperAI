@@ -1108,7 +1108,7 @@ end
 -- A core this far beyond its attack range still gets to a dying creep in time (about a second's walk)
 local CORE_LAST_HIT_WALK = 350
 
--- Laning: a support leaves an enemy lane creep alone while a living core ally can take the last hit.
+-- Laning: a support leaves an enemy lane creep alone while a core ally who is free to act can take the last hit.
 -- A human ally counts as a core whatever their assigned position: people often play another one.
 -- A support with no core in reach (alone in lane, roaming, carry dead or away) farms as usual.
 function J.IsCreepReservedForCore( hCreep )
@@ -1128,6 +1128,8 @@ function J.IsCreepReservedForCore( hCreep )
 			and ally ~= bot
 			and ally:IsAlive()
 			and ( J.IsCore( ally ) or not ally:IsBot() )
+			and not ally:IsStunned() and not ally:IsHexed() and not ally:IsDisarmed() and not ally:IsChanneling()
+			and not ( ally:IsBot() and J.IsRetreating( ally ) )
 			and GetUnitToUnitDistance( ally, hCreep ) <= ally:GetAttackRange() + CORE_LAST_HIT_WALK
 		then
 			return true
@@ -1608,7 +1610,14 @@ function J.IsUnitNearby(bot, tUnits, nRadius, sUnitName, bHero)
 end
 
 
+-- A support that team roam holds off a core's creep: still laning, not going on a hero
+function J.IsLeavingCreepForCore( bot )
+	return bot.bLeavingCreep == true and bot:GetActiveMode() == BOT_MODE_TEAM_ROAM
+end
+
 function J.IsGoingOnSomeone( bot )
+
+	if J.IsLeavingCreepForCore( bot ) then return false end
 
 	local mode = bot:GetActiveMode()
 
@@ -1737,7 +1746,7 @@ end
 function J.IsLaning( bot )
 	local mode = bot:GetActiveMode()
 
-	return mode == BOT_MODE_LANING
+	return mode == BOT_MODE_LANING or J.IsLeavingCreepForCore( bot )
 
 end
 
