@@ -581,7 +581,7 @@ ____exports.GetFarmLaneTarget = function(creepList)
     return targetCreep or ____exports.GetMaxHPCreep(creepList)
 end
 ____exports.IsSuitableFarmMode = function(mode)
-    return mode ~= BotMode.Rune and mode ~= BotMode.Attack and mode ~= BotMode.SecretShop and mode ~= BotMode.SideShop and mode ~= BotMode.DefendAlly and mode ~= BotMode.EvasiveManeuvers
+    return mode ~= BotMode.Rune and mode ~= BotMode.Attack and mode ~= BotMode.SecretShop and mode ~= BotMode.SideShop and mode ~= BOT_MODE_ASSEMBLE_WITH_HUMANS and mode ~= BotMode.DefendAlly and mode ~= BotMode.EvasiveManeuvers
 end
 ____exports.IsModeSuitableToFarm = function(bot)
     local mode = bot:GetActiveMode()

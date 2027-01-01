@@ -316,7 +316,7 @@ function X.WarlockShouldMove()
 	if bot:IsAlive()
 	and bot:IsChanneling()
 	and not bot:HasModifier( "modifier_teleporting" )
-	and bot:GetActiveMode() ~= BOT_MODE_SIDE_SHOP
+	and not J.IsDoingTormentor(bot)
 	and #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE ) >= 1
 	and bot:WasRecentlyDamagedByAnyHero(3)
 	and J.GetHP(bot) < 0.5

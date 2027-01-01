@@ -1699,6 +1699,7 @@ function J.IsShopping( bot )
 	return mode == BOT_MODE_RUNE
 		or mode == BOT_MODE_SECRET_SHOP
 		or mode == BOT_MODE_SIDE_SHOP
+		or mode == BOT_MODE_ASSEMBLE_WITH_HUMANS -- Tormentor
 
 end
 

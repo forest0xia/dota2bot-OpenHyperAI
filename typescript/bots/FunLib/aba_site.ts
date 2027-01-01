@@ -524,12 +524,16 @@ export const GetFarmLaneTarget = function (creepList: Unit[]): Unit | null {
     return targetCreep || GetMaxHPCreep(creepList);
 };
 
+// Engine global; not in the generated BotMode enum.
+declare const BOT_MODE_ASSEMBLE_WITH_HUMANS: number;
+
 export const IsSuitableFarmMode = function (mode: number): boolean {
     return (
         mode !== BotMode.Rune &&
         mode !== BotMode.Attack &&
         mode !== BotMode.SecretShop &&
         mode !== BotMode.SideShop &&
+        mode !== BOT_MODE_ASSEMBLE_WITH_HUMANS && // Tormentor runs in this mode
         mode !== BotMode.DefendAlly &&
         mode !== BotMode.EvasiveManeuvers
     );
