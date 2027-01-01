@@ -1494,7 +1494,7 @@ function ConsiderGeneralRoamingInConditions()
 				end
 				if J.GetHP(bot) < 0.8
 				and ((J.IsValid(enemy) and GetUnitToUnitDistance(enemy, bot) < 1200) or (DotaTime() - cachedTombstoneZombieSlowState < 3))
-				and J.IsValidHero(nInRangeEnemy[1]) and J.GetHP(nInRangeEnemy) > 0.35 then
+				and J.IsValidHero(nInRangeEnemy[1]) and J.GetHP(nInRangeEnemy[1]) > 0.35 then
 					return BOT_ACTION_DESIRE_VERYHIGH * 1.2
 				end
 			end

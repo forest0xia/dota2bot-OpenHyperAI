@@ -716,7 +716,7 @@ function ItemPurchaseThink()
 			if tDropItem.owner == Utils.GetLoneDruid(bot).hero and not string.find(tDropItem.item:GetName(), 'token')
 			and not (string.find(tDropItem.item:GetName(), 'boot') and Item.HasItemWithName(bot, 'boot')) then
 				local distance = GetUnitToLocationDistance(bot, tDropItem.location)
-				if distance > 200 and distance < 1000 and tDropItem.owner == bot
+				if distance > 200 and distance < 1000
 				then
 					bot:Action_MoveToLocation(tDropItem.location)
 				elseif distance <= 200 then

@@ -211,8 +211,11 @@ function X.ConsiderStaticRemnant()
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nCastRange = 800
 	local nRadius = StaticRemnant:GetSpecialValueInt('static_remnant_radius')
+	if nRadius <= 0 then nRadius = 235 end
+	-- No-target: the remnant appears at Storm's position, so only enemies within its
+	-- radius are in "range" (this used to assume an 800 point-cast range).
+	local nCastRange = nRadius
 	local nAbilityLevel = StaticRemnant:GetLevel()
 	local nManaAfter = J.GetManaAfter(StaticRemnant:GetManaCost())
 	local nDamage = StaticRemnant:GetSpecialValueInt('static_remnant_damage')
