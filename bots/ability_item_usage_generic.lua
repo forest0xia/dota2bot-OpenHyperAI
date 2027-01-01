@@ -2468,12 +2468,13 @@ X.ConsiderItemDesire["item_greater_famango"] = function(h) return ConsiderHealin
 -- the buff ends if the unit is attacked by a hero or Roshan, so only use it out of combat.
 X.ConsiderItemDesire["item_foragers_health"] = function( hItem )
 	local nCastRange = 250 + aetherRange
-	if #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) > 0 then return BOT_ACTION_DESIRE_NONE end
+	if #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) > 0 or J.IsDoingRoshan(bot) then return BOT_ACTION_DESIRE_NONE end
 	local hBest, nBestHP = nil, 0.75
 	for _, hAlly in pairs(J.GetNearbyHeroes(bot, nCastRange, false, BOT_MODE_NONE)) do
 		if J.IsValidHero(hAlly)
 		and not hAlly:IsIllusion()
 		and not hAlly:HasModifier('modifier_foragers_health_buff')
+		and not hAlly:HasModifier('modifier_arc_warden_tempest_double')
 		and not hAlly:HasModifier('modifier_fountain_aura_buff')
 		and not hAlly:WasRecentlyDamagedByAnyHero(3.0)
 		and J.GetHP(hAlly) < nBestHP
@@ -2512,7 +2513,7 @@ end
 
 -- Ironwood Nut: +1 permanent primary attribute. Eat it right away.
 X.ConsiderItemDesire["item_foragers_stats"] = function( hItem )
-	if bot:IsChanneling() then return BOT_ACTION_DESIRE_NONE end
+	if #hNearbyEnemyHeroList > 0 then return BOT_ACTION_DESIRE_NONE end -- don't delay fight items
 	return BOT_ACTION_DESIRE_HIGH, bot, 'unit', 'Ironwood Nut'
 end
 
