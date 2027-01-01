@@ -319,8 +319,16 @@ local function AbilityLevelUpComplement()
 			print("[WARN] Level up ability "..abilityName.." for "..botName.." may fail because it was called on ability that's not available or can't get upgraded anymore.")
 			bot:ActionImmediate_LevelAbility(abilityName)
 			table.remove( sAbilityLevelUpList, 1 )
+		elseif abilityToLevelup:GetLevel() >= abilityToLevelup:GetMaxLevel() and abilityToLevelup:GetMaxLevel() > 0 then
+			-- Already maxed (e.g. a level-1 utility like the bear's Return): it can never be leveled.
+			table.remove( sAbilityLevelUpList, 1 )
 		else
-			print("[WARN] Skipped to level up ability "..abilityName.." for "..botName.." for this time because it may fail.")
+			-- Retried every think until it works; warn once per ability, not every frame.
+			bot._skippedLevelUpWarned = bot._skippedLevelUpWarned or {}
+			if not bot._skippedLevelUpWarned[abilityName] then
+				bot._skippedLevelUpWarned[abilityName] = true
+				print("[WARN] Skipped to level up ability "..abilityName.." for "..botName.." for now because it may fail; will keep retrying.")
+			end
 			if botLevel > 25 then
 				print("[WARN] Ignore ability "..abilityName.." for "..botName.." because it may always fail.")
 				table.remove( sAbilityLevelUpList, 1 )

@@ -42,15 +42,22 @@ J.Utils = require( GetScriptDirectory()..'/FunLib/utils' )
 J.Customize = require(GetScriptDirectory()..'/FunLib/custom_loader')
 
 
+-- A missing per-hero Customize file is normal; only report real errors (e.g. a syntax error).
+function J.WarnCustomLoadError( sWhat, err )
+	local sErr = tostring(err)
+	if string.find(sErr, "not found", 1, true) then return end
+	print( '[WARN] When loading '..sWhat..': '..sErr )
+end
+
 function J.SetUserHeroInit( nAbilityBuildList, nTalentBuildList, sBuyList, sSellList )
 	-- A place to change the bot setup.
 	local bot = GetBot()
 	local botName = bot:GetUnitName()
 	local sBotDir, tBotSet = "game/Customize/hero/" .. string.gsub(botName, "npc_dota_hero_", ""), nil
-	local status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) print( '[WARN] When loading customized game file: '..err ) end )
+	local status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) J.WarnCustomLoadError( 'customized game file', err ) end )
 	if not (status and tBotSet) then
 		sBotDir = GetScriptDirectory() .. "/Customize/hero/" .. string.gsub(botName, "npc_dota_hero_", "")
-		status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) print( '[WARN] When loading customized file: '..err ) end )
+		status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) J.WarnCustomLoadError( 'customized file', err ) end )
 	end
 	if status and tBotSet and tBotSet.Enable then
 		nAbilityBuildList = tBotSet.AbilityUpgrade
