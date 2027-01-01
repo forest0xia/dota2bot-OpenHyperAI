@@ -83,6 +83,17 @@ const GROUP_REST_TIME = 25; // ...and let everyone farm this long
 const GROUP_ELSEWHERE_TIME = 10; // an enemy seen this recently...
 const GROUP_ELSEWHERE_RADIUS = 5000; // ...and this far from the lane front cannot join in time
 
+// Gathering (no human opponents): after laning the team picks who goes, they meet behind our wave and
+// go in together. The carry joins last and one bot is left over, so the other lanes are still farmed.
+const GATHER_START_TIME = 10 * 60;
+const GATHER_START_TIME_TURBO = 8 * 60;
+const GATHER_SIZE = 4; // 5 for the enemy base in the late game
+const GATHER_MIN_LEVEL = 6;
+const GATHER_TIME = 45; // give up when the group is not complete by then
+const GATHER_MEMBER_BONUS = 2500; // rank bonus (distance units) for the current members
+const GATHER_CARRY_PENALTY = 5000;
+const GATHER_WAIT_OFFSET = 900; // meeting point, this far behind our lane front
+
 /** Module-scoped state (cache-ish). Keep small and intentional. */
 let hEnemyAncient: Unit | null = null;
 
@@ -413,6 +424,9 @@ type TeamPush = {
     tier: number; // enemy building tier of the lane when the group took it
     since: number;
     restUntil: number;
+    gather: boolean; // the team picks the members; otherwise only bots already pushing count
+    go: boolean; // enough of them are at the lane front
+    goTime: number; // last time go was true, or when the group was formed
 };
 let teamPush: TeamPush | null = null;
 
@@ -515,26 +529,53 @@ function GetGroupStrength(level: number, hp: number): number {
     return level * (0.4 + 0.6 * hp);
 }
 
+/** Bots the team may call to a push. Members stay unless they have something urgent to do. */
+function CanJoinGroup(member: Unit, wasMember: boolean): boolean {
+    return (
+        member.GetLevel() >= GATHER_MIN_LEVEL &&
+        !jmz.IsDoingRoshan(member) &&
+        !jmz.IsDoingTormentor(member) &&
+        (wasMember || !jmz.IsRetreating(member)) &&
+        !(jmz.IsDefending(member) && member.GetActiveModeDesire() > GROUP_DESIRE)
+    );
+}
+
 /** Who pushes together on push.lane. Fills push.ids, or leaves it empty when they are too few for the enemies there. */
-function FillGroup(push: TeamPush, old: TeamPush | null, maxSize: number): void {
+function FillGroup(push: TeamPush, old: TeamPush, maxSize: number): void {
     const gameState = getGlobalGameState();
     const front = GetLaneFrontLocation(gameState.team, push.lane, 0);
-    const ids: number[] = [];
+    const isNew = old.ids.length === 0;
+    const bots: { member: Unit; dist: number; rank: number }[] = [];
+    let size = 0; // humans at the lane front count, far ones don't
     let nThere = 0;
     let strength = 0;
+    const count = (member: Unit, dist: number) => {
+        size++;
+        if (dist <= GROUP_THERE_RADIUS) nThere++;
+        strength += GetGroupStrength(member.GetLevel(), jmz.GetHP(member));
+    };
     for (let slot = 1, n = GetTeamPlayers(gameState.team).length; slot <= n; slot++) {
         const member = GetTeamMember(slot);
         if (member === null || !member.IsAlive()) continue;
         const dist = GetUnitToLocationDistance(member, front);
-        const hp = jmz.GetHP(member);
-        if (member.IsBot()) {
-            const wasMember = old !== null && old.lane === push.lane && old.ids.includes(member.GetPlayerID());
-            if (ids.length >= maxSize || dist > GROUP_LEASH || hp < (wasMember ? GROUP_STAY_HP : GROUP_JOIN_HP)) continue;
-            if (!wasMember && member.GetActiveMode() !== LANE_PUSH_MODE[push.lane]) continue;
-            ids.push(member.GetPlayerID());
-        } else if (dist > GROUP_THERE_RADIUS) continue;
-        if (dist <= GROUP_THERE_RADIUS) nThere++;
-        strength += GetGroupStrength(member.GetLevel(), hp);
+        if (!member.IsBot()) {
+            if (dist <= GROUP_THERE_RADIUS) count(member, dist);
+            continue;
+        }
+        const wasMember = old.ids.includes(member.GetPlayerID());
+        if (jmz.GetHP(member) < (wasMember ? GROUP_STAY_HP : GROUP_JOIN_HP)) continue;
+        if (push.gather) {
+            if (!CanJoinGroup(member, wasMember)) continue;
+        } else if (dist > GROUP_LEASH || (!wasMember && member.GetActiveMode() !== LANE_PUSH_MODE[push.lane])) continue;
+        const rank = dist - (wasMember ? GATHER_MEMBER_BONUS : 0) + (jmz.GetPosition(member) === 1 ? GATHER_CARRY_PENALTY : 0);
+        bots.push({ member, dist, rank });
+    }
+    bots.sort((a, b) => a.rank - b.rank);
+    const ids: number[] = [];
+    for (const { member, dist } of bots) {
+        if (size >= maxSize) break;
+        ids.push(member.GetPlayerID());
+        count(member, dist);
     }
 
     // Enemies at the lane front, and how many could still show up there
@@ -554,13 +595,16 @@ function FillGroup(push: TeamPush, old: TeamPush | null, maxSize: number): void 
         if (!recent || dist < GROUP_ELSEWHERE_RADIUS) nMayCome++;
     }
 
-    const isNew = old === null || old.ids.length === 0;
-    const needed = Math.max(Math.min(GROUP_MIN_SIZE, Math.max(2, nMayCome)), isNew ? nEnemies : nEnemies - 1);
-    if (nThere >= needed && strength >= enemyStrength * (isNew ? 1 : GROUP_STAY_STRENGTH)) push.ids = ids;
+    const wasGoing = !isNew && old.go;
+    const needed = Math.max(Math.min(GROUP_MIN_SIZE, Math.max(2, nMayCome)), wasGoing ? nEnemies - 1 : nEnemies);
+    if (size < needed || strength < enemyStrength * (wasGoing ? GROUP_STAY_STRENGTH : 1)) return;
+    push.go = nThere >= needed;
+    if (push.go) push.goTime = push.t;
+    if (push.go || push.gather) push.ids = ids;
 }
 
 /** The team's current push. */
-function GetTeamPush(): TeamPush {
+function GetTeamPush(bot: Unit): TeamPush {
     const now = DotaTime();
     if (teamPush !== null && now >= teamPush.t && now - teamPush.t < TEAM_PUSH_TTL) return teamPush;
     const old = teamPush;
@@ -573,31 +617,41 @@ function GetTeamPush(): TeamPush {
         tier: 0,
         since: now,
         restUntil: old !== null ? old.restUntil : -1,
+        gather: false,
+        go: false,
+        goTime: now,
     };
     teamPush = push;
-    if (push.finish) return push;
+    if (push.finish || old === null) return push;
 
     const gameState = getGlobalGameState();
     const [nHumans] = jmz.Utils.NumHumanBotPlayersInTeam(gameState.enemyTeam);
     if (now < push.restUntil || IsBaseInDanger() || (nHumans > 0 && gameState.currentTime <= StartToPushTime)) return push;
 
-    if (old !== null && old.ids.length > 0) {
+    push.gather = nHumans === 0 && now >= (IsModeTurbo() ? GATHER_START_TIME_TURBO : GATHER_START_TIME);
+    if (old.ids.length > 0) {
         push.lane = old.lane;
         push.tier = GetLaneBuildingTier(old.lane);
+        push.goTime = old.goTime;
         if (push.tier === old.tier) push.since = old.since;
-        if (now - push.since > GROUP_LANE_TIME) {
+        if (now - push.since > GROUP_LANE_TIME || now - push.goTime > GATHER_TIME) {
             push.restUntil = now + GROUP_REST_TIME;
             return push;
         }
     } else {
+        // Join a lane some bots already push; otherwise the team's push lane
         for (const lane of [Lane.Top, Lane.Bot]) {
             if (GetPushingBotIds(lane).length > GetPushingBotIds(push.lane).length) push.lane = lane;
         }
-        if (GetPushingBotIds(push.lane).length === 0) return push;
+        if (GetPushingBotIds(push.lane).length < 2) {
+            if (!push.gather) return push;
+            push.lane = GetTeamPushLane(bot, push.lane);
+        }
         push.tier = GetLaneBuildingTier(push.lane);
     }
     if (IsHumanCallingElsewhere(GetLaneFrontLocation(gameState.team, push.lane, 0))) return push;
-    FillGroup(push, old, IsHumanPushCapActive(push.lane) ? PUSH_CAP_MAX_OTHER_BOTS : 5);
+    const bBase = gameState.isLateGame && push.tier >= 3;
+    FillGroup(push, old, push.gather ? (bBase ? 5 : GATHER_SIZE) : IsHumanPushCapActive(push.lane) ? PUSH_CAP_MAX_OTHER_BOTS : 5);
     return push;
 }
 
@@ -642,7 +696,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const enemiesHere = getCachedEnemiesNearLoc(bot.GetLocation(), 1600);
 
     // --- End the game while we can ---
-    const push = GetTeamPush();
+    const push = GetTeamPush(bot);
     const bInGroup = push.ids.includes(bot.GetPlayerID());
     (bot as any).finishUntil = push.finish ? DotaTime() + PUSH_FLAG_TIME : null;
     (bot as any).pushHoldUntil = push.finish || bInGroup ? DotaTime() + PUSH_FLAG_TIME : null;
@@ -656,6 +710,9 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         const bFighting = getCachedEnemiesNearLoc(bot.GetLocation(), GROUP_FIGHT_RADIUS).length > 0;
         return (bFighting ? GROUP_FIGHT_DESIRE : GROUP_DESIRE) as BotModeDesire;
     }
+
+    // The team has its group: the others farm and keep the other lanes
+    if (push.gather && push.ids.length > 0) return BotModeDesire.VeryLow;
 
     // --- Strong base-defense gate for push ---
     const team = gameState.team;
@@ -1323,6 +1380,14 @@ export function PushThink(bot: Unit, lane: Lane): void {
                 fDeltaFromFront = Math.max(-100, -50 - 0.2 * longestRange);
             }
         }
+    }
+
+    // Wait for the rest of the group behind our wave, out of tower range
+    if (teamPush !== null && !teamPush.finish && !teamPush.go && teamPush.lane === lane && teamPush.ids.includes(bot.GetPlayerID())) {
+        const waitLoc = add(GetLaneFrontLocation(gameState.team, lane, -GATHER_WAIT_OFFSET), RandomVector(150));
+        if (GetUnitToLocationDistance(bot, waitLoc) > 600) bot.Action_MoveToLocation(waitLoc);
+        else bot.Action_AttackMove(waitLoc);
+        return;
     }
 
     // 5) Compute our approach waypoint for this lane
