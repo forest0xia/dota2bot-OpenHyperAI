@@ -1,6 +1,8 @@
 # Open Hyper AI (OHA) - Dota 2 Bot Scripts
 
-Bots that lane, gank, farm, push, defend, take Roshan and use items. **128 heroes, Patch 7.42/7.42a.**
+**The most feature-rich custom bot script for Dota 2.** Play against bots that actually fight, farm, push, and use items intelligently. **128 heroes, Patch 7.42/7.42a.**
+
+> **To play:** Create a **Custom Lobby** and select **Local Host** as the server location. Bots should have names ending with **".OHA"** when installed correctly.
 
 [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298) | [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI) | [Feature Requests](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues?q=is%3Aissue+is%3Aopen+%5BFeature+request%5D)
 
@@ -8,9 +10,9 @@ Bots that lane, gank, farm, push, defend, take Roshan and use items. **128 heroe
 
 ## Features
 
+- **Dynamic difficulty (FretBots mode)** - bonuses that scale with difficulty for a real challenge, plus neutral items and an AI chatbot
 - **All heroes and roles** - including Bex & Bogg, Largo, Kez, Invoker, Meepo and Lone Druid; fixed pos 1-5 lanes
 - **10+ game modes** - All Pick, Turbo, Captains Mode, 1v1 Mid, All Random Deathmatch and [more](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/72)
-- **FretBots mode** - difficulty-scaled bonuses, neutral items, and an AI chatbot
 - **Team chat** - bots announce pushes, defends and Roshan, and answer pings (en/zh/ru/ja)
 - **Customizable** - names, roles, picks, bans, item and skill builds
 
@@ -18,7 +20,7 @@ Bots that lane, gank, farm, push, defend, take Roshan and use items. **128 heroe
 
 1. Subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298).
 2. Create a **Custom Lobby** with server location **Local Host**.
-3. Start the game. Installed correctly, bot names end with **`.OHA`**.
+3. Start the game; bots pick and play.
 
 | Also | How |
 |---|---|
