@@ -387,7 +387,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const nGroupLevel = jmz.GetGroupPushLevel();
     const bJoinGroup =
         ((nGroupLevel >= 2 && gameState.isLateGame) || (nGroupLevel >= 3 && !jmz.IsInLaningPhase())) &&
-        GetPushingBotIds(lane).filter((id) => id !== bot.GetPlayerID()).length >= 2;
+        GetPushingBotIds(lane).filter(id => id !== bot.GetPlayerID()).length >= 2;
 
     // --- Push safety gates ---
     // Never push alone when 3+ enemies alive
@@ -403,7 +403,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const laneFront = GetLaneFrontLocation(gameState.team, lane, 0);
     if (GetLocationToLocationDistance(laneFront, enemyFountain) < 5000) {
         // A joining bot counts the group at the lane front, not the allies around itself.
-        const nAlliesForDeep = bJoinGroup ? getCachedAlliesNearLoc(laneFront, 1600).filter((u) => u !== bot).length + 1 : alliesHere.length;
+        const nAlliesForDeep = bJoinGroup ? getCachedAlliesNearLoc(laneFront, 1600).filter(u => u !== bot).length + 1 : alliesHere.length;
         if (nAlliesForDeep < 3 || gameState.aliveAllyCount < gameState.aliveEnemyCount) {
             nMaxDesire = math.min(nMaxDesire, 0.08);
         }
