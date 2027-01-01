@@ -209,20 +209,21 @@ const ITEMS_BY_POSITION: Record<Position, Record<RangeType, string[]>> = {
 // Counter items for specific enemy threats
 const COUNTER_ITEMS = {
     // Against high evasion
-    evasion: ["item_monkey_king_bar", "item_bloodthorn"],
+    // 7.42: Bloodthorn lost its Pierce passive, so only MKB counters evasion
+    evasion: ["item_monkey_king_bar"],
 
     // Against magic damage
-    magic_heavy: ["item_black_king_bar", "item_pipe_of_insight", "item_lotus_orb"],
+    magic_heavy: ["item_black_king_bar", "item_pipe", "item_lotus_orb"],
 
     // Against illusions
-    illusion_heavy: ["item_maelstrom", "item_mjollnir", "item_radiance", "item_battlefury"],
+    illusion_heavy: ["item_maelstrom", "item_mjollnir", "item_radiance", "item_bfury"],
 
     // Against invisibility
     invisibility: ["item_dust", "item_gem", "item_ward_sentry"],
 
     // Against specific heroes
     heroes: {
-        [HeroName.PhantomAssassin]: ["item_monkey_king_bar", "item_bloodthorn"],
+        [HeroName.PhantomAssassin]: ["item_monkey_king_bar"],
         [HeroName.Riki]: ["item_dust", "item_gem", "item_ward_sentry"],
         [HeroName.Antimage]: ["item_cyclone", "item_black_king_bar"],
     },

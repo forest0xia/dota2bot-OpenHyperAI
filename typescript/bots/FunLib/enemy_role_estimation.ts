@@ -23,7 +23,7 @@ const ItemOffensiveness: { [itemName: string]: number } = {
     item_silver_edge: 52,
     item_ethereal_blade: 40,
     item_rapier: 150,
-    item_revenants_brooch: 45,
+    item_revenants_brooch: 25, // 7.42: now a Tier 3 neutral artifact
     item_overwhelming_blink: 25,
     item_swift_blink: 25,
     item_arcane_blink: 25,
@@ -41,6 +41,11 @@ const ItemOffensiveness: { [itemName: string]: number } = {
     item_fallen_sky: 25,
     item_pirate_hat: 80,
     item_stormcrafter: 20,
+    // 7.42 new items
+    item_starforge: 35,
+    item_berserkers_sabatons: 35,
+    item_skypiercer: 20,
+    item_caduceus: 20,
     // Add more items
 };
 
