@@ -336,10 +336,14 @@ function GetDesireHelper()
 
     -- regen over 5s lookahead (unchanged)
     botHP = botHP + (botHealthRegen * 5.0 / bot:GetMaxHealth())
-    botMP = botMP + (botManaRegen * 5.0 / bot:GetMaxMana())
+    if bot:GetMaxMana() > 0 then botMP = botMP + (botManaRegen * 5.0 / bot:GetMaxMana()) end
 
     local nHealth = 0
-    if botName == 'npc_dota_hero_medusa' then
+    if bot:HasModifier('modifier_arc_warden_tempest_double') then
+        -- Tempest Double spawns with Arc's current HP and expires soon; low HP alone is no
+        -- reason to walk it home. The danger checks above (tower, creeps, ShouldRun) still apply.
+        nHealth = 1
+    elseif botName == 'npc_dota_hero_medusa' then
         local unitHealth    = botHealth - bot:GetMana()
         local unitMaxHealth = bot:GetMaxHealth() - bot:GetMaxMana()
         nHealth = (unitHealth / unitMaxHealth) * 0.2 + botMP * 0.8

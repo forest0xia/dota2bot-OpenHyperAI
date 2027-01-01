@@ -1840,6 +1840,7 @@ function J.IsAllowedToSpam( bot, nManaCost )
 
 	if bot:HasModifier( "modifier_rune_regen" ) then return true end
 
+	if bot:GetMaxMana() <= 0 and bot:GetUnitName() ~= 'npc_dota_hero_huskar' then return nManaCost <= 0 end -- no mana pool (Spirit Bear)
 	return ( bot:GetMana() - nManaCost ) / bot:GetMaxMana() >= fKeepManaPercent
 
 end
@@ -3770,7 +3771,11 @@ function J.GetMP( bot )
 	if bot:GetUnitName() == 'npc_dota_hero_huskar' then
 		return bot:GetHealth() / bot:GetMaxHealth()
 	end
-	return bot:GetMana() / bot:GetMaxMana()
+	-- Units without a mana pool (Spirit Bear) would give 0/0 = NaN, which fails every
+	-- mana comparison and poisons desire math (retreat sent the bear home). Treat as full.
+	local nMaxMana = bot:GetMaxMana()
+	if nMaxMana <= 0 then return 1 end
+	return bot:GetMana() / nMaxMana
 end
 
 
@@ -4494,6 +4499,7 @@ function J.CanSpamSpell(bot, manaCost)
 	if manaCost < 100 then
 		initialRatio = 0.6;
 	end
+	if bot:GetMaxMana() <= 0 and bot:GetUnitName() ~= 'npc_dota_hero_huskar' then return manaCost <= 0 end -- no mana pool (Spirit Bear)
 	return ( bot:GetMana() - manaCost ) / bot:GetMaxMana() >= ( initialRatio - bot:GetLevel()/(3*30) );
 end
 
@@ -4691,7 +4697,7 @@ local function GetHealthMultiplier(hUnit)
 	local mul = 1
 	local sUnitName = hUnit:GetUnitName()
 	local botHP = J.GetHP(hUnit) + (hUnit:GetHealthRegen() * 5.0 / hUnit:GetMaxHealth())
-	local botMP = J.GetMP(hUnit) + (hUnit:GetManaRegen() * 5.0 / hUnit:GetMaxMana())
+	local botMP = J.GetMP(hUnit) + (hUnit:GetMaxMana() > 0 and (hUnit:GetManaRegen() * 5.0 / hUnit:GetMaxMana()) or 0)
 	if sUnitName == 'npc_dota_hero_huskar' then
 		botHP = ((GetEffectiveHealthFromArmor(hUnit:GetHealth(), hUnit:GetArmor())) / hUnit:GetMaxHealth()) + (hUnit:GetHealthRegen() * 5.0 / hUnit:GetMaxHealth())
 		mul = RemapValClamped(botHP, 0, 0.5, 0.5, 1)
@@ -6716,6 +6722,14 @@ function J.AreTreesBetween(bot, loc, r)
 	end
 
 	return false
+end
+
+-- Where a laning bot should stand: nRange behind our own lane front, along the lane.
+-- (Comparing GetLaneFrontAmount of both teams is meaningless, since each is measured from
+-- its own base, and a negative delta on the enemy front points toward the enemy base,
+-- which walked bots through the enemy wave.)
+function J.GetLaningStandLocation(nLane, nRange)
+	return GetLaneFrontLocation(GetTeam(), nLane, -nRange)
 end
 
 function J.VectorTowards(vStart, vTowards, nDistance)

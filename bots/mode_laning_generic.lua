@@ -217,19 +217,14 @@ if local_mode_laning_generic or (J.GetPosition(bot) == 1 and J.IsPosxHuman(5)) t
 			return
 		end
 
+		-- override heroes (e.g. the Spirit Bear) position themselves; don't overwrite it below
 		if local_mode_laning_generic then
 			local_mode_laning_generic.Think()
+			return
 		end
-
-		local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), botAssignedLane, false)
-		local fLaneFrontAmount_enemy = GetLaneFrontAmount(GetOpposingTeam(), botAssignedLane, false)
 
 		local nLongestAttackRange = math.max(botAttackRange, 250, nFurthestEnemyAttackRange)
-
-		local target_loc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -nLongestAttackRange)
-		if fLaneFrontAmount_enemy < fLaneFrontAmount then
-			target_loc = GetLaneFrontLocation(GetOpposingTeam(), botAssignedLane, -nLongestAttackRange)
-		end
+		local target_loc = J.GetLaningStandLocation(botAssignedLane, nLongestAttackRange)
 
 		bot:Action_MoveToLocation(target_loc + RandomVector(50))
 	end
