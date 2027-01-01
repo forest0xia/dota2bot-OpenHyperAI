@@ -349,8 +349,10 @@ function X.ConsiderHolyPersuasion()
         "npc_dota_neutral_odobenus_frostmage",
     }
 
-    -- 7.42: self-cast teleports all controlled creeps to Chen after a delay
+    -- 7.42: self-cast teleports all controlled creeps to Chen after a 6/5/4/3s delay,
+    -- but the ability is back after 3s; don't recast while a recall is still pending.
     if #nChenCreeps > 0
+    and DotaTime() > (X.fLastCreepRecallTime or -100) + 6.5
     and (J.IsInTeamFight(bot, 1200) or J.IsDefending(bot) or J.IsGoingOnSomeone(bot))
     and not J.IsRetreating(bot)
     then
@@ -365,6 +367,7 @@ function X.ConsiderHolyPersuasion()
 
         if nFarCreeps >= math.max(1, math.ceil(#nChenCreeps / 2))
         then
+            X.fLastCreepRecallTime = DotaTime()
             return BOT_ACTION_DESIRE_HIGH, bot
         end
     end
