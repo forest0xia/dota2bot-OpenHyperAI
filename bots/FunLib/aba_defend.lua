@@ -255,7 +255,6 @@ function updateDefendGameStateCache()
         enemyAncient = GetAncient(enemyTeam),
         aliveAllyCount = jmz.GetNumOfAliveHeroes(false),
         aliveEnemyCount = jmz.GetNumOfAliveHeroes(true),
-        isLaningPhase = jmz.IsInLaningPhase(),
         isEarlyGame = jmz.IsEarlyGame(),
         isMidGame = jmz.IsMidGame(),
         isLateGame = jmz.IsLateGame(),
@@ -850,7 +849,7 @@ function ____exports.ShouldDefend(bot, hBuilding, nRadius)
 end
 function ConsiderPingedDefend(bot, lane, desire, building, tier, nEffAllies, nEnemies)
     local gameState = updateDefendGameStateCache()
-    if gameState.isLaningPhase or gameState.aliveAllyCount == 0 then
+    if jmz.IsInLaningPhase() or gameState.aliveAllyCount == 0 then
         return
     end
     if not IsValidBuildingTarget(building) then
@@ -1061,7 +1060,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ds.weAreStronger = jmz.WeAreStronger(bot, 2500)
     local pos = jmz.GetPosition(bot)
     local bMyLane = bot:GetAssignedLane() == lane
-    if not basePanic and (#ds.nInRangeEnemy > 0 or not bMyLane and pos == 1 and gameState.isLaningPhase or jmz.IsDoingRoshan(bot) and #jmz.GetAlliesNearLoc(
+    if not basePanic and (#ds.nInRangeEnemy > 0 or not bMyLane and pos == 1 and jmz.IsInLaningPhase() or jmz.IsDoingRoshan(bot) and #jmz.GetAlliesNearLoc(
         jmz.GetCurrentRoshanLocation(),
         2800
     ) >= 3 or jmz.IsDoingTormentor(bot) and (#jmz.GetAlliesNearLoc(
