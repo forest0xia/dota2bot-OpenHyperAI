@@ -17,7 +17,7 @@ local nRuneList = {
 	RUNE_POWERUP_2,
 }
 
-local fNearRuneSince, fRuneSkipUntil = nil, -math.huge
+local fNearRuneSince, fNearRuneLastCheck, fRuneSkipUntil = nil, -math.huge, -math.huge
 
 local botHP, botMP, botPos, botActiveMode, botActiveModeDesire, botAssignedLane
 local nAllyHeroes, nEnemyHeroes
@@ -129,7 +129,11 @@ function GetDesire()
 	-- idle for a moment (in lane, or right after a mode change), and giving up on that made it
 	-- switch between lane and rune all the time, without ever taking the rune.
 	if botActiveMode == BOT_MODE_RUNE and DotaTime() > 0 and X.IsNearAvailableRune(bot, 350) then
-		fNearRuneSince = fNearRuneSince or DotaTime()
+		-- GetDesire can return before this point for a while; that time was not spent on this pick-up
+		if fNearRuneSince == nil or DotaTime() - fNearRuneLastCheck > 1 then
+			fNearRuneSince = DotaTime()
+		end
+		fNearRuneLastCheck = DotaTime()
 		if DotaTime() - fNearRuneSince > 6 then
 			fRuneSkipUntil = DotaTime() + 30
 			fNearRuneSince = nil
