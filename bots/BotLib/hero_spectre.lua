@@ -176,7 +176,7 @@ function X.ConsiderSpectralDagger()
         then
             if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
             then
-                local loc = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+                local loc = J.GetCorrectLoc(enemyHero, (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint)
 
                 if J.IsInRange(bot, enemyHero, nCastRange / 2 - 150)
                 then
@@ -262,7 +262,7 @@ function X.ConsiderSpectralDagger()
             then
                 if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
                 then
-                    local loc = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+                    local loc = J.GetCorrectLoc(enemyHero, (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint)
 
                     if J.IsInRange(bot, enemyHero, nCastRange / 2 - 150)
                     then
