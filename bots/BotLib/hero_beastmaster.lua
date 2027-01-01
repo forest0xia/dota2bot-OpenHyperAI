@@ -15,8 +15,8 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,2,1,1,6,1,2,2,4,6,4,4,4,6},--pos3 (Axes + Boar for lane pressure)
-						{2,4,2,4,2,6,2,4,4,1,6,1,1,1,6},--pos1/2 (Boar + Inner Beast for fighting)
+						{1,2,2,1,1,6,1,2,2,3,6,3,3,3,6},--pos3 (Axes + Razorback for lane pressure)
+						{2,3,2,3,2,6,2,3,3,1,6,1,1,1,6},--pos1/2 (Razorback + Raptor for fighting; Inner Beast is innate since 7.41)
 }
 
 local nAbilityBuildList
@@ -72,8 +72,7 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tank_outfit",
-    "item_helm_of_the_dominator",
-    "item_helm_of_the_overlord",--
+    "item_helm_of_the_dominator",--7.42: Helm of the Overlord removed; Nullifier added late instead
     "item_ultimate_scepter",
 	"item_blink",
 	"item_heavens_halberd",
@@ -83,7 +82,7 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_heart",--
 	"item_overwhelming_blink",--
 	"item_moon_shard",
-    "item_refresher",--
+    "item_nullifier",--
     "item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
@@ -160,15 +159,18 @@ local CallOfTheWildBoar = bot:GetAbilityByName('beastmaster_call_of_the_wild_raz
                           or bot:GetAbilityByName('beastmaster_summon_razorback')
                           or (sAbilityList[2] and bot:GetAbilityByName(sAbilityList[2]))
 local CallOfTheWildHawk = bot:GetAbilityByName('beastmaster_call_of_the_wild_raptor')
-                          or bot:GetAbilityByName('beastmaster_summon_raptors')
+                          or bot:GetAbilityByName('beastmaster_summon_raptor')
                           or (sAbilityList[3] and bot:GetAbilityByName(sAbilityList[3]))
 -- local InnerBeast     -- 7.41: now innate, cannot be cast
--- local DrumsOfSlom        = bot:GetAbilityByName('beastmaster_drums_of_slom')
+-- local DrumsOfSlom        = bot:GetAbilityByName('beastmaster_drums_of_slom') -- removed in 7.42
+-- 7.42: Aghanim's Scepter grants Summon Ancient Thunderhide
+local SummonThunderhide = bot:GetAbilityByName('beastmaster_summon_thunderhide')
 local PrimalRoar        = bot:GetAbilityByName('beastmaster_primal_roar')
 
 local WildAxesDesire, WildAxesLocation
 local CallOfTheWildBoarDesire
 local CallOfTheWildHawkDesire
+local SummonThunderhideDesire
 local PrimalRoarDesire, PrimalRoarTarget
 local InnerBeastDesire
 local BlackKingBar
@@ -198,9 +200,10 @@ function X.SkillsComplement()
                         or bot:GetAbilityByName('beastmaster_summon_razorback')
                         or (sAbilityList[2] and bot:GetAbilityByName(sAbilityList[2]))
     CallOfTheWildHawk = bot:GetAbilityByName('beastmaster_call_of_the_wild_raptor')
-                        or bot:GetAbilityByName('beastmaster_summon_raptors')
+                        or bot:GetAbilityByName('beastmaster_summon_raptor')
                         or (sAbilityList[3] and bot:GetAbilityByName(sAbilityList[3]))
     PrimalRoar = bot:GetAbilityByName('beastmaster_primal_roar')
+    SummonThunderhide = bot:GetAbilityByName('beastmaster_summon_thunderhide')
 
     -- Cache per-tick variables
     botTarget = J.GetProperTarget(bot)
@@ -229,6 +232,13 @@ function X.SkillsComplement()
     if PrimalRoarDesire > 0
     then
         bot:Action_UseAbilityOnEntity(PrimalRoar, PrimalRoarTarget)
+        return
+    end
+
+    SummonThunderhideDesire = X.ConsiderSummonThunderhide()
+    if SummonThunderhideDesire > 0
+    then
+        bot:Action_UseAbility(SummonThunderhide)
         return
     end
 
@@ -265,6 +275,49 @@ end
 -- Inner Beast is now innate (passive) as of 7.41, no longer castable
 function X.ConsiderInnerBeast()
     return BOT_ACTION_DESIRE_NONE, 0
+end
+
+-- 7.42: Aghanim's Scepter - Summon Ancient Thunderhide (one at a time)
+function X.ConsiderSummonThunderhide()
+    if SummonThunderhide == nil
+    or SummonThunderhide:IsHidden()
+    or not J.CanCastAbility(SummonThunderhide)
+    then
+        return BOT_ACTION_DESIRE_NONE
+    end
+
+    local hThunderhide = nil
+    for _, unit in pairs(GetUnitList(UNIT_LIST_ALLIES))
+    do
+        if J.IsValid(unit)
+        and unit:GetPlayerID() == bot:GetPlayerID()
+        and unit:GetUnitName() == 'npc_dota_beastmaster_thunderhide'
+        then
+            hThunderhide = unit
+            break
+        end
+    end
+
+    local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+    local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
+
+    if hThunderhide == nil
+    then
+        if not ((botHP < 0.2 and bot:WasRecentlyDamagedByAnyHero(2.0))
+            or (J.IsRetreating(bot) and #nInRangeEnemy >= #nInRangeAlly + 1))
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    else
+        -- Re-summon (at full health) when the current one is low and out of combat, or left far behind
+        if (J.GetHP(hThunderhide) < 0.25 and not hThunderhide:WasRecentlyDamagedByAnyHero(3.0))
+        or GetUnitToUnitDistance(bot, hThunderhide) > 2000
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
+    return BOT_ACTION_DESIRE_NONE
 end
 
 -- Helper: check if a target has aegis or WK reincarnation (not worth ulting)
