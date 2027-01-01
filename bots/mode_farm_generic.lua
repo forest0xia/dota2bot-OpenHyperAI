@@ -451,6 +451,21 @@ function GetDesireHelper()
 	end
 
 	if not J.IsInLaningPhase() and (bCore or J.IsLateGame() or bot:GetLevel() >= 18) then
+		-- Supports only fill idle time here: don't go to the jungle while the team is
+		-- pushing, defending or fighting together (they kept farming during late pushes).
+		if not bCore then
+			local nGrouped = 0
+			for i = 1, #GetTeamPlayers(GetTeam()) do
+				local member = GetTeamMember(i)
+				if member ~= bot and J.IsValidHero(member)
+				and (J.IsPushing(member) or J.IsDefending(member) or J.IsGoingOnSomeone(member)
+					or member:GetActiveMode() == BOT_MODE_TEAM_ROAM or member:GetActiveMode() == BOT_MODE_ASSEMBLE)
+				then
+					nGrouped = nGrouped + 1
+				end
+			end
+			if nGrouped >= 2 then return BOT_MODE_DESIRE_NONE end
+		end
 		hLaneCreepList = bot:GetNearbyLaneCreeps(1600, true)
 		if preferedCamp == nil then preferedCamp = J.Site.GetClosestNeutralSpwan(bot, availableCamp) end
 		return Min(BOT_MODE_DESIRE_LOW, nFarmCap)
