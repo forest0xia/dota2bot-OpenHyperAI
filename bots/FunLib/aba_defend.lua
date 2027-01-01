@@ -1,5 +1,15 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
+local function __TS__StringIncludes(self, searchString, position)
+    if not position then
+        position = 1
+    else
+        position = position + 1
+    end
+    local index = string.find(self, searchString, position, true)
+    return index ~= nil
+end
+
 local function __TS__ArrayFilter(self, callbackfn, thisArg)
     local result = {}
     local len = 0
@@ -10,16 +20,6 @@ local function __TS__ArrayFilter(self, callbackfn, thisArg)
         end
     end
     return result
-end
-
-local function __TS__StringIncludes(self, searchString, position)
-    if not position then
-        position = 1
-    else
-        position = position + 1
-    end
-    local index = string.find(self, searchString, position, true)
-    return index ~= nil
 end
 
 local function __TS__ArraySome(self, callbackfn, thisArg)
@@ -201,7 +201,7 @@ local function __TS__ArrayForEach(self, callbackFn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local getDefendState, updateDefendGameStateCache, updateDefendLocationStateCache, updateDefendUnitStateCache, _q, _keyLoc, _recentHeroCountNear, IsValidBuildingTarget, IsBaseThreatActive, nameHas, WeightedEnemiesAroundLocation, GetThreatenedLane, GetClosestAllyPos, IsThereNoTeammateTravelBootsDefender, GetHighGroundEdgeWaitPoint, ConsiderPingedDefend, okLoc, Localization, PING_DELTA, MAX_DESIRE_CAP, BASE_THREAT_RADIUS, BASE_THREAT_HOLD, CACHE_ENEMY_AROUND_LOC_HZ, CACHE_LASTSEEN_WINDOW, nTeam, _threatLaneSticky, baseThreatUntil, fTraveBootsDefendTime, _cacheEnemyAroundLoc, DEFEND_CACHE_TTL, defendGameStateCache, defendLocationStateCache, defendUnitStateCache
+local HasEnemyLaneCreepsNear, getDefendState, updateDefendGameStateCache, updateDefendLocationStateCache, updateDefendUnitStateCache, _q, _keyLoc, _recentHeroCountNear, IsValidBuildingTarget, IsBaseThreatActive, nameHas, WeightedEnemiesAroundLocation, GetThreatenedLane, GetClosestAllyPos, IsThereNoTeammateTravelBootsDefender, GetHighGroundEdgeWaitPoint, ConsiderPingedDefend, okLoc, Localization, PING_DELTA, MAX_DESIRE_CAP, BASE_THREAT_RADIUS, BASE_THREAT_HOLD, CACHE_ENEMY_AROUND_LOC_HZ, CACHE_LASTSEEN_WINDOW, nTeam, _threatLaneSticky, baseThreatUntil, fTraveBootsDefendTime, _cacheEnemyAroundLoc, DEFEND_CACHE_TTL, defendGameStateCache, defendLocationStateCache, defendUnitStateCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -209,12 +209,24 @@ local BotActionDesire = ____dota.BotActionDesire
 local BotMode = ____dota.BotMode
 local BotModeDesire = ____dota.BotModeDesire
 local Lane = ____dota.Lane
+local Team = ____dota.Team
 local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
 local ____native_2Doperators = require(GetScriptDirectory().."/ts_libs/utils/native-operators")
 local add = ____native_2Doperators.add
 local ____utils = require(GetScriptDirectory().."/FunLib/utils")
 local GetLocationToLocationDistance = ____utils.GetLocationToLocationDistance
+function HasEnemyLaneCreepsNear(loc, radius)
+    for ____, creep in ipairs(GetUnitList(UnitType.EnemyCreeps)) do
+        if jmz.IsValid(creep) and creep:IsCreep() and not creep:IsAncientCreep() and creep:GetTeam() ~= Team.Neutral and GetUnitToLocationDistance(creep, loc) <= radius then
+            local name = creep:GetUnitName()
+            if __TS__StringIncludes(name, "creep") or __TS__StringIncludes(name, "siege") then
+                return true
+            end
+        end
+    end
+    return false
+end
 function getDefendState(bot)
     if not bot._defend then
         bot._defend = {
@@ -332,19 +344,19 @@ function _recentHeroCountNear(loc, r, window)
     local cnt = 0
     for ____, id in ipairs(GetTeamPlayers(gameState.enemyTeam)) do
         do
-            local __continue19
+            local __continue24
             repeat
                 if not IsHeroAlive(id) then
-                    __continue19 = true
+                    __continue24 = true
                     break
                 end
                 local info = GetHeroLastSeenInfo(id)
                 if info and info[1] and info[1].time_since_seen <= window and GetLocationToLocationDistance(info[1].location, loc) <= r then
                     cnt = cnt + 1
                 end
-                __continue19 = true
+                __continue24 = true
             until true
-            if not __continue19 then
+            if not __continue24 then
                 break
             end
         end
@@ -1088,7 +1100,10 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     local lEnemies = jmz.GetLastSeenEnemiesNearLoc(hub, 2500)
     local nDefendAllies = jmz.GetAlliesNearLoc(hub, 2500)
     local nEffAllies = #nDefendAllies + #jmz.Utils.GetAllyIdsInTpToLocation(hub, 2500)
-    local baseUnderCreepAttack = buildingTier >= 3 and shouldDef and #lEnemies == 0 and IsValidBuildingTarget(furthestBuilding) and #furthestBuilding:GetNearbyLaneCreeps(1200, true) > 0
+    local baseUnderCreepAttack = buildingTier >= 3 and shouldDef and #lEnemies == 0 and IsValidBuildingTarget(furthestBuilding) and HasEnemyLaneCreepsNear(
+        furthestBuilding:GetLocation(),
+        1200
+    )
     if #lEnemies == 0 and not baseUnderCreepAttack and (jmz.IsAnyAllyDefending(bot, lane) or jmz.IsCore(bot)) then
         return BotModeDesire.VeryLow
     end
