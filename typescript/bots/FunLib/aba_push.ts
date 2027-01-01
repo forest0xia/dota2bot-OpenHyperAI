@@ -30,6 +30,15 @@ const PUSH_CAP_MAX_OTHER_BOTS = 3;
 const PUSH_CAP_DESIRE = 0.25;
 const PUSHING_BOTS_CACHE_TTL = 0.5;
 
+// Lane choice (#114/#164): WhichLaneToPush is team-wide, so it is computed once per
+// PUSH_LANE_CACHE_TTL. In the early/mid game a core only gets the full push desire on that
+// lane, or on its own lane when the enemy wave there is inside the first LANE_WAVE_DEEP_RATIO
+// of the Ancient-to-Ancient distance on our side and no enemy hero is seen within
+// LANE_WAVE_CLEAR_RADIUS of it.
+const PUSH_LANE_CACHE_TTL = 1.0;
+const LANE_WAVE_DEEP_RATIO = 0.4;
+const LANE_WAVE_CLEAR_RADIUS = 1600;
+
 /** Module-scoped state (cache-ish). Keep small and intentional. */
 let hEnemyAncient: Unit | null = null;
 
@@ -321,6 +330,25 @@ function IsEnemyAncientExposed(): boolean {
     return GetTower(enemyTeam, Tower.Base1) === null && GetTower(enemyTeam, Tower.Base2) === null;
 }
 
+// Team-wide lane choice; WhichLaneToPush ignores its arguments.
+let pushLaneCache: { t: number; lane: Lane } | null = null;
+function GetTeamPushLane(bot: Unit, lane: Lane): Lane {
+    const now = DotaTime();
+    if (pushLaneCache === null || now < pushLaneCache.t || now - pushLaneCache.t >= PUSH_LANE_CACHE_TTL) {
+        pushLaneCache = { t: now, lane: WhichLaneToPush(bot, lane) };
+    }
+    return pushLaneCache.lane;
+}
+
+/** Enemy wave on this lane is deep toward our Ancient and no enemy hero is seen near it. */
+function IsEnemyWaveDeepAndUnguarded(vEnemyFront: Vector, ourAncient: Unit, enemyAncient: Unit | null): boolean {
+    if (enemyAncient === null) return false;
+    const dOurs = GetUnitToLocationDistance(ourAncient, vEnemyFront);
+    const dTheirs = GetUnitToLocationDistance(enemyAncient, vEnemyFront);
+    if (dOurs > LANE_WAVE_DEEP_RATIO * (dOurs + dTheirs)) return false;
+    return getCachedEnemiesNearLoc(vEnemyFront, LANE_WAVE_CLEAR_RADIUS).length === 0;
+}
+
 /* -----------------------------------------------------------------------------
  * Desire core
  * ---------------------------------------------------------------------------*/
@@ -532,11 +560,19 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     // Decide which lane to push; consider mid early, ally proximity, etc.
-    const pushLane = WhichLaneToPush(bot, lane);
+    const pushLane = GetTeamPushLane(bot, lane);
     const isCurrentLanePushLane = pushLane === lane;
+    const bCore = jmz.IsCore(bot);
 
-    // Enhanced group push logic - more aggressive when team has advantages
-    if ((!jmz.IsCore(bot) && isCurrentLanePushLane) || (jmz.IsCore(bot) && ((jmz.IsLateGame() && isCurrentLanePushLane) || isMidOrEarlyGame))) {
+    // Enhanced group push logic - more aggressive when team has advantages.
+    // Early/mid game cores follow the team's lane too; their own lane only when its enemy wave
+    // is deep on our side with no enemy heroes around it.
+    if (
+        (!bCore && isCurrentLanePushLane) ||
+        (bCore &&
+            ((jmz.IsLateGame() && isCurrentLanePushLane) ||
+                (isMidOrEarlyGame && (isCurrentLanePushLane || (bMyLane && IsEnemyWaveDeepAndUnguarded(vEnemyLaneFrontLocation, ourAncient!, gameState.enemyAncient))))))
+    ) {
         // More flexible conditions for allowing pushes when team has advantages
 
         // Allow pushes more easily when we have significant advantages

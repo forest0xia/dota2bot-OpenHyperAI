@@ -23,7 +23,7 @@ local function __TS__StringIncludes(self, searchString, position)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, presence_adjust, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache
+local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, GetTeamPushLane, IsEnemyWaveDeepAndUnguarded, presence_adjust, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -173,6 +173,27 @@ end
 function IsEnemyAncientExposed()
     local enemyTeam = GetOpposingTeam()
     return GetTower(enemyTeam, Tower.Base1) == nil and GetTower(enemyTeam, Tower.Base2) == nil
+end
+function GetTeamPushLane(bot, lane)
+    local now = DotaTime()
+    if pushLaneCache == nil or now < pushLaneCache.t or now - pushLaneCache.t >= PUSH_LANE_CACHE_TTL then
+        pushLaneCache = {
+            t = now,
+            lane = ____exports.WhichLaneToPush(bot, lane)
+        }
+    end
+    return pushLaneCache.lane
+end
+function IsEnemyWaveDeepAndUnguarded(vEnemyFront, ourAncient, enemyAncient)
+    if enemyAncient == nil then
+        return false
+    end
+    local dOurs = GetUnitToLocationDistance(ourAncient, vEnemyFront)
+    local dTheirs = GetUnitToLocationDistance(enemyAncient, vEnemyFront)
+    if dOurs > LANE_WAVE_DEEP_RATIO * (dOurs + dTheirs) then
+        return false
+    end
+    return #getCachedEnemiesNearLoc(vEnemyFront, LANE_WAVE_CLEAR_RADIUS) == 0
 end
 function ____exports.GetPushDesireHelper(bot, lane)
     if bot.laneToPush == nil then
@@ -335,9 +356,10 @@ function ____exports.GetPushDesireHelper(bot, lane)
     if nH >= PUSH_CAP_MIN_HUMANS and nH <= PUSH_CAP_MAX_HUMANS and DotaTime() <= (IsModeTurbo() and PUSH_CAP_END_TIME_TURBO or PUSH_CAP_END_TIME) and gameState.aliveAllyCount < gameState.aliveEnemyCount + 1 and not IsLaneT3Down(lane) and not IsEnemyAncientExposed() and IsLanePushGroupFull(bot, lane) then
         nMaxDesire = math.min(nMaxDesire, PUSH_CAP_DESIRE)
     end
-    local pushLane = ____exports.WhichLaneToPush(bot, lane)
+    local pushLane = GetTeamPushLane(bot, lane)
     local isCurrentLanePushLane = pushLane == lane
-    if not jmz.IsCore(bot) and isCurrentLanePushLane or jmz.IsCore(bot) and (jmz.IsLateGame() and isCurrentLanePushLane or isMidOrEarlyGame) then
+    local bCore = jmz.IsCore(bot)
+    if not bCore and isCurrentLanePushLane or bCore and (jmz.IsLateGame() and isCurrentLanePushLane or isMidOrEarlyGame and (isCurrentLanePushLane or bMyLane and IsEnemyWaveDeepAndUnguarded(vEnemyLaneFrontLocation, ourAncient, gameState.enemyAncient))) then
         local allowNumbers = eAliveCount == 0 or aAliveCoreCount >= eAliveCoreCount or aAliveCoreCount >= 1 and aAliveCount >= eAliveCount + 2 or networthAdvantage > 8000 and aAliveCount >= eAliveCount - 1 or levelAdvantage > 2 and aAliveCount >= eAliveCount - 1
         if allowNumbers then
             if gameState.hasAegis then
@@ -618,6 +640,9 @@ PUSH_CAP_END_TIME_TURBO = 22 * 60
 PUSH_CAP_MAX_OTHER_BOTS = 3
 PUSH_CAP_DESIRE = 0.25
 PUSHING_BOTS_CACHE_TTL = 0.5
+PUSH_LANE_CACHE_TTL = 1
+LANE_WAVE_DEEP_RATIO = 0.4
+LANE_WAVE_CLEAR_RADIUS = 1600
 hEnemyAncient = nil
 PUSH_CACHE_TTL = 0.5
 local BOT_CACHE_TTL = 0.2
@@ -679,6 +704,7 @@ function ____exports.GetPushDesire(bot, lane)
 end
 LANE_PUSH_MODE = {[Lane.Top] = BotMode.PushTowerTop, [Lane.Mid] = BotMode.PushTowerMid, [Lane.Bot] = BotMode.PushTowerBot}
 pushingBotsCache = nil
+pushLaneCache = nil
 local function UnitIsValidObjective(u)
     return not not u and jmz.IsValidBuilding(u) and jmz.CanBeAttacked(u)
 end
@@ -876,24 +902,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue134
+            local __continue139
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue134 = true
+                    __continue139 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue134 = true
+                    __continue139 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue134 = true
+                    __continue139 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue134 then
+            if not __continue139 then
                 break
             end
         end
