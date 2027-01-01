@@ -1081,6 +1081,27 @@ export function IsHumanPlayerInTeam(team: Team): boolean {
     return false;
 }
 
+const HumanCampRadius = 800;
+
+/**
+ * Whether a human on our team stands at a neutral camp, so bots should leave that camp alone.
+ * Always false when the team has no humans.
+ * @param location - The camp, or one of its creeps.
+ */
+export function IsCampTakenByHuman(location: Vector): boolean {
+    const team = GetTeam();
+    if (!IsHumanPlayerInTeam(team)) return false;
+
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(team).length; slot <= nSlots; slot++) {
+        const member = GetTeamMember(slot);
+        if (member && !member.IsBot() && member.IsAlive() && GetUnitToLocationDistance(member, location) <= HumanCampRadius) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Get the enemy hero by player id.
  * @param id - The player id to check.

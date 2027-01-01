@@ -213,6 +213,11 @@ function GetDesireHelper()
     return 0.0
 end
 
+-- A neutral creep in a camp a human ally is at: theirs to farm
+function X.IsHumansNeutral(creep)
+	return creep:GetTeam() == TEAM_NEUTRAL and J.Utils.IsCampTakenByHuman(creep:GetLocation())
+end
+
 function X.GetLastHitCreep()
 	if J.IsRetreating(bot)
 	or (not J.IsCore(bot) and J.IsThereCoreNearby(800))
@@ -229,6 +234,7 @@ function X.GetLastHitCreep()
 		and J.IsInRange(bot, creep, bot:GetAttackRange() + 300)
 		and not J.IsRoshan(creep)
 		and not J.IsTormentor(creep)
+		and not X.IsHumansNeutral(creep)
 		then
 			local nDelay = J.GetAttackProDelayTime(bot, creep)
 			if J.WillKillTarget(creep, bot:GetAttackDamage()-1, DAMAGE_TYPE_PHYSICAL, nDelay)
@@ -479,6 +485,7 @@ function X.SupportFindTarget()
             for i = 1, #nNeutrals do
                 if X.CanBeAttacked(nNeutrals[i]) and not X.IsAllysTarget(nNeutrals[i])
                 and not J.IsTormentor(nNeutrals[i]) and not J.IsRoshan(nNeutrals[i])
+                and not X.IsHumansNeutral(nNeutrals[i])
                 and X.IsLastHitCreep(nNeutrals[i], attackDamage) then
                     return nNeutrals[i], BOT_MODE_DESIRE_ABSOLUTE
                 end
@@ -822,6 +829,7 @@ function X.CarryFindTarget()
 		and #nEnemyTowers == 0
 		and not J.IsTormentor(nEnemysCreeps[1])
 		and not J.IsRoshan(nEnemysCreeps[1])
+		and not X.IsHumansNeutral(nEnemysCreeps[1])
 		then
 			if nEnemysCreeps[1]:GetTeam() == TEAM_NEUTRAL 
 			   and J.IsInRange(bot, nEnemysCreeps[1], nAttackRange + 100)
@@ -847,6 +855,7 @@ function X.CarryFindTarget()
 						and not X.IsAllysTarget(nNeutrals[i])
 						and not J.IsTormentor(nNeutrals[i])
 						and not J.IsRoshan(nNeutrals[i])
+						and not X.IsHumansNeutral(nNeutrals[i])
 						and X.IsLastHitCreep(nNeutrals[i],attackDamage * 2)
 					then
 						return nNeutrals[i],BOT_MODE_DESIRE_ABSOLUTE; 

@@ -1,5 +1,5 @@
 import { BotModeDesire, Unit, UnitType, Vector, BotMode, Team, Tower, Rune, Shop } from "bots/ts_libs/dota";
-import { HasItem, GetLocationToLocationDistance, GetOffsetLocationTowardsTargetLocation, IsModeTurbo, IsValidCreep } from "bots/FunLib/utils";
+import { HasItem, GetLocationToLocationDistance, GetOffsetLocationTowardsTargetLocation, IsModeTurbo, IsValidCreep, IsCampTakenByHuman } from "bots/FunLib/utils";
 import { add, multiply } from "bots/ts_libs/utils/native-operators";
 
 const visionRad = 2000; //--假眼查重范围
@@ -371,7 +371,12 @@ export const GetClosestNeutralSpwan = function (bot: Unit, availableCampList: an
         let dist = GetUnitToLocationDistance(bot, camp.cattr.location);
         if (IsEnemyCamp(camp)) dist *= 1.5;
 
-        if (IsTheClosestOne(bot, camp.cattr.location) && dist < minDist && (bot.GetLevel() >= 10 || !IsAncientCamp(camp))) {
+        if (
+            dist < minDist &&
+            (bot.GetLevel() >= 10 || !IsAncientCamp(camp)) &&
+            IsTheClosestOne(bot, camp.cattr.location) &&
+            !IsCampTakenByHuman(camp.cattr.location)
+        ) {
             minDist = dist;
             closestCamp = camp;
         }

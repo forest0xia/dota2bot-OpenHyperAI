@@ -109,6 +109,7 @@ local GetLocationToLocationDistance = ____utils.GetLocationToLocationDistance
 local GetOffsetLocationTowardsTargetLocation = ____utils.GetOffsetLocationTowardsTargetLocation
 local IsModeTurbo = ____utils.IsModeTurbo
 local IsValidCreep = ____utils.IsValidCreep
+local IsCampTakenByHuman = ____utils.IsCampTakenByHuman
 local ____native_2Doperators = require(GetScriptDirectory().."/ts_libs/utils/native-operators")
 local add = ____native_2Doperators.add
 local multiply = ____native_2Doperators.multiply
@@ -453,7 +454,7 @@ ____exports.GetClosestNeutralSpwan = function(bot, availableCampList)
         if ____exports.IsEnemyCamp(camp) then
             dist = dist * 1.5
         end
-        if ____exports.IsTheClosestOne(bot, camp.cattr.location) and dist < minDist and (bot:GetLevel() >= 10 or not ____exports.IsAncientCamp(camp)) then
+        if dist < minDist and (bot:GetLevel() >= 10 or not ____exports.IsAncientCamp(camp)) and ____exports.IsTheClosestOne(bot, camp.cattr.location) and not IsCampTakenByHuman(camp.cattr.location) then
             minDist = dist
             closestCamp = camp
         end

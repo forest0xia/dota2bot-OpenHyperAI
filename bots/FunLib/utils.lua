@@ -1558,6 +1558,29 @@ IsHumanPlayerInTeamCache = {[Team.Radiant] = nil, [Team.Dire] = nil}
 function ____exports.IsHumanPlayerInAnyTeam()
     return ____exports.IsHumanPlayerInTeam(Team.Radiant) or ____exports.IsHumanPlayerInTeam(Team.Dire)
 end
+local HumanCampRadius = 800
+--- Whether a human on our team stands at a neutral camp, so bots should leave that camp alone.
+-- Always false when the team has no humans.
+-- 
+-- @param location - The camp, or one of its creeps.
+function ____exports.IsCampTakenByHuman(location)
+    local team = GetTeam()
+    if not ____exports.IsHumanPlayerInTeam(team) then
+        return false
+    end
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(team)
+        while slot <= nSlots do
+            local member = GetTeamMember(slot)
+            if member and not member:IsBot() and member:IsAlive() and GetUnitToLocationDistance(member, location) <= HumanCampRadius then
+                return true
+            end
+            slot = slot + 1
+        end
+    end
+    return false
+end
 --- Get the enemy hero by player id.
 -- 
 -- @param id - The player id to check.
@@ -1763,7 +1786,7 @@ function ____exports.CountMissingEnemyHeroes()
     local count = 0
     for ____, playerdId in ipairs(GetTeamPlayers(GetOpposingTeam())) do
         do
-            local __continue259
+            local __continue263
             repeat
                 if IsHeroAlive(playerdId) then
                     local lastSeenInfo = GetHeroLastSeenInfo(playerdId)
@@ -1771,14 +1794,14 @@ function ____exports.CountMissingEnemyHeroes()
                         local firstInfo = lastSeenInfo[1]
                         if firstInfo.time_since_seen >= 2.5 then
                             count = count + 1
-                            __continue259 = true
+                            __continue263 = true
                             break
                         end
                     end
                 end
-                __continue259 = true
+                __continue263 = true
             until true
-            if not __continue259 then
+            if not __continue263 then
                 break
             end
         end
@@ -1839,31 +1862,31 @@ local blinkBuffer = 1200
 function ____exports.IsAnySpecialAOEThreatNearby(bot, nRadius)
     for ____, enemy in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue287
+            local __continue291
             repeat
                 if not ____exports.IsValidHero(enemy) then
-                    __continue287 = true
+                    __continue291 = true
                     break
                 end
                 local enemyName = enemy:GetUnitName()
                 if not (SpecialAOEHeroesDetails[enemyName] ~= nil) then
-                    __continue287 = true
+                    __continue291 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, enemy) > nRadius + blinkBuffer then
-                    __continue287 = true
+                    __continue291 = true
                     break
                 end
                 if #bot:GetNearbyHeroes(nRadius, false, BotMode.None) <= 1 and #bot:GetNearbyLaneCreeps(nRadius, false) <= 2 then
-                    __continue287 = true
+                    __continue291 = true
                     break
                 end
                 if DoesHeroMeetThreatConditions(enemy, SpecialAOEHeroesDetails[enemyName]) then
                     return true
                 end
-                __continue287 = true
+                __continue291 = true
             until true
-            if not __continue287 then
+            if not __continue291 then
                 break
             end
         end
