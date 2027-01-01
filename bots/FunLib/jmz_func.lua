@@ -6731,6 +6731,35 @@ local botIdelStateTimeThreshold = 3 -- relatively big number in case it's things
 local deltaIdleDistance = 100
 local botIdleStateTracker = { }
 
+-- Below this, the team has no real wish to push or defend a lane
+local nMinLaneWish = 0.1
+
+-- Where to send an idle bot; returns the location and a short name for the log. Our base comes
+-- first, then the lane the team most wants to defend or push. The assigned lane is used while
+-- laning, when no lane stands out, and for units that follow their own hero (bear, clones, illusions).
+function J.GetIdleRelocation(bot)
+	local nLane = bot:GetAssignedLane()
+	if not J.IsInLaningPhase()
+	and not J.Utils.IsBear(bot)
+	and not bot:IsIllusion()
+	and not bot:HasModifier('modifier_arc_warden_tempest_double')
+	and not J.IsMeepoClone(bot)
+	then
+		if J.GetEnemiesAroundAncient(bot, 3200) > 0 then
+			return GetAncient(GetTeam()):GetLocation(), 'our base'
+		end
+
+		local nDefendLane, nDefendDesire = J.GetMostDefendLaneDesire()
+		local nPushLane, nPushDesire = J.GetMostPushLaneDesire()
+		if nDefendDesire > nMinLaneWish and nDefendDesire >= nPushDesire then
+			nLane = nDefendLane
+		elseif nPushDesire > nMinLaneWish then
+			nLane = nPushLane
+		end
+	end
+	return GetLaneFrontLocation(GetTeam(), nLane, 0), 'lane# '..tostring(nLane)
+end
+
 function J.CheckBotIdleState()
 	if DotaTime() <= 0 then return false end
 
@@ -6770,10 +6799,9 @@ function J.CheckBotIdleState()
 					end
 					bot:Action_ClearActions(true);
 
-					-- Should send it to most desire farming lane, if in laning or send it to desire push lane.
-					local frontLoc = GetLaneFrontLocation(GetTeam(), bot:GetAssignedLane(), 0);
-					bot:ActionQueue_AttackMove(frontLoc)
-					print('[ERROR] Relocating the idle bot: '..botName..'. Sending it to the lane# it was originally assigned: '..tostring(bot:GetAssignedLane()))
+					local vLoc, sPlace = J.GetIdleRelocation(bot)
+					bot:ActionQueue_AttackMove(vLoc)
+					print('[ERROR] Relocating the idle bot: '..botName..'. Sending it to '..sPlace)
 				else
 					print('Bot '..botName..' is in idle state for unknown reasons. N/A.')
 				end
