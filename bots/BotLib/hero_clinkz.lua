@@ -797,7 +797,7 @@ function X.ConsiderBurningBarrage()
             and #nInRangeAlly >= #nInRangeEnemy
             then
                 nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius - 75)
-                if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+                if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
                 then
                     return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
                 else
