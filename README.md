@@ -6,7 +6,7 @@
 
 [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298) | [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI) | [Feature Requests](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues?q=is%3Aissue+is%3Aopen+%5BFeature+request%5D)
 
-![Open Hyper AI - Dota 2 Bot](asset/images/oha-cover.jpg)
+![Open Hyper AI on the Steam Workshop](asset/images/steam-workshop-page.jpg)
 
 ---
 
