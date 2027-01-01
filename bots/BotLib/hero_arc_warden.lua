@@ -871,6 +871,7 @@ function X.ConsiderTempestDouble()
 end
 
 function X.IsDoubleMidasCooldown()
+	if npcDouble ~= nil and npcDouble:IsNull() then npcDouble = nil end
 	if npcDouble == nil then X.UpdateDoubleStatus() end
 
 	if npcDouble ~= nil
@@ -903,7 +904,7 @@ function X.UpdateDoubleStatus()
 end
 
 function X.IsDoubleCasting()
-	if npcDouble == nil or not npcDouble:IsAlive()
+	if npcDouble == nil or npcDouble:IsNull() or not npcDouble:IsAlive()
 	then
 		return false
 	end
