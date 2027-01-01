@@ -430,17 +430,13 @@ function GetClosestAllyPos(tPosList, vLocation)
             local m = GetTeamMember(i)
             if jmz.IsValidHero(m) then
                 local p = jmz.GetPosition(m)
-                do
-                    local j = 1
-                    while j <= #tPosList do
-                        if p == tPosList[j + 1] then
-                            local d = GetUnitToLocationDistance(m, vLocation)
-                            if d < bestDist then
-                                bestDist = d
-                                bestPos = p
-                            end
+                for ____, wanted in ipairs(tPosList) do
+                    if p == wanted then
+                        local d = GetUnitToLocationDistance(m, vLocation)
+                        if d < bestDist then
+                            bestDist = d
+                            bestPos = p
                         end
-                        j = j + 1
                     end
                 end
             end

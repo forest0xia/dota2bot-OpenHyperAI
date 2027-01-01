@@ -6,7 +6,7 @@
 
 [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298) | [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI) | [Feature Requests](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues?q=is%3Aissue+is%3Aopen+%5BFeature+request%5D)
 
-![Screenshot](asset/images/steam-profile-screenshot.jpg)
+![Open Hyper AI - Dota 2 Bot](asset/images/oha-cover.jpg)
 
 ---
 
@@ -103,6 +103,7 @@ This project uses [Claude Code](https://claude.ai/claude-code) for AI-assisted d
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Complete codebase architecture, file map, naming conventions, all systems explained |
 | [docs/PATCH_UPDATE_GUIDE.md](docs/PATCH_UPDATE_GUIDE.md) | Step-by-step runbook for updating when a new Dota 2 patch drops |
 | [docs/BOT_API_REFERENCE.md](docs/BOT_API_REFERENCE.md) | Comprehensive Valve bot scripting API reference with examples |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | FPS rules for bot code: call frequency, caching, throttling, and bugs already fixed |
 | [CLAUDE.md](CLAUDE.md) | AI coding assistant guide - common tasks, rules, and workflows |
 
 ### Internal Name References

@@ -1,3 +1,4 @@
+local IsAllowedToCast -- file-local; a global would be shared with every hero on the team
 local X = {}
 local bDebugMode = ( 1 == 10 )
 local bot = GetBot()

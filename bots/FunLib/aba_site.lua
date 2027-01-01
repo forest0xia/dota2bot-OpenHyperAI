@@ -463,14 +463,19 @@ end
 ____exports.IsTheClosestOne = function(bot, loc)
     local minDist = GetUnitToLocationDistance(bot, loc)
     local closestMember = bot
-    for ____, id in ipairs(GetTeamPlayers(GetTeam())) do
-        local member = GetTeamMember(id)
-        if member and member:IsAlive() and member:GetActiveMode() == BotMode.Farm then
-            local memberDist = GetUnitToLocationDistance(member, loc)
-            if memberDist < minDist then
-                minDist = memberDist
-                closestMember = member
+    do
+        local slot = 1
+        local nSlots = #GetTeamPlayers(GetTeam())
+        while slot <= nSlots do
+            local member = GetTeamMember(slot)
+            if member and member:IsAlive() and member:GetActiveMode() == BotMode.Farm then
+                local memberDist = GetUnitToLocationDistance(member, loc)
+                if memberDist < minDist then
+                    minDist = memberDist
+                    closestMember = member
+                end
             end
+            slot = slot + 1
         end
     end
     return closestMember == bot

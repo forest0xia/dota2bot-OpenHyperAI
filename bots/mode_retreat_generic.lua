@@ -57,12 +57,16 @@ local function buildContext()
     C.enemyLaneCreeps1200  = bot:GetNearbyLaneCreeps(1200, true)
 
     -- single pass over ALL units; do 2 distance checks so we can fill both 1600-hero lists and 1200-specials
-    local unitList = GetUnitList(UNIT_LIST_ALL)
+    -- Cheap checks first: nothing beyond 1600 is used, so test distance before the five
+    -- modifier lookups (the conditions are all ANDed and side-effect free, so the result
+    -- is unchanged). The bear never uses these lists, so it skips the scan entirely.
+    local bIsBear = string.find(botName, 'lone_druid_bear') ~= nil
+    local unitList = bIsBear and {} or GetUnitList(UNIT_LIST_ALL)
     for _, u in pairs(unitList) do
-        if J.IsValid(u)
-           and u:GetTeam() ~= TEAM_NEUTRAL
-           and u:GetTeam() ~= TEAM_NONE
-           and not string.find(botName, 'lone_druid_bear')
+        local nTeam = J.IsValid(u) and u:GetTeam() or TEAM_NONE
+        if nTeam ~= TEAM_NEUTRAL
+           and nTeam ~= TEAM_NONE
+           and GetUnitToUnitDistance(bot, u) <= 1600
            and not u:HasModifier('modifier_necrolyte_reapers_scythe')
            and not u:HasModifier('modifier_dazzle_nothl_projection_physical_body_debuff')
            and not u:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
@@ -71,7 +75,6 @@ local function buildContext()
         then
             -- fill hero lists within 1600 (original semantics)
             if J.IsValidHero(u)
-               and GetUnitToUnitDistance(bot, u) <= 1600
                and ((J.IsSuspiciousIllusion(u) and u:HasModifier('modifier_arc_warden_tempest_double')) or not J.IsSuspiciousIllusion(u))
                and not J.IsMeepoClone(u)
             then

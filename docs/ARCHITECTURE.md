@@ -545,3 +545,6 @@ Neutral items exist in TWO files. Always update both `Buff/NeutralItems.lua` AND
 
 ### 8. Adding items to sTopItems but not GetItemComponents
 Every item in `sTopItems` that is an upgrade item needs a corresponding `GetItemComponents` entry, or the purchase system won't know how to buy it.
+
+### 9. Hot-path code that costs FPS
+Helpers in `FunLib/` run from every bot's `GetDesire`/`Think`, so small costs multiply by 10 bots and ~15 modes. Cheap checks first, share team-wide answers, cache only answers that can't change, throttle by elapsed time, and never define global functions in hero scripts. Full rules and the list of fixed bugs: [PERFORMANCE.md](PERFORMANCE.md).
