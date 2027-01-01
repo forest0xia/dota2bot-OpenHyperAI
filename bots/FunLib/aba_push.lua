@@ -73,7 +73,7 @@ local function __TS__ArraySome(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, IsHumanPushCapActive, GetTeamPushLane, LogPush, CountEnemiesWithin, HasMegaCreeps, IsLosingBaseRace, IsHumanCallingElsewhere, UpdatePingPush, GetFinishLane, IsBaseInDanger, GetGroupStrength, IsTeamPushTime, IsFullGroupForced, GetMaxGroupSize, GetLaneBuilding, GetPushDistance, CanBeMember, ChooseMembers, SetPushPhase, StartTeamPush, UpdateTeamPush, FallBack, GetTeamPush, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, TEAM_PUSH_TTL, PUSH_FLAG_TIME, PUSH_MIN_TIME, PUSH_DOUBT_TIME, PUSH_REST_TIME, PUSH_FALL_BACK_TIME, FINISH_REST_TIME, PUSH_STUCK_TIME, PUSH_GATHER_TIME, FINISH_DESIRE, FINISH_JOIN_HP, FINISH_STAY_HP, FINISH_MARGIN, FINISH_MARGIN_MEGA, FINISH_TRAVEL_SPEED, FINISH_MAX_WALK, RESPAWN_SECONDS_PER_LEVEL, PING_PUSH_TIME, PING_PUSH_RANGE, PING_PUSH_DESIRE, GROUP_DESIRE, GROUP_FIGHT_DESIRE, GROUP_FIGHT_RADIUS, GROUP_FIGHT_END_RADIUS, GROUP_MIN_SIZE, GROUP_JOIN_HP, GROUP_STAY_HP, GROUP_THERE_RADIUS, GROUP_LEASH, GROUP_STAY_STRENGTH, GROUP_ELSEWHERE_TIME, GROUP_ELSEWHERE_RADIUS, GATHER_START_TIME, GATHER_START_TIME_TURBO, GATHER_SIZE, GATHER_MIN_LEVEL, GATHER_CARRY_PENALTY, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, teamPush, teamPushTime, groupRestUntil, finishRestUntil, enemyDeadSince, pingPush, glyphCache
+local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, IsHumanPushCapActive, GetTeamPushLane, LogPush, CountEnemiesWithin, HasMegaCreeps, IsLosingBaseRace, IsHumanCallingElsewhere, UpdatePingPush, GetFinishLane, IsBaseInDanger, GetGroupStrength, IsTeamPushTime, IsFullGroupForced, GetMaxGroupSize, GetLaneBuilding, GetPushDistance, CanBeMember, ChooseMembers, SetPushPhase, StartTeamPush, UpdateTeamPush, FallBack, GetTeamPush, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, TEAM_PUSH_TTL, PUSH_FLAG_TIME, PUSH_MIN_TIME, PUSH_DOUBT_TIME, PUSH_REST_TIME, PUSH_FALL_BACK_TIME, FINISH_REST_TIME, PUSH_STUCK_TIME, PUSH_GATHER_TIME, FINISH_DESIRE, FINISH_JOIN_HP, FINISH_STAY_HP, FINISH_MARGIN, FINISH_MARGIN_MEGA, FINISH_TRAVEL_SPEED, FINISH_MAX_WALK, RESPAWN_SECONDS_PER_LEVEL, PING_PUSH_TIME, PING_PUSH_RANGE, PING_PUSH_DESIRE, GROUP_DESIRE, GROUP_FIGHT_DESIRE, GROUP_FIGHT_RADIUS, GROUP_FIGHT_END_RADIUS, GROUP_MIN_SIZE, GROUP_JOIN_HP, GROUP_STAY_HP, GROUP_THERE_RADIUS, GROUP_LEASH, GROUP_STAY_STRENGTH, GROUP_ELSEWHERE_TIME, GROUP_ELSEWHERE_RADIUS, GATHER_START_TIME, GATHER_START_TIME_TURBO, GATHER_SIZE, GATHER_MIN_LEVEL, GATHER_MIN_NETWORTH, GATHER_MIN_NETWORTH_BASE, GATHER_CARRY_PENALTY, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, teamPush, teamPushTime, groupRestUntil, finishRestUntil, enemyDeadSince, pingPush, glyphCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -567,7 +567,7 @@ function ChooseMembers(push, front)
     end
     local visibleHp = {}
     for ____, enemy in ipairs(updateUnitStateCache().enemyHeroes) do
-        if not jmz.IsSuspiciousIllusion(enemy) then
+        if jmz.IsValidHero(enemy) and not jmz.IsSuspiciousIllusion(enemy) then
             visibleHp[enemy:GetPlayerID()] = jmz.GetHP(enemy)
         end
     end
@@ -689,6 +689,12 @@ function StartTeamPush(bot)
         return nil
     end
     local push = create(lane, "gather", false)
+    if isTeamTime and push.tier >= 2 and gameState.aliveAllyCount <= gameState.aliveEnemyCount then
+        local minShare = push.tier >= 4 and GATHER_MIN_NETWORTH_BASE or GATHER_MIN_NETWORTH
+        if gameState.teamNetworth < minShare * gameState.enemyNetworth then
+            return nil
+        end
+    end
     local ____ChooseMembers_result_7 = ChooseMembers(push, front)
     local strong = ____ChooseMembers_result_7.strong
     local there = ____ChooseMembers_result_7.there
@@ -1331,6 +1337,8 @@ GATHER_START_TIME = 10 * 60
 GATHER_START_TIME_TURBO = 8 * 60
 GATHER_SIZE = 4
 GATHER_MIN_LEVEL = 6
+GATHER_MIN_NETWORTH = 0.9
+GATHER_MIN_NETWORTH_BASE = 1.1
 GATHER_CARRY_PENALTY = 5000
 local GATHER_WAIT_OFFSET = 1300
 hEnemyAncient = nil
@@ -1786,24 +1794,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue304
+            local __continue306
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue304 = true
+                    __continue306 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue304 = true
+                    __continue306 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue304 = true
+                    __continue306 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue304 then
+            if not __continue306 then
                 break
             end
         end

@@ -102,6 +102,9 @@ const GATHER_START_TIME = 10 * 60;
 const GATHER_START_TIME_TURBO = 8 * 60;
 const GATHER_SIZE = 4; // 5 for the enemy base in the late game, or by Customize.Force_Group_Push_Level
 const GATHER_MIN_LEVEL = 6;
+// With as many enemies alive as we have, a group only goes past the first tower with this share of their net worth
+const GATHER_MIN_NETWORTH = 0.9;
+const GATHER_MIN_NETWORTH_BASE = 1.1; // ...and between the tier 4 towers with this
 const GATHER_CARRY_PENALTY = 5000; // distance units
 const GATHER_WAIT_OFFSET = 1300; // meeting point, this far behind our lane front
 
@@ -684,7 +687,8 @@ function ChooseMembers(push: TeamPush, front: Vector): { strong: boolean; there:
     // Enemies at the lane front, and how many could still show up there
     const visibleHp: Record<number, number> = {};
     for (const enemy of updateUnitStateCache().enemyHeroes) {
-        if (!jmz.IsSuspiciousIllusion(enemy)) visibleHp[enemy.GetPlayerID()] = jmz.GetHP(enemy);
+        // The cached list is up to 0.5 s old
+        if (jmz.IsValidHero(enemy) && !jmz.IsSuspiciousIllusion(enemy)) visibleHp[enemy.GetPlayerID()] = jmz.GetHP(enemy);
     }
     let nEnemies = 0;
     let nMayCome = 0;
@@ -759,6 +763,10 @@ function StartTeamPush(bot: Unit): TeamPush | null {
     const front = getFront(lane);
     if (IsHumanCallingElsewhere(front)) return null;
     const push = create(lane, "gather", false);
+    if (isTeamTime && push.tier >= 2 && gameState.aliveAllyCount <= gameState.aliveEnemyCount) {
+        const minShare = push.tier >= 4 ? GATHER_MIN_NETWORTH_BASE : GATHER_MIN_NETWORTH;
+        if (gameState.teamNetworth < minShare * gameState.enemyNetworth) return null;
+    }
     const { strong, there } = ChooseMembers(push, front);
     if (!strong || !(there || isTeamTime)) return null;
     if (there) push.phase = "go";
