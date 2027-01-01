@@ -468,6 +468,7 @@ let teamPush: TeamPush | null = null;
 let teamPushTime = -1;
 let groupRestUntil = -1;
 let finishRestUntil = -1;
+let isStuckRest = false; // the last finish ended without progress against several enemies
 
 declare const _G: any;
 /** For the match lab, which defines LabPrint; nothing is printed in a player's game. */
@@ -761,6 +762,11 @@ function StartPingPush(): TeamPush | null {
     return null;
 }
 
+/** May a finish start? The rest after a stuck one ends early when most of the enemies die. */
+function CanStartFinish(): boolean {
+    return DotaTime() >= finishRestUntil || (isStuckRest && getGlobalGameState().aliveEnemyCount < FINISH_STUCK_ENEMIES);
+}
+
 function StartTeamPush(bot: Unit): TeamPush | null {
     const now = DotaTime();
     const gameState = getGlobalGameState();
@@ -770,7 +776,7 @@ function StartTeamPush(bot: Unit): TeamPush | null {
     const pinged = StartPingPush();
     if (pinged !== null) return pinged;
 
-    const finishLane = now >= finishRestUntil ? GetFinishLane(null) : null;
+    const finishLane = CanStartFinish() ? GetFinishLane(null) : null;
     if (finishLane !== null) {
         const push = CreatePush(finishLane, "finish", false);
         ChooseMembers(push, getFront(finishLane));
@@ -826,23 +832,26 @@ function UpdateTeamPush(push: TeamPush): PushEnd | null {
     }
     const isStuck = now - push.progressTime > PUSH_STUCK_TIME;
 
-    const finishLane = push.phase === "finish" || now >= finishRestUntil ? GetFinishLane(push) : null;
+    const finishLane = push.phase === "finish" || CanStartFinish() ? GetFinishLane(push) : null;
     if (push.phase === "finish") {
         if (isStuck && getGlobalGameState().aliveEnemyCount >= FINISH_STUCK_ENEMIES) return "stuck";
         if (finishLane === push.lane) push.doubtSince = null;
         else if (push.doubtSince === null) push.doubtSince = now;
         else if (now - push.doubtSince >= PUSH_DOUBT_TIME) {
             finishRestUntil = now + FINISH_REST_TIME;
-            push.progressTime = now;
+            isStuckRest = false;
             SetPushPhase(push, "go");
         }
         ChooseMembers(push, front);
         return null;
     }
-    if (finishLane !== null) {
-        push.lane = finishLane;
-        push.progress = GetPushProgress(finishLane);
-        push.progressTime = now;
+    // A pinged lane stays the human's choice until the ping is over
+    if (finishLane !== null && (finishLane === push.lane || !push.pinged)) {
+        if (finishLane !== push.lane) {
+            push.lane = finishLane;
+            push.progress = GetPushProgress(finishLane);
+            push.progressTime = now;
+        }
         SetPushPhase(push, "finish");
         ChooseMembers(push, front);
         return null;
@@ -890,7 +899,8 @@ function GetTeamPush(bot: Unit): TeamPush | null {
         groupRestUntil = now + (IsFarAhead() ? PUSH_REST_TIME_AHEAD : PUSH_REST_TIME);
         if (reason === "outmatched") FallBack(teamPush);
         if (reason === "outmatched" || reason === "base") pingPush = null; // the human can ping again
-        if (reason === "stuck") finishRestUntil = now + PUSH_REST_TIME;
+        isStuckRest = reason === "stuck";
+        if (isStuckRest) finishRestUntil = now + PUSH_REST_TIME;
         else if (teamPush.phase === "finish") finishRestUntil = now + FINISH_REST_TIME;
         teamPush = null;
     }

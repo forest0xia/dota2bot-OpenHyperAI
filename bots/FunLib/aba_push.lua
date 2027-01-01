@@ -73,7 +73,7 @@ local function __TS__ArraySome(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, IsHumanPushCapActive, GetTeamPushLane, LogPush, CountEnemiesWithin, HasMegaCreeps, IsFarAhead, IsLosingBaseRace, IsHumanCallingElsewhere, UpdatePingPush, GetFinishLane, IsBaseInDanger, GetGroupStrength, IsTeamPushTime, IsFullGroupForced, GetMaxGroupSize, GetLaneBuilding, GetPushDistance, CanBeMember, IsPushMember, ChooseMembers, SetPushPhase, GetPushProgress, CreatePush, StartPingPush, StartTeamPush, UpdateTeamPush, FallBack, GetTeamPush, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, TEAM_PUSH_TTL, PUSH_FLAG_TIME, PUSH_MIN_TIME, PUSH_DOUBT_TIME, PUSH_REST_TIME, PUSH_FALL_BACK_TIME, FINISH_REST_TIME, PUSH_REST_TIME_AHEAD, PUSH_AHEAD_NETWORTH, PUSH_STUCK_TIME, FINISH_STUCK_ENEMIES, PUSH_GATHER_TIME, FINISH_DESIRE, FINISH_JOIN_HP, FINISH_STAY_HP, FINISH_MARGIN, FINISH_MARGIN_MEGA, FINISH_TRAVEL_SPEED, FINISH_MAX_WALK, RESPAWN_SECONDS_PER_LEVEL, PING_PUSH_TIME, PING_PUSH_RANGE, PING_PUSH_DESIRE, GROUP_DESIRE, GROUP_FIGHT_DESIRE, GROUP_FIGHT_RADIUS, GROUP_FIGHT_END_RADIUS, GROUP_MIN_SIZE, GROUP_JOIN_HP, GROUP_STAY_HP, GROUP_THERE_RADIUS, GROUP_LEASH, GROUP_STAY_STRENGTH, GROUP_ELSEWHERE_TIME, GROUP_ELSEWHERE_RADIUS, GATHER_START_TIME, GATHER_START_TIME_TURBO, GATHER_SIZE, GATHER_MIN_LEVEL, GATHER_MIN_NETWORTH, GATHER_MIN_NETWORTH_BASE, GATHER_CARRY_PENALTY, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, teamPush, teamPushTime, groupRestUntil, finishRestUntil, enemyDeadSince, pingPush, lastPushPingTime, glyphCache
+local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, IsHumanPushCapActive, GetTeamPushLane, LogPush, CountEnemiesWithin, HasMegaCreeps, IsFarAhead, IsLosingBaseRace, IsHumanCallingElsewhere, UpdatePingPush, GetFinishLane, IsBaseInDanger, GetGroupStrength, IsTeamPushTime, IsFullGroupForced, GetMaxGroupSize, GetLaneBuilding, GetPushDistance, CanBeMember, IsPushMember, ChooseMembers, SetPushPhase, GetPushProgress, CreatePush, StartPingPush, CanStartFinish, StartTeamPush, UpdateTeamPush, FallBack, GetTeamPush, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, TEAM_PUSH_TTL, PUSH_FLAG_TIME, PUSH_MIN_TIME, PUSH_DOUBT_TIME, PUSH_REST_TIME, PUSH_FALL_BACK_TIME, FINISH_REST_TIME, PUSH_REST_TIME_AHEAD, PUSH_AHEAD_NETWORTH, PUSH_STUCK_TIME, FINISH_STUCK_ENEMIES, PUSH_GATHER_TIME, FINISH_DESIRE, FINISH_JOIN_HP, FINISH_STAY_HP, FINISH_MARGIN, FINISH_MARGIN_MEGA, FINISH_TRAVEL_SPEED, FINISH_MAX_WALK, RESPAWN_SECONDS_PER_LEVEL, PING_PUSH_TIME, PING_PUSH_RANGE, PING_PUSH_DESIRE, GROUP_DESIRE, GROUP_FIGHT_DESIRE, GROUP_FIGHT_RADIUS, GROUP_FIGHT_END_RADIUS, GROUP_MIN_SIZE, GROUP_JOIN_HP, GROUP_STAY_HP, GROUP_THERE_RADIUS, GROUP_LEASH, GROUP_STAY_STRENGTH, GROUP_ELSEWHERE_TIME, GROUP_ELSEWHERE_RADIUS, GATHER_START_TIME, GATHER_START_TIME_TURBO, GATHER_SIZE, GATHER_MIN_LEVEL, GATHER_MIN_NETWORTH, GATHER_MIN_NETWORTH_BASE, GATHER_CARRY_PENALTY, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, teamPush, teamPushTime, groupRestUntil, finishRestUntil, isStuckRest, enemyDeadSince, pingPush, lastPushPingTime, glyphCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -690,6 +690,9 @@ function StartPingPush()
     pingPush = nil
     return nil
 end
+function CanStartFinish()
+    return DotaTime() >= finishRestUntil or isStuckRest and getGlobalGameState().aliveEnemyCount < FINISH_STUCK_ENEMIES
+end
 function StartTeamPush(bot)
     local now = DotaTime()
     local gameState = getGlobalGameState()
@@ -700,13 +703,13 @@ function StartTeamPush(bot)
     if pinged ~= nil then
         return pinged
     end
-    local ____temp_9
-    if now >= finishRestUntil then
-        ____temp_9 = GetFinishLane(nil)
+    local ____CanStartFinish_result_9
+    if CanStartFinish() then
+        ____CanStartFinish_result_9 = GetFinishLane(nil)
     else
-        ____temp_9 = nil
+        ____CanStartFinish_result_9 = nil
     end
-    local finishLane = ____temp_9
+    local finishLane = ____CanStartFinish_result_9
     if finishLane ~= nil then
         local push = CreatePush(finishLane, "finish", false)
         ChooseMembers(
@@ -791,7 +794,7 @@ function UpdateTeamPush(push)
     end
     local isStuck = now - push.progressTime > PUSH_STUCK_TIME
     local ____temp_12
-    if push.phase == "finish" or now >= finishRestUntil then
+    if push.phase == "finish" or CanStartFinish() then
         ____temp_12 = GetFinishLane(push)
     else
         ____temp_12 = nil
@@ -807,16 +810,18 @@ function UpdateTeamPush(push)
             push.doubtSince = now
         elseif now - push.doubtSince >= PUSH_DOUBT_TIME then
             finishRestUntil = now + FINISH_REST_TIME
-            push.progressTime = now
+            isStuckRest = false
             SetPushPhase(push, "go")
         end
         ChooseMembers(push, front)
         return nil
     end
-    if finishLane ~= nil then
-        push.lane = finishLane
-        push.progress = GetPushProgress(finishLane)
-        push.progressTime = now
+    if finishLane ~= nil and (finishLane == push.lane or not push.pinged) then
+        if finishLane ~= push.lane then
+            push.lane = finishLane
+            push.progress = GetPushProgress(finishLane)
+            push.progressTime = now
+        end
         SetPushPhase(push, "finish")
         ChooseMembers(push, front)
         return nil
@@ -886,7 +891,8 @@ function GetTeamPush(bot)
         if reason == "outmatched" or reason == "base" then
             pingPush = nil
         end
-        if reason == "stuck" then
+        isStuckRest = reason == "stuck"
+        if isStuckRest then
             finishRestUntil = now + PUSH_REST_TIME
         elseif teamPush.phase == "finish" then
             finishRestUntil = now + FINISH_REST_TIME
@@ -1473,6 +1479,7 @@ teamPush = nil
 teamPushTime = -1
 groupRestUntil = -1
 finishRestUntil = -1
+isStuckRest = false
 enemyDeadSince = {}
 pingPush = nil
 lastPushPingTime = -1
@@ -1850,24 +1857,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue317
+            local __continue319
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue317 = true
+                    __continue319 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue317 = true
+                    __continue319 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue317 = true
+                    __continue319 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue317 then
+            if not __continue319 then
                 break
             end
         end
