@@ -685,6 +685,7 @@ function ItemPurchaseThink()
 	for _, d in pairs(dropped) do
 		local dName = (d ~= nil and d.item ~= nil) and d.item:GetName() or nil
 		if bCanPickUp and dName ~= nil and d.owner == bot and not string.find(dName, 'token')
+		and not J.ShouldSkipDrop(bot, d)
 		and not Utils.HasValue(Item['tEarlyConsumableItem'], dName)
 		and not ((dName == 'item_famango' or dName == 'item_great_famango') and currentTime > 30 * 60 and J.IsCore(bot))
 		and not (hBear ~= nil and GetUnitToLocationDistance(hBear, d.location) < 500)
@@ -693,6 +694,7 @@ function ItemPurchaseThink()
 			if dist > 200 and dist < 1000 then
 				bot:Action_MoveToLocation(d.location)
 			elseif dist <= 200 then -- no gap between the move and pick-up ranges
+				J.NoteDropPickupAttempt(bot, d)
 				bot:Action_PickUpItem(d.item)
 				return
 			end
@@ -744,6 +746,7 @@ function ItemPurchaseThink()
 			do
 				local sName = (tDropItem ~= nil and tDropItem.item ~= nil) and tDropItem.item:GetName() or nil
 				if sName ~= nil and tDropItem.owner == hDruid
+				and not J.ShouldSkipDrop(bot, tDropItem)
 				and not string.find(sName, 'token')
 				and not (string.find(sName, 'boot') and Item.HasItemWithName(bot, 'boot'))
 				and not Utils.HasValue(Item['tEarlyConsumableItem'], sName)
@@ -755,6 +758,7 @@ function ItemPurchaseThink()
 						bot:Action_MoveToLocation(tDropItem.location)
 						return
 					elseif distance <= 200 then
+						J.NoteDropPickupAttempt(bot, tDropItem)
 						bot:Action_PickUpItem(tDropItem.item)
 						return
 					end

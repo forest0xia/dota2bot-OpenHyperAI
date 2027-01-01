@@ -5767,6 +5767,61 @@ function J.GetMeepos()
 	return Meepos
 end
 
+-- Dropped-item pickup guards, shared by every pickup loop.
+-- Dropped neutral items often can't be picked up (neutral slot taken, or the item belongs
+-- to another player), so bots kept walking onto them.
+local PICKUP_FAIL_AFTER = 1.5 -- seconds after the first pick-up order: still on the floor = failed
+local PICKUP_IGNORE_FOR = 30  -- then leave it alone this long before trying again
+
+function J.IsNeutralDrop(sItemName)
+	return sItemName ~= nil
+		and (J.Item.IsNeutralItem(sItemName) or string.find(sItemName, 'item_enhancement_', 1, true) ~= nil)
+end
+
+-- Key by name + rough location rather than by item handle, in case the engine hands out
+-- a new handle object on every GetDroppedItemList() call.
+local function DropKey(tDrop)
+	local v = tDrop.location
+	local sLoc = v and (math.floor(v.x / 64)..','..math.floor(v.y / 64)) or ''
+	return tDrop.item:GetName()..'@'..sLoc
+end
+
+-- True once this bot already tried to pick the item up and it is still on the floor.
+function J.IsIgnoredDrop(bot, tDrop)
+	local tTried = bot._dropPickupAt
+	if tTried == nil then return false end
+	local sKey = DropKey(tDrop)
+	local t = tTried[sKey]
+	if t == nil then return false end
+	local fAge = DotaTime() - t
+	if fAge > PICKUP_FAIL_AFTER + PICKUP_IGNORE_FOR or fAge < 0 then
+		tTried[sKey] = nil
+		return false
+	end
+	return fAge > PICKUP_FAIL_AFTER
+end
+
+function J.NoteDropPickupAttempt(bot, tDrop)
+	bot._dropPickupAt = bot._dropPickupAt or {}
+	local sKey = DropKey(tDrop)
+	if bot._dropPickupAt[sKey] == nil then bot._dropPickupAt[sKey] = DotaTime() end
+end
+
+-- A dropped neutral item of a higher tier than the one in the bot's neutral slot (16).
+function J.IsNeutralUpgrade(bot, sItemName)
+	local nLevel = J.Item.GetNeutralItemLevel(sItemName)
+	return nLevel > 0 and nLevel > J.Item.GetInUseNeutralItemLevel(bot)
+end
+
+-- One check for the pickup loops: skip neutral drops unless they are an upgrade, and
+-- skip anything this bot already failed to pick up.
+function J.ShouldSkipDrop(bot, tDrop)
+	if tDrop == nil or tDrop.item == nil or tDrop.item:IsNull() then return true end
+	if J.IsIgnoredDrop(bot, tDrop) then return true end
+	local sName = tDrop.item:GetName()
+	return J.IsNeutralDrop(sName) and not J.IsNeutralUpgrade(bot, sName)
+end
+
 function J.IsMeepoClone(hero)
 	-- name first: cheap (cached on the handle) and false for every non-Meepo
 	if hero ~= nil and not hero:IsNull()
