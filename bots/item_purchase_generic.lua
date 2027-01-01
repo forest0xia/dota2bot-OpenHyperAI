@@ -1184,9 +1184,24 @@ function ItemPurchaseThink()
 	end
 
 	if #bot.purchaseListInReverseOrder == 0 then
-		_resetCurrentTarget()
-		bot:SetNextItemPurchaseValue( 0 )
-		return
+		-- Finished build late in the game: queue Boots of Travel 2 once (#156), unless the
+		-- bot carries other final boots. Only when it already has Boots of Travel (needs just
+		-- the recipe) or can pay for the whole item now, so it doesn't sit on a half-built pair.
+		if not bot.hasQueuedLateTravelBoots2
+			and currentTime > (J.IsModeTurbo() and 25 or 45) * 60
+			and not Item.HasItem(bot, 'item_travel_boots_2')
+			and not Item.HasItem(bot, 'item_boots_of_bearing')
+			and not Item.HasItem(bot, 'item_guardian_greaves')
+			and (Item.HasItem(bot, 'item_travel_boots') or botGold >= GetItemCost('item_travel_boots_2'))
+		then
+			bot.hasQueuedLateTravelBoots2 = true
+			bot.purchaseListInReverseOrder[1] = 'item_travel_boots_2'
+			print("[Purchase] "..botName.." build finished, queued item_travel_boots_2")
+		else
+			_resetCurrentTarget()
+			bot:SetNextItemPurchaseValue( 0 )
+			return
+		end
 	end
 
 	-- Only skip raw boots of speed when we already have ANY boots.
