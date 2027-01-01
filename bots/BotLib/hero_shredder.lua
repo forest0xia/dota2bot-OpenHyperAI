@@ -1025,7 +1025,7 @@ function StillTraveling(cType)
 	for _, p in pairs(proj)
 	do
 		if p ~= nil
-		and ((cType == 1 and p.ability:GetName() == 'shredder_chakram')
+		and p.ability ~= nil and ((cType == 1 and p.ability:GetName() == 'shredder_chakram')
 			or (cType == 2 and p.ability:GetName() == 'shredder_chakram_2'))
 		then
 			return true

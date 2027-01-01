@@ -481,7 +481,7 @@ function X.ConsiderIceBlastRelease()
 
     for _, p in pairs(nProjectiles)
 	do
-		if p ~= nil and p.ability:GetName() == "ancient_apparition_ice_blast"
+		if p ~= nil and p.ability ~= nil and p.ability:GetName() == "ancient_apparition_ice_blast"
         then
 			if IceBlastReleaseLocation ~= nil
             and J.GetLocationToLocationDistance(IceBlastReleaseLocation, p.location) < 100

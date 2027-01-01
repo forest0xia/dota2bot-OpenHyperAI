@@ -673,7 +673,7 @@ function X.ConsiderEtherealJaunt()
 
 		for _, p in pairs(nProjectiles)
         do
-            if p.ability:GetName() == 'puck_illusory_orb'
+            if p ~= nil and p.ability ~= nil and p.ability:GetName() == 'puck_illusory_orb'
             and not J.IsLocationInChrono(p.location)
             then
                 if GetUnitToLocationDistance(bot, p.location) > 600
