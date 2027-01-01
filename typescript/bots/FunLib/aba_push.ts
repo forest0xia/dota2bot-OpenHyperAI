@@ -98,7 +98,7 @@ const GROUP_STAY_STRENGTH = 0.8; // go on until the strength ratio is below this
 const GROUP_ELSEWHERE_TIME = 10; // an enemy seen this recently...
 const GROUP_ELSEWHERE_RADIUS = 5000; // ...and this far from the lane front cannot join in time
 
-// Without human opponents the team picks who goes, from after laning on. The carry joins last and one
+// The team picks who goes, from after laning on (with human opponents from PUSH_CAP_END_TIME on). The carry joins last and one
 // bot is left over, so the other lanes are still farmed.
 const GATHER_START_TIME = 10 * 60;
 const GATHER_START_TIME_TURBO = 8 * 60;
@@ -605,10 +605,11 @@ function GetGroupStrength(level: number, hp: number): number {
     return level * (0.4 + 0.6 * hp);
 }
 
-/** Without human opponents, after laning, pushes are only made by the team decision. */
+/** From here on pushes are only made by the team decision: after laning, or with human opponents once the group cap is over. */
 function IsTeamPushTime(): boolean {
     const [nHumans] = jmz.Utils.NumHumanBotPlayersInTeam(GetOpposingTeam());
-    return nHumans === 0 && DotaTime() >= (IsModeTurbo() ? GATHER_START_TIME_TURBO : GATHER_START_TIME);
+    if (nHumans > 0) return DotaTime() > (IsModeTurbo() ? PUSH_CAP_END_TIME_TURBO : PUSH_CAP_END_TIME);
+    return DotaTime() >= (IsModeTurbo() ? GATHER_START_TIME_TURBO : GATHER_START_TIME);
 }
 
 /** Customize.Force_Group_Push_Level: 2 = late game, 3 = after laning, every bot may join a push. */

@@ -13,7 +13,7 @@
 - **All heroes and roles** - including Bex & Bogg, Largo, Kez, Invoker, Meepo and Lone Druid; fixed pos 1-5 lanes
 - **10+ game modes** - All Pick, Turbo, Captains Mode, 1v1 Mid, All Random Deathmatch and [more](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/72)
 - **Dynamic difficulty (FretBots mode)** - bonuses that scale with difficulty for a real challenge, plus neutral items and an AI chatbot
-- **Group pushing** - when the enemy team is all bots, 4 bots meet behind the wave after laning and push together, with breaks to farm the lanes. In every game, bots end it once too few enemies are alive to stop them
+- **Group pushing** - 4 bots meet behind the wave and push together, with breaks to farm the lanes: after laning when the enemy team is all bots, from 35 min against humans. In every game, bots end it once too few enemies are alive to stop them
 - **Push on ping** - ping an enemy tower, barracks or the Ancient and the bots that can reach it go there for 30 s
 - **Team chat** - bots announce pushes, defends and Roshan, and answer pings (en/zh/ru/ja)
 - **Customizable** - names, roles, picks, bans, item and skill builds

@@ -431,7 +431,10 @@ function GetGroupStrength(level, hp)
 end
 function IsTeamPushTime()
     local nHumans = jmz.Utils.NumHumanBotPlayersInTeam(GetOpposingTeam())
-    return nHumans == 0 and DotaTime() >= (IsModeTurbo() and GATHER_START_TIME_TURBO or GATHER_START_TIME)
+    if nHumans > 0 then
+        return DotaTime() > (IsModeTurbo() and PUSH_CAP_END_TIME_TURBO or PUSH_CAP_END_TIME)
+    end
+    return DotaTime() >= (IsModeTurbo() and GATHER_START_TIME_TURBO or GATHER_START_TIME)
 end
 function IsFullGroupForced()
     local level = jmz.GetGroupPushLevel()
@@ -518,11 +521,11 @@ function ChooseMembers(push, front)
         local n = #GetTeamPlayers(gameState.team)
         while slot <= n do
             do
-                local __continue96
+                local __continue97
                 repeat
                     local member = GetTeamMember(slot)
                     if member == nil or not member:IsAlive() then
-                        __continue96 = true
+                        __continue97 = true
                         break
                     end
                     local dist = GetPushDistance(
@@ -545,9 +548,9 @@ function ChooseMembers(push, front)
                             rank = isMember and -1 or dist + (jmz.GetPosition(member) == 1 and GATHER_CARRY_PENALTY or 0)
                         }
                     end
-                    __continue96 = true
+                    __continue97 = true
                 until true
-                if not __continue96 then
+                if not __continue97 then
                     break
                 end
             end
@@ -581,10 +584,10 @@ function ChooseMembers(push, front)
     local enemyStrength = 0
     for ____, id in ipairs(GetTeamPlayers(gameState.enemyTeam)) do
         do
-            local __continue108
+            local __continue109
             repeat
                 if not IsHeroAlive(id) then
-                    __continue108 = true
+                    __continue109 = true
                     break
                 end
                 local info = GetHeroLastSeenInfo(id)
@@ -601,9 +604,9 @@ function ChooseMembers(push, front)
                 if not recent or dist < GROUP_ELSEWHERE_RADIUS then
                     nMayCome = nMayCome + 1
                 end
-                __continue108 = true
+                __continue109 = true
             until true
-            if not __continue108 then
+            if not __continue109 then
                 break
             end
         end
@@ -1795,24 +1798,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue308
+            local __continue309
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue308 = true
+                    __continue309 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue308 = true
+                    __continue309 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue308 = true
+                    __continue309 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue308 then
+            if not __continue309 then
                 break
             end
         end
