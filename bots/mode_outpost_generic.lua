@@ -15,7 +15,7 @@ local IsEnemyTier2Down = false
 -- Bots may be unable to capture outposts in the current patch. If one stands at an outpost this
 -- long without taking it, the whole team leaves outposts alone for a while. A capture takes 6s.
 local nCaptureTimeout = 10
-local nCaptureRetryDelay = 10 * 60
+local nCaptureRetryDelay = 4 * 60
 local nArrivedTime = nil
 local hAbilityCapture = bot:GetAbilityByName('ability_capture')
 
