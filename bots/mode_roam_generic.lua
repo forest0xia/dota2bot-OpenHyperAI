@@ -19,6 +19,7 @@ local ShouldMoveOutsideFountain = false
 local ShouldMoveOutsideFountainCheckTime = 0
 local MoveOutsideFountainDistance = 1500
 local BearAttackLimitDistance = 1100
+local BearFollowThink
 local TetherBreakDistance = 1000
 local ConsiderHeroSpecificRoaming = {}
 
@@ -144,6 +145,13 @@ function Think()
 
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
 
+	-- The bear's follow logic is its whole roam: the general actions below (spread out, chain
+	-- frost) use flags that are not refreshed while it follows, so they would override it.
+	if J.IsBearWithDruid(bot) then
+		BearFollowThink()
+		return
+	end
+
 	ThinkIndividualRoaming() -- unit special abilities
 	ThinkGeneralRoaming() -- general items or conditions.
 	ThinkActualGankingInLanes()
@@ -156,7 +164,7 @@ end
 -- 4. attack the druid's target, or the weakest enemy hero next to him;
 -- 5. last-hit lane creeps near the druid;
 -- 6. otherwise hold beside the druid (slightly behind him when the bear is hurt).
-local function BearFollowThink()
+function BearFollowThink()
 	local hero = J.Utils.GetLoneDruid(bot).hero
 	if hero == nil or not hero:IsAlive() then return end
 	local nDist = GetUnitToUnitDistance(hero, bot)
@@ -165,7 +173,7 @@ local function BearFollowThink()
 	if hero:DistanceFromFountain() < 3500 and bot:DistanceFromFountain() > 3500 then
 		local hTower, nTowerDist = nil, math.huge
 		for _, t in pairs(GetUnitList(UNIT_LIST_ALLIED_BUILDINGS)) do
-			if J.IsValidBuilding(t) and t:IsTower() then
+			if J.IsValidBuilding(t) and t:IsTower() and t:DistanceFromFountain() > 3500 then
 				local d = GetUnitToUnitDistance(bot, t)
 				if d < nTowerDist then hTower, nTowerDist = t, d end
 			end
@@ -216,7 +224,7 @@ local function BearFollowThink()
 	if DotaTime() < (bot._bearHoldTime or -100) + 0.4 then return end
 	bot._bearHoldTime = DotaTime()
 	local vHold = hero:GetLocation()
-	if bHurt then vHold = J.AdjustLocationWithOffsetTowardsFountain(vHold, 250) end
+	if bHurt then vHold = J.AdjustLocationWithOffsetTowardsFountain(vHold, bot:WasRecentlyDamagedByAnyHero(3) and 600 or 250) end
 	if GetUnitToLocationDistance(bot, vHold) > 200 then
 		bot:Action_MoveToLocation(vHold + RandomVector(120))
 	end
