@@ -325,6 +325,9 @@ Located in `mode_*_generic.lua` files:
 | `mode_rune_generic.lua`      | Rune pickup                    |
 | `mode_ward_generic.lua`      | Ward placement                 |
 | `mode_outpost_generic.lua`   | Outpost control                |
+| `mode_assemble_with_humans_generic.lua` | Tormentor (moved from `mode_side_shop_generic.lua`, which the game no longer evaluates; `J.IsDoingTormentor` checks `BOT_MODE_ASSEMBLE_WITH_HUMANS`) |
+| `mode_item_generic.lua`      | Disables item pick-up mode for Meepo clones / Tempest Double only |
+| `mode_side_shop_generic.lua` | Stub (returns 0)               |
 
 These files generally don't need updating for item/ability patches, only for game mechanic changes (e.g., timing changes, map changes).
 
