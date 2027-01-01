@@ -138,6 +138,26 @@ function CDOTA_Bot_Script:IsIllusion()
     return originalIsIllusion(self)
 end
 
+-- A nil or empty name makes the engine log "Null ability name passed into FindAbilityByName!" on
+-- every call (dozens of lines a second when a hero script reads a missing sAbilityList slot each
+-- think). Answer nil here instead. In DebugMode, print each calling line once so it can be fixed.
+local originalGetAbilityByName = CDOTA_Bot_Script.GetAbilityByName
+local tReportedNullAbilityCallers = {}
+function CDOTA_Bot_Script:GetAbilityByName(sName)
+	if sName == nil or sName == '' then
+		if Utils.DebugMode and debug then
+			local caller = debug.traceback('', 2)
+			local where = caller and caller:match('\n%s*([^\n]+)') or '?'
+			if not tReportedNullAbilityCallers[where] then
+				tReportedNullAbilityCallers[where] = true
+				print('[OHA] GetAbilityByName(nil) from ' .. tostring(where))
+			end
+		end
+		return nil
+	end
+	return originalGetAbilityByName(self, sName)
+end
+
 local originalHasModifier = CDOTA_Bot_Script.HasModifier
 function CDOTA_Bot_Script:HasModifier(sModifierName)
     if not self:CanBeSeen() then
