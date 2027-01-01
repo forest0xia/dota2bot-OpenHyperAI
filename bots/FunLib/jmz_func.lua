@@ -5593,7 +5593,8 @@ function J.IsTormentor(nTarget)
 end
 
 function J.IsDoingTormentor(bot)
-	return bot:GetActiveMode() == BOT_MODE_SIDE_SHOP
+	-- Tormentor logic runs in mode_assemble_with_humans_generic (side shop mode is no longer evaluated)
+	return bot:GetActiveMode() == BOT_MODE_ASSEMBLE_WITH_HUMANS
 end
 
 function J.IsLocationInChrono(loc)

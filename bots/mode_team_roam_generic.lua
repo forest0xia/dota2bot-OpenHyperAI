@@ -758,6 +758,7 @@ function X.CarryFindTarget()
 		and botMode ~= BOT_MODE_ASSEMBLE
 		and botMode ~= BOT_MODE_SECRET_SHOP
 		and botMode ~= BOT_MODE_SIDE_SHOP
+		and botMode ~= BOT_MODE_ASSEMBLE_WITH_HUMANS -- Tormentor
 		and botMode ~= BOT_MODE_WARD
 		and GetRoshanDesire() < BOT_MODE_DESIRE_HIGH	
 		and not bot:WasRecentlyDamagedByAnyHero(2.0)
