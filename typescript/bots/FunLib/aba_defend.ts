@@ -237,6 +237,12 @@ function IsBaseThreatActive(): boolean {
 }
 
 // If any enemy units (weighted) are around location; cached
+// string.find returns multiple values; test the first one. Comparing the call itself
+// against null compiles to a Lua table check that is always true.
+function nameHas(name: string, pattern: string): boolean {
+    return string.find(name, pattern, 1, true)[0] !== undefined;
+}
+
 function WeightedEnemiesAroundLocation(vLoc: Vector, nRadius: number): number {
     const now = DotaTime();
     const key = _keyLoc(vLoc, nRadius);
@@ -251,13 +257,13 @@ function WeightedEnemiesAroundLocation(vLoc: Vector, nRadius: number): number {
             const name = unit.GetUnitName();
             if (jmz.IsValidHero(unit) && !jmz.IsSuspiciousIllusion(unit)) {
                 count += jmz.IsCore(unit) ? 1 : 0.5;
-            } else if (string.find(name, "upgraded_mega") !== null) {
+            } else if (nameHas(name, "upgraded_mega")) {
                 count += 0.6;
-            } else if (string.find(name, "upgraded") !== null) {
+            } else if (nameHas(name, "upgraded")) {
                 count += 0.4;
-            } else if (string.find(name, "siege") !== null && string.find(name, "upgraded") === null) {
+            } else if (nameHas(name, "siege") && !nameHas(name, "upgraded")) {
                 count += 0.5;
-            } else if (string.find(name, "warlock_golem") !== null || string.find(name, "lone_druid_bear") !== null) {
+            } else if (nameHas(name, "warlock_golem") || nameHas(name, "lone_druid_bear")) {
                 count += 1;
             } else if (
                 unit.IsCreep() ||
@@ -479,15 +485,15 @@ export function ShouldDefend(bot: Unit, hBuilding: Unit | null, nRadius: number)
     for (const unit of unitState.enemyCreeps) {
         if (jmz.IsValid(unit) && GetUnitToUnitDistance(hBuilding, unit) <= nRadius) {
             const name = unit.GetUnitName();
-            if (string.find(name, "siege") !== null && string.find(name, "upgraded") === null) {
+            if (nameHas(name, "siege") && !nameHas(name, "upgraded")) {
                 creepWeights += 0.5;
-            } else if (string.find(name, "upgraded_mega") !== null) {
+            } else if (nameHas(name, "upgraded_mega")) {
                 creepWeights += 0.6;
-            } else if (string.find(name, "upgraded") !== null) {
+            } else if (nameHas(name, "upgraded")) {
                 creepWeights += 0.4;
-            } else if (string.find(name, "warlock_golem") !== null || string.find(name, "shadow_shaman_ward") !== null) {
+            } else if (nameHas(name, "warlock_golem") || nameHas(name, "shadow_shaman_ward")) {
                 creepWeights += 1.0;
-            } else if (string.find(name, "lone_druid_bear") !== null) {
+            } else if (nameHas(name, "lone_druid_bear")) {
                 enemyHeroNearby = enemyHeroNearby + 1;
             } else if (
                 unit.IsCreep() ||

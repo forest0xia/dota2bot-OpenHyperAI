@@ -584,7 +584,7 @@ export function HasItem(bot: Unit, itemName: string): boolean {
  */
 export function FindAllyWithName(name: string): Unit | null {
     for (const ally of GetUnitList(UnitType.AlliedHeroes)) {
-        if (IsValidHero(ally) && string.find(ally.GetUnitName(), name)) {
+        if (IsValidHero(ally) && string.find(ally.GetUnitName(), name)[0] !== undefined) {
             return ally;
         }
     }
@@ -816,8 +816,9 @@ export function RecentlyTookDamage(bot: Unit, delta: number): boolean {
 }
 
 export function IsUnitWithName(unit: Unit, name: string): boolean {
-    const result = string.find(unit.GetUnitName(), name);
-    return result !== null;
+    // string.find returns multiple values; check the first (start index). Comparing the
+    // whole result against null compiled to an always-true table check.
+    return string.find(unit.GetUnitName(), name)[0] !== undefined;
 }
 
 export function IsBear(unit: Unit) {
