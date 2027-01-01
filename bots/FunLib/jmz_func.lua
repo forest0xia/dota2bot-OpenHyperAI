@@ -7,8 +7,14 @@ local tAllyHumanList = {}
 
 local RadiantFountain = Vector( -6619, -6336, 384 )
 local DireFountain = Vector( 6928, 6372, 392 )
-local RadiantTormentorLoc = Vector(7499, -7847, 256)
-local DireTormentorLoc = Vector(-7229, 7933, 256)
+-- 7.41: Tormentor spawns moved to the low ground next to the Lotus Pools
+local RadiantTormentorLoc = Vector(7753, -6217, 0)
+local DireTormentorLoc = Vector(-7678, 6337, 0)
+-- waiting spots on each team's own approach to the (new) Tormentor areas
+local RadiantTormentorWaitLoc_ForRadiant = Vector(7094, -7222, 256)
+local RadiantTormentorWaitLoc_ForDire = Vector(8283, -5354, 128)
+local DireTormentorWaitLoc_ForRadiant = Vector(-8133, 5458, 128)
+local DireTormentorWaitLoc_ForDire = Vector(-6970, 7332, 256)
 
 local fKeepManaPercent = 0.39
 
@@ -1001,6 +1007,8 @@ function J.IsInEtherealForm( npcTarget )
     or npcTarget:HasModifier( "modifier_necrolyte_death_seeker" )
     or npcTarget:HasModifier( "modifier_necrolyte_sadist_active" )
     or npcTarget:HasModifier( "modifier_pugna_decrepify" )
+	or npcTarget:HasModifier( "modifier_muerta_pierce_the_veil_buff" )
+	or npcTarget:HasModifier( "modifier_muerta_spectral_slug_ethereal" )
 end
 
 function J.CanCastOnTargetAdvanced( npcTarget )
@@ -1419,6 +1427,8 @@ function J.IsTaunted( npcTarget )
 	end
 
 	return npcTarget:HasModifier( "modifier_axe_berserkers_call" )
+		or npcTarget:HasModifier( "modifier_huskar_life_break_taunt" )
+		or npcTarget:HasModifier( "modifier_ringmaster_wheel_mesmerize_facing" )
 		or npcTarget:HasModifier( "modifier_legion_commander_duel" )
 		or npcTarget:HasModifier( "modifier_winter_wyvern_winters_curse" )
 		or npcTarget:HasModifier( "modifier_winter_wyvern_winters_curse_aura" )
@@ -3399,7 +3409,8 @@ end
 
 
 function J.IsRoshanCloseToChangingSides()
-    return DotaTime() % 300 >= 300 - 30
+	-- Roshan only starts moving between pits at 15:00
+    return DotaTime() >= 15 * 60 - 30 and DotaTime() % 300 >= 300 - 30
 end
 
 function J.GetMostPushLaneDesire()
@@ -4974,20 +4985,25 @@ function J.GetArmorReducers(hero)
 	return reducedArmor
 end
 
-local killTime = 0.0
+-- Roshan respawns 8-11 min after death; 7.42: the base timer drops by 1 min per Roshan
+-- death, down to a 5 min minimum. Use the max of the window (guaranteed respawn).
+-- GetRoshanKillTime() is in GameTime() units, not DotaTime().
+local tRoshanRespawnMaxMinutes = { [1] = 11, [2] = 10, [3] = 9, [4] = 8 }
+local fRoshanKillTime = 0.0
+local nRoshanDeaths = 0
 function J.IsRoshanAlive()
-	if GetRoshanKillTime() > killTime
-    then
-        killTime = GetRoshanKillTime()
-    end
+	local fKillTime = GetRoshanKillTime()
+	if fKillTime == 0 then return true end
 
-    if GetRoshanKillTime() == 0
-	or DotaTime() - killTime > (J.IsModeTurbo() and (6 * 60) or (11 * 60))
-    then
-        return true
-    end
+	if fKillTime > fRoshanKillTime then
+		fRoshanKillTime = fKillTime
+		nRoshanDeaths = nRoshanDeaths + 1
+	end
 
-    return false
+	local fRespawnTime = tRoshanRespawnMaxMinutes[Max(1, Min(nRoshanDeaths, #tRoshanRespawnMaxMinutes))] * 60
+	if J.IsModeTurbo() then fRespawnTime = fRespawnTime / 2 end
+
+	return GameTime() - fRoshanKillTime > fRespawnTime
 end
 
 function J.HasEnoughDPSForRoshan(heroes)
@@ -5990,12 +6006,14 @@ function J.IsHumanInLoc(vLoc, nRadius)
 end
 
 function J.GetCurrentRoshanLocation()
-	-- 7.41: Roshan's pit preference switched (day/night swap)
-	if J.CheckTimeOfDay() == 'day'
+	-- 7.38: Roshan stays in his initial pit until 15:00, then follows the day/night cycle.
+	-- 7.41: pit preference switched -> top pit (RadiantRoshanLoc, north-west) at day and
+	-- before 15:00, bottom pit (DireRoshanLoc, south-east) at night.
+	if DotaTime() < 15 * 60 or J.CheckTimeOfDay() == 'day'
 	then
-		return J.Utils.DireRoshanLoc
-	else
 		return J.Utils.RadiantRoshanLoc
+	else
+		return J.Utils.DireRoshanLoc
 	end
 end
 
@@ -6011,11 +6029,11 @@ end
 
 function J.GetTormentorWaitingLocation(team)
 	-- 7.41: Tormentor's spawn preference switched (day/night swap)
-	local timeOfday = J.CheckTimeOfDay()
-	if timeOfday == 'day' then
-		return Vector(6792, -6815, 256)
+	if team == nil then team = GetTeam() end
+	if J.CheckTimeOfDay() == 'day' then
+		return team == TEAM_RADIANT and RadiantTormentorWaitLoc_ForRadiant or RadiantTormentorWaitLoc_ForDire
 	else
-		return Vector(-7041, 6796, 256)
+		return team == TEAM_RADIANT and DireTormentorWaitLoc_ForRadiant or DireTormentorWaitLoc_ForDire
 	end
 end
 
