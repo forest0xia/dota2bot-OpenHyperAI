@@ -1088,7 +1088,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     local lEnemies = jmz.GetLastSeenEnemiesNearLoc(hub, 2500)
     local nDefendAllies = jmz.GetAlliesNearLoc(hub, 2500)
     local nEffAllies = #nDefendAllies + #jmz.Utils.GetAllyIdsInTpToLocation(hub, 2500)
-    local baseUnderCreepAttack = buildingTier >= 3 and shouldDef
+    local baseUnderCreepAttack = buildingTier >= 3 and shouldDef and #lEnemies == 0 and IsValidBuildingTarget(furthestBuilding) and #furthestBuilding:GetNearbyLaneCreeps(1200, true) > 0
     if #lEnemies == 0 and not baseUnderCreepAttack and (jmz.IsAnyAllyDefending(bot, lane) or jmz.IsCore(bot)) then
         return BotModeDesire.VeryLow
     end

@@ -831,7 +831,10 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // No enemy heroes: leave it to whoever is already defending (and keep cores farming).
     // Not for high ground under creep attack, though: there creeps alone kill barracks
     // and the Ancient, and a single defender may not clear a late-game wave.
-    const baseUnderCreepAttack = buildingTier >= 3 && shouldDef;
+    // ShouldDefend can be true with no creeps at all (closest pos 2/3, Boots of Travel holder),
+    // so also require enemy lane creeps at the building; checked only in this rare case.
+    const baseUnderCreepAttack =
+        buildingTier >= 3 && shouldDef && lEnemies.length === 0 && IsValidBuildingTarget(furthestBuilding) && furthestBuilding.GetNearbyLaneCreeps(1200, true).length > 0;
     if (lEnemies.length === 0 && !baseUnderCreepAttack && (jmz.IsAnyAllyDefending(bot, lane) || jmz.IsCore(bot))) {
         return BotModeDesire.VeryLow;
     }
