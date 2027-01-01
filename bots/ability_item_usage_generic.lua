@@ -117,7 +117,9 @@ local function RefreshBotHandle()
 			end
 		end
 	elseif bNeedARDMReload and not bot:IsAlive() then
-		print("[ARDM] Waiting for "..botName.." to respawn")
+		if not bot._ardmWaitPrinted then bot._ardmWaitPrinted = true; print("[ARDM] Waiting for "..botName.." to respawn") end
+	elseif bot:IsAlive() then
+		bot._ardmWaitPrinted = nil
 	end
 
 	return false

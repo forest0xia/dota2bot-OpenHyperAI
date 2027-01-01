@@ -43,9 +43,9 @@ J.Customize = require(GetScriptDirectory()..'/FunLib/custom_loader')
 
 
 -- A missing per-hero Customize file is normal; only report real errors (e.g. a syntax error).
-function J.WarnCustomLoadError( sWhat, err )
+function J.WarnCustomLoadError( sWhat, err, sDir )
 	local sErr = tostring(err)
-	if string.find(sErr, "not found", 1, true) then return end
+	if string.find(sErr, "module '"..tostring(sDir).."' not found", 1, true) then return end
 	print( '[WARN] When loading '..sWhat..': '..sErr )
 end
 
@@ -54,10 +54,10 @@ function J.SetUserHeroInit( nAbilityBuildList, nTalentBuildList, sBuyList, sSell
 	local bot = GetBot()
 	local botName = bot:GetUnitName()
 	local sBotDir, tBotSet = "game/Customize/hero/" .. string.gsub(botName, "npc_dota_hero_", ""), nil
-	local status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) J.WarnCustomLoadError( 'customized game file', err ) end )
+	local status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) J.WarnCustomLoadError( 'customized game file', err, sBotDir ) end )
 	if not (status and tBotSet) then
 		sBotDir = GetScriptDirectory() .. "/Customize/hero/" .. string.gsub(botName, "npc_dota_hero_", "")
-		status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) J.WarnCustomLoadError( 'customized file', err ) end )
+		status, _ = xpcall(function() tBotSet = require( sBotDir ) end, function( err ) J.WarnCustomLoadError( 'customized file', err, sBotDir ) end )
 	end
 	if status and tBotSet and tBotSet.Enable then
 		nAbilityBuildList = tBotSet.AbilityUpgrade
@@ -2304,7 +2304,7 @@ function J.IsStuck2( bot )
 		if DotaTime() > bot.stuckTime + 5.0 and GetUnitToLocationDistance( bot, bot.stuckLoc ) < 25
 			and bot:GetCurrentActionType() == BOT_ACTION_TYPE_MOVE_TO and EAd > 2200
 		then
-			print( bot:GetUnitName().." is stuck" )
+			if DotaTime() > (bot._stuckPrintTime or -100) + 10 then bot._stuckPrintTime = DotaTime(); print( bot:GetUnitName().." is stuck" ) end
 			--DebugPause()
 			return true
 		end
@@ -2329,7 +2329,7 @@ function J.IsStuck( bot )
 			and DotaTime() > bot.stuckTime + 5.0
 			and GetUnitToLocationDistance( bot, bot.stuckLoc ) < 25
 		then
-			print( bot:GetUnitName().." is stuck" )
+			if DotaTime() > (bot._stuckPrintTime or -100) + 10 then bot._stuckPrintTime = DotaTime(); print( bot:GetUnitName().." is stuck" ) end
 			return true
 		end
 	end

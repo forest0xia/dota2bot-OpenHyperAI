@@ -330,10 +330,19 @@ function CDOTA_Bot_Script:GetUnitName()
 	return uName
 end
 
+-- Warn once per ability (and caller kind) instead of on every call.
+local tHiddenAbilityWarned = {}
+local function WarnHiddenAbility(sCaller, hAbility)
+	local sKey = sCaller..':'..(hAbility and hAbility:GetName() or 'nil')
+	if tHiddenAbilityWarned[sKey] then return end
+	tHiddenAbilityWarned[sKey] = true
+	print(sCaller.." has been called on ability that's hidden: "..(hAbility and hAbility:GetName() or 'nil'))
+end
+
 local originalAction_UseAbility = CDOTA_Bot_Script.Action_UseAbility
 function CDOTA_Bot_Script:Action_UseAbility(hAbility)
     if hAbility == nil or hAbility:IsHidden() then
-		print("Action_UseAbility has been called on ability that's hidden")
+		WarnHiddenAbility("Action_UseAbility", hAbility)
 		if Utils.DebugMode and debug then print("Stack Trace:", debug.traceback()) end
 		return nil
 	end
@@ -343,7 +352,7 @@ end
 local originalActionPush_UseAbility = CDOTA_Bot_Script.ActionPush_UseAbility
 function CDOTA_Bot_Script:ActionPush_UseAbility(hAbility)
     if hAbility == nil or hAbility:IsHidden() then
-		print("ActionPush_UseAbility has been called on ability that's hidden")
+		WarnHiddenAbility("ActionPush_UseAbility", hAbility)
 		if Utils.DebugMode and debug then print("Stack Trace:", debug.traceback()) end
 		return nil
 	end

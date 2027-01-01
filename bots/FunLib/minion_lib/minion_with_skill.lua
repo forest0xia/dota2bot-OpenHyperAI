@@ -82,8 +82,13 @@ end
 
 -- Cast Spells
 
+local tNoHandlerWarned = {}
 X.ConsiderSpellUsage['default'] = function (hMinionUnit, ability)
-    print("[WARN] No function for the usage of ability: " .. ability:GetName() .. ', for unit owned by: ' .. bot:GetUnitName())
+    local sName = ability:GetName()
+    if not tNoHandlerWarned[sName] then
+        tNoHandlerWarned[sName] = true
+        print("[WARN] No function for the usage of ability: " .. sName .. ', for unit owned by: ' .. bot:GetUnitName())
+    end
     return 0, nil, nil
 end
 
