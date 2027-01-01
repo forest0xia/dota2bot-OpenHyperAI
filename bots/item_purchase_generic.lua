@@ -822,10 +822,6 @@ function ItemPurchaseThink()
 		end
 	end
 
-	-- The druid buys for the bear. The bear's own (empty) list would otherwise trigger the
-	-- late Boots of Travel 2 queue and its rebuilds, buying extra BoT2 with the shared gold.
-	if Utils.IsBear(bot) then return end
-
 	--更新队伍里是否有辅助的定位
 	if Role['supportExist'] == nil then Role.UpdateSupportStatus( bot ) end
 
@@ -1262,6 +1258,11 @@ function ItemPurchaseThink()
 			end
 		end
 	end
+
+	-- The druid buys for the bear; the bear only runs the pickup and selling above. Its own
+	-- (empty) list would otherwise trigger the late Boots of Travel 2 queue and its rebuilds,
+	-- buying extra BoT2 with the shared gold.
+	if Utils.IsBear(bot) then return end
 
 	QueueItemForOrphanRecipe()
 
