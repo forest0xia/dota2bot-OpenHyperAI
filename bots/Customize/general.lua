@@ -108,7 +108,7 @@ Customize.Dire_Names = {
 -- 2 = every bot stops farming late game and may join a push two other bots started, even alone;
 -- 3 = the same from the end of the laning phase.
 -- Group pushing makes bots harder but games shorter.
--- When the enemy team is all bots, they also meet and push in groups of 4 after laning, at any level.
+-- When the enemy team is all bots, they also meet and push in groups after laning: 4 bots at level 1, 5 at level 2 (late game) and 3.
 Customize.Force_Group_Push_Level = 1
 
 -- The Enhanced Fretbots mode settings:
