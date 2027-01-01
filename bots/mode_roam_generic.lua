@@ -145,6 +145,9 @@ function Think()
 	nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
 
 	ThinkIndividualRoaming() -- unit special abilities
+	-- The bear and Tempest Double are in roam mode only for their own follow/attack logic
+	-- above; the general part would overwrite it (e.g. debuff stacks send units to the fountain).
+	if botName == 'npc_dota_hero_lone_druid_bear' or bot:HasModifier('modifier_arc_warden_tempest_double') then return end
 	ThinkGeneralRoaming() -- general items or conditions.
 	ThinkActualGankingInLanes()
 end

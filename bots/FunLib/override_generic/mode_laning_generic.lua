@@ -157,13 +157,7 @@ function X.Think()
 		nFurthestEnemyAttackRange = math.max(botAttackRange, 330)
 	end
 
-	local fLaneFrontAmount = GetLaneFrontAmount(GetTeam(), botAssignedLane, false)
-	local fLaneFrontAmount_enemy = GetLaneFrontAmount(GetOpposingTeam(), botAssignedLane, false)
-
-	local target_loc = GetLaneFrontLocation(GetTeam(), botAssignedLane, -nFurthestEnemyAttackRange)
-	if fLaneFrontAmount_enemy < fLaneFrontAmount then
-		target_loc = GetLaneFrontLocation(GetOpposingTeam(), botAssignedLane, -nFurthestEnemyAttackRange)
-	end
+	local target_loc = J.GetLaningStandLocation(botAssignedLane, nFurthestEnemyAttackRange)
 
 	if DotaTime() >= fNextMovementTime then
 		bot:Action_MoveToLocation(target_loc + RandomVector(300))
