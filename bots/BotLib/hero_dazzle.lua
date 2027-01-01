@@ -458,6 +458,8 @@ function X.ConsiderQ()
 	if ( J.IsLaning(bot) or J.IsPushing(bot) )
 		and nMP > 0.4
 		and #hEnemyList == 0
+		-- in lane these creeps are the core's
+		and not ( J.IsInLaningPhase() and not J.IsCore( bot ) and J.IsThereCoreNearby( 1200 ) )
 	then
 		local nLaneCreeps = bot:GetNearbyLaneCreeps( nCastRange, true )
 		if #nLaneCreeps >= 3 then
