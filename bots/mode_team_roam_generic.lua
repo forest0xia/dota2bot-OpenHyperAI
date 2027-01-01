@@ -314,7 +314,7 @@ function ConsiderHelpAlly()
     if  nClosestAlly ~= nil
     and J.GetHP(bot) >= J.GetHP(nClosestAlly)
     and (not J.IsCore(bot) or (J.IsCore(bot) and (not J.IsInLaningPhase() or J.IsInRange(bot, nClosestAlly, 1600))))
-    and not J.IsGoingOnSomeone(bot)
+    and (not J.IsGoingOnSomeone(bot) or bot:GetActiveMode() == BOT_MODE_TEAM_ROAM) -- team roam is the mode that helps
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestAlly:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestAlly:GetLocation(), 1600)
@@ -1324,17 +1324,19 @@ function X.UpdateCommonCamp(creep, AvailableCamp)
 end
 
 -- ==============================
--- Help when core targeted (unchanged)
+-- Help when core targeted
 -- ==============================
 function X.ConsiderHelpWhenCoreIsTargeted()
+    if J.GetHP(bot) < 0.3 then return nil, false end
+
     local nRadius = 3500
     local nModeDesire = bot:GetActiveModeDesire()
     local nClosestCore = J.GetClosestCore(bot, nRadius)
 
     if  nClosestCore ~= nil
     and J.GetHP(nClosestCore) > 0.2
-    and (not J.IsCore(bot) or bot.isBear or (J.IsCore(bot) and (not J.IsInLaningPhase() or J.IsInRange(bot, nClosestCore, 1600))))
-    and not J.IsGoingOnSomeone(bot)
+    and (bot.isBear or not J.IsInLaningPhase() or J.IsInRange(bot, nClosestCore, 1600))
+    and (not J.IsGoingOnSomeone(bot) or bot:GetActiveMode() == BOT_MODE_TEAM_ROAM) -- team roam is the mode that helps
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestCore:GetLocation(), 1200)
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestCore:GetLocation(), 1600)
