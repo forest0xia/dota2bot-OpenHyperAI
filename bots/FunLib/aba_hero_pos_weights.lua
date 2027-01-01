@@ -891,6 +891,13 @@ local HeroPositions = {
         0,
         40,
         40
+    },
+    npc_dota_hero_bex = {
+        0,
+        5,
+        20,
+        45,
+        40
     }
 }
 function ____exports.GetHeroPositions()

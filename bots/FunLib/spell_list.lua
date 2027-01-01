@@ -810,6 +810,13 @@ X['spells'] = {
         ['largo_song_good_vibrations'] = {weight = 1},
     },
 
+    ['npc_dota_hero_bex'] = {
+        ['bex_cosmic_horrors'] = {weight = 0.5},
+        ['bex_eldritch_grasp'] = {weight = 0.6},
+        ['bex_shriek'] = {weight = 0.7},
+        ['bex_howling_mass'] = {weight = 1},
+    },
+
     ['npc_dota_hero_storm_spirit'] = {
         ['storm_spirit_static_remnant'] = {weight = 0.8},
         ['storm_spirit_electric_vortex'] = {weight = 0.2},

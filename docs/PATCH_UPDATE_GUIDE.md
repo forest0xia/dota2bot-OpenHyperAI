@@ -398,15 +398,22 @@ end
 If the patch adds a new hero:
 
 1. **Create** `bots/BotLib/hero_[name].lua` -- copy an existing hero with similar role as template
-2. **Add to** `bots/FretBots/HeroNames.lua`:
+2. **Add to** `bots/FretBots/HeroNames.lua` (all four tables: en, zh, ru, ja; localized names from `https://www.dota2.com/datafeed/herolist?language=schinese` / `japanese`):
 ```lua
 npc_dota_hero_[name] = 'Display Name',
 ```
-3. **Add to** `bots/FunLib/aba_hero_roles_map.lua`:
-```lua
-[HeroName.NewHero] = {carry=X, disabler=X, durable=X, ...}
+3. **Add to** `typescript/bots/FunLib/aba_hero_roles_map.ts` (generates `aba_hero_roles_map.lua`):
+```ts
+[HeroName.NewHero]: { carry: X, disabler: X, durable: X, ... },
 ```
-4. **Add abilities to** `bots/FunLib/spell_list.lua`
+4. **Add to** `typescript/bots/FunLib/aba_hero_pos_weights.ts` -- this is what puts the hero in the bots' pick pool (`hero_selection.lua` builds the pool from these weights)
+5. **Add abilities to** `bots/FunLib/spell_list.lua`
+6. **Add to** `bots/FunLib/aba_chat.lua` (chat names) and the matching role list in `bots/FretBots/RoleUtility.lua`
+7. If the hero has a channel that other modes would walk out of, add it to `ConsiderHeroSpecificRoaming` in `bots/mode_roam_generic.lua`
+8. `FretBots/matchups_data.lua` / `FretBots/neutrals_data.lua` are scraped (`npm run matchups` / `npm run neutrals`) -- don't hand-write entries. A missing hero is safe: `hero_selection.lua` and `aba_matchups` check for nil, and the only `neutrals_data` lookup (`BonusTimers:GetBestItems`) is reached only from the unused `NeutralItemFindTimer___`
+9. If `typescript/bots/ts_libs/dota/heroes.ts` has no enum member for the hero yet, key the TS maps by the unit name (`npc_dota_hero_[name]: ...`) rather than editing the generated lib
+
+Heroes added after 7.42a: Bex & Bogg (`npc_dota_hero_bex`, hero 150).
 
 ---
 
