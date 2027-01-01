@@ -365,6 +365,30 @@ function X.GetNumEnemyNearby( building )
 end
 
 local fDeathTime = 0
+-- True when a visible enemy hero within 3000 of our Ancient is attacking one of our
+-- buildings. A core counts for any building; a support only when it hits the Ancient.
+-- Only called for a dead bot, at most every 2 s (BuybackUsageThink throttle).
+function X.IsEnemyHeroSiegingBase( ancient )
+	local vAncient = ancient:GetLocation()
+	for _, enemy in pairs( GetUnitList( UNIT_LIST_ENEMY_HEROES ) )
+	do
+		if J.IsValidHero( enemy )
+			and GetUnitToLocationDistance( enemy, vAncient ) <= 3000
+			and not J.IsSuspiciousIllusion( enemy )
+		then
+			local target = enemy:GetAttackTarget()
+			if target ~= nil
+				and target:IsBuilding()
+				and target:GetTeam() == GetTeam()
+				and ( target == ancient or J.IsCore( enemy ) )
+			then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function X.GetRemainingRespawnTime()
 
 	if fDeathTime == 0
@@ -565,7 +589,7 @@ local function BuybackUsageComplement()
 	local nFullRespawnTime = bot:GetRespawnTime()
 	local nRemainingRespawnTime = X.GetRemainingRespawnTime()
 
-	if ancient ~= nil and ancient:GetHealth() < 0.8 then
+	if ancient ~= nil and J.GetHP(ancient) < 0.8 then
 		local nEnemyUnitsAroundAncient = J.GetEnemiesAroundLoc(ancient:GetLocation(), 1500)
 		local nAllyUnitsAroundAncient = J.GetAlliesNearLoc(ancient:GetLocation(), 1500)
 		if nEnemyUnitsAroundAncient > 1 and nAllyUnitsAroundAncient == 0 and nRemainingRespawnTime > 20 then
@@ -573,6 +597,18 @@ local function BuybackUsageComplement()
 			bot:ActionImmediate_Buyback()
 			return
 		end
+	end
+
+	-- Base under siege: an enemy hero near our Ancient is hitting one of our buildings.
+	-- Placed before the 60 s full-respawn gate so it also covers mid-length respawns.
+	if ancient ~= nil
+		and nRemainingRespawnTime >= 15
+		and nRemainingRespawnTime <= 50
+		and X.IsEnemyHeroSiegingBase( ancient )
+	then
+		J.Role['lastbbtime'] = DotaTime()
+		bot:ActionImmediate_Buyback()
+		return
 	end
 
 	if nFullRespawnTime < 60 then
