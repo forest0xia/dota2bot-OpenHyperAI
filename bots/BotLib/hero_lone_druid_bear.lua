@@ -106,6 +106,7 @@ function X.ConsiderQ()
 
     -- too far from hero
     if distanceFromHero > 3000
+    and Utils.GetLoneDruid(bear).hero:DistanceFromFountain() > 3500 -- don't follow him home
     and J.GetHP(bear) > 0.25
     and not J.IsRetreating(bear)
     and not J.Item.HasItem( bear, 'item_ultimate_scepter' ) then

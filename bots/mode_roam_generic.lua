@@ -149,6 +149,79 @@ function Think()
 	ThinkActualGankingInLanes()
 end
 
+-- The bear fights as the druid's partner:
+-- 1. druid in base: hold at the nearest allied tower instead of following him home;
+-- 2. too far: walk back to the druid;
+-- 3. druid retreating: peel the closest enemy hero near him;
+-- 4. attack the druid's target, or the weakest enemy hero next to him;
+-- 5. last-hit lane creeps near the druid;
+-- 6. otherwise hold beside the druid (slightly behind him when the bear is hurt).
+local function BearFollowThink()
+	local hero = J.Utils.GetLoneDruid(bot).hero
+	if hero == nil or not hero:IsAlive() then return end
+	local nDist = GetUnitToUnitDistance(hero, bot)
+	local bHurt = J.GetHP(bot) < 0.3
+
+	if hero:DistanceFromFountain() < 3500 and bot:DistanceFromFountain() > 3500 then
+		local hTower, nTowerDist = nil, math.huge
+		for _, t in pairs(GetUnitList(UNIT_LIST_ALLIED_BUILDINGS)) do
+			if J.IsValidBuilding(t) and t:IsTower() then
+				local d = GetUnitToUnitDistance(bot, t)
+				if d < nTowerDist then hTower, nTowerDist = t, d end
+			end
+		end
+		local nEnemies = #J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
+		if nEnemies == 0 and not bHurt then
+			local hCreep = J.GetAttackableWeakestUnit(bot, 700, false, true)
+			if hCreep ~= nil then bot:Action_AttackUnit(hCreep, true) return end
+		end
+		if hTower ~= nil and nTowerDist > 400 then
+			bot:Action_MoveToLocation(J.AdjustLocationWithOffsetTowardsFountain(hTower:GetLocation(), 250))
+		end
+		return
+	end
+
+	if nDist > BearAttackLimitDistance then
+		bot:Action_MoveToLocation(hero:GetLocation())
+		return
+	end
+
+	local tNearDruid = J.GetEnemiesNearLoc(hero:GetLocation(), BearAttackLimitDistance)
+	if J.IsRetreating(hero) and #tNearDruid > 0 then
+		local hPeel, nPeel = nil, math.huge
+		for _, e in pairs(tNearDruid) do
+			local d = GetUnitToUnitDistance(hero, e)
+			if J.IsValidHero(e) and d < nPeel then hPeel, nPeel = e, d end
+		end
+		if hPeel ~= nil and nPeel < 600 then bot:Action_AttackUnit(hPeel, true) return end
+	end
+
+	local avoidDangerous = (#bot:GetNearbyLaneCreeps(400, true) < 3 and #bot:GetNearbyTowers(800, true) == 0) or bot:GetLevel() >= 3
+	if not bHurt and avoidDangerous then
+		local target = hero:GetAttackTarget() or J.GetProperTarget(hero)
+		if J.Utils.IsValidUnit(target) and GetUnitToUnitDistance(hero, target) < BearAttackLimitDistance + 250 then
+			bot:Action_AttackUnit(target, true)
+			return
+		end
+		target = J.GetAttackableWeakestUnitFromList(hero, tNearDruid)
+		if target ~= nil then bot:Action_AttackUnit(target, true) return end
+	end
+
+	local hCreep = J.GetAttackableWeakestUnit(hero, 700, false, true)
+	if hCreep ~= nil and J.WillKillTarget(hCreep, bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL, bot:GetAttackPoint() + GetUnitToUnitDistance(bot, hCreep) / math.max(bot:GetCurrentMovementSpeed(), 1)) then
+		bot:Action_AttackUnit(hCreep, true)
+		return
+	end
+
+	if DotaTime() < (bot._bearHoldTime or -100) + 0.4 then return end
+	bot._bearHoldTime = DotaTime()
+	local vHold = hero:GetLocation()
+	if bHurt then vHold = J.AdjustLocationWithOffsetTowardsFountain(vHold, 250) end
+	if GetUnitToLocationDistance(bot, vHold) > 200 then
+		bot:Action_MoveToLocation(vHold + RandomVector(120))
+	end
+end
+
 function ThinkIndividualRoaming()
 	if tangoDesire and tangoDesire > 0 and tangoTarget then
 		local hItem = bot:GetItemInSlot( tangoSlot )
@@ -641,40 +714,7 @@ function ThinkIndividualRoaming()
 	end
 
 	if botName == 'npc_dota_hero_lone_druid_bear' then
-		if J.IsTryingtoUseAbility(bot) then return BOT_MODE_DESIRE_NONE end
-
-		local hero = J.Utils.GetLoneDruid(bot).hero
-		-- local hasUltimateScepter = J.Item.HasItem(bot, 'item_ultimate_scepter') or bot:HasModifier('modifier_item_ultimate_scepter_consumed')
-		local distanceFromHero = GetUnitToUnitDistance(J.Utils.GetLoneDruid(bot).hero, bot)
-		local target = hero:GetAttackTarget() or J.GetProperTarget(hero) or J.GetProperTarget(bot)
-
-		if distanceFromHero > BearAttackLimitDistance
-		then
-			bot:Action_MoveToLocation(hero:GetLocation())
-			return
-		end
-
-		local avoidDangerous = (#bot:GetNearbyLaneCreeps(400, true) < 3 and #bot:GetNearbyTowers(800, true) == 0) or bot:GetLevel() >= 3
-		if J.Utils.IsValidUnit(target)
-		and distanceFromHero <= BearAttackLimitDistance
-		and GetUnitToUnitDistance(hero, target) < BearAttackLimitDistance + 250
-		and avoidDangerous then
-			if GetUnitToUnitDistance(hero, target) > hero:GetAttackRange() + 200 then
-				bot:Action_MoveToLocation(target:GetLocation())
-				return
-			else
-				bot:Action_AttackUnit(target, false)
-				return
-			end
-		end
-
-		target = J.GetAttackableWeakestUnitFromList(hero, hero:GetNearbyHeroes(BearAttackLimitDistance + 250, true, BOT_MODE_NONE))
-		if target ~= nil
-		and avoidDangerous
-		then
-			bot:Action_AttackUnit(target, false)
-			return
-		end
+		BearFollowThink()
 		return
 	end
 
@@ -1896,36 +1936,9 @@ end
 
 ConsiderHeroSpecificRoaming['npc_dota_hero_lone_druid_bear'] = function ()
 	if J.IsTryingtoUseAbility(bot) then return BOT_MODE_DESIRE_NONE end
-
-	local hero = J.Utils.GetLoneDruid(bot).hero
-	local heroTarget = hero:GetAttackTarget()
-	local hasUltimateScepter = J.Item.HasItem(bot, 'item_ultimate_scepter') or bot:HasModifier('modifier_item_ultimate_scepter_consumed')
-    local distanceFromHero = GetUnitToUnitDistance(J.Utils.GetLoneDruid(bot).hero, bot)
-
-    if J.IsValidHero(hero)
-	and J.GetHP(bot) >= J.GetHP(hero) - 0.2 -- hp is higher or within 20% lower than hero.
-	and J.GetHP(bot) > 0.25
-	and not hasUltimateScepter
-	then
-        if distanceFromHero > BearAttackLimitDistance then
-			return BOT_MODE_DESIRE_ABSOLUTE * 1.2
-        end
-		local avoidDangerous = (#bot:GetNearbyLaneCreeps(400, true) < 3 and #bot:GetNearbyTowers(800, true) == 0) or bot:GetLevel() >= 3
-		if J.Utils.IsValidUnit(heroTarget)
-		and distanceFromHero <= BearAttackLimitDistance
-		and GetUnitToUnitDistance(hero, heroTarget) < BearAttackLimitDistance + 250
-		and avoidDangerous
-		then
-			return BOT_MODE_DESIRE_ABSOLUTE * 1.2
-		end
-
-		local target = J.GetAttackableWeakestUnitFromList(hero, hero:GetNearbyHeroes(BearAttackLimitDistance + 250, true, BOT_MODE_NONE))
-		if target ~= nil
-		and avoidDangerous
-		then
-			return BOT_MODE_DESIRE_ABSOLUTE * 1.2
-		end
-    end
+	-- Roam owns the bear while the druid lives: above retreat's and farm's run modes (1.1),
+	-- so the bear fights beside the druid instead of walking home. See BearFollowThink.
+	if J.IsBearWithDruid(bot) then return BOT_MODE_DESIRE_ABSOLUTE * 1.6 end
 	return BOT_MODE_DESIRE_NONE
 end
 

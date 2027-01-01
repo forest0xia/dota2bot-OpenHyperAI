@@ -132,6 +132,9 @@ end
 function GetDesireHelper()
     botActiveMode = bot:GetActiveMode()
 
+    -- The bear stays with the druid (roam mode); it is not a hero and can be re-summoned.
+    if J.IsBearWithDruid(bot) then return BOT_MODE_DESIRE_NONE end
+
     if not bot:IsAlive()
     or bot:HasModifier('modifier_dazzle_nothl_projection_soul_clone')
     or bot:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')

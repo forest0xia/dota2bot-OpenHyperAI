@@ -108,11 +108,11 @@ if Utils.GetLoneDruid(bot).roleType == nil then
     else
         Utils.GetLoneDruid(bot).roleType = 'pos_1'
     end
-else
-    if Utils.GetLoneDruid(bot).roleType == 'pos_1_w_bear' then
-        X['sBuyList'] = sRoleItemsBuyList['pos_1_w_bear']
-        nAbilityBuildList = nAbilityBuildListWithBear
-    end
+end
+-- Apply it on the first load too (the purchase script loads this file only once).
+if Utils.GetLoneDruid(bot).roleType == 'pos_1_w_bear' then
+    X['sBuyList'] = sRoleItemsBuyList['pos_1_w_bear']
+    nAbilityBuildList = nAbilityBuildListWithBear
 end
 
 

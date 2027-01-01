@@ -4383,6 +4383,15 @@ function J.IsLateGame()
 	return false
 end
 
+-- The Spirit Bear while its druid is alive and it has no Aghanim's: it should stay with the
+-- druid (roam owns it) instead of retreating, farming or shopping on its own.
+function J.IsBearWithDruid(bot)
+	if not J.Utils.IsBear(bot) then return false end
+	local hero = J.Utils.GetLoneDruid(bot).hero
+	if hero == nil or not hero:IsAlive() then return false end
+	return not (J.Item.HasItem(bot, 'item_ultimate_scepter') or bot:HasModifier('modifier_item_ultimate_scepter_consumed'))
+end
+
 -- Customize.Force_Group_Push_Level, clamped to 1-3 (1 when unset or invalid).
 function J.GetGroupPushLevel()
 	local n = J.Customize and tonumber(J.Customize.Force_Group_Push_Level) or nil
