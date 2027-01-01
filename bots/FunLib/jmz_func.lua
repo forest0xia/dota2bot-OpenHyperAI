@@ -778,8 +778,10 @@ function J.IsSuspiciousIllusion( npcTarget )
 	if npcTarget == nil or npcTarget:IsNull() then return false end
 	local bCached = npcTarget.is_suspicious_illusion
 	if bCached ~= nil then
-		-- A real hero is cached as false, but these temporary states still count while they last.
+		-- A real enemy hero is cached as false, but these temporary states still count while they last.
+		-- Enemies only: allies in these states must still be saved and buffed.
 		if bCached == false
+		and npcTarget:GetTeam() ~= GetTeam()
 		and ( npcTarget:HasModifier( 'modifier_skeleton_king_reincarnation_scepter_active' )
 			or npcTarget:HasModifier( 'modifier_item_helm_of_the_undying_active' ) )
 		then
