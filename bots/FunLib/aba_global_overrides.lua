@@ -146,8 +146,8 @@ local tReportedNullAbilityCallers = {}
 function CDOTA_Bot_Script:GetAbilityByName(sName)
 	if sName == nil or sName == '' then
 		if Utils.DebugMode and debug then
-			local caller = debug.traceback('', 2)
-			local where = caller and caller:match('\n%s*([^\n]+)') or '?'
+			local info = debug.getinfo and debug.getinfo(2, 'Sl')
+			local where = info and (tostring(info.short_src) .. ':' .. tostring(info.currentline)) or '?'
 			if not tReportedNullAbilityCallers[where] then
 				tReportedNullAbilityCallers[where] = true
 				print('[OHA] GetAbilityByName(nil) from ' .. tostring(where))
