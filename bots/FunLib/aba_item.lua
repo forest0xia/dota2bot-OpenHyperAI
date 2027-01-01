@@ -1043,17 +1043,32 @@ function Item.IsSmallItem( sItemName )
 end
 
 
+-- Neutral item name -> tier (1-4), built once from the tier lists in Buff/NeutralItems.lua.
+local tNeutralItemLevelList = nil
+local function GetNeutralItemLevelList()
+	if tNeutralItemLevelList == nil then
+		tNeutralItemLevelList = {}
+		local ok, tNeutral = pcall(require, GetScriptDirectory()..'/Buff/NeutralItems')
+		if ok and type(tNeutral) == 'table' and type(tNeutral.Tiers) == 'table' then
+			for nTier, tTier in ipairs(tNeutral.Tiers) do
+				for _, sName in ipairs(tTier.list or {}) do
+					tNeutralItemLevelList[sName] = nTier
+				end
+			end
+		end
+	end
+	return tNeutralItemLevelList
+end
+
 function Item.IsNeutralItem( sItemName )
 
-	return tNeutralItemLevelList[sItemName] ~= nil
+	return GetNeutralItemLevelList()[sItemName] ~= nil
 
 end
 
 function Item.GetNeutralItemLevel( sItemName )
 
-	if tNeutralItemLevelList[sItemName] == nil then return 0 end
-
-	return tNeutralItemLevelList[sItemName]
+	return GetNeutralItemLevelList()[sItemName] or 0
 
 end
 

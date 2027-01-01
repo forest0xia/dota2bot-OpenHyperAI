@@ -175,6 +175,8 @@ local tNeutralTiers = {
     { list = Tier3NeutralItems, minute = 30, turboMinute = 15  },
     { list = Tier4NeutralItems, minute = 50, turboMinute = 25  },
 }
+-- Exposed so the bot scripts can rank neutral items by tier (see FunLib/aba_item.lua).
+NeutralItems.Tiers = tNeutralTiers
 local tTierDone = { isTierOneDone, isTierTwoDone, isTierThreeDone, isTierFourDone }
 
 -- Just give out random for now.

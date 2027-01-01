@@ -32,7 +32,6 @@ local nearbyAllies, nearbyEnemies
 -- Pickup / swap timers
 local PickedItem = nil
 local minPickItemCost = 200
-local ignorePickupList, tryPickCount = {}, 0
 local ConsiderDroppedTime = -90
 local SwappedCheeseTime   = -90
 local SwappedClarityTime  = -90
@@ -1457,9 +1456,9 @@ end
 function ItemOpsDesire()
     if DotaTime() >= ConsiderDroppedTime + 2.0 then
         for _, droppedItem in pairs(GetDroppedItemList()) do
-            if droppedItem ~= nil then
+            if droppedItem ~= nil and not J.ShouldSkipDrop(bot, droppedItem) then
                 local itemName = droppedItem.item:GetName()
-                if not J.Utils.SetContains(itemName) and not J.Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
+                if not J.Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
                     if itemName == 'item_aegis' and J.GetPosition(bot) <= 3 and not J.HasItem(bot, 'item_aegis') then
                         if J.Item.GetEmptyNonBackpackInventoryAmount(bot) == 0 then
                             local lessValItem = J.Item.GetMainInvLessValItemSlot(bot)
@@ -1479,6 +1478,19 @@ function ItemOpsDesire()
                             PickedItem = droppedItem
                         end
                     end
+                    -- a higher-tier neutral than the one we carry: go get it if it's close and safe
+                    if J.IsNeutralDrop(itemName)
+                    and not J.IsMeepoClone(bot) and not bot:HasModifier('modifier_arc_warden_tempest_double')
+                    and botName ~= 'npc_dota_hero_lone_druid_bear'
+                    then
+                        local nDist = GetUnitToLocationDistance(bot, droppedItem.location)
+                        if nDist < 1500 and J.Item.GetEmptyInventoryAmount(bot) > 0
+                        and #J.GetLastSeenEnemiesNearLoc(droppedItem.location, 1200) == 0
+                        then
+                            PickedItem = droppedItem
+                            return RemapValClamped(nDist, 1500, 0, BOT_ACTION_DESIRE_LOW, BOT_ACTION_DESIRE_HIGH)
+                        end
+                    end
                     local nDropOwner = droppedItem.owner
                     if nDropOwner ~= nil and nDropOwner == bot and not string.find(itemName, 'token') then
                         PickedItem = droppedItem
@@ -1494,6 +1506,7 @@ function ItemOpsDesire()
     end
 
     TrySellOrDropItem()
+    TrySwapInBetterNeutral()
     SwapSmokeSupport()
     TrySwapInvItemForCheese()
     TrySwapInvItemForRefresherShard()
@@ -1507,11 +1520,11 @@ function ItemOpsThink()
     if PickedItem ~= nil then
         if J.Item.GetEmptyInventoryAmount(bot) > 0 and not PickedItem.item:IsNull() then
             local itemName = PickedItem.item:GetName()
-            if tryPickCount >= 3 and not Utils.SetContains(itemName) then
-                tryPickCount = 0
-                Utils.AddToSet(ignorePickupList, PickedItem.item)
+            if J.ShouldSkipDrop(bot, PickedItem) then
+                PickedItem = nil
+                return
             end
-            if not Utils.SetContains(itemName) and not Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
+            if not Utils.HasValue(Item['tEarlyConsumableItem'], itemName) then
                 if itemName == 'item_aegis' or itemName == 'item_cheese' then
                     if J.GetPosition(bot) <= 3 and not J.HasItem(bot, 'item_aegis') then
                         GoPickUpItem(PickedItem)
@@ -1582,9 +1595,23 @@ function GoPickUpItem(goPickItem)
     if distance > 200 and distance < 2000 then
         bot:Action_MoveToLocation(goPickItem.location)
     elseif distance <= 200 then
-        tryPickCount = tryPickCount + 1
+        J.NoteDropPickupAttempt(bot, goPickItem.item)
         bot:Action_PickUpItem(goPickItem.item)
         return
+    end
+end
+
+-- A picked-up neutral lands in the inventory or backpack; move it into the neutral
+-- slot (16) when it's a higher tier than the one there.
+function TrySwapInBetterNeutral()
+    local hSlotted = bot:GetItemInSlot(16)
+    local nSlottedLevel = hSlotted and J.Item.GetNeutralItemLevel(hSlotted:GetName()) or 0
+    for i = 0, 8 do
+        local hItem = bot:GetItemInSlot(i)
+        if hItem ~= nil and J.Item.GetNeutralItemLevel(hItem:GetName()) > nSlottedLevel then
+            bot:ActionImmediate_SwapItems(i, 16)
+            return
+        end
     end
 end
 

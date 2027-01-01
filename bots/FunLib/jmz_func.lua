@@ -5767,6 +5767,56 @@ function J.GetMeepos()
 	return Meepos
 end
 
+-- Dropped-item pickup guards, shared by every pickup loop.
+-- Neutral items cost 0 and usually can't be picked up (neutral slot taken, or the item
+-- belongs to another player), so bots kept walking onto them. Skip all 0-cost drops
+-- except the few we pick on purpose.
+local tPickupZeroCostAllowed = {
+	item_aegis = true,
+	item_cheese = true,
+	item_refresher_shard = true,
+	item_horn_of_battle_greater = true,
+}
+local PICKUP_FAIL_AFTER = 1.5 -- seconds after the first pick-up order: still on the floor = failed
+local PICKUP_IGNORE_FOR = 30  -- then leave it alone this long before trying again
+
+function J.IsNeutralDrop(sItemName)
+	return sItemName ~= nil and not tPickupZeroCostAllowed[sItemName] and GetItemCost(sItemName) == 0
+end
+
+-- True once this bot already tried to pick the item up and it is still on the floor.
+function J.IsIgnoredDrop(bot, hItem)
+	local tTried = bot._dropPickupAt
+	local t = tTried and tTried[hItem]
+	if t == nil then return false end
+	local fAge = DotaTime() - t
+	if fAge > PICKUP_FAIL_AFTER + PICKUP_IGNORE_FOR or fAge < 0 then
+		tTried[hItem] = nil
+		return false
+	end
+	return fAge > PICKUP_FAIL_AFTER
+end
+
+function J.NoteDropPickupAttempt(bot, hItem)
+	bot._dropPickupAt = bot._dropPickupAt or {}
+	if bot._dropPickupAt[hItem] == nil then bot._dropPickupAt[hItem] = DotaTime() end
+end
+
+-- A dropped neutral item of a higher tier than the one in the bot's neutral slot (16).
+function J.IsNeutralUpgrade(bot, sItemName)
+	local nLevel = J.Item.GetNeutralItemLevel(sItemName)
+	return nLevel > 0 and nLevel > J.Item.GetInUseNeutralItemLevel(bot)
+end
+
+-- One check for the pickup loops: skip neutral drops unless they are an upgrade, and
+-- skip anything this bot already failed to pick up.
+function J.ShouldSkipDrop(bot, tDrop)
+	if tDrop == nil or tDrop.item == nil or tDrop.item:IsNull() then return true end
+	if J.IsIgnoredDrop(bot, tDrop.item) then return true end
+	local sName = tDrop.item:GetName()
+	return J.IsNeutralDrop(sName) and not J.IsNeutralUpgrade(bot, sName)
+end
+
 function J.IsMeepoClone(hero)
 	-- name first: cheap (cached on the handle) and false for every non-Meepo
 	if hero ~= nil and not hero:IsNull()
