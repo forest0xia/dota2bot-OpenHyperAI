@@ -136,6 +136,9 @@ function GetDesireHelper()
     or bot:HasModifier('modifier_dazzle_nothl_projection_soul_clone')
     or bot:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
     or bot:HasModifier('modifier_item_helm_of_the_undying_active')
+    -- Tempest Double is a short-lived copy that spawns with Arc's current HP and can't
+    -- heal meaningfully before it expires; walking it home just wastes it.
+    or bot:HasModifier('modifier_arc_warden_tempest_double')
     or (botActiveMode == BOT_MODE_EVASIVE_MANEUVERS)
     or (bot:GetUnitName() == 'npc_dota_hero_lone_druid' and bot:HasModifier('modifier_fountain_aura_buff') and DotaTime() < 0)
     or bot:HasModifier('modifier_item_satanic_unholy')
@@ -336,7 +339,7 @@ function GetDesireHelper()
 
     -- regen over 5s lookahead (unchanged)
     botHP = botHP + (botHealthRegen * 5.0 / bot:GetMaxHealth())
-    botMP = botMP + (botManaRegen * 5.0 / bot:GetMaxMana())
+    if bot:GetMaxMana() > 0 then botMP = botMP + (botManaRegen * 5.0 / bot:GetMaxMana()) end
 
     local nHealth = 0
     if botName == 'npc_dota_hero_medusa' then

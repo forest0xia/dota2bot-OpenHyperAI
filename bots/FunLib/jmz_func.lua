@@ -1840,6 +1840,7 @@ function J.IsAllowedToSpam( bot, nManaCost )
 
 	if bot:HasModifier( "modifier_rune_regen" ) then return true end
 
+	if bot:GetMaxMana() <= 0 then return nManaCost <= 0 end -- no mana pool (Spirit Bear)
 	return ( bot:GetMana() - nManaCost ) / bot:GetMaxMana() >= fKeepManaPercent
 
 end
@@ -3770,7 +3771,11 @@ function J.GetMP( bot )
 	if bot:GetUnitName() == 'npc_dota_hero_huskar' then
 		return bot:GetHealth() / bot:GetMaxHealth()
 	end
-	return bot:GetMana() / bot:GetMaxMana()
+	-- Units without a mana pool (Spirit Bear) would give 0/0 = NaN, which fails every
+	-- mana comparison and poisons desire math (retreat sent the bear home). Treat as full.
+	local nMaxMana = bot:GetMaxMana()
+	if nMaxMana <= 0 then return 1 end
+	return bot:GetMana() / nMaxMana
 end
 
 
@@ -4494,6 +4499,7 @@ function J.CanSpamSpell(bot, manaCost)
 	if manaCost < 100 then
 		initialRatio = 0.6;
 	end
+	if bot:GetMaxMana() <= 0 then return manaCost <= 0 end -- no mana pool (Spirit Bear)
 	return ( bot:GetMana() - manaCost ) / bot:GetMaxMana() >= ( initialRatio - bot:GetLevel()/(3*30) );
 end
 
