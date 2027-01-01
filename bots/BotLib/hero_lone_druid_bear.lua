@@ -52,7 +52,8 @@ if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList']
 
 nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] = J.SetUserHeroInit( nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] )
 
-X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
+-- The bear's abilities level with the druid's Summon Spirit Bear, not with ability points.
+X['sSkillList'] = {}
 
 X['bDeafaultAbility'] = false
 X['bDeafaultItem'] = false

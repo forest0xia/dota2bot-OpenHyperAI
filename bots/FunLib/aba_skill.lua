@@ -113,8 +113,9 @@ function X.GetAbilityList( bot )
 			elseif not ability:IsTalent() then
 				table.insert(sAbilityList, name)
 				--print(unitName..' loaded ability with name= '..name..', at idx= '..slot)
-			else
-				print(unitName..' failed to load ability with name= '..name..', at idx= '..slot)
+			elseif Utils.DebugMode then
+				-- A talent in an ability slot: expected, talents are read by GetTalentList.
+				print(unitName..' skipped talent '..name..' at ability slot '..slot)
 			end
 		else
 			print('[WARN] It seems there is no ability on slot '..slot..' for '..unitName)
