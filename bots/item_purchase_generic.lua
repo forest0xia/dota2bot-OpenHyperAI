@@ -714,18 +714,30 @@ function ItemPurchaseThink()
 		end
 	end
 	if Utils.IsBear(bot) and bot:IsAlive() then
-		local dropItemList = GetDroppedItemList()
-		for _, tDropItem in pairs( dropItemList )
-		do
-			if tDropItem.owner == Utils.GetLoneDruid(bot).hero and not string.find(tDropItem.item:GetName(), 'token')
-			and not (string.find(tDropItem.item:GetName(), 'boot') and Item.HasItemWithName(bot, 'boot')) then
-				local distance = GetUnitToLocationDistance(bot, tDropItem.location)
-				if distance > 200 and distance < 1000
+		-- Pick up what the druid hands over (he drops it at the bear's feet). Only look near the
+		-- bear, only with a free slot, not with enemies close, and skip what the druid drops on
+		-- purpose (early consumables, late famango) so the bear doesn't park on items it can't use.
+		local hDruid = Utils.GetLoneDruid(bot).hero
+		local bHasSlot = Item.GetEmptyInventoryAmount(bot) > 0 or Utils.CountBackpackEmptySpace(bot) > 0
+		if hDruid ~= nil and bHasSlot and #J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) == 0 then
+			for _, tDropItem in pairs( GetDroppedItemList() )
+			do
+				local sName = (tDropItem ~= nil and tDropItem.item ~= nil) and tDropItem.item:GetName() or nil
+				if sName ~= nil and tDropItem.owner == hDruid
+				and not string.find(sName, 'token')
+				and not (string.find(sName, 'boot') and Item.HasItemWithName(bot, 'boot'))
+				and not Utils.HasValue(Item['tEarlyConsumableItem'], sName)
+				and not ((sName == 'item_famango' or sName == 'item_great_famango') and currentTime > 30 * 60)
 				then
-					bot:Action_MoveToLocation(tDropItem.location)
-				elseif distance <= 200 then
-					bot:Action_PickUpItem(tDropItem.item)
-					return
+					local distance = GetUnitToLocationDistance(bot, tDropItem.location)
+					if distance > 200 and distance < 500
+					then
+						bot:Action_MoveToLocation(tDropItem.location)
+						return
+					elseif distance <= 200 then
+						bot:Action_PickUpItem(tDropItem.item)
+						return
+					end
 				end
 			end
 		end

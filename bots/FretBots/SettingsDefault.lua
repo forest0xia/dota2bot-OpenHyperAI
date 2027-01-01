@@ -65,7 +65,7 @@
 			-- make it negative to cause errors, probably.  If you want slower items just change the timings)
 			tierOffset = 0,
 			-- game time (seconds) at which awards are given.
-			-- 7.42: 4 tiers. Bots get each of tiers 2-4 roughly 8-10 minutes ahead of the game at difficulty 1.0
+			-- 7.42: 4 tiers. Tiers 2-3 come 8-10 minutes ahead of the game at difficulty 1.0; tier 4 at the game's 50:00 (plus variance)
 			timings = {0, 420, 1200, 3000},
 			-- default dota values (7.42: 0:00 / 15:00 / 30:00 / 50:00), see NeutralItems:GetTimingDifficultyScaleShift()
 			timingsDefault = {0, 900, 1800, 3000},

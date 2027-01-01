@@ -282,8 +282,8 @@ function X.ConsiderStaticRemnant()
 	and nManaAfter > 0.25
 	and J.IsAttacking(bot)
 	then
-		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) then
-			local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
+		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) and J.IsInRange(bot, nEnemyCreeps[1], nRadius) then
+			local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 0, nRadius, 0, 0)
 			if nLocationAoE.count >= 2 or (nLocationAoE.count == 1 and nEnemyCreeps[1]:IsAncientCreep()) then
 				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
 			end
@@ -291,8 +291,8 @@ function X.ConsiderStaticRemnant()
 	end
 
 	if (J.IsPushing(bot) or J.IsDefending(bot)) and nManaAfter > 0.25 then
-		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) then
-			local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
+		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) and J.IsInRange(bot, nEnemyCreeps[1], nRadius) then
+			local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 0, nRadius, 0, 0)
 			if nLocationAoE.count >= 3 then
 				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
 			end
@@ -320,7 +320,7 @@ function X.ConsiderStaticRemnant()
         end
     end
 
-	local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, nDamage)
+	local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), 0, nRadius, 0, nDamage) -- remnant spawns on Storm
 	if J.IsInLaningPhase() then
 		if nLocationAoE.count >= 2 then
 			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
