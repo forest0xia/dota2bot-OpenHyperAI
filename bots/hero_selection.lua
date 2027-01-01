@@ -266,21 +266,28 @@ local OneVoneLaneAssignment = { [1]=LANE_MID,[2]=LANE_TOP,[3]=LANE_TOP,[4]=LANE_
 -- Customize overrides (preset picks)
 --==============================================================================
 
+-- Names must be quoted hero internal names, e.g. 'npc_dota_hero_pudge'. An unquoted name is read
+-- as a (nil) Lua global, so those entries are lost before this code sees them; see
+-- Customize/general.lua.
+local function ApplyCustomizedPicks(tHeroes, sSide)
+	for i = 1, #tHeroes do
+		local raw = tHeroes[i]
+		local hero = type(raw) == 'string' and Utils.TrimString(raw) or nil
+		if hero and hero ~= 'Random' then
+			if Utils.HasValue(SupportedHeroes, hero) then
+				sSelectList[i] = hero
+			else
+				print('[WARN] Customize.'..sSide..'_Heros['..i..'] = "'..tostring(raw)..'" is not a supported hero internal name, picking randomly for that slot. See https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/71')
+			end
+		end
+	end
+end
+
 if Customize then
-	if GetTeam() == TEAM_RADIANT and Customize.Radiant_Heros then
-		for i = 1, #Customize.Radiant_Heros do
-			local hero = Utils.TrimString(Customize.Radiant_Heros[i])
-			if hero and hero ~= 'Random' and Utils.HasValue(SupportedHeroes, hero) then
-				sSelectList[i] = hero
-			end
-		end
-	elseif GetTeam() == TEAM_DIRE and Customize.Dire_Heros then
-		for i = 1, #Customize.Dire_Heros do
-			local hero = Utils.TrimString(Customize.Dire_Heros[i])
-			if hero and hero ~= 'Random' and Utils.HasValue(SupportedHeroes, hero) then
-				sSelectList[i] = hero
-			end
-		end
+	if GetTeam() == TEAM_RADIANT and type(Customize.Radiant_Heros) == 'table' then
+		ApplyCustomizedPicks(Customize.Radiant_Heros, 'Radiant')
+	elseif GetTeam() == TEAM_DIRE and type(Customize.Dire_Heros) == 'table' then
+		ApplyCustomizedPicks(Customize.Dire_Heros, 'Dire')
 	end
 end
 
@@ -291,12 +298,18 @@ end
 function X.IsInCustomizedPicks(name)
 	if not Customize then return false end
 	local heroes = {}
-	if GetTeam() == TEAM_RADIANT and Customize.Radiant_Heros then
+	if GetTeam() == TEAM_RADIANT and type(Customize.Radiant_Heros) == 'table' then
 		heroes = Customize.Radiant_Heros
-	elseif GetTeam() == TEAM_DIRE and Customize.Dire_Heros then
+	elseif GetTeam() == TEAM_DIRE and type(Customize.Dire_Heros) == 'table' then
 		heroes = Customize.Dire_Heros
 	end
-	return Utils.HasValue(heroes, name)
+	-- Compare trimmed names, the same way the preset picks above were read.
+	for i = 1, #heroes do
+		if type(heroes[i]) == 'string' and Utils.TrimString(heroes[i]) == name then
+			return true
+		end
+	end
+	return false
 end
 
 function X.ShuffleArray(array)
@@ -700,6 +713,9 @@ local function PickHeroForBotSlot(i, id)
 
 	-- Final safety: ensure policy still holds (e.g., late ban added)
 	if not X.CanPickHero(team, pick) then
+		if pick == preselect and X.IsInCustomizedPicks(preselect) then
+			print('[WARN] Customized pick '..tostring(preselect)..' for slot '..i..' cannot be picked (banned, already picked while Customize.Allow_Repeated_Heroes is false, or over Customize.Weak_Hero_Cap). Picking another hero.')
+		end
 		pick = X.GetRandomAvailableHero(team, rolePool) or preselect
 	end
 
