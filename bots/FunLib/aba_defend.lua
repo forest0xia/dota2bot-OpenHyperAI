@@ -909,6 +909,9 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     if botLevel < 3 then
         return BotModeDesire.None
     end
+    if jmz.IsFinishingGame(bot) then
+        return BotModeDesire.VeryLow
+    end
     local recentlyHit = bot:WasRecentlyDamagedByAnyHero(5) or bot:WasRecentlyDamagedByTower(5)
     local panic = {active = false, floor = 0}
     local enemiesAtAncient = ancient and jmz.Utils.CountEnemyHeroesNear(

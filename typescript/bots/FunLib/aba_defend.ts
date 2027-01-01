@@ -680,6 +680,9 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
+    // Ending the game beats saving a building. aba_push.ts stops that when our Ancient would fall first.
+    if (jmz.IsFinishingGame(bot)) return BotModeDesire.VeryLow;
+
     const recentlyHit = bot.WasRecentlyDamagedByAnyHero(5) || bot.WasRecentlyDamagedByTower(5);
 
     // --- Base-first policy ---

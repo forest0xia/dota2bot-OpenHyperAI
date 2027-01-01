@@ -55,6 +55,19 @@ const GLYPH_LANE_MAX_STEPS = 40;
 const GLYPH_HOLD_MIN_HP = 0.3; // below this (or outnumbered) the normal retreat logic applies
 const GLYPH_HOLD_FLAG_TIME = 1.0; // how long J.IsHoldingForGlyph stays true after the last hold
 
+// Team push: one decision for the whole team, shared by every bot (all bots of a team run in one VM).
+const TEAM_PUSH_TTL = 0.5;
+const PUSH_FLAG_TIME = 1.0; // how long the flags other modes read stay true after the last push check
+// Finishing: the enemies who are alive, or back before we get there, are too few to stop us.
+// Above farm, shops, roam, Roshan, runes and a normal defence; below dodging and fleeing.
+const FINISH_DESIRE = 0.92;
+const FINISH_MIN_HP = 0.25; // with enemies alive, a bot this low looks after itself first
+const FINISH_MARGIN = 2; // start with this many more heroes than they have; go on while we have more
+const FINISH_TRAVEL_SPEED = 350;
+const FINISH_MAX_WALK = 6000; // farther bots use a TP scroll
+const RESPAWN_SECONDS_PER_LEVEL = 3; // a low guess on purpose; bots can't read enemy respawn timers
+const ANCIENT_ATTACK_RANGE = 1600; // this close to a hittable Ancient, nothing else is worth hitting
+
 /** Module-scoped state (cache-ish). Keep small and intentional. */
 let hEnemyAncient: Unit | null = null;
 
@@ -247,6 +260,8 @@ const OBJECTIVE_LEASH_RANGE = 2600; // max distance from bot to consider high-gr
 
 // Barracks ≈ 200 from T3, T4 ≈ 800 from barracks; favor inner-ring first
 // Lower score is better. Priority: Barracks (melee>ranged) < T3 < T4 < Fillers
+const SCORE_ANCIENT = -5; // it ends the game; CanBeAttacked is false while a tier 4 tower stands
+const SCORE_PROTECTED = 3; // backdoor protected: only when nothing else is left to hit
 const SCORE_BARRACKS_MELEE = 0;
 const SCORE_BARRACKS_RANGED = 0.1;
 const SCORE_T3 = 0.5;
@@ -359,6 +374,117 @@ function GetTeamPushLane(bot: Unit, lane: Lane): Lane {
     return pushLaneCache.lane;
 }
 
+/* -----------------------------------------------------------------------------
+ * Team push
+ * ---------------------------------------------------------------------------*/
+type TeamPush = {
+    t: number;
+    lane: Lane;
+    finish: boolean;
+};
+let teamPush: TeamPush | null = null;
+
+// When each dead enemy was first seen dead
+const enemyDeadSince: Record<number, number> = {};
+
+/** Enemies alive now or, by a low guess of the respawn time, back within the given seconds. */
+function CountEnemiesWithin(seconds: number): number {
+    const now = DotaTime();
+    let count = 0;
+    for (const id of GetTeamPlayers(GetOpposingTeam())) {
+        if (IsHeroAlive(id)) {
+            enemyDeadSince[id] = -1;
+            count++;
+        } else {
+            if ((enemyDeadSince[id] ?? -1) < 0) enemyDeadSince[id] = now;
+            const respawn = GetHeroLevel(id) * RESPAWN_SECONDS_PER_LEVEL * (IsModeTurbo() ? 0.5 : 1);
+            if (enemyDeadSince[id] + respawn - now <= seconds) count++;
+        }
+    }
+    return count;
+}
+
+/** Our Ancient is being hit and would fall before theirs. */
+function IsLosingBaseRace(): boolean {
+    const gameState = getGlobalGameState();
+    const ours = gameState.ourAncient;
+    const theirs = gameState.enemyAncient;
+    if (ours === null || ours.IsInvulnerable()) return false;
+    const loc = ours.GetLocation();
+    if (jmz.Utils.CountEnemyHeroesNear(loc, BASE_ANC_RADIUS) === 0) {
+        const creeps = updateUnitStateCache().enemyCreeps.filter(c => jmz.IsValid(c) && GetUnitToLocationDistance(c, loc) <= 900);
+        if (creeps.length < 3) return false;
+    }
+    const theirHp = theirs !== null && !theirs.IsInvulnerable() ? theirs.GetHealth() / theirs.GetMaxHealth() : 1;
+    return ours.GetHealth() / ours.GetMaxHealth() < theirHp;
+}
+
+/** A human ally just pinged a place away from this lane front. */
+function IsHumanCallingElsewhere(front: Vector): boolean {
+    const [human, ping] = jmz.GetHumanPing();
+    return (
+        human !== null &&
+        ping !== null &&
+        ping !== undefined &&
+        ping.location &&
+        ping.time !== 0 &&
+        GameTime() - ping.time < pingTimeDelta &&
+        GetLocationToLocationDistance(ping.location, front) > 3000
+    );
+}
+
+/** The lane to end the game on, or null. Only lanes whose tier 1 and 2 towers are gone. */
+function GetFinishLane(wasFinishing: boolean, oldLane: Lane): Lane | null {
+    const gameState = getGlobalGameState();
+    const enemyAncient = gameState.enemyAncient;
+    if (enemyAncient === null || gameState.aliveEnemyCount >= 4 || IsLosingBaseRace()) return null;
+
+    let best: Lane | null = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const lane of [Lane.Top, Lane.Mid, Lane.Bot]) {
+        if (GetLaneBuildingTier(lane) < 3) continue;
+        const front = GetLaneFrontLocation(gameState.team, lane, 0);
+        if (IsHumanCallingElsewhere(front)) continue;
+        let heroes = 0;
+        let walk = 0;
+        for (let slot = 1, n = GetTeamPlayers(gameState.team).length; slot <= n; slot++) {
+            const member = GetTeamMember(slot);
+            if (member === null || !member.IsAlive() || jmz.GetHP(member) < FINISH_MIN_HP) continue;
+            const dist = GetUnitToLocationDistance(member, front);
+            if (!member.IsBot() && dist > 4000) continue; // humans decide for themselves
+            heroes++;
+            walk += Math.min(dist, FINISH_MAX_WALK);
+        }
+        if (heroes === 0) continue;
+        const arrive = walk / heroes / FINISH_TRAVEL_SPEED + 10;
+        const enemies = CountEnemiesWithin(wasFinishing ? 0 : arrive);
+        if (enemies > 0 && heroes < enemies + (wasFinishing ? 1 : FINISH_MARGIN)) continue;
+        // Close to their Ancient and close to us
+        let score = walk / heroes + 1.5 * GetUnitToLocationDistance(enemyAncient, front);
+        if (wasFinishing && lane === oldLane) score *= 0.7;
+        if (score < bestScore) {
+            best = lane;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+/** The team's current push, or null when there is none. */
+function GetTeamPush(): TeamPush | null {
+    const now = DotaTime();
+    if (teamPush !== null && now >= teamPush.t && now - teamPush.t < TEAM_PUSH_TTL) return teamPush;
+    const old = teamPush;
+    const finishLane = GetFinishLane(old !== null && old.finish, old !== null ? old.lane : Lane.Mid);
+    teamPush = { t: now, lane: finishLane ?? Lane.Mid, finish: finishLane !== null };
+    return teamPush;
+}
+
+/** The team is ending the game on this lane: ignore towers' and creeps' small threats, hit buildings. */
+function IsFinishing(lane: Lane): boolean {
+    return teamPush !== null && teamPush.finish && teamPush.lane === lane;
+}
+
 /** Enemy wave on this lane is deep toward our Ancient and no enemy hero is seen near it. */
 function IsEnemyWaveDeepAndUnguarded(vEnemyFront: Vector, ourAncient: Unit, enemyAncient: Unit | null): boolean {
     if (enemyAncient === null) return false;
@@ -394,6 +520,13 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const alliesHere = getCachedAlliesNearLoc(bot.GetLocation(), 1600);
     const enemiesHere = getCachedEnemiesNearLoc(bot.GetLocation(), 1600);
 
+    // --- End the game while we can ---
+    const push = GetTeamPush();
+    (bot as any).finishUntil = push !== null && push.finish ? DotaTime() + PUSH_FLAG_TIME : null;
+    if (push !== null && push.finish && (jmz.GetHP(bot) >= FINISH_MIN_HP || gameState.aliveEnemyCount === 0)) {
+        return (lane === push.lane ? FINISH_DESIRE : BotModeDesire.VeryLow) as BotModeDesire;
+    }
+
     // --- Strong base-defense gate for push ---
     const team = gameState.team;
     const ourAncient = gameState.ourAncient;
@@ -423,7 +556,8 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     if (GetLocationToLocationDistance(laneFront, enemyFountain) < 5000) {
         // A joining bot counts the group at the lane front, not the allies around itself.
         const nAlliesForDeep = bJoinGroup ? getCachedAlliesNearLoc(laneFront, 1600).filter(u => u !== bot).length + 1 : alliesHere.length;
-        if (nAlliesForDeep < 3 || gameState.aliveAllyCount < gameState.aliveEnemyCount) {
+        // One more than the living enemies, 3 at most
+        if (nAlliesForDeep < Math.min(3, gameState.aliveEnemyCount + 1) || gameState.aliveAllyCount < gameState.aliveEnemyCount) {
             nMaxDesire = math.min(nMaxDesire, 0.08);
         }
     }
@@ -548,14 +682,6 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const waitForSpells = ShouldWaitForImportantItemsSpells(vEnemyLaneFrontLocation);
     if (waitForSpells && eAliveCount >= aAliveCount && eAliveCoreCount >= aAliveCoreCount) {
         nMaxDesire = Math.min(nMaxDesire, 0.5);
-    }
-
-    // If already targeting a building that is backdoored, kill desire immediately
-    const botTarget = bot.GetAttackTarget();
-    if (jmz.IsValidBuilding(botTarget) && !botTarget!.GetUnitName().includes("tower1") && !botTarget!.GetUnitName().includes("tower2")) {
-        if (HasBackdoorProtect(botTarget!)) {
-            return BOT_MODE_DESIRE_EXTRA_LOW as BotModeDesire;
-        }
     }
 
     // If close to enemy Ancient and it is hittable, prioritize it proportionally to HP
@@ -690,8 +816,12 @@ function UnitIsT4(u: Unit): boolean {
  */
 function ObjectiveScore(bot: Unit, u: Unit | null, targetLoc?: Vector | null): number {
     if (!UnitIsValidObjective(u)) return Number.POSITIVE_INFINITY;
+    // Backdoor protection heals faster than one or two heroes can hit: wait for the wave instead
+    const isProtected = HasBackdoorProtect(u);
+    if (isProtected && !(teamPush !== null && teamPush.finish && getCachedAlliesNearLoc(bot.GetLocation(), 1600).length >= 3)) return Number.POSITIVE_INFINITY;
 
     const base =
+        (u === GetAncient(GetOpposingTeam()) && SCORE_ANCIENT) ||
         (UnitIsMeleeBarracks(u) && SCORE_BARRACKS_MELEE) ||
         (UnitIsRangedBarracks(u) && SCORE_BARRACKS_RANGED) ||
         (UnitIsT3(u) && SCORE_T3) ||
@@ -706,7 +836,7 @@ function ObjectiveScore(bot: Unit, u: Unit | null, targetLoc?: Vector | null): n
     const d1 = dBot / 2000.0; // 0 .. ~1.3
     const d2 = targetLoc ? GetUnitToLocationDistance(u, targetLoc) / 2500.0 : 0;
 
-    return base + 0.35 * d1 + 0.2 * d2;
+    return base + 0.35 * d1 + 0.2 * d2 + (isProtected ? SCORE_PROTECTED : 0);
 }
 
 /** Decide whether to keep current target or switch to a better one */
@@ -1081,8 +1211,12 @@ export function PushThink(bot: Unit, lane: Lane): void {
         updateBotStateCache(bot, targetLoc);
     }
 
+    const isFinishing = IsFinishing(lane);
+
     // 6) If the nearest enemy tower is shooting (or just shot) us → kite back
+    // (not while finishing: trading some HP for the building is the point)
     if (
+        !(isFinishing && botHp > 0.4) &&
         jmz.IsValidBuilding(nEnemyTowers[0]) &&
         (nEnemyTowers[0].GetAttackTarget() === bot || (nEnemyTowers[0].GetAttackTarget() !== bot && bot.WasRecentlyDamagedByTower(nAllyCreeps.length <= 2 ? 4.0 : 2.0)))
     ) {
@@ -1097,19 +1231,24 @@ export function PushThink(bot: Unit, lane: Lane): void {
 
     // 7) Ancient-endgame logic: if we're in range and it's hittable, do it
     hEnemyAncient = gameState.enemyAncient;
-    const alliesNearAncient = hEnemyAncient && jmz.GetAlliesNearLoc(hEnemyAncient.GetLocation(), 1600);
     if (
         hEnemyAncient &&
-        botState.distanceToAncient < 1000 &&
+        botState.distanceToAncient < ANCIENT_ATTACK_RANGE &&
         jmz.CanBeAttacked(hEnemyAncient) &&
         !HasBackdoorProtect(hEnemyAncient) &&
-        (GetAllyHeroesAttackingUnit(hEnemyAncient).length >= 3 ||
-            GetAllyCreepsAttackingUnit(hEnemyAncient).length >= 4 ||
-            hEnemyAncient.GetHealthRegen() < 20 ||
-            (alliesNearAncient?.length ?? 0) >= 4)
+        (isFinishing || alliesHere.length >= enemiesHere.length)
     ) {
         bot.Action_AttackUnit(hEnemyAncient, true);
         return;
+    }
+
+    // While finishing, hit the building in reach before the creeps
+    if (isFinishing) {
+        const building = SelectOrStickHGTarget(bot, lane, targetLoc);
+        if (building && jmz.IsInRange(bot, building, botAttackRange + 400)) {
+            bot.Action_AttackUnit(building, true);
+            return;
+        }
     }
 
     // 8) Find attackable creeps to thin out while we approach (prefer those not under tower)
@@ -1341,13 +1480,13 @@ export function ShouldWaitForImportantItemsSpells(vLocation: Vector): boolean {
     return false;
 }
 
-/** Backdoor protection only. Glyph is short and handled by HoldForGlyph; jmz.CanBeAttacked is false under glyph. */
+/**
+ * Backdoor protection that is working right now. The modifiers without "_active" belong to the
+ * building itself and stay on it all game, also with our wave next to it, so they say nothing.
+ * Glyph is short and handled by HoldForGlyph; jmz.CanBeAttacked is false under glyph.
+ */
 export function HasBackdoorProtect(target: Unit): boolean {
-    return (
-        target.HasModifier("modifier_backdoor_protection") ||
-        target.HasModifier("modifier_backdoor_protection_in_base") ||
-        target.HasModifier("modifier_backdoor_protection_active")
-    );
+    return target.HasModifier("modifier_backdoor_protection_active");
 }
 
 /* -----------------------------------------------------------------------------

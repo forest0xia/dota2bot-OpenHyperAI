@@ -1684,6 +1684,11 @@ function J.IsHoldingForGlyph( bot )
 		and ( J.IsPushing( bot ) or bot:GetActiveMode() == BOT_MODE_TEAM_ROAM )
 end
 
+-- True while the team is ending the game (finishUntil is set in aba_push.ts).
+function J.IsFinishingGame( bot )
+	return bot.finishUntil ~= nil and DotaTime() < bot.finishUntil
+end
+
 function J.MultipleAlliesArePushing()
 	local pushingAlly = 0
 	for i, id in pairs( GetTeamPlayers( GetTeam() ) )
@@ -3432,8 +3437,6 @@ function J.IsPingCloseToValidTower(nTeam, ping, nRadius, fInterval)
 			and unit:IsAlive()
 			and unit:CanBeSeen()
 			and not unit:IsInvulnerable()
-			and not unit:HasModifier('modifier_backdoor_protection')
-			and not unit:HasModifier('modifier_backdoor_protection_in_base')
 			and not unit:HasModifier('modifier_backdoor_protection_active')
 			and not string.find(unit:GetUnitName(), 'fillers')
 			then

@@ -32,7 +32,7 @@ local function __TS__ArraySome(self, callbackfn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, GetTeamPushLane, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, glyphCache
+local updateGameStateCache, updateLocationStateCache, updateUnitStateCache, GetPushingBotIds, IsLanePushGroupFull, IsLaneT3Down, IsEnemyAncientExposed, GetTeamPushLane, CountEnemiesWithin, IsLosingBaseRace, IsHumanCallingElsewhere, GetFinishLane, GetTeamPush, IsEnemyWaveDeepAndUnguarded, presence_adjust, GetGlyphedEnemyBuildings, pingTimeDelta, StartToPushTime, BOT_MODE_DESIRE_EXTRA_LOW, PUSH_CAP_MIN_HUMANS, PUSH_CAP_MAX_HUMANS, PUSH_CAP_END_TIME, PUSH_CAP_END_TIME_TURBO, PUSH_CAP_MAX_OTHER_BOTS, PUSH_CAP_DESIRE, PUSHING_BOTS_CACHE_TTL, PUSH_LANE_CACHE_TTL, LANE_WAVE_DEEP_RATIO, LANE_WAVE_CLEAR_RADIUS, GLYPH_CACHE_TTL, TEAM_PUSH_TTL, PUSH_FLAG_TIME, FINISH_DESIRE, FINISH_MIN_HP, FINISH_MARGIN, FINISH_TRAVEL_SPEED, FINISH_MAX_WALK, RESPAWN_SECONDS_PER_LEVEL, hEnemyAncient, PUSH_CACHE_TTL, gameStateCache, locationStateCache, unitStateCache, BASE_ANC_RADIUS, LANE_PUSH_MODE, pushingBotsCache, pushLaneCache, teamPush, enemyDeadSince, glyphCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -198,6 +198,137 @@ function GetTeamPushLane(bot, lane)
     end
     return pushLaneCache.lane
 end
+function CountEnemiesWithin(seconds)
+    local now = DotaTime()
+    local count = 0
+    for ____, id in ipairs(GetTeamPlayers(GetOpposingTeam())) do
+        if IsHeroAlive(id) then
+            enemyDeadSince[id] = -1
+            count = count + 1
+        else
+            if (enemyDeadSince[id] or -1) < 0 then
+                enemyDeadSince[id] = now
+            end
+            local respawn = GetHeroLevel(id) * RESPAWN_SECONDS_PER_LEVEL * (IsModeTurbo() and 0.5 or 1)
+            if enemyDeadSince[id] + respawn - now <= seconds then
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+function IsLosingBaseRace()
+    local gameState = getGlobalGameState()
+    local ours = gameState.ourAncient
+    local theirs = gameState.enemyAncient
+    if ours == nil or ours:IsInvulnerable() then
+        return false
+    end
+    local loc = ours:GetLocation()
+    if jmz.Utils.CountEnemyHeroesNear(loc, BASE_ANC_RADIUS) == 0 then
+        local creeps = __TS__ArrayFilter(
+            updateUnitStateCache().enemyCreeps,
+            function(____, c) return jmz.IsValid(c) and GetUnitToLocationDistance(c, loc) <= 900 end
+        )
+        if #creeps < 3 then
+            return false
+        end
+    end
+    local theirHp = theirs ~= nil and not theirs:IsInvulnerable() and theirs:GetHealth() / theirs:GetMaxHealth() or 1
+    return ours:GetHealth() / ours:GetMaxHealth() < theirHp
+end
+function IsHumanCallingElsewhere(front)
+    local human, ping = jmz.GetHumanPing()
+    return human ~= nil and ping ~= nil and ping ~= nil and ping.location and ping.time ~= 0 and GameTime() - ping.time < pingTimeDelta and GetLocationToLocationDistance(ping.location, front) > 3000
+end
+function GetFinishLane(wasFinishing, oldLane)
+    local gameState = getGlobalGameState()
+    local enemyAncient = gameState.enemyAncient
+    if enemyAncient == nil or gameState.aliveEnemyCount >= 4 or IsLosingBaseRace() then
+        return nil
+    end
+    local best = nil
+    local bestScore = math.huge
+    for ____, lane in ipairs({Lane.Top, Lane.Mid, Lane.Bot}) do
+        do
+            local __continue46
+            repeat
+                if ____exports.GetLaneBuildingTier(lane) < 3 then
+                    __continue46 = true
+                    break
+                end
+                local front = GetLaneFrontLocation(gameState.team, lane, 0)
+                if IsHumanCallingElsewhere(front) then
+                    __continue46 = true
+                    break
+                end
+                local heroes = 0
+                local walk = 0
+                do
+                    local slot = 1
+                    local n = #GetTeamPlayers(gameState.team)
+                    while slot <= n do
+                        do
+                            local __continue49
+                            repeat
+                                local member = GetTeamMember(slot)
+                                if member == nil or not member:IsAlive() or jmz.GetHP(member) < FINISH_MIN_HP then
+                                    __continue49 = true
+                                    break
+                                end
+                                local dist = GetUnitToLocationDistance(member, front)
+                                if not member:IsBot() and dist > 4000 then
+                                    __continue49 = true
+                                    break
+                                end
+                                heroes = heroes + 1
+                                walk = walk + math.min(dist, FINISH_MAX_WALK)
+                                __continue49 = true
+                            until true
+                            if not __continue49 then
+                                break
+                            end
+                        end
+                        slot = slot + 1
+                    end
+                end
+                if heroes == 0 then
+                    __continue46 = true
+                    break
+                end
+                local arrive = walk / heroes / FINISH_TRAVEL_SPEED + 10
+                local enemies = CountEnemiesWithin(wasFinishing and 0 or arrive)
+                if enemies > 0 and heroes < enemies + (wasFinishing and 1 or FINISH_MARGIN) then
+                    __continue46 = true
+                    break
+                end
+                local score = walk / heroes + 1.5 * GetUnitToLocationDistance(enemyAncient, front)
+                if wasFinishing and lane == oldLane then
+                    score = score * 0.7
+                end
+                if score < bestScore then
+                    best = lane
+                    bestScore = score
+                end
+                __continue46 = true
+            until true
+            if not __continue46 then
+                break
+            end
+        end
+    end
+    return best
+end
+function GetTeamPush()
+    local now = DotaTime()
+    if teamPush ~= nil and now >= teamPush.t and now - teamPush.t < TEAM_PUSH_TTL then
+        return teamPush
+    end
+    local old = teamPush
+    local finishLane = GetFinishLane(old ~= nil and old.finish, old ~= nil and old.lane or Lane.Mid)
+    teamPush = {t = now, lane = finishLane or Lane.Mid, finish = finishLane ~= nil}
+    return teamPush
+end
 function IsEnemyWaveDeepAndUnguarded(vEnemyFront, ourAncient, enemyAncient)
     if enemyAncient == nil then
         return false
@@ -231,6 +362,11 @@ function ____exports.GetPushDesireHelper(bot, lane)
         bot:GetLocation(),
         1600
     )
+    local push = GetTeamPush()
+    bot.finishUntil = push ~= nil and push.finish and DotaTime() + PUSH_FLAG_TIME or nil
+    if push ~= nil and push.finish and (jmz.GetHP(bot) >= FINISH_MIN_HP or gameState.aliveEnemyCount == 0) then
+        return lane == push.lane and FINISH_DESIRE or BotModeDesire.VeryLow
+    end
     local team = gameState.team
     local ourAncient = gameState.ourAncient
     local enemiesAtAncient = jmz.Utils.CountEnemyHeroesNear(
@@ -258,7 +394,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
             getCachedAlliesNearLoc(laneFront, 1600),
             function(____, u) return u ~= bot end
         ) + 1 or #alliesHere
-        if nAlliesForDeep < 3 or gameState.aliveAllyCount < gameState.aliveEnemyCount then
+        if nAlliesForDeep < math.min(3, gameState.aliveEnemyCount + 1) or gameState.aliveAllyCount < gameState.aliveEnemyCount then
             nMaxDesire = math.min(nMaxDesire, 0.08)
         end
     end
@@ -352,18 +488,6 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local waitForSpells = ____exports.ShouldWaitForImportantItemsSpells(vEnemyLaneFrontLocation)
     if waitForSpells and eAliveCount >= aAliveCount and eAliveCoreCount >= aAliveCoreCount then
         nMaxDesire = math.min(nMaxDesire, 0.5)
-    end
-    local botTarget = bot:GetAttackTarget()
-    if jmz.IsValidBuilding(botTarget) and not __TS__StringIncludes(
-        botTarget:GetUnitName(),
-        "tower1"
-    ) and not __TS__StringIncludes(
-        botTarget:GetUnitName(),
-        "tower2"
-    ) then
-        if ____exports.HasBackdoorProtect(botTarget) then
-            return BOT_MODE_DESIRE_EXTRA_LOW
-        end
     end
     if hEnemyAncient and GetUnitToUnitDistance(bot, hEnemyAncient) < nSearchRange * 0.5 and jmz.CanBeAttacked(hEnemyAncient) and not bot:WasRecentlyDamagedByAnyHero(1) and jmz.GetHP(bot) > 0.5 and not ____exports.HasBackdoorProtect(hEnemyAncient) then
         bot:SetTarget(hEnemyAncient)
@@ -564,26 +688,6 @@ function ____exports.GetSpecialUnitsNearby(bot, hUnitList, nRadius)
     end
     return hCreepList
 end
-function ____exports.GetAllyHeroesAttackingUnit(hUnit)
-    local unitState = updateUnitStateCache()
-    local out = {}
-    for ____, ally in ipairs(unitState.alliedHeroes) do
-        if jmz.IsValidHero(ally) and not jmz.IsSuspiciousIllusion(ally) and not jmz.IsMeepoClone(ally) and ally:GetAttackTarget() == hUnit then
-            out[#out + 1] = ally
-        end
-    end
-    return out
-end
-function ____exports.GetAllyCreepsAttackingUnit(hUnit)
-    local unitState = updateUnitStateCache()
-    local out = {}
-    for ____, creep in ipairs(unitState.alliedCreeps) do
-        if jmz.IsValid(creep) and creep:GetAttackTarget() == hUnit then
-            out[#out + 1] = creep
-        end
-    end
-    return out
-end
 --- Returns 1..4 for the highest structure on that lane that is still alive on the enemy team
 function ____exports.GetLaneBuildingTier(nLane)
     local gameState = updateGameStateCache()
@@ -633,9 +737,11 @@ function ____exports.ShouldWaitForImportantItemsSpells(vLocation)
     end
     return false
 end
---- Backdoor protection only. Glyph is short and handled by HoldForGlyph; jmz.CanBeAttacked is false under glyph.
+--- Backdoor protection that is working right now. The modifiers without "_active" belong to the
+-- building itself and stay on it all game, also with our wave next to it, so they say nothing.
+-- Glyph is short and handled by HoldForGlyph; jmz.CanBeAttacked is false under glyph.
 function ____exports.HasBackdoorProtect(target)
-    return target:HasModifier("modifier_backdoor_protection") or target:HasModifier("modifier_backdoor_protection_in_base") or target:HasModifier("modifier_backdoor_protection_active")
+    return target:HasModifier("modifier_backdoor_protection_active")
 end
 --- Returns true if the *nearest* intended target around the enemy lane-front
 -- is currently backdoored.
@@ -686,6 +792,15 @@ local GLYPH_LANE_STEP = 0.005
 local GLYPH_LANE_MAX_STEPS = 40
 local GLYPH_HOLD_MIN_HP = 0.3
 local GLYPH_HOLD_FLAG_TIME = 1
+TEAM_PUSH_TTL = 0.5
+PUSH_FLAG_TIME = 1
+FINISH_DESIRE = 0.92
+FINISH_MIN_HP = 0.25
+FINISH_MARGIN = 2
+FINISH_TRAVEL_SPEED = 350
+FINISH_MAX_WALK = 6000
+RESPAWN_SECONDS_PER_LEVEL = 3
+local ANCIENT_ATTACK_RANGE = 1600
 hEnemyAncient = nil
 PUSH_CACHE_TTL = 0.5
 local BOT_CACHE_TTL = 0.2
@@ -725,6 +840,8 @@ end
 local OBJECTIVE_STICKY_TIME = 1.2
 local SWITCH_SCORE_MARGIN = 0.25
 local OBJECTIVE_LEASH_RANGE = 2600
+local SCORE_ANCIENT = -5
+local SCORE_PROTECTED = 3
 local SCORE_BARRACKS_MELEE = 0
 local SCORE_BARRACKS_RANGED = 0.1
 local SCORE_T3 = 0.5
@@ -748,6 +865,12 @@ end
 LANE_PUSH_MODE = {[Lane.Top] = BotMode.PushTowerTop, [Lane.Mid] = BotMode.PushTowerMid, [Lane.Bot] = BotMode.PushTowerBot}
 pushingBotsCache = nil
 pushLaneCache = nil
+teamPush = nil
+enemyDeadSince = {}
+--- The team is ending the game on this lane: ignore towers' and creeps' small threats, hit buildings.
+local function IsFinishing(lane)
+    return teamPush ~= nil and teamPush.finish and teamPush.lane == lane
+end
 local function UnitIsValidObjective(u)
     return not not u and jmz.IsValidBuilding(u) and jmz.CanBeAttacked(u)
 end
@@ -797,14 +920,21 @@ local function ObjectiveScore(bot, u, targetLoc)
     if not UnitIsValidObjective(u) then
         return math.huge
     end
-    local base = UnitIsMeleeBarracks(u) and SCORE_BARRACKS_MELEE or UnitIsRangedBarracks(u) and SCORE_BARRACKS_RANGED or UnitIsT3(u) and SCORE_T3 or UnitIsT4(u) and SCORE_T4 or 2
+    local isProtected = ____exports.HasBackdoorProtect(u)
+    if isProtected and not (teamPush ~= nil and teamPush.finish and #getCachedAlliesNearLoc(
+        bot:GetLocation(),
+        1600
+    ) >= 3) then
+        return math.huge
+    end
+    local base = u == GetAncient(GetOpposingTeam()) and SCORE_ANCIENT or UnitIsMeleeBarracks(u) and SCORE_BARRACKS_MELEE or UnitIsRangedBarracks(u) and SCORE_BARRACKS_RANGED or UnitIsT3(u) and SCORE_T3 or UnitIsT4(u) and SCORE_T4 or 2
     local dBot = GetUnitToUnitDistance(bot, u)
     if dBot > OBJECTIVE_LEASH_RANGE then
         return math.huge
     end
     local d1 = dBot / 2000
     local d2 = targetLoc and GetUnitToLocationDistance(u, targetLoc) / 2500 or 0
-    return base + 0.35 * d1 + 0.2 * d2
+    return base + 0.35 * d1 + 0.2 * d2 + (isProtected and SCORE_PROTECTED or 0)
 end
 --- Decide whether to keep current target or switch to a better one
 local function SelectOrStickHGTarget(bot, lane, targetLoc)
@@ -1054,7 +1184,8 @@ function ____exports.PushThink(bot, lane)
     if not botState.distanceToTargetLoc or math.abs(botState.distanceToTargetLoc - GetUnitToLocationDistance(bot, targetLoc)) > 50 then
         updateBotStateCache(bot, targetLoc)
     end
-    if jmz.IsValidBuilding(nEnemyTowers[1]) and (nEnemyTowers[1]:GetAttackTarget() == bot or nEnemyTowers[1]:GetAttackTarget() ~= bot and bot:WasRecentlyDamagedByTower(#nAllyCreeps <= 2 and 4 or 2)) then
+    local isFinishing = IsFinishing(lane)
+    if not (isFinishing and botHp > 0.4) and jmz.IsValidBuilding(nEnemyTowers[1]) and (nEnemyTowers[1]:GetAttackTarget() == bot or nEnemyTowers[1]:GetAttackTarget() ~= bot and bot:WasRecentlyDamagedByTower(#nAllyCreeps <= 2 and 4 or 2)) then
         local nDamage = nEnemyTowers[1]:GetAttackDamage() * nEnemyTowers[1]:GetAttackSpeed() * 5 - bot:GetHealthRegen() * 5
         if bot:GetActualIncomingDamage(nDamage, DamageType.Physical) / bot:GetHealth() > 0.15 or #nAllyCreeps > 2 then
             local retreat = math.min(fDeltaFromFront - 200, -300)
@@ -1064,13 +1195,16 @@ function ____exports.PushThink(bot, lane)
         end
     end
     hEnemyAncient = gameState.enemyAncient
-    local alliesNearAncient = hEnemyAncient and jmz.GetAlliesNearLoc(
-        hEnemyAncient:GetLocation(),
-        1600
-    )
-    if hEnemyAncient and botState.distanceToAncient < 1000 and jmz.CanBeAttacked(hEnemyAncient) and not ____exports.HasBackdoorProtect(hEnemyAncient) and (#____exports.GetAllyHeroesAttackingUnit(hEnemyAncient) >= 3 or #____exports.GetAllyCreepsAttackingUnit(hEnemyAncient) >= 4 or hEnemyAncient:GetHealthRegen() < 20 or (alliesNearAncient and #alliesNearAncient or 0) >= 4) then
+    if hEnemyAncient and botState.distanceToAncient < ANCIENT_ATTACK_RANGE and jmz.CanBeAttacked(hEnemyAncient) and not ____exports.HasBackdoorProtect(hEnemyAncient) and (isFinishing or #alliesHere >= #enemiesHere) then
         bot:Action_AttackUnit(hEnemyAncient, true)
         return
+    end
+    if isFinishing then
+        local building = SelectOrStickHGTarget(bot, lane, targetLoc)
+        if building and jmz.IsInRange(bot, building, botAttackRange + 400) then
+            bot:Action_AttackUnit(building, true)
+            return
+        end
     end
     local nRange = math.min(700 + botAttackRange, 1600)
     if hEnemyAncient and botState.distanceToAncient < 2600 then
@@ -1088,24 +1222,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue171
+            local __continue202
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue171 = true
+                    __continue202 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue171 = true
+                    __continue202 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue171 = true
+                    __continue202 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue171 then
+            if not __continue202 then
                 break
             end
         end
@@ -1187,6 +1321,26 @@ function ____exports.IsInDangerWithinTower(hUnit, fThreshold, fDuration)
 end
 function ____exports.IsHealthyInsideFountain(hUnit)
     return hUnit:HasModifier("modifier_fountain_aura_buff") and jmz.GetHP(hUnit) > 0.9 and jmz.GetMP(hUnit) > 0.85
+end
+function ____exports.GetAllyHeroesAttackingUnit(hUnit)
+    local unitState = updateUnitStateCache()
+    local out = {}
+    for ____, ally in ipairs(unitState.alliedHeroes) do
+        if jmz.IsValidHero(ally) and not jmz.IsSuspiciousIllusion(ally) and not jmz.IsMeepoClone(ally) and ally:GetAttackTarget() == hUnit then
+            out[#out + 1] = ally
+        end
+    end
+    return out
+end
+function ____exports.GetAllyCreepsAttackingUnit(hUnit)
+    local unitState = updateUnitStateCache()
+    local out = {}
+    for ____, creep in ipairs(unitState.alliedCreeps) do
+        if jmz.IsValid(creep) and creep:GetAttackTarget() == hUnit then
+            out[#out + 1] = creep
+        end
+    end
+    return out
 end
 --- Picks best high-ground objective with strict priority:
 --   1) Barracks: melee > ranged (closest of each class)
