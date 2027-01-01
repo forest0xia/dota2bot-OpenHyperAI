@@ -1,14 +1,17 @@
 #!/bin/bash
 
-# Check if the script is run as root
-if [ "$EUID" -ne 0 ]; then
-  echo "Requesting administrator privileges..."
-  sudo "$0" "$@"
-  exit
+# No root needed: the Steam folder lives in your own home folder.
+# Run it as your normal user:  ./quick-install-oha-mac.sh
+# If it is still run with sudo, use the invoking user's home instead of root's.
+if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
+  user_home=$(dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+  [ -z "$user_home" ] && user_home="/Users/$SUDO_USER"
+else
+  user_home="$HOME"
 fi
 
 # Define paths
-steam_path="$HOME/Library/Application Support/Steam"
+steam_path="$user_home/Library/Application Support/Steam"
 dota_path="$steam_path/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/bots"
 workshop_path="$steam_path/steamapps/workshop/content/570/3246316298"
 install_folder=$(cd "$(dirname "$0")" && pwd)
@@ -36,7 +39,12 @@ fi
 # Create symbolic link
 echo "Creating symbolic link..."
 ln -s "$workshop_path" "$dota_path"
-if [ $? -eq 0 ]; then
+link_status=$?
+# If run with sudo, make the link owned by the real user, not root
+if [ $link_status -eq 0 ] && [ "$(id -u)" -eq 0 ] && [ -n "$SUDO_USER" ]; then
+  chown -h "$SUDO_USER" "$dota_path" 2>/dev/null
+fi
+if [ $link_status -eq 0 ]; then
   echo "============"
   echo "Install Succeeded!!!"
   echo "============"
@@ -44,7 +52,7 @@ else
   echo "============"
   echo "Install failed!!!"
   echo "1. Ensure Dota 2 is installed and the paths are correct."
-  echo "2. Ensure you run this script with sudo."
+  echo "2. Ensure your user can write to the Dota 2 folder."
   echo "============"
 fi
 

@@ -31,10 +31,10 @@ These scripts create a symbolic link from the Steam Workshop download folder to 
     ```bash
     cd ~/Library/Application\ Support/Steam/steamapps/workshop/content/570/3246316298/Install-to-vscript
     ```
-4. Make it executable and run:
+4. Make it executable and run it as your normal user (no `sudo` needed):
     ```bash
     chmod +x quick-install-oha-mac.sh
-    sudo ./quick-install-oha-mac.sh
+    ./quick-install-oha-mac.sh
     ```
 
 ---
@@ -48,14 +48,18 @@ These scripts create a symbolic link from the Steam Workshop download folder to 
     # Try one of these:
     cd ~/.steam/steam/steamapps/workshop/content/570/3246316298/Install-to-vscript
     cd ~/.local/share/Steam/steamapps/workshop/content/570/3246316298/Install-to-vscript
+    # Flatpak Steam:
+    cd ~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/workshop/content/570/3246316298/Install-to-vscript
     ```
-4. Make it executable and run:
+4. Make it executable and run it as your normal user (do **not** use `sudo`: under `sudo`, `$HOME` is `/root` on many distros and Steam is not found there):
     ```bash
     chmod +x quick-install-oha-linux.sh
-    sudo ./quick-install-oha-linux.sh
+    ./quick-install-oha-linux.sh
     ```
 
-The Linux script automatically checks multiple common Steam install locations (`~/.steam/steam`, `~/.local/share/Steam`, `~/.steam/debian-installation`).
+The Linux script checks the common Steam install locations (`~/.steam/steam`, `~/.local/share/Steam`, `~/.steam/debian-installation`, Flatpak `~/.var/app/com.valvesoftware.Steam/...`, Snap `~/snap/steam/common/.local/share/Steam`) and the extra Steam library folders listed in `steamapps/libraryfolders.vdf`, so Dota 2 on a second drive is found too.
+
+**Linux file names are case-sensitive.** The files keep their original case (`bots/FretBots.lua`). If `script_reload_code bots/fretbots` reports `Script not found (scripts/vscripts/bots/fretbots)`, type the path with the file's case: `sv_cheats 1; script_reload_code bots/FretBots`. Don't lowercase the script files: the scripts `require` each other by their mixed-case names.
 
 ---
 
@@ -77,27 +81,40 @@ Some players experience issues where bots fail to load correctly from the Worksh
 
 ## Uninstall
 
-To uninstall, simply delete the symbolic link in the target folder:
+Close Dota 2 first. Then remove what the install created (`<dota>` below is your `Steam/steamapps/common/dota 2 beta` folder):
 
-**Windows:**
+1. **The `bots` folder or link** at `<dota>/game/dota/scripts/vscripts/bots`.
+    - Installed with these scripts: it is a symbolic link. Deleting it only removes the link; the Workshop files stay.
+    - Installed manually (copied the files, no Workshop): it is a real folder with the bot files. Deleting it removes the bot scripts.
+2. **The `Customize` copy** at `<dota>/game/dota/scripts/vscripts/game/Customize`, if it exists. The Windows installer creates it, and the README suggests copying it there to keep your settings across Workshop updates. Delete only the `Customize` folder, not the rest of `vscripts/game`.
+3. **Backups** the installer made: `bots_old_<timestamp>` (and `Customize_old_<timestamp>`) next to the folders above. Delete them, or rename the newest one back to `bots` if you had your own scripts there before.
+4. **The Workshop subscription**: unsubscribe from Open Hyper AI in the Dota 2 client or on the [Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298). Steam then deletes `Steam/steamapps/workshop/content/570/3246316298`.
+
+Commands for step 1 (adjust the Steam path if yours is elsewhere):
+
+**Windows** (Command Prompt):
 
 ```cmd
 rmdir "C:\Program Files (x86)\Steam\steamapps\common\dota 2 beta\game\dota\scripts\vscripts\bots"
 ```
 
+`rmdir` removes the link. For a manually copied folder, use `rmdir /s` instead, which deletes the folder and its contents.
+
 **macOS:**
 
 ```bash
-rm ~/Library/Application\ Support/Steam/steamapps/common/dota\ 2\ beta/game/dota/scripts/vscripts/bots
+rm -r ~/Library/Application\ Support/Steam/steamapps/common/dota\ 2\ beta/game/dota/scripts/vscripts/bots
 ```
 
-**Linux:**
+**Linux** (use `~/.local/share/Steam` or the Flatpak path instead of `~/.steam/steam` if that's where Steam is):
 
 ```bash
-rm ~/.steam/steam/steamapps/common/dota\ 2\ beta/game/dota/scripts/vscripts/bots
+rm -r ~/.steam/steam/steamapps/common/dota\ 2\ beta/game/dota/scripts/vscripts/bots
 ```
 
-This only removes the shortcut — your Workshop subscription and Dota 2 files are not affected.
+On macOS and Linux, `rm -r` on a symbolic link removes only the link, not the Workshop files it points to.
+
+After this, Custom Lobbies use Valve's default bots again. Dota 2's own files are not affected.
 
 ---
 
@@ -105,7 +122,8 @@ This only removes the shortcut — your Workshop subscription and Dota 2 files a
 
 -   **"Steam folder not found"**: Make sure Steam and Dota 2 are installed. If Steam is in a custom location, edit the script and set the path manually.
 -   **"Workshop folder not found"**: Subscribe to Open Hyper AI in Workshop and wait for the download to complete before running the script.
--   **Permission errors**: Run with administrator privileges (`Run as Administrator` on Windows, `sudo` on Mac/Linux).
+-   **Permission errors**: On Windows, run the `.bat` as Administrator (creating a symbolic link needs it). On Mac/Linux, run the script as your normal user; `sudo` is not needed because Steam lives in your home folder.
+-   **Linux "Steam folder not found" when run with sudo**: Older versions of the Linux script re-ran themselves with `sudo`, which made them look in `/root`. Use the current script and run it without `sudo`.
 -   **Bots still not loading**: Create a Custom Lobby and select **Local Host** as the server location.
 
 For more detailed guides: https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions

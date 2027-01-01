@@ -3,19 +3,29 @@
 # Open Hyper AI (OHA) - Quick Install Script for Linux
 # Creates a symbolic link from the Workshop download to the vscripts/bots folder.
 # This lets the bot scripts load correctly in Custom Lobbies with Local Host.
+# Run it as your normal user (no sudo needed):  ./quick-install-oha-linux.sh
 
-# Check if the script is run as root (needed for symlink in some setups)
-if [ "$EUID" -ne 0 ]; then
-  echo "Requesting administrator privileges..."
-  sudo "$0" "$@"
-  exit
+# No root needed: the Steam library lives in your own home folder.
+# If the script is still run with sudo, use the invoking user's home instead of
+# /root, and hand the created link back to that user.
+real_user="${SUDO_USER:-$(id -un)}"
+if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
+  user_home="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+else
+  user_home="$HOME"
+fi
+if [ -z "$user_home" ]; then
+  user_home="$HOME"
 fi
 
-# Common Steam install locations on Linux
+# Common Steam install locations on Linux (native, Debian package, Flatpak, Snap)
 steam_paths=(
-  "$HOME/.steam/steam"
-  "$HOME/.local/share/Steam"
-  "$HOME/.steam/debian-installation"
+  "$user_home/.steam/steam"
+  "$user_home/.local/share/Steam"
+  "$user_home/.steam/debian-installation"
+  "$user_home/.var/app/com.valvesoftware.Steam/.local/share/Steam"
+  "$user_home/.var/app/com.valvesoftware.Steam/.steam/steam"
+  "$user_home/snap/steam/common/.local/share/Steam"
 )
 
 steam_path=""
@@ -39,15 +49,38 @@ fi
 
 echo "Found Steam at: $steam_path"
 
-# Define paths
-dota_path="$steam_path/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/bots"
-workshop_path="$steam_path/steamapps/workshop/content/570/3246316298"
+# Dota 2 and its Workshop content can be in another Steam library folder
+# (e.g. a second drive). Check the main library first, then the ones listed
+# in libraryfolders.vdf.
+library_paths=("$steam_path")
+vdf="$steam_path/steamapps/libraryfolders.vdf"
+if [ -f "$vdf" ]; then
+  while IFS= read -r lib; do
+    [ -n "$lib" ] && library_paths+=("$lib")
+  done < <(sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$vdf")
+fi
+
+dota_library=""
+for lib in "${library_paths[@]}"; do
+  if [ -d "$lib/steamapps/common/dota 2 beta" ]; then
+    dota_library="$lib"
+    break
+  fi
+done
 
 # Check if Dota 2 is installed
-if [ ! -d "$steam_path/steamapps/common/dota 2 beta" ]; then
-  echo "Dota 2 folder not found. Please ensure Dota 2 is installed and try again."
+if [ -z "$dota_library" ]; then
+  echo "Dota 2 folder not found. Checked these Steam libraries:"
+  for lib in "${library_paths[@]}"; do
+    echo "  - $lib/steamapps/common/dota 2 beta"
+  done
+  echo "Please ensure Dota 2 is installed and try again."
   exit 1
 fi
+
+# Define paths (Workshop content is stored in the same library as the game)
+dota_path="$dota_library/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/bots"
+workshop_path="$dota_library/steamapps/workshop/content/570/3246316298"
 
 # Check if Workshop item is downloaded
 if [ ! -d "$workshop_path" ]; then
@@ -81,8 +114,14 @@ echo "Creating symbolic link..."
 echo "  From: $workshop_path"
 echo "  To:   $dota_path"
 ln -s "$workshop_path" "$dota_path"
+link_status=$?
 
-if [ $? -eq 0 ]; then
+# If run with sudo, make the link owned by the real user, not root
+if [ $link_status -eq 0 ] && [ "$(id -u)" -eq 0 ] && [ "$real_user" != "root" ]; then
+  chown -h "$real_user" "$dota_path" 2>/dev/null
+fi
+
+if [ $link_status -eq 0 ]; then
   echo ""
   echo "============================================"
   echo "  Install Succeeded!"
@@ -90,6 +129,11 @@ if [ $? -eq 0 ]; then
   echo ""
   echo "You can now create a Custom Lobby with"
   echo "Local Host server to use OHA bot scripts."
+  echo ""
+  echo "Note: Linux file names are case-sensitive. If enabling Fretbots mode"
+  echo "says 'Script not found (scripts/vscripts/bots/fretbots)', type the path"
+  echo "with the same case as the file (bots/FretBots.lua):"
+  echo "  sv_cheats 1; script_reload_code bots/FretBots"
 else
   echo ""
   echo "============================================"
@@ -97,7 +141,7 @@ else
   echo "============================================"
   echo ""
   echo "1. Ensure Dota 2 is installed and paths are correct."
-  echo "2. Ensure you run this script with sudo."
+  echo "2. Ensure your user can write to the Dota 2 folder."
   echo "3. Check file permissions on the Dota 2 folder."
 fi
 
