@@ -19,6 +19,7 @@ local team = GetTeam()
 -- Runtime state
 -- ==============================
 local targetUnit = nil
+local helpAlly = nil -- the ally targetUnit is attacking, while helping
 local towerCreepMode, towerCreep = false, nil
 local towerTime, towerCreepTime = 0, 0
 local nTpSolt = 15
@@ -48,6 +49,12 @@ local hTargetCreep = nil
 -- Target stickiness + desire clamp
 local TARGET_LOCK_SEC = 1.2
 local targetLockUntil = -90
+
+-- Targets farther than this are dropped, unless the bot is walking to help an ally
+local TARGET_LEASH = 1800
+-- Longest walk worth starting for a fight beyond the leash: later than this it is over
+local MAX_HELP_TRAVEL_SEC = 6
+local HELP_TOWER_MARGIN = 900
 
 local function SetStickyTarget(t)
     if t == nil then return end
@@ -88,6 +95,8 @@ function GetDesireHelper()
     EnemyRoles.UpdateEnemyHeroPositions()
 
     IsAvoidingAbilityZone = false
+    -- Set again below; a value left from an earlier frame would win over this frame's target in Think
+    ShouldHelpAlly, ShouldHelpWhenCoreIsTargeted, helpAlly, hTargetCreep = false, false, nil, nil
 
     bot.laneToPush   = J.GetMostPushLaneDesire()
     bot.laneToDefend = J.GetMostDefendLaneDesire()
@@ -112,7 +121,7 @@ function GetDesireHelper()
     end
 
     local target
-    target, ShouldHelpWhenCoreIsTargeted = X.ConsiderHelpWhenCoreIsTargeted()
+    target, ShouldHelpWhenCoreIsTargeted, helpAlly = X.ConsiderHelpWhenCoreIsTargeted()
     if ShouldHelpWhenCoreIsTargeted then
         SetStickyTarget(target)
         targetUnit = target
@@ -122,7 +131,7 @@ function GetDesireHelper()
     nearbyAllies = J.GetAlliesNearLoc(bot:GetLocation(), 2200)
     nearbyEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 2000)
 
-    target, ShouldHelpAlly = ConsiderHelpAlly()
+    target, ShouldHelpAlly, helpAlly = ConsiderHelpAlly()
     if ShouldHelpAlly then
         SetStickyTarget(target)
         targetUnit = target
@@ -252,6 +261,37 @@ end
 -- ==============================
 -- Desire Helpers
 -- ==============================
+
+-- Can the bot join this ally's fight in time? Inside the leash: yes, as Think attacks right away.
+-- Beyond it, only for a short walk that stays away from enemy towers; otherwise the mode must not
+-- be claimed, as the bot would arrive too late or feed on the way.
+function X.CanReachFight(hAlly, hEnemy)
+    local nDistance = GetUnitToUnitDistance(bot, hEnemy)
+    if nDistance <= TARGET_LEASH then return true end
+
+    local nSpeed = math.max(bot:GetCurrentMovementSpeed(), 1)
+    if (nDistance - bot:GetAttackRange()) / nSpeed > MAX_HELP_TRAVEL_SEC then return false end
+
+    local vStart, vAlly, vEnemy = bot:GetLocation(), hAlly:GetLocation(), hEnemy:GetLocation()
+    for _, nTower in pairs({
+        TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3, TOWER_MID_1, TOWER_MID_2, TOWER_MID_3,
+        TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2,
+    }) do
+        local hTower = GetTower(GetOpposingTeam(), nTower)
+        if hTower ~= nil and not hTower:IsNull() and hTower:IsAlive() then
+            local vTower = hTower:GetLocation()
+            if J.GetLocationToLocationDistance(vTower, vAlly) < HELP_TOWER_MARGIN
+            or J.GetLocationToLocationDistance(vTower, vEnemy) < HELP_TOWER_MARGIN then
+                return false
+            end
+            local tPath = PointToLineDistance(vStart, vAlly, vTower)
+            if tPath ~= nil and tPath.within and tPath.distance < HELP_TOWER_MARGIN then return false end
+        end
+    end
+
+    return true
+end
+
 function ConsiderHelpAlly()
     if J.GetHP(bot) < 0.3 then return nil, false end
 
@@ -273,7 +313,7 @@ function ConsiderHelpAlly()
             and (#nInRangeAlly + 1 >= #nInRangeEnemy) then
                 if (enemyHero:GetAttackTarget() == nClosestAlly or J.IsChasingTarget(enemyHero, nClosestAlly))
                 or nClosestAlly:WasRecentlyDamagedByHero(enemyHero, 2.5) then
-                    return enemyHero, true
+                    if X.CanReachFight(nClosestAlly, enemyHero) then return enemyHero, true, nClosestAlly end
                 end
             end
         end
@@ -291,6 +331,11 @@ function OnEnd()
     towerTime = 0
     towerCreepMode = false
     PickedItem = nil
+
+    -- A target kept after the mode ends counts as "already chosen" in the target finders and pulls
+    -- the bot back here. GetDesire sets these again every frame while they still apply.
+    targetUnit, helpAlly, hTargetCreep = nil, nil, nil
+    targetLockUntil = -90
 end
 
 -- ==============================
@@ -319,7 +364,7 @@ function Think()
 	if targetUnit ~= nil then
 		if (not J.Utils.IsValidUnit(targetUnit))
 		or (not X.CanBeAttacked(targetUnit))
-		or (GetUnitToUnitDistance(bot, targetUnit) > 1800)  -- too far = drop it
+		or (helpAlly == nil and GetUnitToUnitDistance(bot, targetUnit) > TARGET_LEASH)  -- too far = drop it
 		or (bot:GetActiveMode() == BOT_MODE_LANING and GetUnitToUnitDistance(bot, targetUnit) > bot:GetAttackRange() + 250)
 		then
 			targetUnit = nil
@@ -342,6 +387,13 @@ function Think()
 
     if isInIdleState then
         isInIdleState = J.CheckBotIdleState()
+    end
+
+    -- Helping an ally from beyond the leash: walk to the ally, attack once close
+    if helpAlly ~= nil and J.IsValidHero(helpAlly) and J.Utils.IsValidUnit(targetUnit)
+    and GetUnitToUnitDistance(bot, targetUnit) > TARGET_LEASH then
+        bot:Action_MoveToLocation(helpAlly:GetLocation())
+        return
     end
 
     if ShouldHelpAlly and J.Utils.IsValidUnit(targetUnit) then
@@ -1278,7 +1330,7 @@ function X.ConsiderHelpWhenCoreIsTargeted()
             and (#nInRangeAlly + 1 >= #nInRangeEnemy) then
                 if (enemyHero:GetAttackTarget() == nClosestCore or J.IsChasingTarget(enemyHero, nClosestCore))
                 or nClosestCore:WasRecentlyDamagedByHero(enemyHero, 2.5) then
-                    return enemyHero, true
+                    if X.CanReachFight(nClosestCore, enemyHero) then return enemyHero, true, nClosestCore end
                 end
             end
         end
