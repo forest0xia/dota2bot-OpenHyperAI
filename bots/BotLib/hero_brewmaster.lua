@@ -157,6 +157,7 @@ local LiquidCourageDesire, LiquidCourageTarget
 
 
 local drunkenBrawlerState = 1
+local fDrunkenBrawlerTime = -9999
 
 function X.SkillsComplement()
 	if J.CanNotUseAbility(bot) then return end
@@ -187,23 +188,25 @@ function X.SkillsComplement()
     DrunkenBrawlerDesire, State = X.ConsiderDrunkenBrawler()
     if DrunkenBrawlerDesire > 0
     then
-        if drunkenBrawlerState ~= State then
+        -- throttle toggling so the state counter does not desync from the game
+        if drunkenBrawlerState ~= State and DotaTime() > fDrunkenBrawlerTime + 0.3 then
             bot:Action_UseAbility(DrunkenBrawler)
             drunkenBrawlerState = (drunkenBrawlerState % 3) + 1
+            fDrunkenBrawlerTime = DotaTime()
         end
     end
     
     LiquidCourageDesire, LiquidCourageTarget = X.ConsiderLiquidCourage()
     if LiquidCourageDesire > 0 then
         J.SetQueuePtToINT(bot, false)
-        bot:ActionQueue_UseAbilityOnLocation(LiquidCourage, LiquidCourageTarget)
+        bot:ActionQueue_UseAbilityOnEntity(LiquidCourage, LiquidCourageTarget)
         return
     end
 
     PrimalCompanionDesire = X.ConsiderPrimalCompanion()
     if PrimalCompanionDesire > 0
     then
-        bot:Action_UseAbility(PrimalSplit)
+        bot:Action_UseAbility(PrimalCompanion)
         return
     end
 end

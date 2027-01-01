@@ -34,19 +34,25 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_bristleback_outfit",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_circlet",
+	"item_gauntlets",
+
+	"item_magic_wand",
+	"item_bracer",
+	"item_phase_boots",
 	"item_armlet",
-	"item_aghanims_shard",
---	"item_blade_mail",
-	"item_heavens_halberd",--
-	"item_manta",--
 	"item_orchid",
+	"item_manta",--
+	"item_black_king_bar",--
 	"item_bloodthorn",--
-	"item_travel_boots",
+	"item_aghanims_shard",
 	"item_heart",--
-	"item_satanic",--
+	"item_berserkers_sabatons",--
 	"item_moon_shard",
-	"item_travel_boots_2",--
+	"item_satanic",--
 	"item_ultimate_scepter_2",
 }
 
@@ -107,6 +113,15 @@ X['sSellList'] = {
 	"item_power_treads",
 	"item_quelling_blade",
 
+	"item_manta",
+	"item_quelling_blade",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_heart",
+	"item_bracer",
+
 	'item_travel_boots',
 	'item_armlet',
 }
@@ -162,12 +177,15 @@ modifier_chaos_knight_phantasm_illusion
 local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
+-- 7.42 innate: Armageddon (point-target charge, usable once per Phantasm cast while a Phantasm illusion is alive)
+local abilityArmageddon = bot:GetAbilityByName( 'chaos_knight_armageddon' )
 local talent6 = bot:GetAbilityByName( sTalentList[6] )
 local abilityArmlet = nil
 
 local castQDesire, castQTarget = 0
 local castWDesire, castWTarget = 0
 local castRDesire = 0
+local castArmageddonDesire, castArmageddonLocation = 0
 local botTarget
 
 local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
@@ -176,6 +194,8 @@ local nKeepMana, nMP, nHP, nLV, hEnemyHeroList
 function X.SkillsComplement()
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
+	-- casting anything else cancels the Armageddon charge
+	if bot:HasModifier( 'modifier_chaos_knight_armageddon_charge' ) then return end
 
 	botTarget = J.GetProperTarget( bot )
 	nKeepMana = 240
@@ -183,7 +203,8 @@ function X.SkillsComplement()
 	nHP = bot:GetHealth()/bot:GetMaxHealth()
 	nLV = bot:GetLevel()
 	hEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
-	abilityArmlet = J.IsItemAvailable( "item_armlet" )
+	abilityArmlet = J.IsItemAvailable( "item_armlet" ) or J.IsItemAvailable( "item_berserkers_sabatons" )
+	abilityArmageddon = bot:GetAbilityByName( 'chaos_knight_armageddon' )
 
 	castRDesire = X.ConsiderR()
 	if ( castRDesire > 0 )
@@ -197,6 +218,14 @@ function X.SkillsComplement()
 		end
 
 		bot:ActionQueue_UseAbility( abilityR )
+		return
+	end
+
+	castArmageddonDesire, castArmageddonLocation = X.ConsiderArmageddon()
+	if ( castArmageddonDesire > 0 )
+	then
+		J.SetQueuePtToINT( bot, false )
+		bot:ActionQueue_UseAbilityOnLocation( abilityArmageddon, castArmageddonLocation )
 		return
 	end
 
@@ -503,6 +532,65 @@ function X.ConsiderR()
 	return BOT_ACTION_DESIRE_NONE
 end
 
+
+function X.ConsiderArmageddon()
+	if not J.CanCastAbility( abilityArmageddon )
+	or J.IsDisabled( bot )
+	or bot:IsRooted()
+	then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	local nEnemyHeroes = hEnemyHeroList or {}
+	local nAllyHeroes = J.GetNearbyHeroes( bot, 1600, false, BOT_MODE_NONE ) or {}
+
+	local vTeamFightLocation = J.GetTeamFightLocation( bot )
+	if vTeamFightLocation ~= nil
+	and GetUnitToLocationDistance( bot, vTeamFightLocation ) > 800
+	and GetUnitToLocationDistance( bot, vTeamFightLocation ) < 2500
+	and not J.IsEarlyGame()
+	then
+		return BOT_ACTION_DESIRE_HIGH, vTeamFightLocation
+	end
+
+	if J.IsGoingOnSomeone( bot )
+	then
+		if J.IsValidHero( botTarget )
+		and J.CanBeAttacked( botTarget )
+		and J.IsInRange( bot, botTarget, 1600 )
+		and not J.IsInRange( bot, botTarget, bot:GetAttackRange() + 150 )
+		and GetUnitToLocationDistance( botTarget, J.GetEnemyFountain() ) > 1200
+		and not J.IsSuspiciousIllusion( botTarget )
+		and not botTarget:HasModifier( 'modifier_faceless_void_chronosphere_freeze' )
+		and not botTarget:HasModifier( 'modifier_necrolyte_reapers_scythe' )
+		then
+			return BOT_ACTION_DESIRE_HIGH, J.VectorAway( botTarget:GetLocation(), bot:GetLocation(), 300 )
+		end
+	end
+
+	if J.IsRetreating( bot ) and not J.IsRealInvisible( bot )
+	then
+		for _, enemyHero in pairs( nEnemyHeroes )
+		do
+			if J.IsValidHero( enemyHero )
+			and not J.IsSuspiciousIllusion( enemyHero )
+			and not J.IsDisabled( enemyHero )
+			and bot:WasRecentlyDamagedByHero( enemyHero, 3.0 )
+			then
+				if nHP < 0.15 then
+					return BOT_ACTION_DESIRE_HIGH, J.GetTeamFountain()
+				end
+
+				if J.IsChasingTarget( enemyHero, bot ) or ( #nEnemyHeroes > #nAllyHeroes and nHP < 0.6 )
+				then
+					return BOT_ACTION_DESIRE_HIGH, J.VectorTowards( bot:GetLocation(), J.GetTeamFountain(), 1600 )
+				end
+			end
+		end
+	end
+
+	return BOT_ACTION_DESIRE_NONE
+end
 
 return X
 -- dota2jmz@163.com QQ:2462331592..
