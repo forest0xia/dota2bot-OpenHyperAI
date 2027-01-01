@@ -789,12 +789,13 @@ function X.ConsiderDivideWeStand()
         end
     end
 
-    -- Save an allied hero (often another Meepo) that is about to die/be disabled,
+    -- Save another Meepo that is about to die/be disabled,
     -- by picking it up and throwing it towards our fountain.
     for _, allyHero in pairs(nAllyHeroes)
     do
         if J.IsValidHero(allyHero)
         and allyHero ~= bot
+        and allyHero:GetUnitName() == 'npc_dota_hero_meepo' -- 7.42: can only pick up a Meepo or a friendly creep
         and J.IsInRange(bot, allyHero, nCastRange + 100)
         and not allyHero:IsMagicImmune()
         and not allyHero:IsChanneling()

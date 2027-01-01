@@ -180,7 +180,7 @@ function X.SkillsComplement()
 				J.SetQueuePtToINT(bot, true)
 				bot:ActionQueue_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)
 				bot:ActionQueue_Delay(0.3 + 0.77)
-				bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, bot:GetLocation()) -- point-targeted; Vortex pulls the target to Storm
+				bot:ActionQueue_UseAbility(StaticRemnant) -- no-target; Vortex pulls the target onto Storm
 				return
 			else
 				bot:Action_UseAbilityOnEntity(ElectricVortex, ElectricVortexTarget)
@@ -193,7 +193,7 @@ function X.SkillsComplement()
 	if StaticRemnantDesire > 0
 	then
 		J.SetQueuePtToINT(bot, true)
-		bot:ActionQueue_UseAbilityOnLocation(StaticRemnant, StaticRemnantLocation)
+		bot:ActionQueue_UseAbility(StaticRemnant) -- no-target ability; it is placed at Storm's position
 		return
 	end
 
