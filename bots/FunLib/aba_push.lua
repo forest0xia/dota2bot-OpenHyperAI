@@ -813,7 +813,7 @@ local function SelectOrStickHGTarget(bot, lane, targetLoc)
     ObjectiveState[pid][lane] = ObjectiveState[pid][lane] or ({})
     local state = ObjectiveState[pid][lane]
     local now = GameTime()
-    local current = state.target or nil
+    local current = state.target and jmz.IsValidBuilding(state.target) and state.target or nil
     if current and now < (state.lockUntil or 0) then
         return current
     end
