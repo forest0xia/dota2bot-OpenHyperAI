@@ -1674,6 +1674,15 @@ function J.IsPushing( bot )
 
 end
 
+-- True while the bot waits out an enemy glyph next to the building it pushes
+-- (glyphHoldUntil is set by UpdateGlyphHold in aba_push.ts). Team roam counts too: a pushing
+-- bot drops into it for a moment to last-hit. Any other mode ends the hold at once.
+function J.IsHoldingForGlyph( bot )
+	return bot.glyphHoldUntil ~= nil
+		and DotaTime() < bot.glyphHoldUntil
+		and ( J.IsPushing( bot ) or bot:GetActiveMode() == BOT_MODE_TEAM_ROAM )
+end
+
 function J.MultipleAlliesArePushing()
 	local pushingAlly = 0
 	for i, id in pairs( GetTeamPlayers( GetTeam() ) )
@@ -6731,6 +6740,12 @@ function J.CheckBotIdleState()
 	local botName = bot:GetUnitName();
 	local botId = bot:GetPlayerID();
 	local botMode = bot:GetActiveMode();
+
+	-- Waiting for an enemy glyph to end is not idling; restart the check afterwards
+	if J.IsHoldingForGlyph(bot) then
+		botIdleStateTracker[botId] = nil
+		return false
+	end
 
 	-- print('Checking bot '..botName..' idle state.')
 	local botState = botIdleStateTracker[botId]

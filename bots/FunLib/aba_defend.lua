@@ -1086,6 +1086,9 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     if not IsValidBuildingTarget(furthestBuilding) then
         return BotModeDesire.None
     end
+    if not basePanic and not isBaseThreatActive and pingFloor == 0 and buildingTier < 3 and jmz.IsHoldingForGlyph(bot) then
+        return BotModeDesire.VeryLow
+    end
     local shouldDef = ____exports.ShouldDefend(bot, furthestBuilding, 1600)
     if not shouldDef and not basePanic then
         local dist = ds.distanceToLane[lane]

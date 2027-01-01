@@ -5159,6 +5159,7 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 		or ( bot:HasModifier( "modifier_item_armlet_unholy_strength" ) )
 		or ( bot:HasModifier( "modifier_kunkka_x_marks_the_spot" ) )
 		or ( bot:HasModifier( "modifier_teleporting" ) )
+		or J.IsHoldingForGlyph( bot ) -- waiting next to a glyphed building, don't leave the push
 		or ( bot:HasModifier( "modifier_sniper_assassinate" ) )
 		or ( bot:HasModifier( "modifier_viper_nethertoxin" ) )
 		or ( bot:HasModifier( "modifier_oracle_false_promise_timer" ) and J.GetModifierTime( bot, "modifier_oracle_false_promise_timer" ) <= 3.2 )
