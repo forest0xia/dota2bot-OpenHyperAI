@@ -181,6 +181,61 @@ local function _antiSpamPurchase(name)
 	return false
 end
 
+-- A recipe can end up carried alone: a component was sold, dropped, used up by another
+-- item, or the target was given up on. If a recipe sits in the inventory for 30 s without
+-- being part of what we are building, and we can afford the whole item, queue that item
+-- next. Its owned parts (the recipe included) are skipped, so only the missing ones get bought.
+local fNextOrphanRecipeCheck = 0
+local tOrphanRecipeSince = {}
+-- Recipes of cheap early items: their parts get sold or dropped again later, so rebuilding
+-- them would loop. Leave those recipes to the sell logic.
+local function _isNoRebuildItem(sItem)
+	return Utils.HasValue(Item['tEarlyItem'], sItem)
+		or Utils.HasValue(Item['tEarlyConsumableItem'], sItem)
+		or (GetGameMode() == GAMEMODE_ARDM and tARDMNeverRebuy[sItem])
+end
+local function QueueItemForOrphanRecipe()
+	local fNow = DotaTime()
+	if fNow < fNextOrphanRecipeCheck then return end
+	fNextOrphanRecipeCheck = fNow + 5
+	-- The druid hands items (recipes too) to the bear, so neither side sees the full picture.
+	if Utils.IsBear(bot) or bot == Utils.GetLoneDruid(bot).hero then return end
+	local tSeen = {}
+	for i = 0, 8 do
+		local hItem = bot:GetItemInSlot(i)
+		local sName = hItem and hItem:GetName()
+		if sName ~= nil and string.find(sName, 'item_recipe_', 1, true) == 1 then
+			tSeen[sName] = true
+			local sItem = 'item_'..string.sub(sName, 13)
+			local bInUse = bot.currBuyingItemInPurchaseList == sItem
+				or (bot.currBuyingRequiredCounts ~= nil and bot.currBuyingRequiredCounts[sName] ~= nil)
+				or Utils.HasValue(bot.currBuyingBasicItemRefList or {}, sName)
+			if bInUse or Item.IsItemInHero(sItem) or GetItemCost(sItem) <= 0 or _isNoRebuildItem(sItem) then
+				tOrphanRecipeSince[sName] = nil
+			else
+				tOrphanRecipeSince[sName] = tOrphanRecipeSince[sName] or fNow
+				if fNow - tOrphanRecipeSince[sName] > 30 and bot:GetGold() >= GetItemCost(sItem) then
+					tOrphanRecipeSince[sName] = nil
+					local tList = bot.purchaseListInReverseOrder
+					if not Utils.HasValue(tList, sItem) then
+						-- The last entry is the item being built; it is popped when done, so queue
+						-- the recipe's item right below it instead of on top.
+						if bot.currBuyingItemInPurchaseList ~= nil and #tList > 0 then
+							table.insert(tList, #tList, sItem)
+						else
+							tList[#tList + 1] = sItem
+						end
+						print("[Purchase] "..botName.." carries "..sName.." alone, queued "..sItem)
+					end
+				end
+			end
+		end
+	end
+	for sName in pairs(tOrphanRecipeSince) do
+		if not tSeen[sName] then tOrphanRecipeSince[sName] = nil end
+	end
+end
+
 local function HasSufficientTp()
 	local tCharges = Item.GetItemCharges( bot, 'item_tpscroll' )
 	return tCharges >= 2
@@ -1204,6 +1259,13 @@ function ItemPurchaseThink()
 		end
 	end
 
+	-- The druid buys for the bear; the bear only runs the pickup and selling above. Its own
+	-- (empty) list would otherwise trigger the late Boots of Travel 2 queue and its rebuilds,
+	-- buying extra BoT2 with the shared gold.
+	if Utils.IsBear(bot) then return end
+
+	QueueItemForOrphanRecipe()
+
 	if #bot.purchaseListInReverseOrder == 0 then
 		-- Finished build late in the game: queue Boots of Travel 2 once (#156), unless the
 		-- bot carries other final boots. Only when it already has Boots of Travel (needs just
@@ -1261,6 +1323,9 @@ function ItemPurchaseThink()
 		end
 
 		bot.currBuyingItemInPurchaseList = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
+		-- the rebuild attempts and the give-up timer below are per target, not per game
+		bot.rebuildCount = 0
+		bot.countInvCheck = 0
 		local basicItemTable = Item.GetBasicItems( { bot.currBuyingItemInPurchaseList } )
 		-- original behavior: reverse-half interleave to spread purchases
 		for i = 1, math.ceil( #basicItemTable / 2 )
