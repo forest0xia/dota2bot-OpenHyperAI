@@ -587,7 +587,7 @@ function X.ConsiderKazuraiKatana()
                 return BOT_ACTION_DESIRE_HIGH, enemy
             end
 
-            local nDamage = J.GetModifierCount(bot, 'modifier_kez_katana_bleed')
+            local nDamage = J.GetModifierCount(enemy, 'modifier_kez_katana_bleed')
             if J.CanKillTarget(enemy, nDamage, DAMAGE_TYPE_PHYSICAL)
             and not enemy:HasModifier('modifier_abaddon_borrowed_time')
             and not enemy:HasModifier('modifier_dazzle_shallow_grave')
@@ -612,8 +612,8 @@ function X.ConsiderKazuraiKatana()
         and not botTarget:HasModifier('modifier_troll_warlord_battle_trance')
         and not botTarget:HasModifier('modifier_ursa_enrage')
         then
-            local nDamage = J.GetModifierCount(bot, 'modifier_kez_katana_bleed')
-            if (nDamage / bot:GetHealth()) > RemapValClamped(KazuraiKatana:GetLevel(), 2, 4, 0.1, 0.25)
+            local nDamage = J.GetModifierCount(botTarget, 'modifier_kez_katana_bleed')
+            if (nDamage / botTarget:GetHealth()) > RemapValClamped(KazuraiKatana:GetLevel(), 2, 4, 0.1, 0.25)
             then
                 return BOT_ACTION_DESIRE_HIGH, botTarget
             end
