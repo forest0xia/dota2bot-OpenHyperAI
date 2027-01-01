@@ -135,20 +135,39 @@ function GetFurthestEnemyAttackRange(enemyList)
 	return attackRange
 end
 
+-- Prefer the creeps worth the most gold when several can be last-hit at once.
+local function GetLastHitCreepScore(creep)
+	local sCreepName = creep:GetUnitName()
+	if string.find(sCreepName, 'ranged') then
+		return 2
+	elseif string.find(sCreepName, 'flagbearer') then
+		return 1
+	end
+	return 0.5
+end
+
 function GetBestLastHitCreep(hCreepList)
 	local dmgDelta = attackDamage * 0.7
 
-	local moveToCreep = nil
+	local hitCreep, hitCreepScore = nil, 0
+	local moveToCreep, moveToCreepScore = nil, 0
 	for _, creep in pairs(hCreepList) do
 		if J.IsValid(creep) and J.CanBeAttacked(creep) then
 			local nDelay = J.GetAttackProDelayTime(bot, creep)
+			local creepScore = GetLastHitCreepScore(creep)
 			if J.WillKillTarget(creep, attackDamage, DAMAGE_TYPE_PHYSICAL, nDelay) then
-				return creep, false
-			end
-			if J.WillKillTarget(creep, attackDamage + dmgDelta, DAMAGE_TYPE_PHYSICAL, nDelay) then
-				moveToCreep = creep
+				if creepScore > hitCreepScore then
+					hitCreep, hitCreepScore = creep, creepScore
+				end
+			elseif J.WillKillTarget(creep, attackDamage + dmgDelta, DAMAGE_TYPE_PHYSICAL, nDelay) then
+				if creepScore > moveToCreepScore then
+					moveToCreep, moveToCreepScore = creep, creepScore
+				end
 			end
 		end
+	end
+	if hitCreep then
+		return hitCreep, false
 	end
 	if moveToCreep then
 		return moveToCreep, true
