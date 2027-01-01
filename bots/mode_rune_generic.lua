@@ -17,6 +17,8 @@ local nRuneList = {
 	RUNE_POWERUP_2,
 }
 
+local fNearRuneSince, fNearRuneLastCheck, fRuneSkipUntil = nil, -math.huge, -math.huge
+
 local botHP, botMP, botPos, botActiveMode, botActiveModeDesire, botAssignedLane
 local nAllyHeroes, nEnemyHeroes
 
@@ -59,10 +61,6 @@ local nShrineOfWisdomTeam = TEAM_RADIANT
 function GetDesire()
 	X.InitRune()
 	if J.IsCommittedToPush(bot) then return BOT_MODE_DESIRE_NONE end -- stay with the push group
-
-	if (DotaTime() > 2 * 60 and DotaTime() < 6 * 60 and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(RUNE_POWERUP_2)) < 80) then
-		return BOT_MODE_DESIRE_NONE
-	end
 
 	bBottle = bot:FindItemSlot('item_bottle') >= 0
 	botHP = J.GetHP(bot)
@@ -128,9 +126,23 @@ function GetDesire()
 		end
 	end
 
-	-- Only bail out when idling right next to an available rune (stuck pick-up); an idle
-	-- bot elsewhere should still be able to go for runes.
-	if (DotaTime() > -10 and bot:GetCurrentActionType() == BOT_ACTION_TYPE_IDLE and X.IsNearAvailableRune(bot, 350)) then
+	-- Give up for a while when a pick-up does not work. Judge it over several seconds: a bot is often
+	-- idle for a moment (in lane, or right after a mode change), and giving up on that made it
+	-- switch between lane and rune all the time, without ever taking the rune.
+	if botActiveMode == BOT_MODE_RUNE and DotaTime() > 0 and X.IsNearAvailableRune(bot, 350) then
+		-- GetDesire can return before this point for a while; that time was not spent on this pick-up
+		if fNearRuneSince == nil or DotaTime() - fNearRuneLastCheck > 1 then
+			fNearRuneSince = DotaTime()
+		end
+		fNearRuneLastCheck = DotaTime()
+		if DotaTime() - fNearRuneSince > 6 then
+			fRuneSkipUntil = DotaTime() + 30
+			fNearRuneSince = nil
+		end
+	else
+		fNearRuneSince = nil
+	end
+	if DotaTime() < fRuneSkipUntil then
 		return BOT_MODE_DESIRE_NONE
 	end
 
