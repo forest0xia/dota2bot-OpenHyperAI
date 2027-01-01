@@ -23,6 +23,7 @@ function GetDesire()
 	return res
 end
 function GetDesireHelper()
+	if J.IsCommittedToPush(bot) then return BOT_MODE_DESIRE_NONE end -- stay with the push group
 
 	-- 如果在打高地 就别撤退去干别的
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then

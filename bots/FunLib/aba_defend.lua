@@ -909,6 +909,9 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     if botLevel < 3 then
         return BotModeDesire.None
     end
+    if jmz.IsFinishingGame(bot) then
+        return BotModeDesire.VeryLow
+    end
     local recentlyHit = bot:WasRecentlyDamagedByAnyHero(5) or bot:WasRecentlyDamagedByTower(5)
     local panic = {active = false, floor = 0}
     local enemiesAtAncient = ancient and jmz.Utils.CountEnemyHeroesNear(
@@ -1008,7 +1011,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                 i = i + 1
             end
         end
-        if teamIsPushing then
+        if teamIsPushing and not jmz.Utils.IsOurAncientUnderAttack() then
             return BotModeDesire.VeryLow
         end
     end
@@ -1085,7 +1088,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     if not IsValidBuildingTarget(furthestBuilding) then
         return BotModeDesire.None
     end
-    if not basePanic and not isBaseThreatActive and pingFloor == 0 and buildingTier < 3 and jmz.IsHoldingForGlyph(bot) then
+    if not basePanic and not isBaseThreatActive and pingFloor == 0 and buildingTier < 3 and (jmz.IsCommittedToPush(bot) or jmz.IsHoldingForGlyph(bot)) then
         return BotModeDesire.VeryLow
     end
     local shouldDef = ____exports.ShouldDefend(bot, furthestBuilding, 1600)

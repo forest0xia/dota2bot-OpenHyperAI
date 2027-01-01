@@ -29,6 +29,7 @@ function GetDesire()
 	return RemapValClamped(J.GetHP(bot) * res, 0, 1, BOT_MODE_DESIRE_NONE, res)
 end
 function GetDesireHelper()
+	if J.IsCommittedToPush(bot) then return BOT_MODE_DESIRE_NONE end -- stay with the push group
     if not X.IsSuitableToWard() then
         return BOT_MODE_DESIRE_NONE
     end

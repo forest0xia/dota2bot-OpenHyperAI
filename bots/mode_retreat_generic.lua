@@ -284,6 +284,9 @@ function GetDesireHelper()
         end
     end
 
+    -- The group lost its push: back off together. Above any push (finish 0.92, ping 0.9 in aba_push.ts)
+    if J.IsFallingBack(bot) then return 0.95 end
+
     -- should directly run
     if bot:IsAlive() then
         if fCurrentRunTime ~= 0 and DotaTime() < fCurrentRunTime + fShouldRunTime then
@@ -583,6 +586,7 @@ function X.ShouldRun()
 		end
 	end
     if nEnemyTowers[1] ~= nil and botLevel < 16
+		and not ( J.IsCommittedToPush(bot) and #hAllyHeroList >= #hEnemyHeroList ) -- the push group belongs here
 	then
 		if nEnemyTowers[1]:HasModifier("modifier_invulnerable") and aliveEnemyCount > 1
 		then

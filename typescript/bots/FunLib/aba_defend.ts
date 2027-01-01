@@ -680,6 +680,9 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
+    // Ending the game beats saving a building. aba_push.ts stops that when our Ancient would fall first.
+    if (jmz.IsFinishingGame(bot)) return BotModeDesire.VeryLow;
+
     const recentlyHit = bot.WasRecentlyDamagedByAnyHero(5) || bot.WasRecentlyDamagedByTower(5);
 
     // --- Base-first policy ---
@@ -745,7 +748,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         }
 
         // Don't abandon a team push to defend a tower from creeps.
-        // If 3+ allies are grouped together pushing, defend desire is very low.
+        // If 3+ allies are grouped together pushing, defend desire is very low. Not while our Ancient
+        // is under attack: that also ends the push (IsBaseInDanger in aba_push.ts).
         let teamIsPushing = false;
         for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
             const member = GetTeamMember(i);
@@ -760,7 +764,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                 }
             }
         }
-        if (teamIsPushing) {
+        if (teamIsPushing && !jmz.Utils.IsOurAncientUnderAttack()) {
             return BotModeDesire.VeryLow;
         }
     }
@@ -843,9 +847,9 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         return BotModeDesire.None;
     }
 
-    // Waiting out an enemy glyph with the push group: don't leave for a T1/T2. High ground,
-    // base threats and human pings still go through.
-    if (!basePanic && !isBaseThreatActive && pingFloor === 0 && buildingTier < 3 && jmz.IsHoldingForGlyph(bot)) {
+    // In a group push (or waiting out an enemy glyph with it): don't leave for a T1/T2. High
+    // ground, base threats and human pings still go through.
+    if (!basePanic && !isBaseThreatActive && pingFloor === 0 && buildingTier < 3 && (jmz.IsCommittedToPush(bot) || jmz.IsHoldingForGlyph(bot))) {
         return BotModeDesire.VeryLow;
     }
 

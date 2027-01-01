@@ -66,6 +66,7 @@ end
 function GetDesireHelper()
 	-- Utils.PrintPings(0.15)
 	if J.IsBearWithDruid(bot) then return BOT_MODE_DESIRE_NONE end
+	if J.IsCommittedToPush(bot) then return BOT_MODE_DESIRE_NONE end -- stay with the push group
 
 	if DotaTime() - CleanupCachedVarsTime > Utils.CachedVarsCleanTime then
 		Utils.CleanupCachedVars()
