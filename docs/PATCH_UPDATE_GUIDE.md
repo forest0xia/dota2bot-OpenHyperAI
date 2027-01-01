@@ -4,6 +4,8 @@ This is a step-by-step runbook for quickly updating the bot scripts when Valve r
 
 **Last updated for:** Patch 7.41a (March 2026)
 
+**Items, neutral items, item actives, Buff/FretBots item and XP data:** Patch 7.42a (January 2027)
+
 ---
 
 ## How to Check for New Patches
@@ -323,6 +325,24 @@ local Tier1NeutralItems = {
     ...
 }
 ```
+
+### 4A-2. Tier count changes (7.42: 5 tiers -> 4)
+
+When the number of neutral tiers changes, the tier count is hard-wired in several places. Update all of them together:
+- `Buff/NeutralItems.lua`: tier arrays, `tNeutralTiers` (minute / turbo minute per tier) and `enhancementPools`
+- `FretBots/SettingsNeutralItemTable.lua`: `tier=` of every item and enhancement
+- `FretBots/SettingsDefault.lua`: `maxPerTier`, `timings`, `timingsDefault` (one entry per tier)
+- `FretBots/BonusTimers.lua`: `maxTier`, `tiersAwarded`, `tierAwards`, `NeutralStash` (one slot per tier).
+  `BonusTimers:IsFindingDone()` indexes `maxPerTier` with the `tierAwards` indices, so a length mismatch breaks it.
+- `typescript/post-process/names.ts` (generator name tables for `npm run neutrals`)
+
+Enhancements: `neutral_items.txt` lists per tier a `global` list plus one list per primary attribute. Both Buff and
+FretBots pick from global + the hero's attribute list, and upgrade the enhancement once for every lower tier that
+also offers it (e.g. Tier 3 Brawny = level 3), matching the in-game levels.
+
+Per-hero neutral preferences (`FretBots/neutrals_data.lua`) and matchups (`FretBots/matchups_data.lua`) come from
+Dotabuff via `npm run neutrals` / `npm run matchups` (needs a headless browser). For 7.42 they were copied from
+ryndrb's regenerated `Buff/script/*_data.lua`, which use the same format.
 
 ### 4B. Update FretBots Mode (`bots/FretBots/SettingsNeutralItemTable.lua`)
 
