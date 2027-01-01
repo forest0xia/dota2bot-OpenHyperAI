@@ -3485,6 +3485,7 @@ function J.GetMostPushLaneDesire()
 end
 
 function J.GetClosestAlly(bot, nRadius)
+	local hClosest, nClosest = nil, nRadius
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do
 		local member = GetTeamMember(i)
@@ -3492,14 +3493,16 @@ function J.GetClosestAlly(bot, nRadius)
 		if member ~= nil
 		and member:IsAlive()
 		and member ~= bot
-		and GetUnitToUnitDistance(bot, member) <= nRadius
 		and not J.IsSuspiciousIllusion(member)
 		then
-			return member
+			local nDistance = GetUnitToUnitDistance(bot, member)
+			if nDistance <= nClosest then
+				hClosest, nClosest = member, nDistance
+			end
 		end
 	end
 
-	return nil
+	return hClosest
 end
 
 function J.GetNearestLaneFrontLocation( nUnitLoc, bEnemy, fDeltaFromFront )
@@ -5403,6 +5406,7 @@ function J.IsThereCoreNearby(nRadius)
 end
 
 function J.GetClosestCore(bot, nRadius)
+	local hClosest, nClosest = nil, nRadius
 	for i = 1, #GetTeamPlayers( GetTeam() )
 	do
 		local member = GetTeamMember(i)
@@ -5410,15 +5414,17 @@ function J.GetClosestCore(bot, nRadius)
 		if  member ~= nil
 		and member:IsAlive()
 		and member ~= bot
-		and J.IsCore(bot)
-		and GetUnitToUnitDistance(bot, member) <= nRadius
+		and J.IsCore(member)
 		and not J.IsSuspiciousIllusion(member)
 		then
-			return member
+			local nDistance = GetUnitToUnitDistance(bot, member)
+			if nDistance <= nClosest then
+				hClosest, nClosest = member, nDistance
+			end
 		end
 	end
 
-	return nil
+	return hClosest
 end
 
 function J.IsCreepBetweenMeAndTarget(hSource, hTarget, vLoc, nRadius)
@@ -6736,6 +6742,69 @@ local botIdelStateTimeThreshold = 3 -- relatively big number in case it's things
 local deltaIdleDistance = 100
 local botIdleStateTracker = { }
 
+-- Below this, the team has no real wish to push or defend a lane
+local nMinLaneWish = 0.1
+
+-- Fewer enemy lane creeps than this near our Ancient are stragglers, not a wave worth going back for
+local nBaseWaveCreeps = 3
+
+local function IsOurBaseUnderAttack()
+	local vAncient = GetAncient(GetTeam()):GetLocation()
+	if J.Utils.CountEnemyHeroesNear(vAncient, 3200) > 0 then return true end
+
+	local nCreeps = 0
+	for _, creep in pairs(GetUnitList(UNIT_LIST_ENEMY_CREEPS)) do
+		if J.IsValid(creep) and J.IsLaneCreep(creep) and GetUnitToLocationDistance(creep, vAncient) <= 3200 then
+			nCreeps = nCreeps + 1
+		end
+	end
+	return nCreeps >= nBaseWaveCreeps
+end
+
+-- The lane with the highest wish in a { [lane] = desire } table our mode scripts fill, and that
+-- wish. The lane is nil when two lanes share the highest value or the table isn't filled yet.
+local function GetWishedLane(tDesire)
+	local nBestLane, nBestDesire = nil, 0
+	if tDesire ~= nil then
+		for _, nLane in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+			local nDesire = tDesire[nLane]
+			if nDesire > nBestDesire then
+				nBestLane, nBestDesire = nLane, nDesire
+			elseif nDesire == nBestDesire then
+				nBestLane = nil
+			end
+		end
+	end
+	return nBestLane, nBestDesire
+end
+
+-- Where to send an idle bot; returns the location and a short name for the log. Our base comes
+-- first, then the lane the team most wants to defend or push. The assigned lane is used while
+-- laning, when no lane stands out, and for units that follow their own hero (bear, clones, illusions).
+function J.GetIdleRelocation(bot)
+	local nLane = bot:GetAssignedLane()
+	if not J.IsInLaningPhase()
+	and not J.Utils.IsBear(bot)
+	and not bot:IsIllusion()
+	and not bot:HasModifier('modifier_arc_warden_tempest_double')
+	and not J.IsMeepoClone(bot)
+	then
+		if IsOurBaseUnderAttack() then
+			return GetAncient(GetTeam()):GetLocation(), 'our base'
+		end
+
+		-- our own scripts' wishes, not the engine's: they know about pings, glyphs and the team's push lane
+		local nDefendLane, nDefendDesire = GetWishedLane(bot.DefendModeDesire)
+		local nPushLane, nPushDesire = GetWishedLane(bot.PushLaneDesire)
+		if nDefendDesire > nMinLaneWish and nDefendDesire >= nPushDesire then
+			nLane = nDefendLane or nLane
+		elseif nPushDesire > nMinLaneWish then
+			nLane = nPushLane or nLane
+		end
+	end
+	return GetLaneFrontLocation(GetTeam(), nLane, 0), 'lane# '..tostring(nLane)
+end
+
 function J.CheckBotIdleState()
 	if DotaTime() <= 0 then return false end
 
@@ -6775,10 +6844,9 @@ function J.CheckBotIdleState()
 					end
 					bot:Action_ClearActions(true);
 
-					-- Should send it to most desire farming lane, if in laning or send it to desire push lane.
-					local frontLoc = GetLaneFrontLocation(GetTeam(), bot:GetAssignedLane(), 0);
-					bot:ActionQueue_AttackMove(frontLoc)
-					print('[ERROR] Relocating the idle bot: '..botName..'. Sending it to the lane# it was originally assigned: '..tostring(bot:GetAssignedLane()))
+					local vLoc, sPlace = J.GetIdleRelocation(bot)
+					bot:ActionQueue_AttackMove(vLoc)
+					print('[ERROR] Relocating the idle bot: '..botName..'. Sending it to '..sPlace)
 				else
 					print('Bot '..botName..' is in idle state for unknown reasons. N/A.')
 				end

@@ -179,6 +179,7 @@ function GetDesireHelper()
 	end
 	
 	availableCamp = J.Role['availableCampTable'];
+	X.LeaveCampToHuman()
 
     local nEnemyHeroes = J.GetEnemiesNearLoc(bot:GetLocation(), 1600)
     if #nEnemyHeroes > 0 then
@@ -587,6 +588,8 @@ function Think()
 		end
 	end
 
+	X.LeaveCampToHuman()
+
 	bot._farm_repick_at = bot._farm_repick_at or 0
 	if GameTime() >= (bot._farm_repick_at or 0) then
 		bot._farm_repick_at = GameTime() + 1.0
@@ -615,7 +618,7 @@ function Think()
 	if preferedCamp ~= nil then
 		local targetFarmLoc = preferedCamp.cattr.location;
 		local cDist = GetUnitToLocationDistance(bot, targetFarmLoc);
-		local nNeutrals = bot:GetNearbyCreeps(900, true);
+		local nNeutrals = X.GetCreepsToFarm(900);
 
 		-- Don't steal farm from an ally already at this camp
 		local nAllyNearCamp = J.GetAlliesNearLoc(targetFarmLoc, 800)
@@ -635,7 +638,7 @@ function Think()
 			if preferedCamp == nil then return end
 			targetFarmLoc = preferedCamp.cattr.location
 			cDist = GetUnitToLocationDistance(bot, targetFarmLoc)
-			nNeutrals = bot:GetNearbyCreeps(900, true)
+			nNeutrals = X.GetCreepsToFarm(900)
 		end
 
 		if #nNeutrals >= 3 and cDist <= 600 and cDist > 240
@@ -686,7 +689,7 @@ function Think()
 				bot:Action_MoveToLocation(targetFarmLoc);
 				return;
 		else
-			local neutralCreeps = bot:GetNearbyCreeps(1000, true); 
+			local neutralCreeps = X.GetCreepsToFarm(1000);
 			
 			if #neutralCreeps >= 2 then
 
@@ -733,6 +736,25 @@ function Think()
 	
 	bot:Action_MoveToLocation( ( RB + DB )/2 );
 	return;
+end
+
+-- Drop the chosen camp when a human ally is at it, so another one gets picked
+function X.LeaveCampToHuman()
+	if preferedCamp ~= nil and J.Utils.IsCampTakenByHuman(preferedCamp.cattr.location) then
+		preferedCamp = nil
+		farmState = FARM_STATE_NONE
+	end
+end
+
+-- Nearby enemy creeps, without the neutrals in a camp a human ally is at
+function X.GetCreepsToFarm(nRadius)
+	local tCreeps = {}
+	for _, creep in ipairs(bot:GetNearbyCreeps(nRadius, true)) do
+		if creep:GetTeam() ~= TEAM_NEUTRAL or not J.Utils.IsCampTakenByHuman(creep:GetLocation()) then
+			table.insert(tCreeps, creep)
+		end
+	end
+	return tCreeps
 end
 
 function X.IsNearLaneFront( bot )

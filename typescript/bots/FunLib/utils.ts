@@ -1081,6 +1081,58 @@ export function IsHumanPlayerInTeam(team: Team): boolean {
     return false;
 }
 
+const HumanCampRadius = 800;
+// A camp already left to a human stays theirs until they are this far from it
+const HumanCampReleaseRadius = 1000;
+// Locations this close together belong to the same camp (the camp itself and its creeps)
+const SameCampRadius = 500;
+// Camp locations each human has claimed, by team slot
+const humanCampClaims: { [slot: number]: Vector[] } = {};
+
+// Updates and checks one human's claimed camps
+function IsCampClaimedBy(human: Unit, slot: number, location: Vector): boolean {
+    if (!human.IsAlive()) {
+        humanCampClaims[slot] = [];
+        return false;
+    }
+
+    let claimed = false;
+    const claims: Vector[] = []; // the ones the human hasn't walked away from
+    for (const camp of humanCampClaims[slot] || []) {
+        if (GetUnitToLocationDistance(human, camp) <= HumanCampReleaseRadius) {
+            claims.push(camp);
+            if (GetLocationToLocationDistance(camp, location) <= SameCampRadius) claimed = true;
+        }
+    }
+    humanCampClaims[slot] = claims;
+
+    if (GetUnitToLocationDistance(human, location) <= HumanCampRadius) {
+        if (!claimed) claims.push(location);
+        return true;
+    }
+    return claimed;
+}
+
+/**
+ * Whether a human on our team stands at a neutral camp, so bots should leave that camp alone.
+ * Claimed within HumanCampRadius, released beyond HumanCampReleaseRadius, so a human standing at
+ * the edge doesn't make bots switch back and forth. Always false when the team has no humans.
+ * @param location - The camp, or one of its creeps.
+ */
+export function IsCampTakenByHuman(location: Vector): boolean {
+    const team = GetTeam();
+    if (!IsHumanPlayerInTeam(team)) return false;
+
+    // GetTeamMember takes the 1-based team slot, not the player id
+    for (let slot = 1, nSlots = GetTeamPlayers(team).length; slot <= nSlots; slot++) {
+        const member = GetTeamMember(slot);
+        if (member && !member.IsBot() && IsCampClaimedBy(member, slot, location)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Get the enemy hero by player id.
  * @param id - The player id to check.
