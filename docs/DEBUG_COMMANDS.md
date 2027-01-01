@@ -6,6 +6,7 @@ Console, chat and launch commands for testing the bots in a local lobby.
 
 - **Lobby:** create a Custom Lobby, server location **Local Host**, and tick **Enable Cheats**.
 - **Console:** Settings → Options → Advanced Options → **Enable Console**, then open it with the `\` key.
+- **macOS:** if the game crashes right after the horn, see [macOS: crash after the horn](#macos-crash-after-the-horn).
 - **Console log:** add `-condebug` to Dota 2's Steam launch options (right-click Dota 2 → Properties → Launch Options). Everything printed to the console, including Lua errors from the bot scripts, is then saved to `game/dota/console.log` in the Dota install folder. Read it after a crash; the last lines usually show what failed.
 
 ## Game speed and map (console)
@@ -58,6 +59,21 @@ See the README for the full list.
 - Lua errors always reach the console (and `console.log` with `-condebug`).
 - The bots' own `print` lines are dropped unless `DebugMode` is `true` in `typescript/bots/FunLib/utils.ts` (then run `npm run release`). It floods the log and costs FPS, so turn it on only while chasing a specific problem, and off again before committing.
 - `host_timescale 4` gets to a mid-game problem much sooner.
+
+## macOS: crash after the horn
+
+Symptom: on Apple Silicon Macs (Dota 2 is x86_64 under Rosetta), a Local Host lobby crashes in pre-game or at 0:00–0:03 game time. It happens with Valve's default bots too. The macOS report shows `EXC_GUARD / GUARD_TYPE_MACH_PORT` (Dota's crash handler hiding the real fault); the real fault is a SIGSEGV in an engine job worker (`libengine2.dylib +0x28d573`) inside `libnetworksystem.dylib`. The console log shows SourceTV (`[HLTV Server] ... Recording SourceTV replay`) running in every crashed game.
+
+**Workaround that worked (M3 Pro, macOS 26.7.5, client 7052, 2027-01-01):**
+
+1. Lobby with **Enable Cheats**.
+2. **Wait until the map has loaded and you are in the game.** Commands run in the lobby or during loading don't stick, and SourceTV restarts with every new lobby, so repeat this each game.
+3. Console: `sv_cheats 1;tv_stop true;dota_creeps_no_spawning 1`
+4. Check: `tv_status` says SourceTV is off.
+
+What we tried that did **not** help on its own: rebooting, `tv_stop true` in a game where SourceTV later ran again, and `dota_creeps_no_spawning 1` without `tv_stop`. `dota_creeps_no_spawning 1` disables lane creeps; keep it only while testing, and check whether `tv_stop true` alone is enough.
+
+Reported upstream: ValveSoftware/Dota-2 issues #3568, #3618, #3279; ValveSoftware/Dota2-Gameplay #14959.
 
 ## After a crash
 
