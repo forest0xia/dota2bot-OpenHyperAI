@@ -3442,9 +3442,11 @@ function J.IsPingCloseToValidTower(nTeam, ping, nRadius, fInterval)
 		for _, unit in pairs(GetUnitList(unitList)) do
 			if unit ~= nil
 			and unit:IsAlive()
-			and unit:CanBeSeen()
-			and not unit:IsInvulnerable()
-			and not unit:HasModifier('modifier_backdoor_protection_active')
+			-- An enemy building may be pinged before it can be hit: the bots bring the wave first
+			and ( nTeam == GetOpposingTeam()
+				or ( unit:CanBeSeen()
+					and not unit:IsInvulnerable()
+					and not unit:HasModifier('modifier_backdoor_protection_active') ) )
 			and not string.find(unit:GetUnitName(), 'fillers')
 			then
 				local sUnitName = unit:GetUnitName()

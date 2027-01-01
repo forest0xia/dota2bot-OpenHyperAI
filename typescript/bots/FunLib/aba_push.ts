@@ -63,9 +63,14 @@ const PUSH_FLAG_TIME = 1.0; // how long the flags other modes read stay true aft
 const FINISH_DESIRE = 0.92;
 const FINISH_MIN_HP = 0.25; // with enemies alive, a bot this low looks after itself first
 const FINISH_MARGIN = 2; // start with this many more heroes than they have; go on while we have more
+const FINISH_MARGIN_MEGA = 0; // the same with all their barracks down: mega creeps do the rest
+const FINISH_CLIMB_MARGIN = 15; // nobody back within this many seconds: climbing their high ground alone is fine
 const FINISH_TRAVEL_SPEED = 350;
 const FINISH_MAX_WALK = 6000; // farther bots use a TP scroll
 const RESPAWN_SECONDS_PER_LEVEL = 3; // a low guess on purpose; bots can't read enemy respawn timers
+const PING_PUSH_TIME = 30; // a human ping on an enemy building sends the bots that can reach it for this long
+const PING_PUSH_RANGE = 6000;
+const PING_PUSH_DESIRE = 0.9;
 const ANCIENT_ATTACK_RANGE = 1600; // this close to a hittable Ancient, nothing else is worth hitting
 
 // Holding: bots that push together keep doing so at a steady desire until there is a clear reason to stop.
@@ -424,6 +429,7 @@ type TeamPush = {
     tier: number; // enemy building tier of the lane when the group took it
     since: number;
     restUntil: number;
+    pinged: boolean; // a human asked for this push
     gather: boolean; // the team picks the members; otherwise only bots already pushing count
     go: boolean; // enough of them are at the lane front
     goTime: number; // last time go was true, or when the group was formed
@@ -450,7 +456,11 @@ function CountEnemiesWithin(seconds: number): number {
     return count;
 }
 
-/** Our Ancient is being hit and would fall before theirs. */
+function HasMegaCreeps(): boolean {
+    return [Lane.Top, Lane.Mid, Lane.Bot].every(lane => !jmz.Utils.IsAnyBarracksOnLaneAlive(true, lane));
+}
+
+/** Our Ancient is being hit and would fall before theirs. A few creeps don't count: a bot leaving the base clears them. */
 function IsLosingBaseRace(): boolean {
     const gameState = getGlobalGameState();
     const ours = gameState.ourAncient;
@@ -459,7 +469,7 @@ function IsLosingBaseRace(): boolean {
     const loc = ours.GetLocation();
     if (jmz.Utils.CountEnemyHeroesNear(loc, BASE_ANC_RADIUS) === 0) {
         const creeps = updateUnitStateCache().enemyCreeps.filter(c => jmz.IsValid(c) && GetUnitToLocationDistance(c, loc) <= 900);
-        if (creeps.length < 3) return false;
+        if (creeps.length < 4) return false;
     }
     const theirHp = theirs !== null && !theirs.IsInvulnerable() ? theirs.GetHealth() / theirs.GetMaxHealth() : 1;
     return ours.GetHealth() / ours.GetMaxHealth() < theirHp;
@@ -479,11 +489,34 @@ function IsHumanCallingElsewhere(front: Vector): boolean {
     );
 }
 
+// A human ping on an enemy building
+let pingPush: { lane: Lane; until: number } | null = null;
+function UpdatePingPush(): void {
+    const gameState = getGlobalGameState();
+    const [human, ping] = jmz.GetHumanPing();
+    if (human !== null && ping !== null && ping !== undefined && ping.time !== 0) {
+        const [isPinged, pingedLane] = jmz.IsPingCloseToValidTower(gameState.enemyTeam, ping, 700, pingTimeDelta);
+        if (isPinged) {
+            let lane = pingedLane as Lane;
+            // Ancient and tier 4 towers belong to no lane: take the one that is furthest open
+            if (gameState.enemyAncient !== null && GetUnitToLocationDistance(gameState.enemyAncient, ping.location) < 1500) {
+                for (const other of [Lane.Top, Lane.Mid, Lane.Bot]) {
+                    if (GetLaneBuildingTier(other) > GetLaneBuildingTier(lane)) lane = other;
+                }
+            }
+            pingPush = { lane, until: DotaTime() + PING_PUSH_TIME };
+            return;
+        }
+    }
+    if (pingPush !== null && (DotaTime() > pingPush.until || IsHumanCallingElsewhere(GetLaneFrontLocation(gameState.team, pingPush.lane, 0)))) pingPush = null;
+}
+
 /** The lane to end the game on, or null. Only lanes whose tier 1 and 2 towers are gone. */
 function GetFinishLane(wasFinishing: boolean, oldLane: Lane): Lane | null {
     const gameState = getGlobalGameState();
     const enemyAncient = gameState.enemyAncient;
-    if (enemyAncient === null || gameState.aliveEnemyCount >= 4 || IsLosingBaseRace()) return null;
+    if (enemyAncient === null || IsLosingBaseRace()) return null;
+    const margin = (HasMegaCreeps() ? FINISH_MARGIN_MEGA : FINISH_MARGIN) - (wasFinishing ? 1 : 0);
 
     let best: Lane | null = null;
     let bestScore = Number.POSITIVE_INFINITY;
@@ -504,7 +537,7 @@ function GetFinishLane(wasFinishing: boolean, oldLane: Lane): Lane | null {
         if (heroes === 0) continue;
         const arrive = walk / heroes / FINISH_TRAVEL_SPEED + 10;
         const enemies = CountEnemiesWithin(wasFinishing ? 0 : arrive);
-        if (enemies > 0 && heroes < enemies + (wasFinishing ? 1 : FINISH_MARGIN)) continue;
+        if (enemies > 0 && heroes < enemies + margin) continue;
         // Close to their Ancient and close to us
         let score = walk / heroes + 1.5 * GetUnitToLocationDistance(enemyAncient, front);
         if (wasFinishing && lane === oldLane) score *= 0.7;
@@ -564,7 +597,9 @@ function FillGroup(push: TeamPush, old: TeamPush, maxSize: number): void {
         }
         const wasMember = old.ids.includes(member.GetPlayerID());
         if (jmz.GetHP(member) < (wasMember ? GROUP_STAY_HP : GROUP_JOIN_HP)) continue;
-        if (push.gather) {
+        if (push.pinged) {
+            if (dist > PING_PUSH_RANGE) continue;
+        } else if (push.gather) {
             if (!CanJoinGroup(member, wasMember)) continue;
         } else if (dist > GROUP_LEASH || (!wasMember && member.GetActiveMode() !== LANE_PUSH_MODE[push.lane])) continue;
         const rank = dist - (wasMember ? GATHER_MEMBER_BONUS : 0) + (jmz.GetPosition(member) === 1 ? GATHER_CARRY_PENALTY : 0);
@@ -596,6 +631,12 @@ function FillGroup(push: TeamPush, old: TeamPush, maxSize: number): void {
     }
 
     const wasGoing = !isNew && old.go;
+    if (push.pinged) {
+        // The human takes the decision; only don't walk into clearly more enemies
+        push.go = true;
+        if (size >= nEnemies - 1) push.ids = ids;
+        return;
+    }
     const needed = Math.max(Math.min(GROUP_MIN_SIZE, Math.max(2, nMayCome)), wasGoing ? nEnemies - 1 : nEnemies);
     if (size < needed || strength < enemyStrength * (wasGoing ? GROUP_STAY_STRENGTH : 1)) return;
     push.go = nThere >= needed;
@@ -617,12 +658,22 @@ function GetTeamPush(bot: Unit): TeamPush {
         tier: 0,
         since: now,
         restUntil: old !== null ? old.restUntil : -1,
+        pinged: false,
         gather: false,
         go: false,
         goTime: now,
     };
     teamPush = push;
+    UpdatePingPush();
     if (push.finish || old === null) return push;
+
+    if (pingPush !== null && !IsBaseInDanger()) {
+        push.lane = pingPush.lane;
+        push.pinged = true;
+        FillGroup(push, old, 5);
+        if (push.ids.length > 0) return push;
+        push.pinged = false;
+    }
 
     const gameState = getGlobalGameState();
     const [nHumans] = jmz.Utils.NumHumanBotPlayersInTeam(gameState.enemyTeam);
@@ -701,14 +752,17 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     (bot as any).finishUntil = push.finish ? DotaTime() + PUSH_FLAG_TIME : null;
     (bot as any).pushHoldUntil = push.finish || bInGroup ? DotaTime() + PUSH_FLAG_TIME : null;
     if (push.finish && (jmz.GetHP(bot) >= FINISH_MIN_HP || gameState.aliveEnemyCount === 0)) {
-        return (lane === push.lane ? FINISH_DESIRE : BotModeDesire.VeryLow) as BotModeDesire;
+        if (lane !== push.lane) return BotModeDesire.VeryLow;
+        // Enemies close and not clearly outnumbered: fight them first
+        const closeEnemies = getCachedEnemiesNearLoc(bot.GetLocation(), GROUP_FIGHT_RADIUS).length;
+        return (alliesHere.length < 2 * closeEnemies ? GROUP_FIGHT_DESIRE : FINISH_DESIRE) as BotModeDesire;
     }
 
     // --- In a group push: stay in it. GetTeamPush decides when it ends ---
     if (bInGroup) {
         if (lane !== push.lane) return BotModeDesire.VeryLow;
         const bFighting = getCachedEnemiesNearLoc(bot.GetLocation(), GROUP_FIGHT_RADIUS).length > 0;
-        return (bFighting ? GROUP_FIGHT_DESIRE : GROUP_DESIRE) as BotModeDesire;
+        return (push.pinged ? PING_PUSH_DESIRE : bFighting ? GROUP_FIGHT_DESIRE : GROUP_DESIRE) as BotModeDesire;
     }
 
     // The team has its group: the others farm and keep the other lanes
@@ -717,9 +771,8 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // --- Strong base-defense gate for push ---
     const team = gameState.team;
     const ourAncient = gameState.ourAncient;
-    const enemiesAtAncient = jmz.Utils.CountEnemyHeroesNear(ourAncient!.GetLocation(), BASE_ANC_RADIUS);
     // If Ancient under direct pressure → strongly deprioritize pushes
-    if (enemiesAtAncient >= 1) return BotModeDesire.ExtraLow;
+    if (IsBaseInDanger()) return BotModeDesire.ExtraLow;
 
     // Customize.Force_Group_Push_Level: 2 = late game, 3 = after laning, a bot joins a lane two
     // other bots are already pushing, even from far away (the alone and deep-push gates below).
@@ -810,15 +863,6 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         nMaxDesire = 0.75;
     }
 
-    // Respect allied "attack here" human ping on a tower if it matches lane
-    const [human, humanPing] = jmz.GetHumanPing();
-    if (human !== null && humanPing !== null && !humanPing.normal_ping && DotaTime() > 0) {
-        const [isPinged, pingedLane] = jmz.IsPingCloseToValidTower(GetOpposingTeam(), humanPing, 700, 5.0);
-        if (isPinged && lane === pingedLane && GameTime() < humanPing.time + pingTimeDelta) {
-            return 0.9 as BotModeDesire;
-        }
-    }
-
     // If we're off doing Tormentor far from enemy ancient, lower desire
     if (hEnemyAncient && hEnemyAncient !== null) {
         if (jmz.IsDoingTormentor(bot) && GetUnitToUnitDistance(bot, hEnemyAncient) > 4000) {
@@ -880,8 +924,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         jmz.GetHP(bot) > 0.5 &&
         !HasBackdoorProtect(hEnemyAncient)
     ) {
-        bot.SetTarget(hEnemyAncient);
-        bot.Action_AttackUnit(hEnemyAncient, true);
+        // PushThink attacks it
         return RemapValClamped(jmz.GetHP(bot), 0, 0.5, BotModeDesire.None, 0.98) as BotModeDesire;
     }
 
@@ -1382,8 +1425,15 @@ export function PushThink(bot: Unit, lane: Lane): void {
         }
     }
 
-    // Wait for the rest of the group behind our wave, out of tower range
-    if (teamPush !== null && !teamPush.finish && !teamPush.go && teamPush.lane === lane && teamPush.ids.includes(bot.GetPlayerID())) {
+    // Wait for the rest of the group behind our wave, out of tower range. While finishing, only don't
+    // climb their high ground alone: that needs an ally, a wave, or no enemy back for a while.
+    const isWaiting =
+        teamPush !== null &&
+        teamPush.lane === lane &&
+        (teamPush.finish
+            ? alliesHere.length < 2 && nAllyCreeps.length < 2 && botState.distanceToAncient < 4500 && CountEnemiesWithin(FINISH_CLIMB_MARGIN) > 0
+            : !teamPush.go && teamPush.ids.includes(bot.GetPlayerID()));
+    if (isWaiting) {
         const waitLoc = add(GetLaneFrontLocation(gameState.team, lane, -GATHER_WAIT_OFFSET), RandomVector(150));
         if (GetUnitToLocationDistance(bot, waitLoc) > 600) bot.Action_MoveToLocation(waitLoc);
         else bot.Action_AttackMove(waitLoc);
@@ -1427,6 +1477,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
         !HasBackdoorProtect(hEnemyAncient) &&
         (isFinishing || alliesHere.length >= enemiesHere.length)
     ) {
+        bot.SetTarget(hEnemyAncient);
         bot.Action_AttackUnit(hEnemyAncient, true);
         return;
     }
