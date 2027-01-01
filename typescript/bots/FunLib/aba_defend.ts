@@ -828,7 +828,11 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const nDefendAllies = jmz.GetAlliesNearLoc(hub, 2500);
     const nEffAllies = nDefendAllies.length + jmz.Utils.GetAllyIdsInTpToLocation(hub, 2500).length;
 
-    if (lEnemies.length === 0 && (jmz.IsAnyAllyDefending(bot, lane) || jmz.IsCore(bot))) {
+    // No enemy heroes: leave it to whoever is already defending (and keep cores farming).
+    // Not for high ground under creep attack, though: there creeps alone kill barracks
+    // and the Ancient, and a single defender may not clear a late-game wave.
+    const baseUnderCreepAttack = buildingTier >= 3 && shouldDef;
+    if (lEnemies.length === 0 && !baseUnderCreepAttack && (jmz.IsAnyAllyDefending(bot, lane) || jmz.IsCore(bot))) {
         return BotModeDesire.VeryLow;
     }
     if (lEnemies.length === 1 && (nEffAllies > lEnemies.length || (jmz.IsAnyAllyDefending(bot, lane) && jmz.GetAverageLevel(false) >= jmz.GetAverageLevel(true)))) {
@@ -984,24 +988,29 @@ export function DefendThink(bot: Unit, lane: Lane) {
     if (IsValidBuildingTarget(bld)) hub = bld.GetLocation();
     if (!hub) hub = GetLaneFrontLocation(nTeam, lane, 0);
 
-    // If we are defending tier ≥3 lane hold the edge of the high ground
+    // If we are defending tier ≥3 lane hold the edge of the high ground, but only
+    // against enemy heroes. With no heroes on or near the high ground, holding the
+    // edge leaves creeps free to hit barracks / Ancient out of range, so fall through
+    // to the normal targeting below (it clears creeps and moves to the building).
     if (buildingTier >= 3) {
         const edgeInside = GetHighGroundEdgeWaitPoint(nTeam, lane);
         const enemyAtHG = jmz.Utils.CountEnemyHeroesOnHighGround(nTeam); // 0/1/2+
         const nearEdgeEnemies = jmz.GetLastSeenEnemiesNearLoc(edgeInside, 1200);
-        const nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400);
 
-        // Default: hold just inside HG. Only step out if we have clear numbers.
-        if (enemyAtHG === 0 && nearEdgeEnemies.length > 0 && nearEdgeAllies.length >= nearEdgeEnemies.length + 1) {
-            const attackMoveLoc = add(edgeInside, jmz.RandomForwardVector(120));
-            bot.Action_AttackMove(attackMoveLoc);
-        } else {
-            // tuck slightly deeper if contested or alone
-            const deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 200);
-            const attackMoveLoc = add(deeper, jmz.RandomForwardVector(120));
-            bot.Action_AttackMove(attackMoveLoc);
+        if (enemyAtHG > 0 || nearEdgeEnemies.length > 0) {
+            const nearEdgeAllies = jmz.GetAlliesNearLoc(edgeInside, 1400);
+            // Default: hold just inside HG. Only step out if we have clear numbers.
+            if (enemyAtHG === 0 && nearEdgeAllies.length >= nearEdgeEnemies.length + 1) {
+                const attackMoveLoc = add(edgeInside, jmz.RandomForwardVector(120));
+                bot.Action_AttackMove(attackMoveLoc);
+            } else {
+                // tuck slightly deeper if contested or alone
+                const deeper = jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 200);
+                const attackMoveLoc = add(deeper, jmz.RandomForwardVector(120));
+                bot.Action_AttackMove(attackMoveLoc);
+            }
+            return;
         }
-        return;
     }
 
     // Prefer nearest valid enemy hero within range (cheap local queries first)
