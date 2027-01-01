@@ -59,6 +59,7 @@ When user says "update for patch X.XX" or provides patch notes:
 - **Use `sAbilityList[N]` references** when possible -- resilient to ability renames
 - **Always update BOTH neutral item files** (Buff/ AND FretBots/)
 - **Verify on Liquipedia** before trusting patch note summaries about ability names
+- **Debug switch:** `npm run debug:on` before testing a change in game, `npm run debug:off` after; `npm run release` forces `DebugMode = false` (docs/DEBUG_COMMANDS.md)
 - **Cache only answers that can't change**, throttle by elapsed time, and guard debug strings with `Utils.DebugMode` (see docs/PERFORMANCE.md)
 - **`GetTeamMember(i)` takes the 1-based team slot**, never a player ID
 - **Test in-game** after changes -- some things can only be verified at runtime

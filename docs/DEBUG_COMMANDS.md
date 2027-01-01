@@ -57,7 +57,10 @@ See the README for the full list.
 ## Script debug output
 
 - Lua errors always reach the console (and `console.log` with `-condebug`).
-- The bots' own `print` lines are dropped unless `DebugMode` is `true` in `typescript/bots/FunLib/utils.ts` (then run `npm run release`). It floods the log and costs FPS, so turn it on only while chasing a specific problem, and off again before committing.
+- The bots' own `print` lines are dropped unless `DebugMode` (`typescript/bots/FunLib/utils.ts`) is `true`. It floods the log and costs FPS, so turn it on only while testing a change:
+  - `npm run debug:on` sets it to `true` and rebuilds the Lua. Start a new game to pick it up.
+  - `npm run debug:off` sets it back to `false` and rebuilds.
+  - `npm run release` always sets it to `false` first, so a release never ships with debug on. Don't commit a `DebugMode = true` build.
 - `host_timescale 4` gets to a mid-game problem much sooner.
 
 ## macOS: crash after the horn
