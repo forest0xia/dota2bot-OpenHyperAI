@@ -10,9 +10,9 @@
 
 ## Features
 
-- **Dynamic difficulty (FretBots mode)** - bonuses that scale with difficulty for a real challenge, plus neutral items and an AI chatbot
 - **All heroes and roles** - including Bex & Bogg, Largo, Kez, Invoker, Meepo and Lone Druid; fixed pos 1-5 lanes
 - **10+ game modes** - All Pick, Turbo, Captains Mode, 1v1 Mid, All Random Deathmatch and [more](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/72)
+- **Dynamic difficulty (FretBots mode)** - bonuses that scale with difficulty for a real challenge, plus neutral items and an AI chatbot
 - **Team chat** - bots announce pushes, defends and Roshan, and answer pings (en/zh/ru/ja)
 - **Customizable** - names, roles, picks, bans, item and skill builds
 
