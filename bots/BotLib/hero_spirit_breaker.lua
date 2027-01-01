@@ -90,7 +90,7 @@ local NetherStrike      = bot:GetAbilityByName('spirit_breaker_nether_strike')
 
 local ChargeOfDarknessDesire, ChargeOfDarknessTarget
 local BulldozeDesire
-local PlanarPocketDesire
+local PlanarPocketDesire, PlanarPocketTarget
 local NetherStrikeDesire, NetherStrikeTarget
 local nInRangeEnemy
 
@@ -132,10 +132,10 @@ function X.SkillsComplement()
         return
     end
 
-    PlanarPocketDesire = X.ConsiderPlanarPocket()
+    PlanarPocketDesire, PlanarPocketTarget = X.ConsiderPlanarPocket()
     if PlanarPocketDesire > 0
     then
-        bot:Action_UseAbility(PlanarPocket)
+        bot:Action_UseAbilityOnEntity(PlanarPocket, PlanarPocketTarget)
         return
     end
 
@@ -492,65 +492,48 @@ function X.ConsiderNetherStrike()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
+-- Planar Pocket is unit-target (allies): enemy spells aimed at the pocketed ally go to
+-- Spirit Breaker instead (who gets bonus magic resistance). Use it on an ally under focus.
 function X.ConsiderPlanarPocket()
-    if not PlanarPocket:IsTrained()
-    or not PlanarPocket:IsFullyCastable()
+    if not J.CanCastAbility(PlanarPocket)
     or bot:HasModifier('modifier_spirit_breaker_charge_of_darkness')
     then
-        return BOT_ACTION_DESIRE_NONE
+        return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nRadius = PlanarPocket:GetSpecialValueInt('radius')
-    local botTarget = J.GetProperTarget(bot)
+    local nCastRange = PlanarPocket:GetCastRange()
+    local botHP = J.GetHP(bot)
+    if botHP < 0.4 then return BOT_ACTION_DESIRE_NONE, nil end
 
-    if J.IsInTeamFight(bot, 1200)
-	then
-        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+    local nAllyHeroes = J.GetNearbyHeroes(bot, Min(nCastRange + 100, 1600), false, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE)
+    local nEnemyHeroesTargetingMe = J.GetHeroesTargetingUnit(nEnemyHeroes, bot)
+    if #nEnemyHeroesTargetingMe >= 2 then return BOT_ACTION_DESIRE_NONE, nil end
 
-		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
-        and bot:WasRecentlyDamagedByAnyHero(1)
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-    if J.IsGoingOnSomeone(bot)
-	then
-		if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, 600)
-        and bot:WasRecentlyDamagedByAnyHero(1)
-        and not J.IsChasingTarget(bot, botTarget)
-        and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
-		then
-            return BOT_ACTION_DESIRE_HIGH
-		end
-	end
-
-    if J.IsRetreating(bot)
-	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
-
-        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-        and J.IsValidHero(nInRangeEnemy[1])
-        and J.IsInRange(bot, nInRangeEnemy[1], 600)
-        and J.IsChasingTarget(nInRangeEnemy[1], bot)
-        and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-        and not J.IsDisabled(nInRangeEnemy[1])
+    for _, allyHero in pairs(nAllyHeroes)
+    do
+        if J.IsValidHero(allyHero)
+        and allyHero ~= bot
+        and J.IsInRange(bot, allyHero, nCastRange)
+        and not J.IsSuspiciousIllusion(allyHero)
+        and not J.IsMeepoClone(allyHero)
+        and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+        and allyHero:WasRecentlyDamagedByAnyHero(2.0)
         then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1200, false, BOT_MODE_NONE)
+            local nInRangeEnemy = J.GetNearbyHeroes(allyHero, 900, true, BOT_MODE_NONE)
+            local nEnemyHeroesTargetingAlly = J.GetHeroesTargetingUnit(nInRangeEnemy, allyHero)
 
-            if nTargetInRangeAlly ~= nil
-            and ((#nTargetInRangeAlly > #nInRangeAlly)
-                or (bot:WasRecentlyDamagedByAnyHero(1)))
+            if #nEnemyHeroesTargetingAlly >= 2
+            or J.IsStunProjectileIncoming(allyHero, 400)
+            or (J.IsUnitTargetProjectileIncoming(allyHero, 400) and J.GetHP(allyHero) < 0.5)
+            or (J.GetHP(allyHero) < 0.35 and #nInRangeEnemy >= 1)
             then
-		        return BOT_ACTION_DESIRE_HIGH
+                return BOT_ACTION_DESIRE_HIGH, allyHero
             end
         end
     end
 
-    return BOT_ACTION_DESIRE_NONE
+    return BOT_ACTION_DESIRE_NONE, nil
 end
 
 return X
