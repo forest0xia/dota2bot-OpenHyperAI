@@ -284,6 +284,9 @@ function GetDesireHelper()
         end
     end
 
+    -- The group lost its push: back off together
+    if J.IsFallingBack(bot) then return BOT_MODE_DESIRE_VERYHIGH end
+
     -- should directly run
     if bot:IsAlive() then
         if fCurrentRunTime ~= 0 and DotaTime() < fCurrentRunTime + fShouldRunTime then

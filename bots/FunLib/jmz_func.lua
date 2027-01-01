@@ -1696,6 +1696,11 @@ function J.IsCommittedToPush( bot )
 	return bot.pushHoldUntil ~= nil and DotaTime() < bot.pushHoldUntil
 end
 
+-- True for a few seconds after a push ended outmatched with enemies next to the bot (set in aba_push.ts).
+function J.IsFallingBack( bot )
+	return bot.pushFallBackUntil ~= nil and DotaTime() < bot.pushFallBackUntil
+end
+
 function J.MultipleAlliesArePushing()
 	local pushingAlly = 0
 	for i, id in pairs( GetTeamPlayers( GetTeam() ) )

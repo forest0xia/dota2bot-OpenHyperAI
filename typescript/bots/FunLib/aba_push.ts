@@ -59,9 +59,10 @@ const GLYPH_HOLD_FLAG_TIME = 1.0; // how long J.IsHoldingForGlyph stays true aft
 const TEAM_PUSH_TTL = 0.5;
 const PUSH_FLAG_TIME = 1.0; // how long the flags other modes read stay true after the last push check
 // Starting is harder than going on, a doubt has to last, and an ended push is not started again at once.
-const PUSH_MIN_TIME = 10; // no "outmatched" end before this
-const PUSH_DOUBT_TIME = 3; // too few or too weak for this long ends it
-const PUSH_REST_TIME = 25; // no new group push for this long; the lanes get farmed meanwhile
+const PUSH_MIN_TIME = 6; // no "outmatched" end before this
+const PUSH_DOUBT_TIME = 2; // too few or too weak for this long ends it
+const PUSH_REST_TIME = 40; // no new group push for this long; the lanes get farmed meanwhile
+const PUSH_FALL_BACK_TIME = 6; // outmatched with enemies close: everyone there backs off together for this long
 const FINISH_REST_TIME = 10; // the same for trying to end the game again
 const PUSH_STUCK_TIME = 120; // no building of the lane's tier fell for this long: farm and rethink
 const PUSH_GATHER_TIME = 45; // the group is not complete by then: give up
@@ -89,7 +90,7 @@ const GROUP_FIGHT_END_RADIUS = 1300; // ...and is over beyond this
 const GROUP_MIN_SIZE = 3;
 const GROUP_JOIN_HP = 0.5;
 const GROUP_STAY_HP = 0.3;
-const GROUP_THERE_RADIUS = 1600; // this close to the lane front counts as being there
+const GROUP_THERE_RADIUS = 2000; // this close to the lane front counts as being there
 const GROUP_LEASH = 4000; // farther away than this, a member doesn't count in a push that is under way
 const GROUP_STAY_STRENGTH = 0.8; // go on until the strength ratio is below this; starting needs 1
 const GROUP_ELSEWHERE_TIME = 10; // an enemy seen this recently...
@@ -102,7 +103,7 @@ const GATHER_START_TIME_TURBO = 8 * 60;
 const GATHER_SIZE = 4; // 5 for the enemy base in the late game, or by Customize.Force_Group_Push_Level
 const GATHER_MIN_LEVEL = 6;
 const GATHER_CARRY_PENALTY = 5000; // distance units
-const GATHER_WAIT_OFFSET = 900; // meeting point, this far behind our lane front
+const GATHER_WAIT_OFFSET = 1300; // meeting point, this far behind our lane front
 
 /** Module-scoped state (cache-ish). Keep small and intentional. */
 let hEnemyAncient: Unit | null = null;
@@ -433,6 +434,7 @@ function GetTeamPushLane(bot: Unit, lane: Lane): Lane {
 //
 // Which long-running state wins, highest first:
 //  1. Dodging and retreat: always. A member stays one while it backs off, until its HP is below the STAY limit.
+//     When a push ends outmatched next to enemies, the bots there retreat together (J.IsFallingBack).
 //  2. Base defence: IsBaseInDanger ends the push. While finishing only a base race we would lose does.
 //     A base panic (0.94+) also takes single members out. T1/T2 defence never does.
 //  3. A human's call: a ping elsewhere ends the push, a ping on an enemy building starts one there.
@@ -634,6 +636,7 @@ function CanBeMember(member: Unit, dist: number, push: TeamPush): boolean {
     if (push.phase === "finish") return getGlobalGameState().aliveEnemyCount === 0 || hp >= (isMember ? FINISH_STAY_HP : FINISH_JOIN_HP);
     if (hp < (isMember ? GROUP_STAY_HP : GROUP_JOIN_HP)) return false;
     if (push.pinged) return dist <= PING_PUSH_RANGE;
+    if (push.phase === "go" && !isMember && dist > GROUP_LEASH) return false; // don't walk in one by one
     if (!IsTeamPushTime()) return dist <= GROUP_LEASH && (isMember || member.GetActiveMode() === LANE_PUSH_MODE[push.lane]);
     return (
         member.GetLevel() >= GATHER_MIN_LEVEL &&
@@ -679,6 +682,10 @@ function ChooseMembers(push: TeamPush, front: Vector): { strong: boolean; there:
     }
 
     // Enemies at the lane front, and how many could still show up there
+    const visibleHp: Record<number, number> = {};
+    for (const enemy of updateUnitStateCache().enemyHeroes) {
+        if (!jmz.IsSuspiciousIllusion(enemy)) visibleHp[enemy.GetPlayerID()] = jmz.GetHP(enemy);
+    }
     let nEnemies = 0;
     let nMayCome = 0;
     let enemyStrength = 0;
@@ -690,7 +697,7 @@ function ChooseMembers(push: TeamPush, front: Vector): { strong: boolean; there:
         const dist = recent ? GetPushDistance(seen!.location, push.lane, front) : 0;
         if (recent && dist <= 2000) {
             nEnemies++;
-            enemyStrength += GetGroupStrength(GetHeroLevel(id), 1);
+            enemyStrength += GetGroupStrength(GetHeroLevel(id), visibleHp[id] ?? 1);
         }
         if (!recent || dist < GROUP_ELSEWHERE_RADIUS) nMayCome++;
     }
@@ -736,7 +743,7 @@ function StartTeamPush(bot: Unit): TeamPush | null {
         return push;
     }
 
-    if (now < groupRestUntil || IsBaseInDanger()) return null;
+    if (now < groupRestUntil || IsBaseInDanger() || gameState.aliveAllyCount < gameState.aliveEnemyCount) return null;
     const isTeamTime = IsTeamPushTime();
     const [nHumans] = jmz.Utils.NumHumanBotPlayersInTeam(gameState.enemyTeam);
     if (nHumans > 0 && gameState.currentTime <= StartToPushTime) return null;
@@ -807,6 +814,17 @@ function UpdateTeamPush(push: TeamPush): PushEnd | null {
     return null;
 }
 
+/** The push is lost: the bots with enemies next to them get away together (mode_retreat reads the flag). */
+function FallBack(): void {
+    const team = GetTeam();
+    for (let slot = 1, n = GetTeamPlayers(team).length; slot <= n; slot++) {
+        const member = GetTeamMember(slot);
+        if (member !== null && member.IsBot() && member.IsAlive() && getCachedEnemiesNearLoc(member.GetLocation(), GROUP_THERE_RADIUS).length > 0) {
+            (member as any).pushFallBackUntil = DotaTime() + PUSH_FALL_BACK_TIME;
+        }
+    }
+}
+
 /** The team's current push, or null. */
 function GetTeamPush(bot: Unit): TeamPush | null {
     const now = DotaTime();
@@ -822,6 +840,7 @@ function GetTeamPush(bot: Unit): TeamPush | null {
     if (reason !== null) {
         LogPush(`end ${reason}`, teamPush);
         groupRestUntil = now + PUSH_REST_TIME;
+        if (reason === "outmatched") FallBack();
         if (teamPush.phase === "finish") finishRestUntil = now + FINISH_REST_TIME;
         teamPush = null;
     }
