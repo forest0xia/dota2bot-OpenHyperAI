@@ -1104,7 +1104,6 @@ function J.CanKillTarget( npcTarget, dmg, dmgType )
 end
 
 
---未计算技能增强
 -- A core this far beyond its attack range still gets to a dying creep in time (about a second's walk)
 local CORE_LAST_HIT_WALK = 350
 
@@ -1139,6 +1138,7 @@ function J.IsCreepReservedForCore( hCreep )
 	return false
 end
 
+--未计算技能增强
 -- Also false for a creep reserved for a core, so that no last-hit check (attack or spell) takes it
 function J.WillKillTarget( npcTarget, dmg, dmgType, nDelay )
 
@@ -1610,14 +1610,7 @@ function J.IsUnitNearby(bot, tUnits, nRadius, sUnitName, bHero)
 end
 
 
--- A support that team roam holds off a core's creep: still laning, not going on a hero
-function J.IsLeavingCreepForCore( bot )
-	return bot.bLeavingCreep == true and bot:GetActiveMode() == BOT_MODE_TEAM_ROAM
-end
-
 function J.IsGoingOnSomeone( bot )
-
-	if J.IsLeavingCreepForCore( bot ) then return false end
 
 	local mode = bot:GetActiveMode()
 
@@ -1746,7 +1739,7 @@ end
 function J.IsLaning( bot )
 	local mode = bot:GetActiveMode()
 
-	return mode == BOT_MODE_LANING or J.IsLeavingCreepForCore( bot )
+	return mode == BOT_MODE_LANING
 
 end
 

@@ -45,7 +45,6 @@ local lastCheckBotToDropTime = 0
 local IsAvoidingAbilityZone = false
 
 local hTargetCreep = nil
-local hCreepToLeave = nil -- a dying creep a core should get; Think keeps this support off it
 
 -- Target stickiness + desire clamp
 local TARGET_LOCK_SEC = 1.2
@@ -103,7 +102,6 @@ function GetDesireHelper()
     hWalkingToHelp = bot:GetActiveMode() == BOT_MODE_TEAM_ROAM and helpAlly or nil
     -- Set again below; a value left from an earlier frame would win over this frame's target in Think
     ShouldHelpAlly, ShouldHelpWhenCoreIsTargeted, helpAlly, hTargetCreep = false, false, nil, nil
-    hCreepToLeave, bot.bLeavingCreep = nil, false
 
     bot.laneToPush   = J.GetMostPushLaneDesire()
     bot.laneToDefend = J.GetMostDefendLaneDesire()
@@ -170,13 +168,6 @@ function GetDesireHelper()
         return RemapValClamped(J.GetHP(bot), 0.3, 1, BOT_ACTION_DESIRE_VERYHIGH, BOT_ACTION_DESIRE_NONE)
     end
 
-    -- Laning attacks creeps on its own (the built-in code for most heroes), so take over for the moment
-    hCreepToLeave = X.FindCreepToLeave()
-    if hCreepToLeave ~= nil then
-        bot.bLeavingCreep = true
-        return BOT_MODE_DESIRE_HIGH
-    end
-
     if not J.IsFarming(bot) and not J.IsPushing(bot) and not J.IsDefending(bot)
     and not J.IsDoingRoshan(bot) and not J.IsDoingTormentor(bot)
     and bot:GetActiveMode() ~= BOT_MODE_RUNE
@@ -225,48 +216,6 @@ function GetDesireHelper()
     end
 
     return 0.0
-end
-
--- A creep reserved for a core that this support is about to kill. Nil under tower fire, or when hurt and
--- under attack, so that retreat and laning decide as usual. Normal lane harassment doesn't count: it is
--- so frequent that supports would take most of the core's creeps again.
-function X.FindCreepToLeave()
-	local botMode = bot:GetActiveMode()
-	if not IsSupport
-	or (botMode ~= BOT_MODE_LANING and botMode ~= BOT_MODE_TEAM_ROAM)
-	or J.GetHP(bot) < 0.35
-	or bot:WasRecentlyDamagedByTower(2.0)
-	or (J.GetHP(bot) < 0.6 and (bot:WasRecentlyDamagedByAnyHero(2.0) or bot:WasRecentlyDamagedByCreep(2.0)))
-	then
-		return nil
-	end
-
-	for _, creep in pairs(bot:GetNearbyLaneCreeps(math.min(bot:GetAttackRange() + 200, 1600), true)) do
-		if J.IsValid(creep)
-		and creep:GetHealth() <= creep:GetActualIncomingDamage(bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL) * 2
-		and J.IsCreepReservedForCore(creep)
-		then
-			return creep
-		end
-	end
-
-	return nil
-end
-
--- Deny if possible, else stand still
-function X.LeaveCreepThink()
-	local nRange = math.min(bot:GetAttackRange() + 150, 1600)
-
-	for _, creep in pairs(bot:GetNearbyLaneCreeps(nRange, false)) do
-		if J.IsValid(creep) and X.CanBeAttacked(creep)
-		and J.WillKillTarget(creep, bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL, J.GetAttackProDelayTime(bot, creep))
-		then
-			bot:Action_AttackUnit(creep, true)
-			return
-		end
-	end
-
-	bot:Action_MoveToLocation(bot:GetLocation())
 end
 
 -- A neutral creep in a camp a human ally is at: theirs to farm
@@ -398,8 +347,7 @@ function OnEnd()
 
     -- A target kept after the mode ends counts as "already chosen" in the target finders and pulls
     -- the bot back here. GetDesire sets these again every frame while they still apply.
-    targetUnit, helpAlly, hTargetCreep, hCreepToLeave = nil, nil, nil, nil
-    bot.bLeavingCreep = false
+    targetUnit, helpAlly, hTargetCreep = nil, nil, nil
     targetLockUntil = -90
 end
 
@@ -419,11 +367,6 @@ function Think()
     end
 
     ItemOpsThink()
-
-	if hCreepToLeave ~= nil then
-		X.LeaveCreepThink()
-		return
-	end
 
 	if J.IsValid(hTargetCreep) then
 		bot:Action_AttackUnit(hTargetCreep, true)
