@@ -5166,7 +5166,7 @@ X.ConsiderItemDesire["item_tpscroll"] = function( hItem )
 	end
 
 	--Tormentor
-	if bot:GetActiveMode() == BOT_MODE_SIDE_SHOP
+	if J.IsDoingTormentor(bot)
 	and nEnemyCount == 0
 	and (not J.IsInTeamFight(bot, 1200)
 		or not J.IsGoingOnSomeone(bot)
