@@ -57,7 +57,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_power_treads",
     "item_lifesteal",
     "item_manta",--
-    "item_angels_demise",--
+    "item_skadi",-- 7.42: replaces removed Khanda
     "item_black_king_bar",--
     "item_butterfly",--
     "item_aghanims_shard",
@@ -71,7 +71,7 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_mid_outfit",
     "item_lifesteal",
     "item_manta",--
-    "item_angels_demise",--
+    "item_bloodthorn",-- 7.42: replaces removed Khanda
     "item_black_king_bar",--
     sItems,--
     "item_aghanims_shard",
@@ -137,10 +137,11 @@ if bot.IsMorphling == nil then bot.IsMorphling = true end
 local nAGIRatio = 1
 local nSTRRatio = 1
 
-local AGI_BASE = 24
-local STR_BASE = 23
-local AGI_GROWTH_RATE = 3.9
-local STR_GROWTH_RATE = 3.2
+-- Base stats as of 7.42a (7.41d: base STR 23->16, AGI 24->33; 7.42: STR gain 2.8)
+local AGI_BASE = 33
+local STR_BASE = 16
+local AGI_GROWTH_RATE = 4.2
+local STR_GROWTH_RATE = 2.8
 
 -- do similar thing as Rubick's
 -- TODO: Update some bot fields from select heroes to not give errors
@@ -151,6 +152,7 @@ local function HandleSpell(spell)
     local heroName = SPL.GetSpellHeroName(spell:GetName())
 
     if heroName == nil then return end
+    if heroName == bot:GetUnitName() then return end
 
     if not heroAbilityUsage[heroName]
     then

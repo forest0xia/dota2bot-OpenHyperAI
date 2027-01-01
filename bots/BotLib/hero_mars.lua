@@ -110,7 +110,7 @@ local ArenaOfBlood 	= bot:GetAbilityByName('mars_arena_of_blood')
 
 local SpearOfMarsDesire, SpearOfMarsLocation
 local GodsRebukeDesire, GodsRebukeLocation
-local BulwarkDesire
+local BulwarkDesire, BulwarkLocation
 local ArenaOfBloodDesire, ArenaOfBloodLocation
 
 local SpearToAllyDesire, SpearToAllyLocation
@@ -163,10 +163,15 @@ function X.SkillsComplement()
 		return
 	end
 
-	BulwarkDesire = X.ConsiderBulwark()
+	-- Bulwark is now a point-target toggle: turn it on facing a location, turn it off with a plain cast.
+	BulwarkDesire, BulwarkLocation = X.ConsiderBulwark()
 	if BulwarkDesire > 0
 	then
-		bot:Action_UseAbility(Bulwark)
+		if BulwarkLocation ~= nil then
+			bot:Action_UseAbilityOnLocation(Bulwark, BulwarkLocation)
+		else
+			bot:Action_UseAbility(Bulwark)
+		end
 		return
 	end
 end
@@ -502,7 +507,7 @@ end
 function X.ConsiderBulwark()
     if not J.CanCastAbility(Bulwark)
 	then
-		return BOT_ACTION_DESIRE_NONE
+		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
 	local nRange = Bulwark:GetSpecialValueInt('soldier_offset')
@@ -515,6 +520,7 @@ function X.ConsiderBulwark()
 		if #nInRangeAlly >= 1
 		then
 			local numFacing = 0
+			local hFacingEnemy = nil
 			local nInRangeEnemy = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
 
 			for _, enemyHero in pairs(nInRangeEnemy)
@@ -526,6 +532,7 @@ function X.ConsiderBulwark()
 				and not J.IsDisabled(enemyHero)
 				then
 					numFacing = numFacing + 1
+					hFacingEnemy = enemyHero
 				end
 			end
 
@@ -533,33 +540,34 @@ function X.ConsiderBulwark()
 			and nInRangeEnemy ~= nil
 			and #nInRangeEnemy > #nInRangeAlly
 			then
-				if Bulwark:GetToggleState() == false then
-					return BOT_ACTION_DESIRE_HIGH
+				if Bulwark:GetToggleState() == false and hFacingEnemy ~= nil then
+					return BOT_ACTION_DESIRE_HIGH, hFacingEnemy:GetLocation()
 				end
 
-				return BOT_ACTION_DESIRE_NONE
+				return BOT_ACTION_DESIRE_NONE, nil
 			end
 		end
 	end
 
 	if J.IsGoingOnSomeone(bot)
+	and J.IsValidHero(botTarget)
 	and J.IsInRange(bot, botTarget, nRange)
 	then
 		if bot:HasScepter()
 		then
 			if Bulwark:GetToggleState() == false then
-				return BOT_ACTION_DESIRE_HIGH
+				return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
 			end
 
-			return BOT_ACTION_DESIRE_NONE
+			return BOT_ACTION_DESIRE_NONE, nil
 		end
 	end
 
 	if Bulwark:GetToggleState() == true then
-		return BOT_ACTION_DESIRE_HIGH
+		return BOT_ACTION_DESIRE_HIGH, nil
 	end
 
-	return BOT_ACTION_DESIRE_NONE
+	return BOT_ACTION_DESIRE_NONE, nil
 end
 
 function X.ConsiderArenaOfBlood()

@@ -471,10 +471,10 @@ function X.ConsiderEmpower()
         and not J.IsDisabled(allyHero)
         and not J.IsWithoutTarget(allyHero)
         and not allyHero:HasModifier('modifier_magnataur_empower')
-        and (allyHero:GetAttackDamage() * allyHero:GetAttackSpeed()) > nMaxDamage
+        and (allyHero:GetAttackDamage() / allyHero:GetSecondsPerAttack()) > nMaxDamage
 		then
 			buffAllyUnit = allyHero
-			nMaxDamage = allyHero:GetAttackDamage() * allyHero:GetAttackSpeed()
+			nMaxDamage = allyHero:GetAttackDamage() / allyHero:GetSecondsPerAttack()
 		end
 	end
 

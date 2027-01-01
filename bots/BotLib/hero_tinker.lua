@@ -319,7 +319,7 @@ function X.ConsiderLaser()
             and not J.IsMeepoClone(enemyHero)
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             then
-                local currDPS = enemyHero:GetAttackDamage() * enemyHero:GetAttackSpeed()
+                local currDPS = enemyHero:GetAttackDamage() / enemyHero:GetSecondsPerAttack()
                 if currDPS > bestDPS
                 then
                     bestDPS = currDPS
@@ -352,7 +352,7 @@ function X.ConsiderLaser()
             and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsMeepoClone(enemyHero)
             then
-                local currDMG = enemyHero:GetAttackDamage() * enemyHero:GetAttackSpeed()
+                local currDMG = enemyHero:GetAttackDamage() / enemyHero:GetSecondsPerAttack()
                 if dmg < currDMG
                 then
                     dmg = currDMG

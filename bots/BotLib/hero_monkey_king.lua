@@ -422,6 +422,7 @@ end
 
 function X.ConsiderTreeDance()
     if not TreeDance:IsFullyCastable()
+    or bot:IsRooted()
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end

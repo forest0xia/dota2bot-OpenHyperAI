@@ -336,7 +336,7 @@ function X.ConsiderDrinkingBuddies()
             and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             and not allyHero:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
             then
-                local nDamage = allyHero:GetAttackDamage() * allyHero:GetAttackSpeed()
+                local nDamage = allyHero:GetAttackDamage() / allyHero:GetSecondsPerAttack()
                 if nDamage > nMaxDamage then
                     hTarget = allyHero
                     nMaxDamage = nDamage

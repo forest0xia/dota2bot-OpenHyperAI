@@ -149,6 +149,7 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
+local CelestialQuiver = bot:GetAbilityByName( 'mirana_celestial_quiver' )
 
 
 local castQDesire, castQTarget
@@ -223,6 +224,76 @@ function X.SkillsComplement()
 	
 	end
 
+	local castQuiverDesire, castQuiverTarget = X.ConsiderCelestialQuiver()
+	if castQuiverDesire > 0
+	then
+		bot:Action_UseAbilityOnEntity( CelestialQuiver, castQuiverTarget )
+		return
+	end
+
+end
+
+-- Celestial Quiver: charge-based empowered attack (unit target / autocast).
+-- Autocast while fighting heroes; manual shots to secure kills and last-hit ranged creeps in lane.
+function X.ConsiderCelestialQuiver()
+	if not J.CanCastAbility(CelestialQuiver)
+	or bot:IsDisarmed()
+	then
+		return BOT_ACTION_DESIRE_NONE, nil
+	end
+
+	local nDamage = CelestialQuiver:GetSpecialValueInt('bonus_damage')
+	local nAttackDamage = bot:GetAttackDamage()
+	local nAttackRange = bot:GetAttackRange()
+	local bIsAutoCasted = CelestialQuiver:GetAutoCastState()
+
+	for _, enemyHero in pairs(hEnemyList)
+	do
+		if J.IsValidHero(enemyHero)
+		and J.CanBeAttacked(enemyHero)
+		and J.IsInRange(bot, enemyHero, nAttackRange + 150)
+		and not J.IsSuspiciousIllusion(enemyHero)
+		and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+		and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+		and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+		and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
+		and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+		and J.WillKillTarget(enemyHero, nAttackDamage + nDamage, DAMAGE_TYPE_MAGICAL, bot:GetSecondsPerAttack())
+		and not J.WillKillTarget(enemyHero, nAttackDamage, DAMAGE_TYPE_PHYSICAL, bot:GetSecondsPerAttack())
+		then
+			return BOT_ACTION_DESIRE_HIGH, enemyHero
+		end
+	end
+
+	if J.IsGoingOnSomeone(bot)
+	and J.IsValidHero(botTarget)
+	and J.CanBeAttacked(botTarget)
+	and J.IsInRange(bot, botTarget, nAttackRange + 300)
+	and not J.IsSuspiciousIllusion(botTarget)
+	then
+		if not bIsAutoCasted then CelestialQuiver:ToggleAutoCast() end
+		return BOT_ACTION_DESIRE_NONE, nil
+	end
+
+	if J.IsLaning(bot)
+	then
+		local nEnemyCreeps = bot:GetNearbyLaneCreeps(Min(nAttackRange + 300, 1600), true)
+		for _, creep in pairs(nEnemyCreeps)
+		do
+			if J.IsValid(creep)
+			and J.CanBeAttacked(creep)
+			and J.IsKeyWordUnit('ranged', creep)
+			and not J.CanKillTarget(creep, nAttackDamage, DAMAGE_TYPE_PHYSICAL)
+			and J.WillKillTarget(creep, nAttackDamage + nDamage, DAMAGE_TYPE_MAGICAL, bot:GetSecondsPerAttack())
+			then
+				return BOT_ACTION_DESIRE_HIGH, creep
+			end
+		end
+	end
+
+	if bIsAutoCasted then CelestialQuiver:ToggleAutoCast() end
+
+	return BOT_ACTION_DESIRE_NONE, nil
 end
 
 

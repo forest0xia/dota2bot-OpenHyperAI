@@ -117,7 +117,9 @@ local abilityQ = bot:GetAbilityByName( sAbilityList[1] )
 local abilityW = bot:GetAbilityByName( sAbilityList[2] )
 local abilityE = bot:GetAbilityByName( sAbilityList[3] )
 local abilityR = bot:GetAbilityByName( sAbilityList[6] )
-local abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+-- Spectral Slug (Aghanim's Shard, 7.42: 2 charges). Look it up by name: shard abilities are
+-- filtered out of sAbilityList, so sAbilityList[4] is not the slug.
+local abilityAS = bot:GetAbilityByName( 'muerta_spectral_slug' )
 
 local castQDesire, castQTarget
 local castWDesire, castWLocation
@@ -168,7 +170,7 @@ function X.SkillsComplement()
 	abilityW = bot:GetAbilityByName( sAbilityList[2] )
 	abilityE = bot:GetAbilityByName( sAbilityList[3] )
 	abilityR = bot:GetAbilityByName( sAbilityList[6] )
-	abilityAS = bot:GetAbilityByName( sAbilityList[4] )
+	abilityAS = bot:GetAbilityByName( 'muerta_spectral_slug' )
 
 	-- Cache per-tick variables
 	botTarget = J.GetProperTarget(bot)
@@ -549,18 +551,34 @@ end
 
 function X.ConsiderAS()
 
-	if not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable()
+	if not J.CanCastAbility( abilityAS )
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
 	local nCastRange = abilityAS:GetCastRange() + 200
+	local nDamage = abilityAS:GetSpecialValueInt( 'damage' )
 	-- local nRadius = 100
 	-- local nCastPoint = abilityAS:GetCastPoint()
 	-- local nManaCost = abilityAS:GetManaCost()
 
 	local nInBonusEnemyList = J.GetAroundEnemyHeroList( nCastRange + 200 )
+
+	for _, npcEnemy in pairs( nInBonusEnemyList )
+	do
+		if J.IsValidHero( npcEnemy )
+			and J.IsInRange( bot, npcEnemy, nCastRange )
+			and J.CanCastOnNonMagicImmune( npcEnemy )
+			and J.CanCastOnTargetAdvanced( npcEnemy )
+			and J.CanKillTarget( npcEnemy, nDamage, DAMAGE_TYPE_MAGICAL )
+			and not npcEnemy:HasModifier( 'modifier_abaddon_borrowed_time' )
+			and not npcEnemy:HasModifier( 'modifier_dazzle_shallow_grave' )
+			and not npcEnemy:HasModifier( 'modifier_necrolyte_reapers_scythe' )
+			and not npcEnemy:HasModifier( 'modifier_oracle_false_promise_timer' )
+		then
+			return BOT_ACTION_DESIRE_HIGH, npcEnemy
+		end
+	end
 
 	--撤退时保护自己
 	if J.IsRetreating( bot )
