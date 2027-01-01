@@ -90,7 +90,7 @@ function GetUnitToUnitDistance(unit1, unit2)
 		print("Stack Trace:", debug.traceback())
 		return 1000
 	end
-	if unit2 == nil or unit2:GetLocation() == nil then
+	if unit2 == nil or (not unit2:IsBuilding() and not unit2:CanBeSeen()) then -- same test as the GetLocation wrapper, without fetching it
 		if unit1 then
 			print("[Error] GetUnitToUnitDistance called with invalid unit 2, the unit 1 is: " .. unit1:GetUnitName())
 			print("Stack Trace:", debug.traceback())
@@ -177,7 +177,7 @@ function CDOTA_Bot_Script:IsInvulnerable()
 		-- print("Stack Trace:", debug.traceback())
 		return false
 	end
-	if self:HasModifier('modifier_dazzle_nothl_projection_soul_debuff') then
+	if originalHasModifier(self, 'modifier_dazzle_nothl_projection_soul_debuff') then
 		return false
 	end
     return originalIsInvulnerable(self)
@@ -240,19 +240,19 @@ function CDOTA_Bot_Script:IsMagicImmune()
 	-- local cache = Utils.GetCachedVars(cacheKey, 0.15)
 	-- if cache ~= nil then return cache end
 
-	if self:CanBeSeen() then
+	if self:CanBeSeen() then -- checked once; the modifier checks below use the raw HasModifier
         if originalIsMagicImmune(self)
-        or self:HasModifier('modifier_magic_immune')
-        or self:HasModifier('modifier_juggernaut_blade_fury')
-        or self:HasModifier('modifier_life_stealer_rage')
-        or self:HasModifier('modifier_black_king_bar_immune')
-        or self:HasModifier('modifier_huskar_life_break_charge')
-        or self:HasModifier('modifier_grimstroke_scepter_buff')
-        or self:HasModifier('modifier_pangolier_rollup')
-        or self:HasModifier('modifier_lion_mana_drain_immunity')
-        or self:HasModifier('modifier_dawnbreaker_fire_wreath_magic_immunity_tooltip')
-        or self:HasModifier('modifier_rattletrap_cog_immune')
-        or self:HasModifier('modifier_legion_commander_press_the_attack_immunity')
+        or originalHasModifier(self, 'modifier_magic_immune')
+        or originalHasModifier(self, 'modifier_juggernaut_blade_fury')
+        or originalHasModifier(self, 'modifier_life_stealer_rage')
+        or originalHasModifier(self, 'modifier_black_king_bar_immune')
+        or originalHasModifier(self, 'modifier_huskar_life_break_charge')
+        or originalHasModifier(self, 'modifier_grimstroke_scepter_buff')
+        or originalHasModifier(self, 'modifier_pangolier_rollup')
+        or originalHasModifier(self, 'modifier_lion_mana_drain_immunity')
+        or originalHasModifier(self, 'modifier_dawnbreaker_fire_wreath_magic_immunity_tooltip')
+        or originalHasModifier(self, 'modifier_rattletrap_cog_immune')
+        or originalHasModifier(self, 'modifier_legion_commander_press_the_attack_immunity')
         then
 			-- Utils.SetCachedVars(cacheKey, true)
             return true
@@ -289,11 +289,18 @@ function CDOTA_Bot_Script:GetNearbyCreeps( nRadius, bEnemies)
 end
 
 local originalGetUnitName = CDOTA_Bot_Script.GetUnitName
+-- Called from almost every hot path (and by the GetHealth/GetMana wrappers below), so the
+-- name is read from the engine once per unit handle and cached on it; a handle always
+-- refers to the same entity, whose name doesn't change.
 function CDOTA_Bot_Script:GetUnitName()
-	local uName = originalGetUnitName(self)
-	if string.find( uName, "lone_druid_bear" ) then
+	local uName = self._ohaUnitName
+	if uName ~= nil then return uName end
+	uName = originalGetUnitName(self)
+	if uName == nil then return uName end
+	if string.find( uName, "lone_druid_bear", 1, true ) then
 		uName = 'npc_dota_hero_lone_druid_bear'
 	end
+	self._ohaUnitName = uName
 	return uName
 end
 

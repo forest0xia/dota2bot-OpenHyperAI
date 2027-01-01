@@ -450,7 +450,8 @@ export function GetCachedVars(key: string, withinTime: number) {
     // Not helpful for now. Disable it.
     // return null;
 
-    if (!GameStates.cachedVars || !GameStates.cachedVars[key]) {
+    // compare with undefined, not falsiness: a cached `false` is a valid answer
+    if (!GameStates.cachedVars || GameStates.cachedVars[key] === undefined) {
         return null;
     }
     if (DotaTime() - GameStates.cachedVars[`${key}-Time`] <= withinTime) {
@@ -844,10 +845,20 @@ export function HasAnyEffect(unit: Unit, ...effects: string[]) {
     return effects.some(effect => unit.HasModifier(effect));
 }
 
+// Cached: the game mode answers directly; the courier-speed fallback (Turbo couriers move
+// at 1100) only scans units until the first courier is seen.
+let isModeTurboCache: boolean | null = null;
 export function IsModeTurbo(): boolean {
+    if (isModeTurboCache !== null) return isModeTurboCache;
+    if (GetGameMode() === 23) {
+        // GAMEMODE_TURBO
+        isModeTurboCache = true;
+        return true;
+    }
     for (const u of GetUnitList(UnitType.Allies)) {
-        if (u && u.GetUnitName() === "npc_dota_courier" && u.GetCurrentMovementSpeed() === 1100) {
-            return true;
+        if (u && u.GetUnitName() === "npc_dota_courier") {
+            isModeTurboCache = u.GetCurrentMovementSpeed() === 1100;
+            return isModeTurboCache;
         }
     }
     return false;

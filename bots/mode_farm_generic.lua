@@ -109,7 +109,6 @@ function GetDesireHelper()
 		beVeryHighFarmer = J.GetPosition(bot) == 1
 	end
 
-	local LoneDruid = J.CheckLoneDruid()
     local botActiveMode = bot:GetActiveMode()
 	local botActiveModeDesire = bot:GetActiveModeDesire()
     local bAlive = bot:IsAlive()
@@ -369,7 +368,7 @@ function GetDesireHelper()
 	if GetGameMode() ~= GAMEMODE_MO
 	and J.Site.IsTimeToFarm(bot)
 	and not J.IsDefending(bot)
-	and (bot:GetUnitName() ~= 'npc_dota_hero_lone_druid_bear' or (bot:HasScepter() and not J.IsValid(LoneDruid.hero)))
+	and (bot:GetUnitName() ~= 'npc_dota_hero_lone_druid_bear' or (bot:HasScepter() and not J.IsValid(J.CheckLoneDruid().hero)))
 	and (DotaTime() > 8 * 60 or bot:GetLevel() >= 8 or ( bot:GetAttackRange() < 220 and bot:GetLevel() >= 6 ))
 	and networthAdvantage < 6000
 	and not J.IsLateGame()

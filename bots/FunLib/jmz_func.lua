@@ -2537,12 +2537,14 @@ function J.GetNearbyHeroes(bot, nRadius, bEnemy, bBotMode)
 	end
 
 	local heroes = {}
+	-- The caller's own Tempest Double status doesn't depend on the hero: check it once
+	-- (it used to be re-checked for every hero in the loop). Same result as before.
+	if bot:HasModifier('modifier_arc_warden_tempest_double') then return heroes end
 	for _, hero in pairs( nearby )
 	do
 		if J.IsValidHero(hero)
-		and not J.IsMeepoClone(hero)
-		and not bot:HasModifier('modifier_arc_warden_tempest_double') then
-			table.insert(heroes, hero)
+		and not J.IsMeepoClone(hero) then
+			heroes[#heroes + 1] = hero
 		end
 	end
 	return heroes
@@ -4598,16 +4600,24 @@ function J.GetClosestUnit(units)
 	return target;
 end
 
+-- Called ~140 places (IsInLaningPhase, IsEarly/Mid/LateGame...). It used to scan every
+-- allied unit on each call; now the game mode answers directly, and the courier-speed
+-- fallback (Turbo couriers move at 1100) runs only until the first courier is seen.
+local bIsModeTurbo = nil
 function J.IsModeTurbo()
+	if bIsModeTurbo ~= nil then return bIsModeTurbo end
+	if GetGameMode() == 23 then -- GAMEMODE_TURBO
+		bIsModeTurbo = true
+		return true
+	end
+
 	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIES))
 	do
 		if u ~= nil
 		and u:GetUnitName() == 'npc_dota_courier'
 		then
-			if u:GetCurrentMovementSpeed() == 1100
-			then
-				return true
-			end
+			bIsModeTurbo = u:GetCurrentMovementSpeed() == 1100
+			return bIsModeTurbo
 		end
 	end
 
@@ -4692,7 +4702,13 @@ function J.WeAreStronger(bot, nRadius)
 	local enemyPower = 0
 	local botHealthRegen =  bot:GetHealthRegen() * 2.0
 
-	for _, unit in pairs(GetUnitList(UNIT_LIST_ALL)) do
+	-- Only heroes count (J.IsValidHero below), so walk the two hero lists instead of every
+	-- unit on the map (creeps, wards, summons, buildings).
+	local tUnits = {}
+	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES)) do tUnits[#tUnits + 1] = u end
+	for _, u in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES)) do tUnits[#tUnits + 1] = u end
+
+	for _, unit in pairs(tUnits) do
 		if J.IsValidHero(unit)
 		and GetUnitToUnitDistance(bot, unit) <= nRadius
 		and J.GetHP(unit) > 0.1
@@ -5727,8 +5743,10 @@ function J.GetMeepos()
 end
 
 function J.IsMeepoClone(hero)
-	if J.IsValidHero(hero)
+	-- name first: cheap (cached on the handle) and false for every non-Meepo
+	if hero ~= nil and not hero:IsNull()
 	and hero:GetUnitName() == 'npc_dota_hero_meepo'
+	and J.IsValidHero(hero)
 	then
 		-- Own team: the main Meepo is the player's hero returned by GetTeamMember; every
 		-- other Meepo is a clone. (The boots-only heuristic below misreads the main Meepo

@@ -1063,7 +1063,7 @@ function ____exports.SetCachedVars(key, value)
     ____exports.GameStates.cachedVars[key .. "-Time"] = DotaTime()
 end
 function ____exports.GetCachedVars(key, withinTime)
-    if not ____exports.GameStates.cachedVars or not ____exports.GameStates.cachedVars[key] then
+    if not ____exports.GameStates.cachedVars or ____exports.GameStates.cachedVars[key] == nil then
         return nil
     end
     if DotaTime() - ____exports.GameStates.cachedVars[key .. "-Time"] <= withinTime then
@@ -1374,10 +1374,19 @@ function ____exports.HasAnyEffect(unit, ...)
         function(____, effect) return unit:HasModifier(effect) end
     )
 end
+local isModeTurboCache = nil
 function ____exports.IsModeTurbo()
+    if isModeTurboCache ~= nil then
+        return isModeTurboCache
+    end
+    if GetGameMode() == 23 then
+        isModeTurboCache = true
+        return true
+    end
     for ____, u in ipairs(GetUnitList(UnitType.Allies)) do
-        if u and u:GetUnitName() == "npc_dota_courier" and u:GetCurrentMovementSpeed() == 1100 then
-            return true
+        if u and u:GetUnitName() == "npc_dota_courier" then
+            isModeTurboCache = u:GetCurrentMovementSpeed() == 1100
+            return isModeTurboCache
         end
     end
     return false
@@ -1728,7 +1737,7 @@ function ____exports.CountMissingEnemyHeroes()
     local count = 0
     for ____, playerdId in ipairs(GetTeamPlayers(GetOpposingTeam())) do
         do
-            local __continue262
+            local __continue264
             repeat
                 if IsHeroAlive(playerdId) then
                     local lastSeenInfo = GetHeroLastSeenInfo(playerdId)
@@ -1736,14 +1745,14 @@ function ____exports.CountMissingEnemyHeroes()
                         local firstInfo = lastSeenInfo[1]
                         if firstInfo.time_since_seen >= 2.5 then
                             count = count + 1
-                            __continue262 = true
+                            __continue264 = true
                             break
                         end
                     end
                 end
-                __continue262 = true
+                __continue264 = true
             until true
-            if not __continue262 then
+            if not __continue264 then
                 break
             end
         end
@@ -1799,31 +1808,31 @@ local blinkBuffer = 1200
 function ____exports.IsAnySpecialAOEThreatNearby(bot, nRadius)
     for ____, enemy in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue291
+            local __continue293
             repeat
                 if not ____exports.IsValidHero(enemy) then
-                    __continue291 = true
+                    __continue293 = true
                     break
                 end
                 local enemyName = enemy:GetUnitName()
                 if not (SpecialAOEHeroesDetails[enemyName] ~= nil) then
-                    __continue291 = true
+                    __continue293 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, enemy) > nRadius + blinkBuffer then
-                    __continue291 = true
+                    __continue293 = true
                     break
                 end
                 if #bot:GetNearbyHeroes(nRadius, false, BotMode.None) <= 1 and #bot:GetNearbyLaneCreeps(nRadius, false) <= 2 then
-                    __continue291 = true
+                    __continue293 = true
                     break
                 end
                 if DoesHeroMeetThreatConditions(enemy, SpecialAOEHeroesDetails[enemyName]) then
                     return true
                 end
-                __continue291 = true
+                __continue293 = true
             until true
-            if not __continue291 then
+            if not __continue293 then
                 break
             end
         end
