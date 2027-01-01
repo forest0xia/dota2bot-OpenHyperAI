@@ -1109,6 +1109,7 @@ end
 local CORE_LAST_HIT_WALK = 350
 
 -- Laning: a support leaves an enemy lane creep alone while a living core ally can take the last hit.
+-- A human ally counts as a core whatever their assigned position: people often play another one.
 -- A support with no core in reach (alone in lane, roaming, carry dead or away) farms as usual.
 function J.IsCreepReservedForCore( hCreep )
 	local bot = GetBot()
@@ -1126,7 +1127,7 @@ function J.IsCreepReservedForCore( hCreep )
 		if ally ~= nil
 			and ally ~= bot
 			and ally:IsAlive()
-			and J.IsCore( ally )
+			and ( J.IsCore( ally ) or not ally:IsBot() )
 			and GetUnitToUnitDistance( ally, hCreep ) <= ally:GetAttackRange() + CORE_LAST_HIT_WALK
 		then
 			return true
