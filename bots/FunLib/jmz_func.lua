@@ -5413,7 +5413,7 @@ function J.GetClosestCore(bot, nRadius)
 		if  member ~= nil
 		and member:IsAlive()
 		and member ~= bot
-		and J.IsCore(bot)
+		and J.IsCore(member)
 		and not J.IsSuspiciousIllusion(member)
 		then
 			local nDistance = GetUnitToUnitDistance(bot, member)
