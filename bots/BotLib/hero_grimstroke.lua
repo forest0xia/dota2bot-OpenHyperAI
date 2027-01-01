@@ -583,8 +583,7 @@ function X.ConsiderInkSwell()
 end
 
 function X.ConsiderInkExplosion()
-    if InkExplosion:IsHidden()
-    or not InkExplosion:IsFullyCastable()
+    if not J.CanCastAbility(InkExplosion)
     then
         return BOT_ACTION_DESIRE_NONE
     end
