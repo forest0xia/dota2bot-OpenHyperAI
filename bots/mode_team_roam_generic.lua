@@ -313,16 +313,17 @@ function ConsiderHelpAlly()
 
     if  nClosestAlly ~= nil
     and J.GetHP(bot) >= J.GetHP(nClosestAlly)
-    and (not J.IsCore(bot) or (J.IsCore(bot) and (not J.IsInLaningPhase() or J.IsInRange(bot, nClosestAlly, 1600))))
+    and (bot.isBear or not J.IsInLaningPhase() or J.IsInRange(bot, nClosestAlly, 1600))
     and (not J.IsGoingOnSomeone(bot) or bot:GetActiveMode() == BOT_MODE_TEAM_ROAM) -- team roam is the mode that helps
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestAlly:GetLocation(), 1200)
+        local nJoining = J.IsInRange(bot, nClosestAlly, 1200) and 0 or 1 -- once there, the bot is in the list already
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestAlly:GetLocation(), 1600)
 
         for _, enemyHero in pairs(nInRangeEnemy) do
             if J.IsValidHero(enemyHero)
             and GetUnitToUnitDistance(enemyHero, nClosestAlly) <= 1600
-            and (#nInRangeAlly + 1 >= #nInRangeEnemy) then
+            and (#nInRangeAlly + nJoining >= #nInRangeEnemy) then
                 if (enemyHero:GetAttackTarget() == nClosestAlly or J.IsChasingTarget(enemyHero, nClosestAlly))
                 or nClosestAlly:WasRecentlyDamagedByHero(enemyHero, 2.5) then
                     if X.CanReachFight(nClosestAlly, enemyHero) then return enemyHero, true, nClosestAlly end
@@ -1339,12 +1340,13 @@ function X.ConsiderHelpWhenCoreIsTargeted()
     and (not J.IsGoingOnSomeone(bot) or bot:GetActiveMode() == BOT_MODE_TEAM_ROAM) -- team roam is the mode that helps
     and not (J.IsRetreating(bot) and nModeDesire > 0.8) then
         local nInRangeAlly = J.GetAlliesNearLoc(nClosestCore:GetLocation(), 1200)
+        local nJoining = J.IsInRange(bot, nClosestCore, 1200) and 0 or 1 -- once there, the bot is in the list already
         local nInRangeEnemy = J.GetEnemiesNearLoc(nClosestCore:GetLocation(), 1600)
 
         for _, enemyHero in pairs(nInRangeEnemy) do
             if  J.IsValidHero(enemyHero)
             and GetUnitToUnitDistance(enemyHero, nClosestCore) <= 1600
-            and (#nInRangeAlly + 1 >= #nInRangeEnemy) then
+            and (#nInRangeAlly + nJoining >= #nInRangeEnemy) then
                 if (enemyHero:GetAttackTarget() == nClosestCore or J.IsChasingTarget(enemyHero, nClosestCore))
                 or nClosestCore:WasRecentlyDamagedByHero(enemyHero, 2.5) then
                     if X.CanReachFight(nClosestCore, enemyHero) then return enemyHero, true, nClosestCore end
