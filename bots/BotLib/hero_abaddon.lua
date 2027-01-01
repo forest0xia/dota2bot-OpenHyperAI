@@ -216,6 +216,12 @@ function X.ConsiderMistCoil()
         nDamageType = DAMAGE_TYPE_PURE
     end
 
+    -- 7.42: Aghanim's Scepter also makes Abaddon attack every enemy around the Mist Coil target
+    if bot:HasScepter()
+    then
+        nDamage = nDamage + bot:GetAttackDamage()
+    end
+
     if J.IsGoingOnSomeone(bot) then
         if J.IsValidHero(botTarget)
         and J.CanCastOnMagicImmune(botTarget) then
@@ -245,6 +251,11 @@ function X.ConsiderMistCoil()
 		then
 			if J.IsRetreating(allyHero)
             and J.GetHP(allyHero) < 0.6
+			then
+				return BOT_ACTION_DESIRE_HIGH, allyHero
+			end
+
+			if J.GetAttackProjectileDamageByRange(allyHero, 800) > allyHero:GetHealth()
 			then
 				return BOT_ACTION_DESIRE_HIGH, allyHero
 			end

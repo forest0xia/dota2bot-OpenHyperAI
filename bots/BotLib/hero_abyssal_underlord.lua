@@ -488,7 +488,10 @@ function X.ConsiderFiendsGate()
             end
         end
 
-        if J.IsValidHero(allyHero)
+        -- 7.42: bots can no longer use the portal warp sub-ability, so opening a gate
+        -- only to bring pushing allies to a lane does nothing; lane-push counting is skipped.
+        if false
+        and J.IsValidHero(allyHero)
         and bot ~= allyHero
         and not J.IsSuspiciousIllusion(allyHero)
         and not J.IsMeepoClone(allyHero)

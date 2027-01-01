@@ -319,6 +319,22 @@ function X.ConsiderE()
 
 
 
+	--Save an ally from Reaper's Scythe (Nightmare makes the target invulnerable briefly)
+	for _, allyHero in pairs( J.GetAlliesNearLoc( bot:GetLocation(), nCastRange + 200 ) )
+	do
+		if J.IsValidHero( allyHero )
+			and allyHero ~= bot
+			and J.CanBeAttacked( allyHero )
+			and not J.IsSuspiciousIllusion( allyHero )
+		then
+			local eta = ( GetUnitToUnitDistance( bot, allyHero ) / bot:GetCurrentMovementSpeed() ) + nCastPoint
+			if J.GetModifierTime( allyHero, 'modifier_necrolyte_reapers_scythe' ) > eta
+			then
+				return BOT_ACTION_DESIRE_HIGH, allyHero, 'E-save-scythe'
+			end
+		end
+	end
+
 	--撤退时保护自己
 	if J.IsRetreating( bot )
 		and ( bot:WasRecentlyDamagedByAnyHero( 3.0 ) or bot:GetActiveModeDesire() > 0.7 )
