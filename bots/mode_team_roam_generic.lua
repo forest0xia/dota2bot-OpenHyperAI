@@ -1480,15 +1480,16 @@ function ItemOpsDesire()
                     end
                     -- a higher-tier neutral than the one we carry: go get it if it's close and safe
                     if J.IsNeutralDrop(itemName)
+                    and (droppedItem.owner == nil or droppedItem.owner == bot) -- others' neutrals can't be taken
                     and not J.IsMeepoClone(bot) and not bot:HasModifier('modifier_arc_warden_tempest_double')
-                    and botName ~= 'npc_dota_hero_lone_druid_bear'
+                    and not bot.isBear
                     then
                         local nDist = GetUnitToLocationDistance(bot, droppedItem.location)
                         if nDist < 1500 and J.Item.GetEmptyInventoryAmount(bot) > 0
                         and #J.GetLastSeenEnemiesNearLoc(droppedItem.location, 1200) == 0
                         then
-                            PickedItem = droppedItem
-                            return RemapValClamped(nDist, 1500, 0, BOT_ACTION_DESIRE_LOW, BOT_ACTION_DESIRE_HIGH)
+                            PickedItem = droppedItem -- ItemOpsThink walks to it; keep running the swaps below
+                            break
                         end
                     end
                     local nDropOwner = droppedItem.owner
@@ -1595,7 +1596,7 @@ function GoPickUpItem(goPickItem)
     if distance > 200 and distance < 2000 then
         bot:Action_MoveToLocation(goPickItem.location)
     elseif distance <= 200 then
-        J.NoteDropPickupAttempt(bot, goPickItem.item)
+        J.NoteDropPickupAttempt(bot, goPickItem)
         bot:Action_PickUpItem(goPickItem.item)
         return
     end

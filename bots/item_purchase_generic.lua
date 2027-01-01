@@ -694,7 +694,7 @@ function ItemPurchaseThink()
 			if dist > 200 and dist < 1000 then
 				bot:Action_MoveToLocation(d.location)
 			elseif dist <= 200 then -- no gap between the move and pick-up ranges
-				J.NoteDropPickupAttempt(bot, d.item)
+				J.NoteDropPickupAttempt(bot, d)
 				bot:Action_PickUpItem(d.item)
 				return
 			end
@@ -758,7 +758,7 @@ function ItemPurchaseThink()
 						bot:Action_MoveToLocation(tDropItem.location)
 						return
 					elseif distance <= 200 then
-						J.NoteDropPickupAttempt(bot, tDropItem.item)
+						J.NoteDropPickupAttempt(bot, tDropItem)
 						bot:Action_PickUpItem(tDropItem.item)
 						return
 					end
