@@ -301,7 +301,7 @@ function CDOTA_Bot_Script:GetUnitName()
 	local uName = self._ohaUnitName
 	if uName ~= nil then return uName end
 	uName = originalGetUnitName(self)
-	if uName == nil then return uName end
+	if uName == nil or uName == '' then return uName end -- never cache an empty answer
 	if string.find( uName, "lone_druid_bear", 1, true ) then
 		uName = 'npc_dota_hero_lone_druid_bear'
 	end

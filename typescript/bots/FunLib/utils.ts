@@ -457,7 +457,9 @@ export function GetCachedVars(key: string, withinTime: number) {
     if (!GameStates.cachedVars || GameStates.cachedVars[key] === undefined) {
         return null;
     }
-    if (DotaTime() - GameStates.cachedVars[`${key}-Time`] <= withinTime) {
+    const age = DotaTime() - GameStates.cachedVars[`${key}-Time`];
+    // age < 0: time went backwards (new game in the same VM), so the entry is from another game
+    if (age >= 0 && age <= withinTime) {
         return GameStates.cachedVars[key];
     }
     return null;
@@ -1255,11 +1257,10 @@ export function IsTeamPushingSecondTierOrHighGround(bot: Unit): boolean {
     }
     const enemyAncient = GetAncient(GetOpposingTeam());
     if (enemyAncient !== null) {
-        const teamPlayers = GetTeamPlayers(bot.GetTeam());
-        // GetTeamMember takes the 1-based team slot, IsHeroAlive the player id
-        for (let slot = 1; slot <= teamPlayers.length; slot++) {
-            if (IsHeroAlive(teamPlayers[slot - 1])) {
-                const teamMember = GetTeamMember(slot);
+        // GetTeamMember takes the 1-based team slot, not the player id
+        for (let slot = 1, nSlots = GetTeamPlayers(bot.GetTeam()).length; slot <= nSlots; slot++) {
+            const teamMember = GetTeamMember(slot);
+            if (teamMember !== null && teamMember.IsAlive()) {
                 if (
                     teamMember !== null &&
                     teamMember.GetNearbyHeroes(2000, false, BotMode.None).length >= 2 &&

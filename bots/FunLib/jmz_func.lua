@@ -776,8 +776,16 @@ end
 
 function J.IsSuspiciousIllusion( npcTarget )
 	if npcTarget == nil or npcTarget:IsNull() then return false end
-	if npcTarget.is_suspicious_illusion ~= nil then
-		return npcTarget.is_suspicious_illusion
+	local bCached = npcTarget.is_suspicious_illusion
+	if bCached ~= nil then
+		-- A real hero is cached as false, but these temporary states still count while they last.
+		if bCached == false
+		and ( npcTarget:HasModifier( 'modifier_skeleton_king_reincarnation_scepter_active' )
+			or npcTarget:HasModifier( 'modifier_item_helm_of_the_undying_active' ) )
+		then
+			return true
+		end
+		return bCached
 	end
 	-- Only answers that can't change for this handle are cached (is_suspicious_illusion).
 	-- Unseen: don't cache, or an illusion first met in fog would count as a real hero all game.
@@ -838,9 +846,9 @@ function J.IsSuspiciousIllusion( npcTarget )
 			return true
 		end
 
+		-- Not cached: on a level-up the player's level can update a frame before the unit's.
 		if GetHeroLevel( tID ) > npcTarget:GetLevel()
 		then
-			npcTarget.is_suspicious_illusion = true
 			return true
 		end
 		--[[

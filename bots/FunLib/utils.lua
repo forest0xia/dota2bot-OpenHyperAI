@@ -1081,7 +1081,8 @@ function ____exports.GetCachedVars(key, withinTime)
     if not ____exports.GameStates.cachedVars or ____exports.GameStates.cachedVars[key] == nil then
         return nil
     end
-    if DotaTime() - ____exports.GameStates.cachedVars[key .. "-Time"] <= withinTime then
+    local age = DotaTime() - ____exports.GameStates.cachedVars[key .. "-Time"]
+    if age >= 0 and age <= withinTime then
         return ____exports.GameStates.cachedVars[key]
     end
     return nil
@@ -1720,12 +1721,12 @@ function ____exports.IsTeamPushingSecondTierOrHighGround(bot)
     end
     local enemyAncient = GetAncient(GetOpposingTeam())
     if enemyAncient ~= nil then
-        local teamPlayers = GetTeamPlayers(bot:GetTeam())
         do
             local slot = 1
-            while slot <= #teamPlayers do
-                if IsHeroAlive(teamPlayers[slot]) then
-                    local teamMember = GetTeamMember(slot)
+            local nSlots = #GetTeamPlayers(bot:GetTeam())
+            while slot <= nSlots do
+                local teamMember = GetTeamMember(slot)
+                if teamMember ~= nil and teamMember:IsAlive() then
                     if teamMember ~= nil and #teamMember:GetNearbyHeroes(2000, false, BotMode.None) >= 2 and (____exports.IsNearEnemySecondTierTower(teamMember, 2000) or ____exports.IsNearEnemyHighGroundTower(teamMember, 3000) or GetUnitToUnitDistance(teamMember, enemyAncient) < 3000) then
                         ____exports.SetCachedVars(cacheKey, true)
                         return true
