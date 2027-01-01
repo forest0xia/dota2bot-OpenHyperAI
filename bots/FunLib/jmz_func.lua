@@ -1675,11 +1675,12 @@ function J.IsPushing( bot )
 end
 
 -- True while the bot waits out an enemy glyph next to the building it pushes
--- (glyphHoldUntil is set by HoldForGlyph in aba_push.ts). A retreating bot is not holding.
+-- (glyphHoldUntil is set by UpdateGlyphHold in aba_push.ts). Team roam counts too: a pushing
+-- bot drops into it for a moment to last-hit. Any other mode ends the hold at once.
 function J.IsHoldingForGlyph( bot )
 	return bot.glyphHoldUntil ~= nil
 		and DotaTime() < bot.glyphHoldUntil
-		and bot:GetActiveMode() ~= BOT_MODE_RETREAT
+		and ( J.IsPushing( bot ) or bot:GetActiveMode() == BOT_MODE_TEAM_ROAM )
 end
 
 function J.MultipleAlliesArePushing()

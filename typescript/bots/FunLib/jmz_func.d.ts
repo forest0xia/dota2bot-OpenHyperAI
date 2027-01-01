@@ -1,4 +1,4 @@
-import { Ability, BotMode, Lane, Ping, Talent, Team, Unit, Vector } from "bots/ts_libs/dota";
+import { Ability, BotMode, DamageType, Lane, Ping, Talent, Team, Unit, Vector } from "bots/ts_libs/dota";
 import { BotRole, TalentTreeBuild } from "bots/ts_libs/bots";
 import * as Util from "bots/FunLib/utils";
 
@@ -114,6 +114,7 @@ declare function ShouldWaitForImportantItemsSpells(location: Vector): boolean;
 declare function HasBackdoorProtect(target: any): boolean;
 declare function IsAnyTargetBackdooredAt(bot: any, lane: Lane): boolean;
 declare function CanCastAbility(ability: any): boolean;
+declare function CanKillTarget(target: Unit, damage: number, damageType: DamageType): boolean;
 declare function IsHoldingForGlyph(bot: Unit): boolean;
 declare function GetItem2(bot: Unit, itemName: string): any;
 declare function GetRetreatingAlliesNearLoc(location: Vector, radius: number): Unit[];

@@ -683,6 +683,8 @@ GLYPH_CACHE_TTL = 0.25
 local GLYPH_NEAR_RADIUS = 1600
 local GLYPH_TOWER_DANGER = 880
 local GLYPH_HOLD_DISTANCE = 950
+local GLYPH_LANE_STEP = 0.005
+local GLYPH_LANE_MAX_STEPS = 40
 local GLYPH_HOLD_MIN_HP = 0.3
 local GLYPH_HOLD_FLAG_TIME = 1
 hEnemyAncient = nil
@@ -847,50 +849,118 @@ local function SelectOrStickHGTarget(bot, lane, targetLoc)
     return nil
 end
 glyphCache = nil
---- While a building near the bot is glyphed: fight heroes if favorable, clear creeps that can be
--- hit from outside tower range, otherwise wait just outside tower range. Returns false when no
--- hold applies, including when the bot is hurt or outnumbered (the normal logic backs off then).
-local function HoldForGlyph(bot, lane, botState, alliesHere, enemiesHere)
+--- True while the bot should wait out a nearby glyph: not hurt and not outnumbered. Also keeps
+-- bot.glyphHoldUntil (read by J.IsHoldingForGlyph) current, and clears it once this turns false.
+local function UpdateGlyphHold(bot)
     local glyphed = GetGlyphedEnemyBuildings()
-    if #glyphed == 0 then
-        return false
+    if #glyphed > 0 then
+        local botState = updateBotStateCache(bot)
+        if botState.hp >= GLYPH_HOLD_MIN_HP and __TS__ArraySome(
+            glyphed,
+            function(____, b) return jmz.IsValidBuilding(b) and GetUnitToUnitDistance(bot, b) <= GLYPH_NEAR_RADIUS end
+        ) and #getCachedAlliesNearLoc(botState.location, 1600) >= #getCachedEnemiesNearLoc(botState.location, 1600) then
+            bot.glyphHoldUntil = DotaTime() + GLYPH_HOLD_FLAG_TIME
+            return true
+        end
     end
-    if botState.hp < GLYPH_HOLD_MIN_HP or #alliesHere < #enemiesHere then
-        return false
+    bot.glyphHoldUntil = nil
+    return false
+end
+--- In tower range and the tower is shooting (or just shot) the bot
+local function IsUnderTowerFire(bot)
+    local tower = updateBotStateCache(bot).nearbyTowers[1]
+    return jmz.IsValidBuilding(tower) and GetUnitToUnitDistance(bot, tower) < GLYPH_TOWER_DANGER and (tower:GetAttackTarget() == bot or bot:WasRecentlyDamagedByTower(2))
+end
+--- First point down the lane, from the tower toward our side, that is GLYPH_HOLD_DISTANCE from every tower
+local function GetGlyphHoldLocation(lane, towers, ourAncient, enemyAncient)
+    local towerLoc = towers[1]:GetLocation()
+    if ourAncient ~= nil and enemyAncient ~= nil then
+        local ourEnd = GetAmountAlongLane(
+            lane,
+            ourAncient:GetLocation()
+        ).amount
+        local enemyEnd = GetAmountAlongLane(
+            lane,
+            enemyAncient:GetLocation()
+        ).amount
+        local step = ourEnd < enemyEnd and -GLYPH_LANE_STEP or GLYPH_LANE_STEP
+        local amount = GetAmountAlongLane(lane, towerLoc).amount
+        do
+            local i = 0
+            while i < GLYPH_LANE_MAX_STEPS do
+                amount = amount + step
+                if amount < 0 or amount > 1 then
+                    break
+                end
+                local loc = GetLocationAlongLane(lane, amount)
+                if not __TS__ArraySome(
+                    towers,
+                    function(____, t) return GetUnitToLocationDistance(t, loc) < GLYPH_HOLD_DISTANCE end
+                ) then
+                    return loc
+                end
+                i = i + 1
+            end
+        end
     end
-    if not __TS__ArraySome(
-        glyphed,
-        function(____, b) return jmz.IsValidBuilding(b) and GetUnitToUnitDistance(bot, b) <= GLYPH_NEAR_RADIUS end
-    ) then
-        return false
-    end
+    local frontDistance = GetUnitToLocationDistance(
+        towers[1],
+        GetLaneFrontLocation(
+            GetTeam(),
+            lane,
+            0
+        )
+    )
+    local laneLoc = GetLaneFrontLocation(
+        GetTeam(),
+        lane,
+        frontDistance < GLYPH_HOLD_DISTANCE and -(frontDistance + GLYPH_HOLD_DISTANCE) or 0
+    )
+    return GetOffsetLocationTowardsTargetLocation(towerLoc, laneLoc, GLYPH_HOLD_DISTANCE)
+end
+--- Act while UpdateGlyphHold is true: fight heroes if favorable, clear creeps that can be hit from
+-- outside tower range, otherwise wait just outside tower range.
+local function HoldForGlyph(bot, lane, underTowerFire)
     local now = DotaTime()
-    bot.glyphHoldUntil = now + GLYPH_HOLD_FLAG_TIME
+    local botState = updateBotStateCache(bot)
     local attackRange = botState.attackRange
-    local tower = jmz.IsValidBuilding(botState.nearbyTowers[1]) and botState.nearbyTowers[1] or nil
-    local towerDistance = tower ~= nil and GetUnitToUnitDistance(bot, tower) or math.huge
-    local function canHitFromOutside(u)
-        return tower == nil or GetUnitToUnitDistance(u, tower) + attackRange >= GLYPH_HOLD_DISTANCE
+    local towers = __TS__ArrayFilter(
+        botState.nearbyTowers,
+        function(____, t) return jmz.IsValidBuilding(t) end
+    )
+    local enemiesHere = getCachedEnemiesNearLoc(botState.location, 1600)
+    local function staysOutside(u)
+        local stopLoc = jmz.IsInRange(bot, u, attackRange) and bot:GetLocation() or GetOffsetLocationTowardsTargetLocation(
+            u:GetLocation(),
+            bot:GetLocation(),
+            attackRange
+        )
+        return not __TS__ArraySome(
+            towers,
+            function(____, t) return GetUnitToLocationDistance(t, stopLoc) < GLYPH_TOWER_DANGER end
+        )
     end
     if #enemiesHere > 0 and botState.hp > 0.5 and jmz.WeAreStronger(bot, 1600) then
         local target = nil
         for ____, enemy in ipairs(enemiesHere) do
-            if jmz.IsValidHero(enemy) and (jmz.IsInRange(bot, enemy, attackRange + 50) or jmz.IsInRange(bot, enemy, attackRange + 400) and canHitFromOutside(enemy)) and jmz.CanBeAttacked(enemy) and (target == nil or enemy:GetHealth() < target:GetHealth()) then
+            if jmz.IsValidHero(enemy) and (jmz.IsInRange(bot, enemy, attackRange + 50) or jmz.IsInRange(bot, enemy, attackRange + 400) and staysOutside(enemy)) and (not underTowerFire or jmz.CanKillTarget(
+                enemy,
+                bot:GetAttackDamage() * 2,
+                DamageType.Physical
+            )) and jmz.CanBeAttacked(enemy) and (target == nil or enemy:GetHealth() < target:GetHealth()) then
                 target = enemy
             end
         end
         if target ~= nil then
             bot:Action_AttackUnit(target, true)
-            return true
+            return
         end
     end
-    if towerDistance >= GLYPH_TOWER_DANGER then
-        local enemyTeam = GetOpposingTeam()
-        for ____, creep in ipairs(botState.nearbyCreeps) do
-            if jmz.IsValid(creep) and creep:GetTeam() == enemyTeam and jmz.IsInRange(bot, creep, attackRange + 500) and canHitFromOutside(creep) and jmz.CanBeAttacked(creep) then
-                bot:Action_AttackUnit(creep, true)
-                return true
-            end
+    local enemyTeam = GetOpposingTeam()
+    for ____, creep in ipairs(botState.nearbyCreeps) do
+        if jmz.IsValid(creep) and creep:GetTeam() == enemyTeam and jmz.IsInRange(bot, creep, attackRange + 500) and staysOutside(creep) and jmz.CanBeAttacked(creep) then
+            bot:Action_AttackUnit(creep, true)
+            return
         end
     end
     local ____bot_glyphHoldMoveTime_5 = bot.glyphHoldMoveTime
@@ -898,36 +968,33 @@ local function HoldForGlyph(bot, lane, botState, alliesHere, enemiesHere)
         ____bot_glyphHoldMoveTime_5 = 0
     end
     if now >= ____bot_glyphHoldMoveTime_5 then
-        local holdLoc = botState.location
-        if tower ~= nil then
-            local towerLoc = tower:GetLocation()
-            local frontDistance = GetUnitToLocationDistance(
-                tower,
-                GetLaneFrontLocation(
-                    GetTeam(),
-                    lane,
-                    0
-                )
-            )
-            local laneLoc = GetLaneFrontLocation(
-                GetTeam(),
-                lane,
-                frontDistance < GLYPH_HOLD_DISTANCE and -(frontDistance + GLYPH_HOLD_DISTANCE) or 0
-            )
-            holdLoc = GetOffsetLocationTowardsTargetLocation(towerLoc, laneLoc, GLYPH_HOLD_DISTANCE)
-        end
+        local gameState = getGlobalGameState()
+        local holdLoc = #towers > 0 and GetGlyphHoldLocation(lane, towers, gameState.ourAncient, gameState.enemyAncient) or botState.location
         bot:Action_MoveToLocation(add(
             holdLoc,
             RandomVector(60)
         ))
         bot.glyphHoldMoveTime = now + 0.5
     end
-    return true
 end
 local fNextMovementTime = 0
 function ____exports.PushThink(bot, lane)
     local now = DotaTime()
+    local ____bot_glyphHoldUntil_6 = bot.glyphHoldUntil
+    if ____bot_glyphHoldUntil_6 == nil then
+        ____bot_glyphHoldUntil_6 = 0
+    end
+    local wasHolding = ____bot_glyphHoldUntil_6 > now
+    local holdForGlyph = UpdateGlyphHold(bot)
     if jmz.CanNotUseAction(bot) then
+        return
+    end
+    if holdForGlyph then
+        local underTowerFire = IsUnderTowerFire(bot)
+        if wasHolding and not underTowerFire and jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push") then
+            return
+        end
+        HoldForGlyph(bot, lane, underTowerFire)
         return
     end
     if jmz.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "push") then
@@ -940,15 +1007,6 @@ function ____exports.PushThink(bot, lane)
     local botLocation = botState.location
     local alliesHere = getCachedAlliesNearLoc(botLocation, 1600)
     local enemiesHere = getCachedEnemiesNearLoc(botLocation, 1600)
-    if HoldForGlyph(
-        bot,
-        lane,
-        botState,
-        alliesHere,
-        enemiesHere
-    ) then
-        return
-    end
     local botAttackRange = botState.attackRange
     local botHp = botState.hp
     local fDeltaFromFront = math.min(botHp, 0.7) * 800 - 500 + RemapValClamped(
@@ -1031,24 +1089,24 @@ function ____exports.PushThink(bot, lane)
     local towerDistanceToFountain = bTowerNearby and GetUnitToLocationDistance(nEnemyTowers[1], vTeamFountain) or 0
     for ____, creep in ipairs(nCreeps) do
         do
-            local __continue163
+            local __continue171
             repeat
                 if not jmz.IsValid(creep) or not jmz.CanBeAttacked(creep) then
-                    __continue163 = true
+                    __continue171 = true
                     break
                 end
                 if jmz.IsTormentor(creep) or jmz.IsRoshan(creep) then
-                    __continue163 = true
+                    __continue171 = true
                     break
                 end
                 if bTowerNearby and GetUnitToLocationDistance(creep, vTeamFountain) >= towerDistanceToFountain then
-                    __continue163 = true
+                    __continue171 = true
                     break
                 end
                 bot:Action_AttackUnit(creep, true)
                 return
             until true
-            if not __continue163 then
+            if not __continue171 then
                 break
             end
         end
