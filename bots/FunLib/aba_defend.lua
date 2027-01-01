@@ -201,7 +201,7 @@ local function __TS__ArrayForEach(self, callbackFn, thisArg)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local HasEnemyLaneCreepsNear, getDefendState, updateDefendGameStateCache, updateDefendLocationStateCache, updateDefendUnitStateCache, _q, _keyLoc, _recentHeroCountNear, IsValidBuildingTarget, IsBaseThreatActive, nameHas, WeightedEnemiesAroundLocation, GetThreatenedLane, GetClosestAllyPos, IsThereNoTeammateTravelBootsDefender, GetHighGroundEdgeWaitPoint, ConsiderPingedDefend, okLoc, Localization, PING_DELTA, MAX_DESIRE_CAP, BASE_THREAT_RADIUS, BASE_THREAT_HOLD, CACHE_ENEMY_AROUND_LOC_HZ, CACHE_LASTSEEN_WINDOW, nTeam, _threatLaneSticky, baseThreatUntil, fTraveBootsDefendTime, _cacheEnemyAroundLoc, DEFEND_CACHE_TTL, defendGameStateCache, defendLocationStateCache, defendUnitStateCache
+local HasEnemyLaneCreepsNear, getDefendState, updateDefendGameStateCache, updateDefendLocationStateCache, updateDefendUnitStateCache, _q, _keyLoc, _recentHeroCountNear, IsValidBuildingTarget, IsBaseThreatActive, nameHas, WeightedEnemiesAroundLocation, GetThreatenedLane, GetClosestAllyPos, IsThereNoTeammateTravelBootsDefender, GetHighGroundEdgeWaitPoint, ConsiderPingedDefend, okLoc, Localization, PING_DELTA, MAX_DESIRE_CAP, BASE_THREAT_RADIUS, BASE_THREAT_HOLD, BASE_PANIC_MIN_HP, BASE_PANIC_REJOIN_HP, BASE_PANIC_LEASH_FREE_RADIUS, BASE_PANIC_OUTNUMBERED, CACHE_ENEMY_AROUND_LOC_HZ, CACHE_LASTSEEN_WINDOW, nTeam, _threatLaneSticky, baseThreatUntil, fTraveBootsDefendTime, _cacheEnemyAroundLoc, DEFEND_CACHE_TTL, defendGameStateCache, defendLocationStateCache, defendUnitStateCache
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
@@ -910,50 +910,23 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     if botLevel < 3 then
         return BotModeDesire.None
     end
-    local closeEnemiesDefend = jmz.GetEnemiesNearLoc(
-        bot:GetLocation(),
-        900
-    )
-    local closeAlliesDefend = jmz.GetAlliesNearLoc(
-        bot:GetLocation(),
-        900
-    )
-    if #closeEnemiesDefend > 0 and #closeAlliesDefend >= #closeEnemiesDefend then
-        return math.min(0.3, BotModeDesire.Moderate)
-    end
-    local teamIsPushing = false
-    do
-        local i = 1
-        while i <= #GetTeamPlayers(nTeam) do
-            local member = GetTeamMember(i)
-            if member and member ~= bot and member:IsAlive() then
-                local mode = member:GetActiveMode()
-                if mode == BotMode.PushTowerTop or mode == BotMode.PushTowerMid or mode == BotMode.PushTowerBot then
-                    local alliesNear = jmz.GetAlliesNearLoc(
-                        member:GetLocation(),
-                        1600
-                    )
-                    if #alliesNear >= 3 then
-                        teamIsPushing = true
-                        break
-                    end
-                end
-            end
-            i = i + 1
-        end
-    end
-    if teamIsPushing then
-        return BotModeDesire.VeryLow
-    end
     local recentlyHit = bot:WasRecentlyDamagedByAnyHero(5) or bot:WasRecentlyDamagedByTower(5)
-    local threatenedLane = GetThreatenedLane()
     local panic = {active = false, floor = 0}
     local enemiesAtAncient = ancient and jmz.Utils.CountEnemyHeroesNear(
         ancient:GetLocation(),
         2200
     ) or 0
     local enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team)
-    if enemiesOnHG >= 2 and not recentlyHit then
+    local isBaseThreatActive = IsBaseThreatActive()
+    local threatenedLane = (enemiesOnHG >= 2 or enemiesAtAncient >= 1 or isBaseThreatActive) and GetThreatenedLane() or lane
+    local botHp = jmz.GetHP(bot)
+    if botHp < BASE_PANIC_MIN_HP then
+        ds.panicHpBlocked = true
+    elseif botHp >= BASE_PANIC_REJOIN_HP then
+        ds.panicHpBlocked = false
+    end
+    local botCanHoldBase = not ds.panicHpBlocked and math.max(enemiesAtAncient, enemiesOnHG) < gameState.aliveAllyCount + BASE_PANIC_OUTNUMBERED
+    if enemiesOnHG >= 2 and botCanHoldBase then
         if lane ~= threatenedLane then
             return BotModeDesire.VeryLow
         end
@@ -988,7 +961,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                     {4, 5},
                     ancient:GetLocation()
                 )
-                if isSupport and pos == closestSupportPos then
+                if isSupport and pos == closestSupportPos and botCanHoldBase then
                     panic = {
                         active = true,
                         floor = math.max(panic.floor, 0.94),
@@ -1002,7 +975,44 @@ function ____exports.GetDefendDesireHelper(bot, lane)
             end
         end
     end
-    local isBaseThreatActive = IsBaseThreatActive()
+    local basePanic = panic.active
+    if not basePanic then
+        local closeEnemiesDefend = jmz.GetEnemiesNearLoc(
+            bot:GetLocation(),
+            900
+        )
+        local closeAlliesDefend = jmz.GetAlliesNearLoc(
+            bot:GetLocation(),
+            900
+        )
+        if #closeEnemiesDefend > 0 and #closeAlliesDefend >= #closeEnemiesDefend then
+            return math.min(0.3, BotModeDesire.Moderate)
+        end
+        local teamIsPushing = false
+        do
+            local i = 1
+            while i <= #GetTeamPlayers(nTeam) do
+                local member = GetTeamMember(i)
+                if member and member ~= bot and member:IsAlive() then
+                    local mode = member:GetActiveMode()
+                    if mode == BotMode.PushTowerTop or mode == BotMode.PushTowerMid or mode == BotMode.PushTowerBot then
+                        local alliesNear = jmz.GetAlliesNearLoc(
+                            member:GetLocation(),
+                            1600
+                        )
+                        if #alliesNear >= 3 then
+                            teamIsPushing = true
+                            break
+                        end
+                    end
+                end
+                i = i + 1
+            end
+        end
+        if teamIsPushing then
+            return BotModeDesire.VeryLow
+        end
+    end
     if ancient then
         local heroesNearAncient = jmz.Utils.CountEnemyHeroesNear(
             ancient:GetLocation(),
@@ -1021,7 +1031,12 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         end
     end
     if panic.active and panic.forceLoc then
-        ds.defendLoc = panic.forceLoc
+        if #jmz.GetEnemiesNearLoc(
+            bot:GetLocation(),
+            BASE_PANIC_LEASH_FREE_RADIUS
+        ) == 0 then
+            ds.defendLoc = panic.forceLoc
+        end
     elseif isBaseThreatActive and ancient then
         ds.defendLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
             ancient:GetLocation(),
@@ -1051,7 +1066,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ds.weAreStronger = jmz.WeAreStronger(bot, 2500)
     local pos = jmz.GetPosition(bot)
     local bMyLane = bot:GetAssignedLane() == lane
-    if #ds.nInRangeEnemy > 0 or not bMyLane and pos == 1 and gameState.isLaningPhase or jmz.IsDoingRoshan(bot) and #jmz.GetAlliesNearLoc(
+    if not basePanic and (#ds.nInRangeEnemy > 0 or not bMyLane and pos == 1 and gameState.isLaningPhase or jmz.IsDoingRoshan(bot) and #jmz.GetAlliesNearLoc(
         jmz.GetCurrentRoshanLocation(),
         2800
     ) >= 3 or jmz.IsDoingTormentor(bot) and (#jmz.GetAlliesNearLoc(
@@ -1060,7 +1075,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ) >= 2 or #jmz.GetAlliesNearLoc(
         jmz.GetTormentorWaitingLocation(team),
         2500
-    ) >= 2) and enemiesAtAncient == 0 then
+    ) >= 2) and enemiesAtAncient == 0) then
         return BotModeDesire.VeryLow
     end
     local pingFloor = 0
@@ -1077,7 +1092,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         return BotModeDesire.None
     end
     local shouldDef = ____exports.ShouldDefend(bot, furthestBuilding, 1600)
-    if not shouldDef then
+    if not shouldDef and not basePanic then
         local dist = ds.distanceToLane[lane]
         local tp = jmz.Utils.GetItemFromFullInventory(bot, "item_tpscroll")
         local nearEnemiesAtBuilding = jmz.GetLastSeenEnemiesNearLoc(
@@ -1100,10 +1115,10 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         furthestBuilding:GetLocation(),
         1200
     )
-    if #lEnemies == 0 and not baseUnderCreepAttack and (jmz.IsAnyAllyDefending(bot, lane) or jmz.IsCore(bot)) then
+    if not basePanic and #lEnemies == 0 and not baseUnderCreepAttack and (jmz.IsAnyAllyDefending(bot, lane) or jmz.IsCore(bot)) then
         return BotModeDesire.VeryLow
     end
-    if #lEnemies == 1 and (nEffAllies > #lEnemies or jmz.IsAnyAllyDefending(bot, lane) and jmz.GetAverageLevel(false) >= jmz.GetAverageLevel(true)) then
+    if not basePanic and #lEnemies == 1 and (nEffAllies > #lEnemies or jmz.IsAnyAllyDefending(bot, lane) and jmz.GetAverageLevel(false) >= jmz.GetAverageLevel(true)) then
         return BotModeDesire.VeryLow
     end
     local capBoost = shouldDef and 0.1 or 0
@@ -1159,14 +1174,11 @@ function ____exports.GetDefendDesireHelper(bot, lane)
             )
         end
     end
-    if IsValidBuildingTarget(furthestBuilding) and furthestBuilding ~= ancient then
+    if not basePanic and IsValidBuildingTarget(furthestBuilding) and furthestBuilding ~= ancient then
         local hp = jmz.GetHP(furthestBuilding)
         if buildingTier == 1 and hp <= 0.15 or buildingTier == 2 and hp <= 0.1 then
             return BotModeDesire.None
         end
-    end
-    if panic.active then
-        nDefendDesire = math.max(nDefendDesire, panic.floor)
     end
     if pingFloor > 0 then
         nDefendDesire = math.max(nDefendDesire, pingFloor)
@@ -1174,17 +1186,20 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ConsiderPingedDefend(
         bot,
         lane,
-        nDefendDesire,
+        math.max(nDefendDesire, panic.floor),
         furthestBuilding,
         buildingTier,
         nEffAllies,
         #lEnemies
     )
-    if recentlyHit then
+    if recentlyHit and not basePanic then
         nDefendDesire = nDefendDesire * 0.4
         if #ds.nInRangeEnemy >= #ds.nInRangeAlly and not ds.weAreStronger then
             nDefendDesire = math.min(nDefendDesire, BotActionDesire.Low)
         end
+    end
+    if basePanic then
+        nDefendDesire = math.max(nDefendDesire, panic.floor)
     end
     if nDefendDesire > 0.7 then
         jmz.Utils.GameStates = jmz.Utils.GameStates or ({})
@@ -1215,6 +1230,10 @@ MAX_DESIRE_CAP = 0.98
 BASE_THREAT_RADIUS = 2600
 local BASE_LEASH_OUTBOUND = 1200
 BASE_THREAT_HOLD = 4
+BASE_PANIC_MIN_HP = 0.3
+BASE_PANIC_REJOIN_HP = 0.45
+BASE_PANIC_LEASH_FREE_RADIUS = 900
+BASE_PANIC_OUTNUMBERED = 2
 CACHE_ENEMY_AROUND_LOC_HZ = 0.35
 CACHE_LASTSEEN_WINDOW = 5
 nTeam = GetTeam()
