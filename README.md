@@ -1,223 +1,135 @@
 # Open Hyper AI (OHA) - Dota 2 Bot Scripts
 
-**The most feature-rich custom bot script for Dota 2.** Play against bots that actually fight, farm, push, and use items intelligently.
-
-> **To play:** Create a **Custom Lobby** and select **Local Host** as the server location. Bots should have names ending with **".OHA"** when installed correctly.
+Bots that lane, gank, farm, push, defend, take Roshan and use items. **128 heroes, Patch 7.42/7.42a.**
 
 [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298) | [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI) | [Feature Requests](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues?q=is%3Aissue+is%3Aopen+%5BFeature+request%5D)
 
 ![Open Hyper AI on the Steam Workshop](asset/images/steam-workshop-page.jpg)
 
----
+## Features
 
-## What Makes This Different
-
-- **128 heroes supported** on Patch 7.42/7.42a - including Bex & Bogg, Largo, Kez, Ringmaster, Invoker, Techies, Meepo, Lone Druid, and more
-- **Bots actually play the game** - they lane, gank, push towers, defend, farm jungle, take Roshan, and use active items
-- **Dynamic difficulty (FretBots mode)** - bots get unfair bonuses that scale with difficulty for a real challenge
-- **Bots communicate** - they announce pushes, defends, Roshan, and respond to your pings with "On my way!" (in 4 languages)
-- **10+ Game modes supported** - All pick, Turbo, All random, Captain mode, 1v1 mid, All Random Deathmatch, etc.
-- **Customizable everything** - bot names, roles, hero picks, bans, item builds, skill builds, and more
-- **AI Chatbot** - bots chat like real (toxic) players (requires FretBots mode)
-- **All roles supported** - deterministic position 1-5 lane assignment
-
----
+- **All heroes and roles** - including Bex & Bogg, Largo, Kez, Invoker, Meepo and Lone Druid; fixed pos 1-5 lanes
+- **10+ game modes** - All Pick, Turbo, Captains Mode, 1v1 Mid, All Random Deathmatch and [more](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/72)
+- **FretBots mode** - difficulty-scaled bonuses, neutral items, and an AI chatbot
+- **Team chat** - bots announce pushes, defends and Roshan, and answer pings (en/zh/ru/ja)
+- **Customizable** - names, roles, picks, bans, item and skill builds
 
 ## Quick Start
 
-1. Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298)
-2. Create a **Custom Lobby** with **Local Host** server
-3. Start the game - bots auto-pick and play
+1. Subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298).
+2. Create a **Custom Lobby** with server location **Local Host**.
+3. Start the game. Installed correctly, bot names end with **`.OHA`**.
 
-For **FretBots mode** (harder bots, neutral items, chatbot): [Manual installation guide](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/68). Quick install scripts for Windows, macOS and Linux (including Flatpak Steam) are in [bots/Install-to-vscript](bots/Install-to-vscript/README.md). On Linux, file names are case-sensitive: if `script_reload_code bots/fretbots` says "Script not found", use `script_reload_code bots/FretBots`.
-
-**Uninstall:** see [Install-to-vscript/README.md#uninstall](bots/Install-to-vscript/README.md#uninstall). If you only subscribed on the Workshop, unsubscribing is enough.
-
----
-
-## macOS: Game Crashes Right After the Horn
-
-On Apple Silicon Macs, Dota 2 can crash a **Local Host** lobby in pre-game or right after the horn (Valve's default bots too; it's a Dota bug). To avoid it, create the lobby with **Enable Cheats**, and **after the map has loaded and you are in the game**, open the console (`\`) and paste this one line:
-
-```
-sv_cheats 1;tv_stop true
-```
-
-Do it every game. Details: [docs/DEBUG_COMMANDS.md](docs/DEBUG_COMMANDS.md#macos-crash-after-the-horn).
-
----
+| Also | How |
+|---|---|
+| FretBots mode | [Manual guide](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/68), or the install scripts for Windows, macOS and Linux in [Install-to-vscript](bots/Install-to-vscript/README.md) |
+| Offline / LAN | [Start from the console](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/135) |
+| Uninstall | Unsubscribe; for manual installs see [Install-to-vscript](bots/Install-to-vscript/README.md#uninstall) |
 
 ## In-Game Commands
 
-| Command | Description |
+| Command | Effect |
 |---|---|
-| `!pos X` | Swap your role with a bot (e.g., `!pos 2` for mid) |
-| `!Xpos Y` | Reassign bot positions (e.g., `!3pos 5` = 3rd bot plays pos 5) |
-| `!pick HERO` | Pick a hero (`!pick sniper`, or `/all !pick sniper` for enemy) |
-| `!ban HERO` | Ban a hero from being picked |
-| `!sp XX` | Set bot language (`en`, `zh`, `ru`, `ja`) |
+| `!pos X` | Swap roles with a bot (`!pos 2` = you play mid) |
+| `!Xpos Y` | Move bot X to position Y (`!3pos 5`) |
+| `!pick HERO` | Pick a hero (`/all !pick sniper` picks for the enemy) |
+| `!ban HERO` | Ban a hero |
+| `!sp XX` | Bot language: `en`, `zh`, `ru`, `ja` |
 
-Use [internal hero names](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/71) if short names overlap (e.g., `!pick npc_dota_hero_keeper_of_the_light`). Batch commands work too: `!pick io; !ban sniper`.
+Chain commands with `;` (`!pick io; !ban sniper`). Use [internal names](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/71) when short names clash.
 
----
+## Roles
 
-## Bot Roles & Positioning
+Lobby slot order sets positions 1-5.
 
-Lobby slot order = position assignment (1-5):
-
-| Position | Lane |
+| Lane | Positions |
 |---|---|
-| Pos 1 (Carry) + Pos 5 (Hard Support) | Safe Lane |
-| Pos 2 (Mid) | Mid Lane |
-| Pos 3 (Offlane) + Pos 4 (Soft Support) | Offlane |
-
-Customize picks, bans, and roles in [Customize/general.lua](bots/Customize/general.lua).
-
----
+| Safe lane | Pos 1 carry + pos 5 hard support |
+| Mid | Pos 2 |
+| Offlane | Pos 3 + pos 4 soft support |
 
 ## Customization
 
-| What | Where |
+| What | File |
 |---|---|
-| General settings (picks, bans, names, roles) | [Customize/general.lua](bots/Customize/general.lua) |
-| Per-hero settings (items, skills) | [Customize/hero/viper.lua](bots/Customize/hero/viper.lua) |
-| FretBots difficulty tuning | [FretBots/SettingsDefault.lua](bots/FretBots/SettingsDefault.lua) |
+| Picks, bans, names, roles | [Customize/general.lua](bots/Customize/general.lua) |
+| Per-hero items and skills | [Customize/hero/](bots/Customize/hero/viper.lua) |
+| FretBots difficulty | [FretBots/SettingsDefault.lua](bots/FretBots/SettingsDefault.lua) |
 
-**Permanent customization** (survives Workshop updates): Copy the `Customize` folder to `<Steam/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/game/Customize>`.
+To keep settings across Workshop updates, copy `Customize` to `<Steam>/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/game/Customize`.
 
-**Settings not taking effect?**
-- When `vscripts/game/Customize/general.lua` exists, the bots read only that file and ignore `bots/Customize/general.lua`. The Windows `quick-install-oha.bat` creates this copy, so edit the copy after running it.
-- Hero names must be quoted internal names with a comma: `'npc_dota_hero_pudge',`. An unquoted name is read as an empty Lua variable and ignored.
-- A syntax error in the file makes the bots fall back to default bots (no `.OHA` name suffix). The console (`-console` launch option) shows the Lua error and `[WARN]` lines for picks that could not be used.
+## Troubleshooting
 
----
-
-## Game Modes
-
-Supports most game modes (10+) . See [full compatibility discussion](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/72).
-
----
-
-## Offline / LAN Play
-
-You can start a bot game directly from the console without network or clicking UI buttons — useful for offline play, LAN parties, or quick testing. See [play offline setup guide](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/135).
-
----
-
-## Developer Documentation
-
-This project uses [Claude Code](https://claude.ai/claude-code) for AI-assisted development. The [CLAUDE.md](CLAUDE.md) file provides task-specific instructions for common operations like patch updates, hero fixes, and adding new heroes.
-
-### Key Docs
-
-| Document | Description |
+| Problem | Fix |
 |---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Complete codebase architecture, file map, naming conventions, all systems explained |
-| [docs/PATCH_UPDATE_GUIDE.md](docs/PATCH_UPDATE_GUIDE.md) | Step-by-step runbook for updating when a new Dota 2 patch drops |
-| [docs/BOT_API_REFERENCE.md](docs/BOT_API_REFERENCE.md) | Comprehensive Valve bot scripting API reference with examples |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | FPS rules for bot code: call frequency, caching, throttling, and bugs already fixed |
-| [docs/DEBUG_COMMANDS.md](docs/DEBUG_COMMANDS.md) | In-game console, chat and launch commands for testing bots, and what to check after a crash |
-| [CLAUDE.md](CLAUDE.md) | AI coding assistant guide - common tasks, rules, and workflows |
+| Settings ignored | If `vscripts/game/Customize/general.lua` exists, only that file is read (the Windows installer creates it). |
+| A pick or ban ignored | Use quoted internal names with a comma: `'npc_dota_hero_pudge',`. |
+| Bots lost the `.OHA` suffix | A Lua syntax error in your settings. Launch with `-console` to see it. |
+| Linux: "Script not found" | Names are case-sensitive: `script_reload_code bots/FretBots`. |
+| macOS: crash at the horn | A Dota bug on Apple Silicon. Enable cheats, and once in game paste `sv_cheats 1;tv_stop true` in the console, every game ([details](docs/DEBUG_COMMANDS.md#macos-crash-after-the-horn)). |
 
-### Internal Name References
+## Development
 
-Dota 2 bot scripts use internal code names for heroes, items, and abilities. These are different from the display names you see in-game. When updating builds or fixing bugs, always verify against authoritative sources:
-
-| Resource | What It Contains |
+| Doc | Contents |
 |---|---|
-| [Liquipedia Cheats Page (Item Names)](https://liquipedia.net/dota2/Cheats) | Authoritative list of `item_*` internal names for all items including neutral items |
-| [d2vpkr npc_abilities.txt](https://raw.githubusercontent.com/dotabuff/d2vpk/master/dota_pak01/scripts/npc/npc_abilities.txt) | All ability internal names and KV data |
-| [Dota 2 Patch Data API](https://www.dota2.com/datafeed/patchnoteslist?language=english) | Official patch notes in machine-readable format |
-| [Modifier Names (Valve Wiki)](https://developer.valvesoftware.com/wiki/Dota_2_Workshop_Tools/Scripting/Built-In_Modifier_Names) | `modifier_*` names for buff/debuff detection |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code map, naming, every system |
+| [PATCH_UPDATE_GUIDE.md](docs/PATCH_UPDATE_GUIDE.md) | Runbook for a new Dota patch |
+| [BOT_API_REFERENCE.md](docs/BOT_API_REFERENCE.md) | Valve bot API with examples |
+| [PERFORMANCE.md](docs/PERFORMANCE.md) | FPS rules: call frequency, caching, throttling |
+| [DEBUG_COMMANDS.md](docs/DEBUG_COMMANDS.md) | Test commands and crash triage |
+| [CLAUDE.md](CLAUDE.md) | Guide for AI-assisted changes |
 
-### Project Structure
+**Build.** Part of `bots/` is generated from `typescript/`. Edit the TS when it exists, then:
+
+| Command | Does |
+|---|---|
+| `npm run build` | Compile TS to Lua |
+| `npm run debug:on` / `debug:off` | Set `DebugMode`, then build |
+| `npm run release` | Build with `DebugMode = false` |
+
+**Layout** (root is `<Steam>/steamapps/common/dota 2 beta/game/dota/scripts/vscripts`):
 
 ```
-root: <Steam/steamapps/common/dota 2 beta/game/dota/scripts/vscripts>
-|
-+-- bots/                  All bot Lua scripts
-|   +-- hero_selection.lua     Hero picking/banning
-|   +-- bot_generic.lua        Per-bot entry point
-|   +-- ability_item_usage_generic.lua   Ability/item usage for all heroes
-|   +-- item_purchase_generic.lua        Item purchase state machine
-|   +-- mode_*_generic.lua     Mode scripts (farm, push, defend, roam, etc.)
-|   +-- mode_assemble_generic.lua        Human ping response
-|   |
-|   +-- BotLib/            Per-hero builds (items, skills, ability logic)
-|   |   +-- hero_axe.lua, hero_crystal_maiden.lua, ...
-|   |
-|   +-- FunLib/            Core libraries and utilities
-|   |   +-- jmz_func.lua      Main utility library
-|   |   +-- aba_item.lua      Item system
-|   |   +-- aba_skill.lua     Skill/ability system
-|   |   +-- aba_push.lua      Push logic
-|   |   +-- aba_defend.lua    Defend logic
-|   |   +-- localization.lua  Chat translations (en/zh/ru/ja)
-|   |
-|   +-- FretBots/          Enhanced difficulty mode
-|   |   +-- SettingsDefault.lua    Difficulty tuning
-|   |   +-- SettingsNeutralItemTable.lua   Neutral items + enchantments
-|   |
-|   +-- Customize/         User-editable settings
-|       +-- general.lua    Team-level settings
-|       +-- hero/          Per-hero overrides
-|
-+-- typescript/            TypeScript source for TS-generated Lua files
-|   +-- bots/              TS versions (compiled to bots/ via tstl)
-|   +-- post-process/      Post-compilation scripts
-|
-+-- game/                  Valve defaults + permanent customization location
-|   +-- Customize/         Copy your Customize/ here to survive updates
-|
-+-- docs/                  Developer documentation
-    +-- ARCHITECTURE.md
-    +-- PATCH_UPDATE_GUIDE.md
-    +-- BOT_API_REFERENCE.md
+bots/
+  hero_selection.lua               picks and bans
+  bot_generic.lua                  per-bot entry point
+  ability_item_usage_generic.lua   ability and item use
+  item_purchase_generic.lua        item purchasing
+  mode_*_generic.lua               modes: laning, farm, push, defend, roam...
+  BotLib/hero_*.lua                per-hero builds and spell logic
+  FunLib/                          shared libraries (jmz_func, aba_item, aba_push, aba_defend...)
+  FretBots/                        FretBots mode
+  Customize/                       user settings
+typescript/                        TS sources and post-build scripts
+game/Customize/                    settings that survive updates
+docs/                              developer docs
 ```
 
----
+**References**
 
-## Contribute
-
-- Contributions welcome on [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI)
-- Custom item/skill builds don't need PRs - just tweak locally
-- Future development is in **TypeScript** for better maintainability
-- [Open feature requests](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues?q=is%3Aissue+is%3Aopen+%5BFeature+request%5D)
-
----
-
-## What's Next
-
-- Current bot playstyle is limited by Valve's API. **We need ML/LLM bots like OpenAI Five!**
-- Planned improvements:
-  - Smarter laning, pushing, ganking
-  - Stronger spell casting (Invoker, Rubick, Morphling, etc.)
-  - Better support for bugged heroes (Dark Willow, IO, Lone Druid, Muerta, etc.)
-  - Full game mode support + ongoing patch fixes
-- [Feedback to Valve Dota2 bot team](https://www.reddit.com/r/DotA2/comments/1ezxpav/)
-
----
-
-## Useful Resources
-
-| Resource | Description |
+| Source | For |
 |---|---|
-| [Dota2 AI Development Tutorial](https://www.adamqqq.com/ai/dota2-ai-devlopment-tutorial.html) | Comprehensive guide by adamqqq |
-| [Valve Bot Scripting Intro](https://developer.valvesoftware.com/wiki/Dota_Bot_Scripting) | Official Valve documentation |
-| [Lua Bot APIs (moddota)](https://docs.moddota.com/lua_bots/) | Community API docs |
-| [Liquipedia Cheats (Internal Names)](https://liquipedia.net/dota2/Cheats) | Item/hero/ability code names |
-| [npc_abilities.txt](https://raw.githubusercontent.com/dotabuff/d2vpk/master/dota_pak01/scripts/npc/npc_abilities.txt) | Ability metadata |
-| [Enums & APIs (moddota)](https://moddota.com/api/#!/vscripts/dotaunitorder_t) | Enum reference |
-| [Modifier Names](https://developer.valvesoftware.com/wiki/Dota_2_Workshop_Tools/Scripting/Built-In_Modifier_Names) | Buff/debuff modifier names |
+| [Liquipedia Cheats](https://liquipedia.net/dota2/Cheats) | `item_*` and hero internal names |
+| [npc_abilities.txt](https://raw.githubusercontent.com/dotabuff/d2vpk/master/dota_pak01/scripts/npc/npc_abilities.txt) | Ability names and values |
+| [Modifier names](https://developer.valvesoftware.com/wiki/Dota_2_Workshop_Tools/Scripting/Built-In_Modifier_Names) | `modifier_*` buffs and debuffs |
+| [Patch data API](https://www.dota2.com/datafeed/patchnoteslist?language=english) | Patch notes as JSON |
+| [Valve bot scripting](https://developer.valvesoftware.com/wiki/Dota_Bot_Scripting) | Official intro |
+| [moddota Lua bots](https://docs.moddota.com/lua_bots/) / [enums](https://moddota.com/api/#!/vscripts/dotaunitorder_t) | Community API docs |
+| [Dota2 AI tutorial](https://www.adamqqq.com/ai/dota2-ai-devlopment-tutorial.html) | Guide by adamqqq |
 
----
+## Roadmap
 
-## Support
+- Smarter laning, pushing and ganking
+- Stronger casting for complex heroes (Invoker, Rubick, Morphling)
+- Better play for bugged heroes (Dark Willow, IO, Lone Druid, Muerta)
+- Full game-mode support and patch updates
+- Valve's API limits what scripted bots can do; ML/LLM bots are the long-term goal ([feedback to Valve](https://www.reddit.com/r/DotA2/comments/1ezxpav/))
 
-- Contribute on GitHub
-- Or [buy me a coffee](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/74)
+## Contribute & Support
 
----
+- PRs welcome on [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI). New work goes in TypeScript.
+- Personal item or skill builds don't need a PR; tweak them locally.
+- [Buy me a coffee](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/74)
 
 ## Credits
 
