@@ -184,15 +184,26 @@ function GetBestLastHitCreep(hCreepList)
 		end
 	end
 
+	-- prefer ranged > flagbearer > melee when several creeps can be last-hit
+	local hTarget, hTargetScore = nil, 0
 	for _, creep in pairs(hCreepList) do
 		if J.IsValid(creep) and J.CanBeAttacked(creep) then
 			local nDelay = J.GetAttackProDelayTime(bot, creep)
 			if J.WillKillTarget(creep, attackDamage, DAMAGE_TYPE_PHYSICAL, nDelay) then
-				return creep
+				local sCreepName = creep:GetUnitName()
+				local creepScore = 0.5
+				if string.find(sCreepName, 'ranged') then
+					creepScore = 2
+				elseif string.find(sCreepName, 'flagbearer') then
+					creepScore = 1
+				end
+				if creepScore > hTargetScore then
+					hTarget, hTargetScore = creep, creepScore
+				end
 			end
 		end
 	end
-	return nil
+	return hTarget
 end
 
 function GetBestDenyCreep(hCreepList)

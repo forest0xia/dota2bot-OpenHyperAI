@@ -107,6 +107,11 @@ function GetDesireHelper()
 
     ItemOpsDesire()
 
+    local nHornDesire = TryPickupGreaterHornOfBattle()
+    if nHornDesire > 0 then
+        return nHornDesire
+    end
+
     local target
     target, ShouldHelpWhenCoreIsTargeted = X.ConsiderHelpWhenCoreIsTargeted()
     if ShouldHelpWhenCoreIsTargeted then
@@ -296,6 +301,13 @@ function Think()
     if J.CanNotUseAction(bot) then return end
 	-- diabled think less to avoid failing to last hit
     -- if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "team_roam") then return end
+
+    -- going for the Greater Horn of Battle: don't let creep/target logic override the pickup
+    if PickedItem ~= nil and not PickedItem.item:IsNull()
+    and PickedItem.item:GetName() == 'item_horn_of_battle_greater' then
+        ItemOpsThink()
+        return
+    end
 
     ItemOpsThink()
 
@@ -746,6 +758,7 @@ function X.CarryFindTarget()
 		and botMode ~= BOT_MODE_ASSEMBLE
 		and botMode ~= BOT_MODE_SECRET_SHOP
 		and botMode ~= BOT_MODE_SIDE_SHOP
+		and botMode ~= BOT_MODE_ASSEMBLE_WITH_HUMANS -- Tormentor
 		and botMode ~= BOT_MODE_WARD
 		and GetRoshanDesire() < BOT_MODE_DESIRE_HIGH	
 		and not bot:WasRecentlyDamagedByAnyHero(2.0)
@@ -1509,11 +1522,64 @@ function ItemOpsThink()
     end
 end
 
+-- 7.42: Tormentor always drops a Greater Horn of Battle (summons a Mega creep wave in
+-- each lane). It costs 0 gold, so the generic dropped-item pickup above skips it; let the
+-- nearest ally with a free slot pick it up, preferring supports so cores keep farming.
+function TryPickupGreaterHornOfBattle()
+    if J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
+        return BOT_MODE_DESIRE_NONE
+    end
+
+    local horn = nil
+    for _, drop in pairs(GetDroppedItemList()) do
+        if drop ~= nil and drop.item ~= nil and not drop.item:IsNull()
+        and drop.item:GetName() == 'item_horn_of_battle_greater' then
+            horn = drop
+            break
+        end
+    end
+
+    if horn == nil then
+        if PickedItem ~= nil and (PickedItem.item:IsNull() or PickedItem.item:GetName() == 'item_horn_of_battle_greater') then
+            PickedItem = nil
+        end
+        return BOT_MODE_DESIRE_NONE
+    end
+
+    local hornPicker, hornPickerDist = nil, math.huge
+    for i = 1, #GetTeamPlayers(GetTeam()) do
+        local member = GetTeamMember(i)
+        if J.IsValidHero(member)
+        and J.Item.GetEmptyInventoryAmount(member) > 0
+        and GetUnitToLocationDistance(member, horn.location) < 2000
+        then
+            local memberPos = J.GetPosition(member)
+            local memberDist = GetUnitToLocationDistance(member, horn.location)
+            if     memberPos == 1 then memberDist = memberDist * 1.3
+            elseif memberPos == 2 then memberDist = memberDist * 1.2
+            elseif memberPos == 4 then memberDist = memberDist * 0.7
+            elseif memberPos == 5 then memberDist = memberDist * 0.5
+            end
+
+            if memberDist < hornPickerDist then
+                hornPicker, hornPickerDist = member, memberDist
+            end
+        end
+    end
+
+    if hornPicker == bot and not bot:WasRecentlyDamagedByAnyHero(2.0) then
+        PickedItem = horn
+        return BOT_MODE_DESIRE_VERYHIGH
+    end
+
+    return BOT_MODE_DESIRE_NONE
+end
+
 function GoPickUpItem(goPickItem)
     local distance = GetUnitToLocationDistance(bot, goPickItem.location)
     if distance > 200 and distance < 2000 then
         bot:Action_MoveToLocation(goPickItem.location)
-    elseif distance <= 100 then
+    elseif distance <= 200 then
         tryPickCount = tryPickCount + 1
         bot:Action_PickUpItem(goPickItem.item)
         return

@@ -47,8 +47,8 @@ local function IsHumanClaimingRune(nRune)
 end
 
 -- Wisdom rune state
-local radiantWRLocation = Vector(-7948.152344, 768.207825, 256.000000)
-local direWRLocation = Vector(8029.234375, -1125.811768, 256.000000)
+local radiantWRLocation = Vector(-8082.532227, 753.486938, 256.000000)
+local direWRLocation = Vector(8176.761719, -1160.568237, 256.000000)
 local wisdomRuneSpots = { [TEAM_RADIANT] = radiantWRLocation, [TEAM_DIRE] = direWRLocation }
 local nShrineOfWisdomTime = 0
 local nShrineOfWisdomTeam = TEAM_RADIANT
@@ -127,7 +127,9 @@ function GetDesire()
 		end
 	end
 
-	if (DotaTime() > -10 and bot:GetCurrentActionType() == BOT_ACTION_TYPE_IDLE) then
+	-- Only bail out when idling right next to an available rune (stuck pick-up); an idle
+	-- bot elsewhere should still be able to go for runes.
+	if (DotaTime() > -10 and bot:GetCurrentActionType() == BOT_ACTION_TYPE_IDLE and X.IsNearAvailableRune(bot, 350)) then
 		return BOT_MODE_DESIRE_NONE
 	end
 
@@ -296,6 +298,18 @@ function Think()
 			end
 
 			if DotaTime() < wisdom.time + 3.5 then
+				-- waiting on the shrine: fight back instead of standing still if something is in range
+				local botLocation, botAttackRange = bot:GetLocation(), bot:GetAttackRange()
+				local nLocationAoE_Heroes = bot:FindAoELocation(true, true, botLocation, 0, botAttackRange, 0, 0)
+				local nLocationAoE_Creeps = bot:FindAoELocation(true, false, botLocation, 0, botAttackRange, 0, 0)
+				if nLocationAoE_Heroes.count > 0 or nLocationAoE_Creeps.count > 0 then
+					if bot:GetAnimActivity() ~= ACTIVITY_IDLE then
+						return
+					end
+					bot:Action_AttackMove(vLocation)
+					return
+				end
+
 				bot:Action_ClearActions(false)
 				return
 			end
@@ -361,7 +375,7 @@ function Think()
 		local vRuneLocation = GetRuneSpawnLocation(rune.location)
 
 		if rune.status == RUNE_STATUS_AVAILABLE then
-			if Bottle and J.CanCastAbility(Bottle) and rune.distance < 1200 then
+			if Bottle and J.CanCastAbility(Bottle) and rune.distance < 1200 and not J.IsMeepoClone(bot) then
 				local nCharges = Bottle:GetCurrentCharges()
 				if nCharges > 0 and (botHP ~= 1 or botMP ~= 1) then
 					bot:Action_UseAbility(Bottle)
@@ -598,6 +612,16 @@ function X.IsMissing(nRune)
 	if second < 52 and GetRuneStatus(nRune) == RUNE_STATUS_MISSING then
 		return true
 	end
+	return false
+end
+
+function X.IsNearAvailableRune(hUnit, nRadius)
+	for _, rune in pairs(nRuneList) do
+		if GetRuneStatus(rune) == RUNE_STATUS_AVAILABLE and GetUnitToLocationDistance(hUnit, GetRuneSpawnLocation(rune)) <= nRadius then
+			return true
+		end
+	end
+
 	return false
 end
 

@@ -47,24 +47,12 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_NONE
 	end
 
-    local timeOfDay = J.CheckTimeOfDay()
-
     local nTeamFightLocation = J.GetTeamFightLocation(bot)
     if nTeamFightLocation ~= nil
+    and GetUnitToLocationDistance(bot, J.GetCurrentRoshanLocation()) < 1600
+    and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
     then
-        if timeOfDay == 'day'
-        and GetUnitToLocationDistance(bot, J.Utils.RadiantRoshanLoc) < 1600
-        and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
-        then
-            return BOT_ACTION_DESIRE_NONE
-        else
-            if timeOfDay == 'night'
-            and GetUnitToLocationDistance(bot, J.Utils.DireRoshanLoc) < 1600
-            and GetUnitToLocationDistance(bot, nTeamFightLocation) < 2000
-            then
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
+        return BOT_ACTION_DESIRE_NONE
     end
 
     local lEnemyHeroesAroundLoc = J.GetLastSeenEnemiesNearLoc(bot:GetLocation(), 1200)

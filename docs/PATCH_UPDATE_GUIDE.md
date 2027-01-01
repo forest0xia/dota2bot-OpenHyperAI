@@ -424,6 +424,8 @@ Files to update:
 
 The coordinate vectors themselves don't change, only which time-of-day maps to which location.
 
+Current rules (7.42a): Roshan is in the top pit (`J.Utils.RadiantRoshanLoc`) before 15:00 and at day, bottom pit (`J.Utils.DireRoshanLoc`) at night. Tormentor is at the bottom-right spot (`RadiantTormentorLoc`) at day, top-left at night; first spawn 15:00. Roshan respawn max shrinks by 1 min per death (`J.IsRoshanAlive`). If Tormentor spots move, also update the per-team waiting spots in `J.GetTormentorWaitingLocation`.
+
 ### Other Map Changes
 - Rune positions: `FunLib/aba_site.lua` `top_power_rune` / `bot_power_rune`
 - Wisdom rune positions: `FunLib/utils.lua` `WisdomRunes`

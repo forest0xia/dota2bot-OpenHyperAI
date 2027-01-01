@@ -33,7 +33,10 @@ function GetDesireHelper()
 		return BOT_MODE_DESIRE_NONE
 	end
 
+	-- Meepo clones and Tempest Doubles can't buy or sell items
 	if not X.IsSuitableToBuy()
+	or J.IsMeepoClone(bot)
+	or bot:HasModifier('modifier_arc_warden_tempest_double')
 	then
 		return BOT_MODE_DESIRE_NONE;
 	end
