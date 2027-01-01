@@ -17,10 +17,7 @@ import { GetLocationToLocationDistance } from "./utils";
 // "called on an entity ... that isn't a bot" and returns nil. Scan the creep list instead.
 function HasEnemyLaneCreepsNear(loc: Vector, radius: number): boolean {
     for (const creep of GetUnitList(UnitType.EnemyCreeps)) {
-        if (jmz.IsValid(creep) && creep.IsCreep() && !creep.IsAncientCreep() && creep.GetTeam() !== Team.Neutral && GetUnitToLocationDistance(creep, loc) <= radius) {
-            const name = creep.GetUnitName();
-            if (name.includes("creep") || name.includes("siege")) return true;
-        }
+        if (jmz.IsValid(creep) && jmz.IsLaneCreep(creep) && GetUnitToLocationDistance(creep, loc) <= radius) return true;
     }
     return false;
 }

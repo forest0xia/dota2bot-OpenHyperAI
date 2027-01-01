@@ -1,15 +1,5 @@
 --[[ Generated with https://github.com/TypeScriptToLua/TypeScriptToLua ]]
 -- Lua Library inline imports
-local function __TS__StringIncludes(self, searchString, position)
-    if not position then
-        position = 1
-    else
-        position = position + 1
-    end
-    local index = string.find(self, searchString, position, true)
-    return index ~= nil
-end
-
 local function __TS__ArrayFilter(self, callbackfn, thisArg)
     local result = {}
     local len = 0
@@ -20,6 +10,16 @@ local function __TS__ArrayFilter(self, callbackfn, thisArg)
         end
     end
     return result
+end
+
+local function __TS__StringIncludes(self, searchString, position)
+    if not position then
+        position = 1
+    else
+        position = position + 1
+    end
+    local index = string.find(self, searchString, position, true)
+    return index ~= nil
 end
 
 local function __TS__ArraySome(self, callbackfn, thisArg)
@@ -209,7 +209,6 @@ local BotActionDesire = ____dota.BotActionDesire
 local BotMode = ____dota.BotMode
 local BotModeDesire = ____dota.BotModeDesire
 local Lane = ____dota.Lane
-local Team = ____dota.Team
 local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
 local ____native_2Doperators = require(GetScriptDirectory().."/ts_libs/utils/native-operators")
@@ -218,11 +217,8 @@ local ____utils = require(GetScriptDirectory().."/FunLib/utils")
 local GetLocationToLocationDistance = ____utils.GetLocationToLocationDistance
 function HasEnemyLaneCreepsNear(loc, radius)
     for ____, creep in ipairs(GetUnitList(UnitType.EnemyCreeps)) do
-        if jmz.IsValid(creep) and creep:IsCreep() and not creep:IsAncientCreep() and creep:GetTeam() ~= Team.Neutral and GetUnitToLocationDistance(creep, loc) <= radius then
-            local name = creep:GetUnitName()
-            if __TS__StringIncludes(name, "creep") or __TS__StringIncludes(name, "siege") then
-                return true
-            end
+        if jmz.IsValid(creep) and jmz.IsLaneCreep(creep) and GetUnitToLocationDistance(creep, loc) <= radius then
+            return true
         end
     end
     return false
@@ -344,19 +340,19 @@ function _recentHeroCountNear(loc, r, window)
     local cnt = 0
     for ____, id in ipairs(GetTeamPlayers(gameState.enemyTeam)) do
         do
-            local __continue24
+            local __continue23
             repeat
                 if not IsHeroAlive(id) then
-                    __continue24 = true
+                    __continue23 = true
                     break
                 end
                 local info = GetHeroLastSeenInfo(id)
                 if info and info[1] and info[1].time_since_seen <= window and GetLocationToLocationDistance(info[1].location, loc) <= r then
                     cnt = cnt + 1
                 end
-                __continue24 = true
+                __continue23 = true
             until true
-            if not __continue24 then
+            if not __continue23 then
                 break
             end
         end
