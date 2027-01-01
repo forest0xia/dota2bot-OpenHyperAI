@@ -66,7 +66,7 @@ function parseCounterTable(html: string): Counters | null {
 
 async function getHeroCounters(heroUrlName: string, browser: Browser): Promise<Counters | null> {
     // past 12 months
-    const url = `https://www.dotabuff.com/heroes/${heroUrlName}/counters?date=year`;
+    const url = `https://www.dotabuff.com/heroes/${heroUrlName}/counters?date=patch_7.42`;
     const html = await fetchHtml(url, browser);
     return parseCounterTable(html);
 }

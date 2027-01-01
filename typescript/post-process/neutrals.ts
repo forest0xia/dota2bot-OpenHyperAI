@@ -13,7 +13,7 @@ interface ItemsData {
     enhancement: Record<TierKey, Record<ItemKey, number>>;
 }
 
-const DOTABUFF_PATCH_QUERY = "patch_7.39";
+const DOTABUFF_PATCH_QUERY = "patch_7.42";
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36";
 
 async function withBrowser<T>(fn: (browser: Browser) => Promise<T>): Promise<T> {
