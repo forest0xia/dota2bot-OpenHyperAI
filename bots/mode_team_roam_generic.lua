@@ -54,6 +54,9 @@ local targetLockUntil = -90
 local TARGET_LEASH = 1800
 -- Longest walk worth starting for a fight beyond the leash: later than this it is over
 local MAX_HELP_TRAVEL_SEC = 6
+-- A walk already under way may run a bit longer, so the bot doesn't turn back and forth at the limit
+local MAX_HELP_TRAVEL_SEC_WALKING = 7.5
+local hWalkingToHelp = nil -- the ally the bot was going to help when this frame's checks began
 local HELP_TOWER_MARGIN = 900
 
 local function SetStickyTarget(t)
@@ -95,6 +98,8 @@ function GetDesireHelper()
     EnemyRoles.UpdateEnemyHeroPositions()
 
     IsAvoidingAbilityZone = false
+    -- helpAlly only counts while this mode is the one running; another mode may have won since
+    hWalkingToHelp = bot:GetActiveMode() == BOT_MODE_TEAM_ROAM and helpAlly or nil
     -- Set again below; a value left from an earlier frame would win over this frame's target in Think
     ShouldHelpAlly, ShouldHelpWhenCoreIsTargeted, helpAlly, hTargetCreep = false, false, nil, nil
 
@@ -276,7 +281,8 @@ function X.CanReachFight(hAlly, hEnemy)
     if nDistance <= TARGET_LEASH then return true end
 
     local nSpeed = math.max(bot:GetCurrentMovementSpeed(), 1)
-    if (nDistance - bot:GetAttackRange()) / nSpeed > MAX_HELP_TRAVEL_SEC then return false end
+    local nMaxSec = hAlly == hWalkingToHelp and MAX_HELP_TRAVEL_SEC_WALKING or MAX_HELP_TRAVEL_SEC
+    if (nDistance - bot:GetAttackRange()) / nSpeed > nMaxSec then return false end
 
     local vStart, vAlly, vEnemy = bot:GetLocation(), hAlly:GetLocation(), hEnemy:GetLocation()
     for _, nTower in pairs({
