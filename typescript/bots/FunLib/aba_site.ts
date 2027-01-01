@@ -133,7 +133,7 @@ export const nShopList = [
 export const top_power_rune = Vector(-1767, 1233, 0);
 export const bot_power_rune = Vector(2597, -2014, 0);
 
-export const roshan = Vector(2980, -2816, 0); // 7.41: Roshan's pit preference switched, default (day) is now Dire side
+export const roshan = Vector(-2984, 2349, 0); // 7.41: Roshan's pit preference switched; he starts (and stays until 15:00) in the top pit, which he also uses at day. See J.GetCurrentRoshanLocation
 
 export const dire_ancient = Vector(5517, 4981, 0);
 export const radiant_ancient = Vector(-5860, -5328, 0);
