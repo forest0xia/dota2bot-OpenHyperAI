@@ -10,6 +10,9 @@ This is a place for you to customize the Open Hyper AI bots.
 4. To avoid these customize files from getting overridden by workshop updates, you can copy 
    the entire Customize folder to under: <Steam\steamapps\common\dota 2 beta\game\dota\scripts\vscripts\game>
    and then modify the settings in <Steam\steamapps\common\dota 2 beta\game\dota\scripts\vscripts\game\Customize> directory.
+   IMPORTANT: once <vscripts\game\Customize\general.lua> exists, the bots read ONLY that file and ignore this one
+   (bots/Customize/general.lua). The Windows quick-install script (quick-install-oha.bat) creates that copy for you,
+   so after running it, edit the copy in <vscripts\game\Customize>, not this file.
 5. Note there is a list of known to-be-improved (aka weak) heroes, check out [Appendix - 2] on the bottom of this file.
 
 - Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298
@@ -43,6 +46,11 @@ Customize.Ban = {
 4. The position is ranked by the order of the names you put in the below list, pos 1 - 5, from top to down.
 5. There are sample team picks in Appendix section below. 
 6. Check Appendix to ensure you DO NOT pick more than 1 "weak" heroes in a team for your game experience.
+7. Every name must be in quotes, with a comma after it, e.g.  'npc_dota_hero_pudge',
+   Without quotes (npc_dota_hero_pudge,) Lua reads it as an empty variable and the pick is ignored.
+8. The same hero is picked only once per team unless Customize.Allow_Repeated_Heroes = true (below).
+   Picks that are banned, repeated or over Customize.Weak_Hero_Cap fall back to another hero; the console
+   prints a [WARN] line for them.
 --]]
 Customize.Radiant_Heros = {
     'Random',

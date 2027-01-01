@@ -35,7 +35,7 @@ require 'bots.FretBots.HeroLoneDruid'
 require 'bots.FretBots.RoleDetermination'
 -- Neutral items
 require 'bots.FretBots.NeutralItems'
-require 'bots.FretBots.modifiers.Modifier'
+require 'bots/FretBots/modifiers/Modifier'
 
 -- Instantiate ourself
 if FretBots == nil then

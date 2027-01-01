@@ -369,6 +369,8 @@ return {
 
 Loaded by `J.SetUserHeroInit()` in each hero file. Permanent customization goes in `game/Customize/` to survive workshop updates.
 
+`FunLib/custom_loader.lua` loads `game/Customize/general` first and falls back to `bots/Customize/general` only when that file is missing or fails to load. So once `vscripts/game/Customize/general.lua` exists (the Windows installer creates it), edits to `bots/Customize/general.lua` have no effect. `hero_selection.lua` prints a `[WARN]` for `Radiant_Heros` / `Dire_Heros` entries that are not supported hero internal names, and for customized picks it has to replace (banned, repeated, or over the weak-hero cap).
+
 ---
 
 ## 11. Patch Update Checklist

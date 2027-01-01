@@ -29,7 +29,9 @@
 2. Create a **Custom Lobby** with **Local Host** server
 3. Start the game - bots auto-pick and play
 
-For **FretBots mode** (harder bots, neutral items, chatbot): [Manual installation guide](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/68)
+For **FretBots mode** (harder bots, neutral items, chatbot): [Manual installation guide](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/68). Quick install scripts for Windows, macOS and Linux (including Flatpak Steam) are in [bots/Install-to-vscript](bots/Install-to-vscript/README.md). On Linux, file names are case-sensitive: if `script_reload_code bots/fretbots` says "Script not found", use `script_reload_code bots/FretBots`.
+
+**Uninstall:** see [Install-to-vscript/README.md#uninstall](bots/Install-to-vscript/README.md#uninstall). If you only subscribed on the Workshop, unsubscribing is enough.
 
 ---
 
@@ -70,6 +72,11 @@ Customize picks, bans, and roles in [Customize/general.lua](bots/Customize/gener
 | FretBots difficulty tuning | [FretBots/SettingsDefault.lua](bots/FretBots/SettingsDefault.lua) |
 
 **Permanent customization** (survives Workshop updates): Copy the `Customize` folder to `<Steam/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/game/Customize>`.
+
+**Settings not taking effect?**
+- When `vscripts/game/Customize/general.lua` exists, the bots read only that file and ignore `bots/Customize/general.lua`. The Windows `quick-install-oha.bat` creates this copy, so edit the copy after running it.
+- Hero names must be quoted internal names with a comma: `'npc_dota_hero_pudge',`. An unquoted name is read as an empty Lua variable and ignored.
+- A syntax error in the file makes the bots fall back to default bots (no `.OHA` name suffix). The console (`-console` launch option) shows the Lua error and `[WARN]` lines for picks that could not be used.
 
 ---
 

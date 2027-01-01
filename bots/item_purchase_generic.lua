@@ -655,10 +655,19 @@ function ItemPurchaseThink()
 	botStashValue = bot:GetStashValue()
 	botDistanceFromFountain = bot:DistanceFromFountain()
 
-	-- try to recover own dropped items (generic, not only for bear)
+	-- try to recover own dropped items (generic, not only for bear).
+	-- Skip items the bots drop on purpose, otherwise the bot picks them straight back up
+	-- and loops drop -> pick up (#155): early items dropped by TrySellOrDropItem in
+	-- mode_team_roam_generic, and the lotuses cores drop after 30 min (below).
+	-- Also skip when there is no free slot: the pickup can't succeed.
 	local dropped = GetDroppedItemList()
+	local bCanPickUp = Item.GetEmptyInventoryAmount(bot) > 0
 	for _, d in pairs(dropped) do
-		if d ~= nil and d.owner == bot and d.item ~= nil and not string.find(d.item:GetName(), 'token') then
+		local dName = (d ~= nil and d.item ~= nil) and d.item:GetName() or nil
+		if bCanPickUp and dName ~= nil and d.owner == bot and not string.find(dName, 'token')
+		and not Utils.HasValue(Item['tEarlyConsumableItem'], dName)
+		and not ((dName == 'item_famango' or dName == 'item_great_famango') and currentTime > 30 * 60 and J.IsCore(bot))
+		then
 			local dist = GetUnitToLocationDistance(bot, d.location)
 			if dist > 200 and dist < 1000 then
 				bot:Action_MoveToLocation(d.location)

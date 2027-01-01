@@ -21,7 +21,7 @@ function X.GetDesire()
 		return BOT_MODE_DESIRE_ABSOLUTE
 	end
 
-	if not assignedLane then assignedLane = GetBotTargetLane() end
+	GetBotTargetLane()
 
 	if GetGameMode() == GAMEMODE_1V1MID or GetGameMode() == GAMEMODE_MO then return 1 end
 
@@ -37,21 +37,31 @@ function X.GetDesire()
 	return BOT_MODE_DESIRE_VERYLOW
 end
 
+-- The lane is derived from the bot's position. Positions can still be swapped with
+-- !pos / !Xpos during GAME_STATE_PRE_GAME (see hero_selection.lua), so only cache the
+-- lane once the game has started; caching it in pre-game kept these heroes (e.g. Kez)
+-- on their pre-swap lane.
 function GetBotTargetLane()
 	if assignedLane then return assignedLane end
 
+	local lane
+	local pos = J.GetPosition(bot)
 	if GetTeam() == TEAM_RADIANT then
-		if J.GetPosition(bot) == 2 then assignedLane = LANE_MID
-		elseif J.GetPosition(bot) == 1 or J.GetPosition(bot) == 5 then assignedLane = LANE_BOT
-		elseif J.GetPosition(bot) == 3 or J.GetPosition(bot) == 4 then assignedLane = LANE_TOP
+		if pos == 2 then lane = LANE_MID
+		elseif pos == 1 or pos == 5 then lane = LANE_BOT
+		elseif pos == 3 or pos == 4 then lane = LANE_TOP
 		end
 	else
-		if J.GetPosition(bot) == 2 then assignedLane = LANE_MID
-		elseif J.GetPosition(bot) == 1 or J.GetPosition(bot) == 5 then assignedLane = LANE_TOP
-		elseif J.GetPosition(bot) == 3 or J.GetPosition(bot) == 4 then assignedLane = LANE_BOT
+		if pos == 2 then lane = LANE_MID
+		elseif pos == 1 or pos == 5 then lane = LANE_TOP
+		elseif pos == 3 or pos == 4 then lane = LANE_BOT
 		end
 	end
-	return assignedLane
+
+	if GetGameState() == GAME_STATE_GAME_IN_PROGRESS then
+		assignedLane = lane
+	end
+	return lane
 end
 
 --------------------------------------------------------------------
@@ -61,7 +71,7 @@ function X.Think()
 	if not bot:IsAlive() or J.CanNotUseAction(bot) or bot:IsUsingAbility() or bot:IsChanneling() or bot:IsDisarmed() then return end
 
 	local botAttackRange = bot:GetAttackRange()
-	local botAssignedLane = assignedLane or bot:GetAssignedLane()
+	local botAssignedLane = GetBotTargetLane() or bot:GetAssignedLane()
 	local nAllyCreeps = bot:GetNearbyLaneCreeps(1200, false)
 	local nEnemyCreeps = bot:GetNearbyLaneCreeps(1200, true)
 	local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
