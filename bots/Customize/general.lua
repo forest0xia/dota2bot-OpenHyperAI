@@ -105,7 +105,7 @@ Customize.Dire_Names = {
 
 -- How strongly the bots group up to push (1-3). While 2+ allies push, defend or fight:
 -- 1 = only supports stop farming late game (default);
--- 2 = every bot stops farming late game and joins a lane two other bots push;
+-- 2 = every bot stops farming late game and may join a push two other bots started, even alone;
 -- 3 = the same from the end of the laning phase.
 -- Group pushing makes bots harder but games shorter.
 Customize.Force_Group_Push_Level = 1
