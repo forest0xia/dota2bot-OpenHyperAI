@@ -286,7 +286,7 @@ function X.SkillsComplement()
 
     ShodoSaiCancelDesire = X.ConsiderShodoSaiCancel()
     if ShodoSaiCancelDesire > 0 then
-        bot:Action_UseAbility(ShodoSaiCancel)
+        bot:Action_UseAbility(ShodoSaiParryCancel)
         return
     end
 
@@ -576,8 +576,7 @@ function X.ConsiderKazuraiKatana()
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
-    local nCastRange = KazuraiKatana:GetSpecialValueInt('katana_attack_range')
-    local fBonusDamagePercentage = KazuraiKatana:GetSpecialValueInt('katana_bonus_damage') / 100
+    local nCastRange = J.GetProperCastRange(false, bot, KazuraiKatana:GetCastRange())
 
     for _, enemy in pairs(hEnemyList) do
         if J.IsValidHero(enemy)
@@ -821,7 +820,7 @@ function X.ConsiderShodoSai()
 end
 
 function X.ConsiderShodoSaiCancel()
-    if not J.CanCastAbility(ShodoSaiCancel) then
+    if not J.CanCastAbility(ShodoSaiParryCancel) then
         return BOT_ACTION_DESIRE_NONE
     end
 
