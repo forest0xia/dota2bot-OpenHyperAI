@@ -39,7 +39,7 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_manta",--
 	"item_black_king_bar",--
 	"item_aghanims_shard",
-	"item_angels_demise",--
+	"item_greater_crit",-- 7.42: Khanda removed
 	"item_satanic",--
 	"item_moon_shard",
 	"item_butterfly",--
@@ -557,9 +557,13 @@ function X.ConsiderEclipse()
 		and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
 		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		and not (botTarget:GetHealth() <= bot:GetAttackDamage() * 4)
+		and (J.IsDisabled(botTarget)
+			or botTarget:GetCurrentMovementSpeed() <= 240
+			or J.IsInRange(bot, botTarget, nRadius / 2))
 		then
+			-- relative to botTarget: its enemies are our allies, its allies are our enemies
 			local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
+			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 			and #nInRangeAlly >= #nInRangeEnemy

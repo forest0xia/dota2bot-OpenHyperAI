@@ -941,30 +941,75 @@ function X.ConsiderPulseNova()
 end
 
 function X.ConsiderNihilism()
-    if not Nihilism:IsTrained()
-    or not Nihilism:IsFullyCastable()
+    -- 7.42 rework: no-target, disarms nearby enemies and repeatedly applies a basic dispel
+    -- to them and to Leshrac (no longer Ethereal, usable while debuff immune)
+    if not J.CanCastAbility(Nihilism)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
     local nRadius = Nihilism:GetSpecialValueInt('radius')
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE) or {}
+    local nAllyHeroes = J.GetNearbyHeroes(bot, 1200, false, BOT_MODE_NONE) or {}
 
-    if J.IsWithoutTarget(bot)
-    and J.GetAttackProjectileDamageByRange(bot, 1200) >= bot:GetHealth()
-	then
-		return BOT_ACTION_DESIRE_HIGH
-	end
+    -- dispel self from a disable/slow while under attack
+    if (J.IsDisabled(bot) or bot:IsRooted() or bot:IsSilenced())
+    and (bot:WasRecentlyDamagedByAnyHero(3.0) or #nEnemyHeroes > 0)
+    then
+        return BOT_ACTION_DESIRE_HIGH
+    end
 
-	if J.IsRetreating(bot)
-	then
-		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius)
+    local nValidInRange = 0
+    for _, enemyHero in pairs(nEnemyHeroes)
+    do
+        if  J.IsValidHero(enemyHero)
+        and J.CanBeAttacked(enemyHero)
+        and J.IsInRange(bot, enemyHero, nRadius)
+        and not J.IsSuspiciousIllusion(enemyHero)
+        and not J.IsDisabled(enemyHero)
+        and not enemyHero:IsMagicImmune()
+        and not enemyHero:IsDisarmed()
+        then
+            nValidInRange = nValidInRange + 1
 
-		if bot:WasRecentlyDamagedByAnyHero(2)
-        and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-		then
-			return BOT_ACTION_DESIRE_HIGH
-		end
-	end
+            -- strong right-click buffs
+            if enemyHero:HasModifier('modifier_legion_commander_duel')
+            or enemyHero:HasModifier('modifier_troll_warlord_battle_trance')
+            or enemyHero:HasModifier('modifier_ursa_overpower')
+            or enemyHero:HasModifier('modifier_broodmother_insatiable_hunger')
+            or enemyHero:HasModifier('modifier_monkey_king_quadruple_tap_bonuses')
+            or enemyHero:HasModifier('modifier_sven_gods_strength')
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+
+            -- enemy about to kill an ally (or Leshrac) with attacks
+            if J.IsAttacking(enemyHero)
+            then
+                local hAttackTarget = enemyHero:GetAttackTarget()
+                if J.IsValidHero(hAttackTarget)
+                and not hAttackTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+                and GetTeam() == hAttackTarget:GetTeam()
+                and (J.GetHP(hAttackTarget) < 0.35 or enemyHero:GetAttackDamage() * 3 > hAttackTarget:GetHealth())
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
+            end
+
+            -- retreating from a chaser
+            if J.IsRetreating(bot)
+            and bot:WasRecentlyDamagedByHero(enemyHero, 2.0)
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
+    end
+
+    if (J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200))
+    and nValidInRange >= 2
+    then
+        return BOT_ACTION_DESIRE_HIGH
+    end
 
     return BOT_ACTION_DESIRE_NONE
 end

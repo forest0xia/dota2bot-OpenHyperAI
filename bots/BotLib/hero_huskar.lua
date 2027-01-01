@@ -40,17 +40,16 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_gauntlets",
 	"item_gauntlets",
 
-	"item_boots",
+	"item_phase_boots",
 	"item_armlet",
 	"item_black_king_bar",--
 	"item_sange",
 	"item_ultimate_scepter",
 	"item_heavens_halberd",--
-	"item_travel_boots",
 	"item_satanic",--
 	"item_aghanims_shard",
 	"item_assault",--
-	"item_travel_boots_2",--
+	"item_berserkers_sabatons",--
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
 	"item_moon_shard",
@@ -665,6 +664,7 @@ function X.ConsiderR()
 			and not J.IsInRange( bot, botTarget, nCastRange -80 )
 			and J.GetHP( botTarget ) > 0.9
 			and not botTarget:IsHero()
+			and not botTarget:IsBuilding()
 			and not J.IsRoshan( botTarget )
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget, "R跳跃"

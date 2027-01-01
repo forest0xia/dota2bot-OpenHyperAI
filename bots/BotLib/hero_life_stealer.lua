@@ -44,10 +44,9 @@ sRoleItemsBuyList['pos_1'] = {
     "item_basher",
     "item_nullifier",--
     "item_monkey_king_bar",--
-    "item_travel_boots",
     "item_abyssal_blade",--
     "item_moon_shard",
-    "item_travel_boots_2",--
+    "item_berserkers_sabatons",-- 7.42: Phase Boots + Armlet upgrade
     "item_ultimate_scepter_2",
 }
 
@@ -273,6 +272,27 @@ function X.ConsiderRage()
     local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
 
     if #nInRangeEnemy > 0 then
+        -- Lethal incoming damage: Rage grants debuff immunity
+        local nDuration = Rage:GetSpecialValueFloat('duration')
+        if nDuration == nil or nDuration <= 0 then nDuration = 3 end
+        local nDmgAll, nDmgMagic = 0, 0
+        for _, enemyHero in pairs(nInRangeEnemy) do
+            if J.IsValidHero(enemyHero)
+            and (enemyHero:GetAttackTarget() == bot or bot:WasRecentlyDamagedByHero(enemyHero, 2.0))
+            then
+                local fEta = (GetUnitToUnitDistance(bot, enemyHero) - enemyHero:GetAttackRange()) / math.max(enemyHero:GetCurrentMovementSpeed(), 100)
+                local fReach = math.min(math.max((nDuration - fEta) / nDuration, 0), 1)
+                local fMul = J.IsDisabled(enemyHero) and 0.5 or 1
+                nDmgAll = nDmgAll + enemyHero:GetEstimatedDamageToTarget(true, bot, nDuration, DAMAGE_TYPE_ALL) * fReach * fMul
+                nDmgMagic = nDmgMagic + enemyHero:GetEstimatedDamageToTarget(true, bot, nDuration, DAMAGE_TYPE_MAGICAL) * fReach * fMul
+            end
+        end
+        if nDmgMagic > bot:GetHealth()
+        or (nDmgAll > bot:GetHealth() and (bot:GetCurrentMovementSpeed() < 200 or bot:IsRooted()))
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+
         -- Spell/projectile dodge: only use Rage if recently damaged (don't burn it at full HP)
         if bot:WasRecentlyDamagedByAnyHero(3.0) and not J.IsRealInvisible(bot) then
             if J.IsNotAttackProjectileIncoming(bot, 350)

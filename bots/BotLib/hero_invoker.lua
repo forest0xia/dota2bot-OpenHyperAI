@@ -21,8 +21,9 @@ local tTalentTreeList = {
     ['t10'] = {10, 0}}}
 
 local tAllAbilityBuildList = {
-						{2,1,2,1,3,1,2,1,2,2,3,3,3,3,3,3,2,2,1,1,1}, --冰雷核
-                        {3,1,3,1,2,3,3,1,1,3,2,3,2,3,2,2,2,2,1,1,1} --冰火核
+						-- 7.42: orbs have 8 levels (Invoke grants extra ability points at 6/12/18), so 24 entries
+						{2,1,2,1,3,1,2,1,2,2,3,3,3,3,3,3,2,2,1,1,1,2,1,3}, --冰雷核
+                        {3,1,3,1,2,3,3,1,1,3,2,3,2,3,2,2,2,2,1,1,1,3,1,2} --冰火核
                         -- {1,2,2,3,2,1,2,1,2,1,2,1,2,1,1,3,3,3,3,3,3},--冰雷辅助
 }
 
@@ -123,6 +124,20 @@ if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList']
 nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] = J.SetUserHeroInit( nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] )
 
 X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
+
+-- 7.42: GetSkillList only maps 21 orb levels for Invoker; queue the 3 extra orb levels (8 per orb now)
+-- before the level 25 talent. The level-up queue is consumed in order, so position matters only loosely.
+do
+    local nInsertAt = 25
+    for i = 22, 24 do
+        local idx = nAbilityBuildList[i]
+        local sName = idx and sAbilityList[idx] or nil
+        if sName ~= nil then
+            table.insert( X['sSkillList'], math.min( nInsertAt, #X['sSkillList'] + 1 ), sName )
+            nInsertAt = nInsertAt + 1
+        end
+    end
+end
 
 X['bDeafaultAbility'] = false
 X['bDeafaultItem'] = false
@@ -1491,13 +1506,17 @@ function X.ConsiderSunstrike()
     local nDelay = Sunstrike:GetSpecialValueFloat('delay')
     local nCastPoint = 0 -- Sunstrike:GetCastPoint()
     local nDamage = Sunstrike:GetSpecialValueInt('damage')
+    local nRadius = Sunstrike:GetSpecialValueInt('area_of_effect')
+    if nRadius == nil or nRadius <= 0 then nRadius = 175 end
 
     local nAllEnemyHeroes = GetUnitList(UNIT_LIST_ENEMY_HEROES)
     for _, enemyHero in pairs(nAllEnemyHeroes)
     do
         if J.IsValidHero(enemyHero) and not J.IsSuspiciousIllusion(enemyHero) then
             -- Check if we can kill the enemy with Sunstrike
-            if nDamage * 1.2 > enemyHero:GetHealth()
+            -- Sun Strike damage is split among all enemy heroes in its area
+            local nSplitDamage = nDamage / math.max(1, #J.GetHeroesNearLocation(true, enemyHero:GetLocation(), nRadius))
+            if nSplitDamage * 1.2 > enemyHero:GetHealth()
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_brewmaster_storm_cyclone')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
@@ -1508,7 +1527,7 @@ function X.ConsiderSunstrike()
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             and not enemyHero:HasModifier('modifier_item_aeon_disk_buff')
             then
-                if nDamage > enemyHero:GetHealth() then
+                if nSplitDamage > enemyHero:GetHealth() then
                     -- 残血tp
                     if enemyHero:HasModifier( 'modifier_teleporting' ) then
                         local remaining = J.GetModifierTime(enemyHero, 'modifier_teleporting')
@@ -1527,7 +1546,7 @@ function X.ConsiderSunstrike()
                 end
 
                 -- If allies are nearby, assume they will help
-                if #J.GetHeroesNearLocation(false, enemyHero:GetLocation(), 300) >= 1 and (not isInLaningPhase or nDamage > enemyHero:GetHealth()) then
+                if #J.GetHeroesNearLocation(false, enemyHero:GetLocation(), 300) >= 1 and (not isInLaningPhase or nSplitDamage > enemyHero:GetHealth()) then
                     local targetLoc = J.GetCorrectLoc(enemyHero, nDelay + nCastPoint)
                     return BOT_ACTION_DESIRE_HIGH, targetLoc
                 end
