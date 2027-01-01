@@ -331,6 +331,13 @@ Located in `mode_*_generic.lua` files:
 
 These files generally don't need updating for item/ability patches, only for game mechanic changes (e.g., timing changes, map changes).
 
+### Push desire: lane choice and the vs-human group cap
+
+Push desire lives in `typescript/bots/FunLib/aba_push.ts` (`GetPushDesireHelper`); the constants are at the top of that file.
+
+- **Lane choice (#114, #164).** `WhichLaneToPush` is team-wide and cached for `PUSH_LANE_CACHE_TTL` (1 s). The group bonuses (Aegis, networth, level, hero-count lead) apply only on that lane. An early/mid-game core also gets them on its own assigned lane when the enemy wave there is within `LANE_WAVE_DEEP_RATIO` (0.4) of the Ancient-to-Ancient distance on our side and no enemy hero is seen within `LANE_WAVE_CLEAR_RADIUS` (1600). Every other lane gets the low fallback (mid `VeryLow`, side lanes 0.02).
+- **Group cap vs humans (#114).** Applies only when the enemy team has `PUSH_CAP_MIN_HUMANS`..`PUSH_CAP_MAX_HUMANS` (1-2) humans: all-bot games and 3+ human stacks are unchanged. Window: from `StartToPushTime` (16 min, measured on the doubled Turbo clock, so 8 real minutes in Turbo, where the earlier "no pushes vs humans" hold ends) to `PUSH_CAP_END_TIME` (35 min) / `PUSH_CAP_END_TIME_TURBO` (22 min), real game time. Once `PUSH_CAP_MAX_OTHER_BOTS` (3) other allied bots are in that lane's push mode, the bot's max push desire for it drops to `PUSH_CAP_DESIRE` (0.25). A bot already pushing the lane counts only pushers with a lower player id, so a 4+ group sheds the extra bots instead of all leaving at once. No cap when we have 1+ more heroes alive, the lane's enemy T3 is down, or both enemy T4s are down. Pushing bots per lane are shared through a 0.5 s team cache.
+
 ---
 
 ## 9. FretBots (Enhanced Difficulty)
