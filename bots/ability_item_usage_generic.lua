@@ -366,10 +366,12 @@ end
 
 local fDeathTime = 0
 -- True when a visible enemy hero within 3000 of our Ancient is attacking one of our
--- buildings. A core counts for any building; a support only when it hits the Ancient.
--- Only called for a dead bot, at most every 2 s (BuybackUsageThink throttle).
+-- buildings (a core for any building, a support only when it hits the Ancient) and
+-- our living heroes there don't already outnumber the siegers. Only called for a
+-- dead bot, at most every 2 s (BuybackUsageThink throttle).
 function X.IsEnemyHeroSiegingBase( ancient )
 	local vAncient = ancient:GetLocation()
+	local nSiegers = 0
 	for _, enemy in pairs( GetUnitList( UNIT_LIST_ENEMY_HEROES ) )
 	do
 		if J.IsValidHero( enemy )
@@ -382,11 +384,22 @@ function X.IsEnemyHeroSiegingBase( ancient )
 				and target:GetTeam() == GetTeam()
 				and ( target == ancient or J.IsCore( enemy ) )
 			then
-				return true
+				nSiegers = nSiegers + 1
 			end
 		end
 	end
-	return false
+	if nSiegers == 0 then return false end
+	local nDefenders = 0
+	for _, ally in pairs( GetUnitList( UNIT_LIST_ALLIED_HEROES ) )
+	do
+		if J.IsValidHero( ally )
+			and not ally:IsIllusion()
+			and GetUnitToLocationDistance( ally, vAncient ) <= 3000
+		then
+			nDefenders = nDefenders + 1
+		end
+	end
+	return nDefenders <= nSiegers
 end
 
 function X.GetRemainingRespawnTime()
