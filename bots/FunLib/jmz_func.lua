@@ -4001,7 +4001,7 @@ function J.GetNearbyLocationToTp( nLoc )
 		if watchTower ~= nil
 			and watchTower:GetTeam() == nTeam
 			and GetUnitToLocationDistance( watchTower, nLoc ) < minDist - 1300
-			and ( not J.IsEnemyHeroAroundLocation( watchTower:GetLocation(), 600 )
+			and ( not J.IsEnemyHeroAroundLocation( watchTower:GetLocation(), 600, 3.0 )
 					or J.IsAllyHeroAroundLocation( watchTower:GetLocation(), 600 ) )
 		then
 			 targetTower = watchTower
@@ -4160,12 +4160,13 @@ function J.IsAllyHeroAroundLocation( vLoc, nRadius )
 end
 
 
-function J.IsEnemyHeroAroundLocation( vLoc, nRadius )
-	-- local cacheKey = 'IsEnemyHeroAroundLocation'..tostring(J.ToNearest500(vLoc.x))..'-'..tostring(J.ToNearest500(vLoc.y))..'-'..tostring(nRadius)
-	-- local cache = J.Utils.GetCachedVars(cacheKey, 0.5)
-	-- if cache ~= nil then return cache end
+-- fTime (optional, default 2.0): how recently the enemy must have been seen there.
+-- Also counts visible enemy teleports landing within nRadius of vLoc.
+function J.IsEnemyHeroAroundLocation( vLoc, nRadius, fTime )
+	if fTime == nil then fTime = 2.0 end
 
-	for i, id in pairs( GetTeamPlayers( GetOpposingTeam() ) )
+	local tEnemyIDs = GetTeamPlayers( GetOpposingTeam() )
+	for i, id in pairs( tEnemyIDs )
 	do
 		if IsHeroAlive( id ) then
 			local info = GetHeroLastSeenInfo( id )
@@ -4173,16 +4174,29 @@ function J.IsEnemyHeroAroundLocation( vLoc, nRadius )
 				local dInfo = info[1]
 				if dInfo ~= nil
 					and J.GetLocationToLocationDistance( vLoc, dInfo.location ) <= nRadius
-					and dInfo.time_since_seen < 2.0
+					and dInfo.time_since_seen < fTime
 				then
-					-- J.Utils.SetCachedVars(cacheKey, true)
 					return true
 				end
 			end
 		end
 	end
 
-	-- J.Utils.SetCachedVars(cacheKey, false)
+	local tTeleports = GetIncomingTeleports()
+	if tTeleports ~= nil then
+		for _, tp in pairs( tTeleports ) do
+			if tp ~= nil and tp.location ~= nil
+			and J.GetLocationToLocationDistance( vLoc, tp.location ) <= nRadius
+			then
+				for _, id in pairs( tEnemyIDs ) do
+					if id == tp.playerid and IsHeroAlive( id ) then
+						return true
+					end
+				end
+			end
+		end
+	end
+
 	return false
 
 end
