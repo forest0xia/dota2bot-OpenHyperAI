@@ -29,7 +29,6 @@ interface GlobalGameState {
     isEarlyGame: boolean;
     isMidGame: boolean;
     isLateGame: boolean;
-    isLaningPhase: boolean;
 }
 
 interface GlobalUnitState {
@@ -100,7 +99,6 @@ export function getGlobalGameState(): GlobalGameState {
         isEarlyGame: jmz.IsEarlyGame(),
         isMidGame: jmz.IsMidGame(),
         isLateGame: jmz.IsLateGame(),
-        isLaningPhase: jmz.IsInLaningPhase(),
     };
 
     return globalGameStateCache;

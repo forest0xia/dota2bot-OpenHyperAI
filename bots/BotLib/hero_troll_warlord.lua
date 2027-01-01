@@ -275,7 +275,7 @@ function X.ConsiderBerserkersRage(BerserkersRage)
 end
 
 function X.ConsiderWhirlingAxesRanged()
-    if not WhirlingAxesRanged:IsFullyCastable()
+    if not J.CanCastAbility(WhirlingAxesRanged)
     then
         return BOT_ACTION_DESIRE_NONE, 0
     end
@@ -491,13 +491,13 @@ function X.ConsiderWhirlingAxesRanged()
 end
 
 function X.ConsiderWhirlingAxesMelee()
-    if not WhirlingAxesMelee:IsFullyCastable()
+    if not J.CanCastAbility(WhirlingAxesMelee)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nRadius = WhirlingAxesRanged:GetSpecialValueInt('max_range')
-    local nDamage = WhirlingAxesRanged:GetSpecialValueInt('damage')
+    local nRadius = WhirlingAxesMelee:GetSpecialValueInt('max_range')
+    local nDamage = WhirlingAxesMelee:GetSpecialValueInt('damage')
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nRadius, true, BOT_MODE_NONE)
     for _, enemyHero in pairs(nEnemyHeroes)
@@ -582,6 +582,7 @@ function X.ConsiderWhirlingAxesMelee()
 	end
 
 	if J.IsPushing(bot)
+    and J.GetMP(bot) > 0.3
 	then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
 

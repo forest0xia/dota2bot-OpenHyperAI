@@ -1313,6 +1313,7 @@ function J.GetUnitListTotalAttackDamage(bot, tUnits, fTimeInterval)
 	return dmg
 end
 function J.IsTargetedByEnemyWithModifier(tUnits, sModifierName)
+    local bot = GetBot()
     for _, enemyHero in pairs(tUnits) do
         if J.IsValidHero(enemyHero)
         and enemyHero:HasModifier(sModifierName)
@@ -5895,6 +5896,10 @@ function J.IsMeepoClone(hero)
 			return bAnyMember
 		end
 
+		-- Enemy team: no clones exist before the ultimate (level 4). The boots-only check below
+		-- would hide the real Meepo from every enemy search during early laning.
+		if hero:GetLevel() < 4 then return false end
+
 		for i = 0, 5
 		do
 			local hItem = hero:GetItemInSlot(i)
@@ -6886,7 +6891,7 @@ function J.GetBestRetreatTree(bot, nCastRange)
 		and J.GetDistance(nTreeLoc, dest) < 880
 		then
 			maxDist = GetUnitToLocationDistance(bot, nTreeLoc)
-			bestRetreatTree = loc
+			bestRetreatTree = nTreeLoc
 		end
 	end
 

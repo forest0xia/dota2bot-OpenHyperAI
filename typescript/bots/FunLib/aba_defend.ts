@@ -97,7 +97,6 @@ type CachedDefendGameState = {
     enemyAncient: Unit | null;
     aliveAllyCount: number;
     aliveEnemyCount: number;
-    isLaningPhase: boolean;
     isEarlyGame: boolean;
     isMidGame: boolean;
     isLateGame: boolean;
@@ -154,7 +153,6 @@ function updateDefendGameStateCache(): CachedDefendGameState {
         enemyAncient: GetAncient(enemyTeam),
         aliveAllyCount: jmz.GetNumOfAliveHeroes(false),
         aliveEnemyCount: jmz.GetNumOfAliveHeroes(true),
-        isLaningPhase: jmz.IsInLaningPhase(),
         isEarlyGame: jmz.IsEarlyGame(),
         isMidGame: jmz.IsMidGame(),
         isLateGame: jmz.IsLateGame(),
@@ -592,7 +590,7 @@ export function ShouldDefend(bot: Unit, hBuilding: Unit | null, nRadius: number)
 // Ping teammates to defend (rate-limited; role-aware)
 function ConsiderPingedDefend(bot: Unit, lane: Lane, desire: number, building: Unit | null, tier: number, nEffAllies: number, nEnemies: number) {
     const gameState = updateDefendGameStateCache();
-    if (gameState.isLaningPhase || gameState.aliveAllyCount === 0) return;
+    if (jmz.IsInLaningPhase() || gameState.aliveAllyCount === 0) return;
     if (!IsValidBuildingTarget(building)) return;
     if (tier < 2 || desire <= 0.5) return;
     if (!ShouldDefend(bot, building, 1600)) return;
@@ -818,7 +816,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     if (
         !basePanic &&
         (ds.nInRangeEnemy.length > 0 ||
-            (!bMyLane && pos === 1 && gameState.isLaningPhase) || // keep carry safe early
+            (!bMyLane && pos === 1 && jmz.IsInLaningPhase()) || // keep carry safe early
             (jmz.IsDoingRoshan(bot) && jmz.GetAlliesNearLoc(jmz.GetCurrentRoshanLocation(), 2800).length >= 3) ||
             (jmz.IsDoingTormentor(bot) &&
                 (jmz.GetAlliesNearLoc(jmz.GetTormentorLocation(team), 1600).length >= 2 ||

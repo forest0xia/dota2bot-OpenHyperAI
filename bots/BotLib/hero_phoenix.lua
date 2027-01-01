@@ -510,7 +510,7 @@ function X.ConsiderFireSpiritsLaunch()
     local nCastRange = FireSpirits:GetCastRange()
 	local nRadius = FireSpirits:GetSpecialValueInt('radius')
     local nSpeed = FireSpirits:GetSpecialValueInt('spirit_speed')
-    local nDuration = FireSpirits:GetSpecialValueFloat('burn_duration')
+    local nDuration = FireSpirits:GetSpecialValueFloat('duration')
 	local nDamage = FireSpirits:GetSpecialValueInt('damage_per_second') * nDuration
     local botTarget = J.GetProperTarget(bot)
 
@@ -533,7 +533,8 @@ function X.ConsiderFireSpiritsLaunch()
             local targetLoc = J.GetCorrectLoc(enemyHero, eta)
             local nLocationAoE = bot:FindAoELocation(true, true, targetLoc, nCastRange, nRadius, 0, 0)
 
-            if eta > X.GetModifierTime(enemyHero, 'modifier_phoenix_fire_spirit_burn')
+            if DotaTime() > FireSpiritsLaunchTime + eta + 0.25
+            and eta > X.GetModifierTime(enemyHero, 'modifier_phoenix_fire_spirit_burn')
             then
                 if nLocationAoE.count >= 2 then
                     return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc

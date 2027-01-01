@@ -169,17 +169,17 @@ function X.SkillsComplement()
         return
     end
 
-    TreeDanceDesire, TreeDanceTarget = X.ConsiderTreeDance()
-    if TreeDanceDesire > 0
-    then
-        bot:Action_UseAbilityOnTree(TreeDance, TreeDanceTarget)
-        return
-    end
-
     PrimalSpringDesire, PrimalSpringLocation = X.ConsiderPrimalSpring()
     if PrimalSpringDesire > 0
     then
         bot:Action_UseAbilityOnLocation(PrimalSpring, PrimalSpringLocation)
+        return
+    end
+
+    TreeDanceDesire, TreeDanceTarget = X.ConsiderTreeDance()
+    if TreeDanceDesire > 0
+    then
+        bot:Action_UseAbilityOnTree(TreeDance, TreeDanceTarget)
         return
     end
 
@@ -437,8 +437,10 @@ function X.ConsiderTreeDance()
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
 
+    -- IsActivated means he is already in a tree: leave it to Primal Spring
 	if J.IsGoingOnSomeone(bot)
     and PrimalSpring:IsFullyCastable()
+    and not PrimalSpring:IsActivated()
 	then
         local nInRangeAlly = J.GetNearbyHeroes(bot,1000, false, BOT_MODE_NONE)
 
@@ -542,7 +544,7 @@ function X.ConsiderPrimalSpring()
         return BOT_ACTION_DESIRE_NONE, 0
     end
 
-    local nMaxDistance = PrimalSpring:GetSpecialValueInt('max_distance')
+    local nMaxDistance = PrimalSpring:GetCastRange()
 	local nChannelTime = PrimalSpring:GetChannelTime()
 	local nRadius = PrimalSpring:GetSpecialValueInt('impact_radius')
 
@@ -608,6 +610,7 @@ function X.ConsiderPrimalSpring()
     end
 
     if (J.IsPushing(bot) or J.IsDefending(bot))
+    and J.GetMP(bot) > 0.35
     then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nMaxDistance, nRadius, nChannelTime, 0)
@@ -643,6 +646,7 @@ function X.ConsiderPrimalSpring()
     end
 
     if J.IsLaning(bot)
+    and J.GetMP(bot) > 0.35
     then
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nMaxDistance, nRadius, nChannelTime, 0)
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nMaxDistance, true)

@@ -738,7 +738,7 @@ function X.ConsiderSearingArrows()
         and J.IsInRange(bot, botTarget, nCastRange)
         then
             if fManaAfter > fManaThreshold1 + 0.15 then
-                if not bIsAutoCasted and bAttacking then
+                if not bIsAutoCasted and J.IsAttacking(bot) then
                     SearingArrows:ToggleAutoCast()
                 end
 
@@ -752,7 +752,7 @@ function X.ConsiderSearingArrows()
         and J.IsInRange(bot, botTarget, nCastRange)
         then
             if fManaAfter > fManaThreshold1 + 0.15 then
-                if not bIsAutoCasted and bAttacking then
+                if not bIsAutoCasted and J.IsAttacking(bot) then
                     SearingArrows:ToggleAutoCast()
                 end
 
@@ -779,7 +779,7 @@ function X.ConsiderBurningBarrage()
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, BurningBarrage:GetCastRange())
-    local nRadius = BurningBarrage:GetSpecialValueInt('radius')
+    local nRadius = BurningBarrage:GetSpecialValueInt('projectile_width')
 
     if J.IsGoingOnSomeone(bot)
 	then
@@ -797,7 +797,7 @@ function X.ConsiderBurningBarrage()
             and #nInRangeAlly >= #nInRangeEnemy
             then
                 nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius - 75)
-                if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+                if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
                 then
                     return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
                 else

@@ -128,7 +128,7 @@ function X.ConsiderRocketBarrage()
     end
 
 	local nRadius = RocketBarrage:GetSpecialValueInt('radius')
-    local nDamage = RocketBarrage:GetSpecialValueInt('value')
+    local nDamage = RocketBarrage:GetSpecialValueInt('rocket_damage')
     local nRocketsPerSecond = RocketBarrage:GetSpecialValueInt('rockets_per_second')
     local nDuration = 3
     local nAbilityLevel = RocketBarrage:GetLevel()
@@ -452,7 +452,7 @@ function X.ConsiderCallDown()
 	local nCastRange = CallDown:GetCastRange()
 	local nCastPoint = CallDown:GetCastPoint()
 	local nRadius = CallDown:GetSpecialValueInt('radius')
-    local nDamage = CallDown:GetSpecialValueInt('damage_first')
+    local nDamage = CallDown:GetSpecialValueInt('damage')
 
 	if J.IsInTeamFight(bot, 1200)
 	then

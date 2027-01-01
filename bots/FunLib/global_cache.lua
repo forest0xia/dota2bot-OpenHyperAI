@@ -224,8 +224,7 @@ function ____exports.getGlobalGameState()
         hasAegis = jmz.DoesTeamHaveAegis(),
         isEarlyGame = jmz.IsEarlyGame(),
         isMidGame = jmz.IsMidGame(),
-        isLateGame = jmz.IsLateGame(),
-        isLaningPhase = jmz.IsInLaningPhase()
+        isLateGame = jmz.IsLateGame()
     }
     return globalGameStateCache
 end
