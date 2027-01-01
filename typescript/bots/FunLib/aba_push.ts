@@ -66,7 +66,8 @@ const PUSH_FALL_BACK_TIME = 6; // outmatched with enemies close: everyone there 
 const FINISH_REST_TIME = 10; // the same for trying to end the game again
 const PUSH_REST_TIME_AHEAD = 15; // the same when far ahead
 const PUSH_AHEAD_NETWORTH = 1.2; // far ahead: this many times their net worth. Finishing then needs one hero less, too
-const PUSH_STUCK_TIME = 120; // no building of the lane's tier fell for this long: farm and rethink
+const PUSH_STUCK_TIME = 120; // no progress (GetPushProgress) for this long: farm and rethink...
+const FINISH_STUCK_ENEMIES = 3; // ...while finishing only with this many enemies alive
 const PUSH_GATHER_TIME = 45; // the group is not complete by then: give up
 
 // Finishing: the enemies who are alive, or back before we get there, are too few to stop us.
@@ -440,9 +441,11 @@ function GetTeamPushLane(bot: Unit, lane: Lane): Lane {
 // Which long-running state wins, highest first:
 //  1. Dodging and retreat: always. A member stays one while it backs off, until its HP is below the STAY limit.
 //     When a push ends outmatched next to enemies, the bots there retreat together (J.IsFallingBack).
-//  2. Base defence: IsBaseInDanger ends the push. While finishing only a base race we would lose does.
+//  2. Base defence: IsBaseInDanger (heroes or a real wave at our Ancient) ends the push. While finishing
+//     only a base race we would lose does.
 //     A base panic (0.94+) also takes single members out. T1/T2 defence never does.
-//  3. A human's call: a ping elsewhere ends the push, a ping on an enemy building starts one there.
+//  3. A human's call: a ping elsewhere ends the push, a ping on an enemy building starts one there
+//     if enough bots can follow it. Fights and retreats still win over it.
 //  4. This push. Inside it: the glyph hold is part of PushThink, and a member walks to help an ally
 //     (team roam) only within 1600.
 //  5. Everything else waits until it ends: farm and camps (also camps a human claimed), runes, outposts and
@@ -456,8 +459,9 @@ type TeamPush = {
     start: number;
     ids: number[]; // player ids of the member bots
     pinged: boolean; // a human asks for it right now
-    tier: number; // enemy building tier of the lane...
-    tierTime: number; // ...and since when
+    tier: number; // enemy building tier of the lane
+    progress: number; // the most GetPushProgress has reached...
+    progressTime: number; // ...and since when
     doubtSince: number | null; // since when it is too weak
 };
 let teamPush: TeamPush | null = null;
@@ -475,7 +479,7 @@ function LogPush(event: string, push: TeamPush): void {
 // When each dead enemy was first seen dead
 const enemyDeadSince: Record<number, number> = {};
 
-/** Enemies alive now or, by a low guess of the respawn time, back within the given seconds. */
+/** Enemies alive now and, for seconds > 0, those back within that time by a low guess of the respawn time. */
 function CountEnemiesWithin(seconds: number): number {
     const now = DotaTime();
     let count = 0;
@@ -486,7 +490,7 @@ function CountEnemiesWithin(seconds: number): number {
         } else {
             if ((enemyDeadSince[id] ?? -1) < 0) enemyDeadSince[id] = now;
             const respawn = GetHeroLevel(id) * RESPAWN_SECONDS_PER_LEVEL * (IsModeTurbo() ? 0.5 : 1);
-            if (enemyDeadSince[id] + respawn - now <= seconds) count++;
+            if (seconds > 0 && enemyDeadSince[id] + respawn - now <= seconds) count++;
         }
     }
     return count;
@@ -501,17 +505,12 @@ function IsFarAhead(): boolean {
     return gameState.teamNetworth >= PUSH_AHEAD_NETWORTH * gameState.enemyNetworth;
 }
 
-/** Our Ancient is being hit and would fall before theirs. A few creeps don't count: a bot leaving the base clears them. */
+/** Our Ancient is being hit and would fall before theirs. */
 function IsLosingBaseRace(): boolean {
+    if (!jmz.Utils.IsOurAncientUnderAttack()) return false;
     const gameState = getGlobalGameState();
-    const ours = gameState.ourAncient;
+    const ours = gameState.ourAncient!;
     const theirs = gameState.enemyAncient;
-    if (ours === null || ours.IsInvulnerable()) return false;
-    const loc = ours.GetLocation();
-    if (jmz.Utils.CountEnemyHeroesNear(loc, BASE_ANC_RADIUS) === 0) {
-        const creeps = updateUnitStateCache().enemyCreeps.filter(c => jmz.IsValid(c) && GetUnitToLocationDistance(c, loc) <= 900);
-        if (creeps.length < 4) return false;
-    }
     const theirHp = theirs !== null && !theirs.IsInvulnerable() ? theirs.GetHealth() / theirs.GetMaxHealth() : 1;
     return ours.GetHealth() / ours.GetMaxHealth() < theirHp;
 }
@@ -530,12 +529,14 @@ function IsHumanCallingElsewhere(front: Vector): boolean {
     );
 }
 
-// A human ping on an enemy building
+// A human ping on an enemy building. Each ping counts once.
 let pingPush: { lane: Lane; until: number } | null = null;
+let lastPushPingTime = -1;
 function UpdatePingPush(): void {
     const gameState = getGlobalGameState();
     const [human, ping] = jmz.GetHumanPing();
-    if (human !== null && ping !== null && ping !== undefined && ping.time !== 0) {
+    const isDanger = (ping as any)?.normal_ping === false;
+    if (human !== null && ping !== null && ping !== undefined && ping.time !== 0 && ping.time !== lastPushPingTime && !isDanger) {
         const [isPinged, pingedLane] = jmz.IsPingCloseToValidTower(gameState.enemyTeam, ping, 700, pingTimeDelta);
         if (isPinged) {
             let lane = pingedLane as Lane;
@@ -545,6 +546,7 @@ function UpdatePingPush(): void {
                     if (GetLaneBuildingTier(other) > GetLaneBuildingTier(lane)) lane = other;
                 }
             }
+            lastPushPingTime = ping.time;
             pingPush = { lane, until: DotaTime() + PING_PUSH_TIME };
             return;
         }
@@ -592,15 +594,13 @@ function GetFinishLane(push: TeamPush | null): Lane | null {
     return best;
 }
 
-/** Enemies our Ancient can't be left alone with: two heroes next to it, or one that can already hit it. */
+/** Our Ancient can't be left alone: two enemy heroes next to it, or it is being hit. */
 function IsBaseInDanger(): boolean {
     const ours = getGlobalGameState().ourAncient;
-    if (ours === null) return false;
-    const enemies = jmz.Utils.CountEnemyHeroesNear(ours.GetLocation(), BASE_ANC_RADIUS);
-    return enemies >= 2 || (enemies === 1 && !ours.IsInvulnerable());
+    return ours !== null && (jmz.Utils.CountEnemyHeroesNear(ours.GetLocation(), BASE_ANC_RADIUS) >= 2 || jmz.Utils.IsOurAncientUnderAttack());
 }
 
-/** Level times health; enemies count as full health. */
+/** Level times health; enemies out of sight count as full health. */
 function GetGroupStrength(level: number, hp: number): number {
     return level * (0.4 + 0.6 * hp);
 }
@@ -657,6 +657,14 @@ function CanBeMember(member: Unit, dist: number, push: TeamPush): boolean {
         (isMember || !jmz.IsRetreating(member)) &&
         !(jmz.IsDefending(member) && member.GetActiveModeDesire() > GROUP_DESIRE)
     );
+}
+
+/** The bot is in the push. Meepo clones and Tempest Doubles share their hero's player id, so they also need to be fit and near. */
+function IsPushMember(bot: Unit, push: TeamPush | null): boolean {
+    if (push === null || !push.ids.includes(bot.GetPlayerID())) return false;
+    if (!jmz.IsMeepoClone(bot) && !bot.HasModifier("modifier_arc_warden_tempest_double")) return true;
+    const front = GetLaneFrontLocation(GetTeam(), push.lane, 0);
+    return jmz.GetHP(bot) >= GROUP_STAY_HP && GetPushDistance(bot.GetLocation(), push.lane, front) <= GROUP_LEASH;
 }
 
 /** Fill push.ids, members first. Says if they are strong enough, and if enough of them are at the lane front. */
@@ -716,7 +724,8 @@ function ChooseMembers(push: TeamPush, front: Vector): { strong: boolean; there:
     }
     // The human takes the decision; only don't walk into clearly more enemies
     if (push.pinged) return { strong: size > 0 && size >= nEnemies - 1, there: true };
-    const needed = Math.max(Math.min(GROUP_MIN_SIZE, Math.max(2, nMayCome)), isNew ? nEnemies : nEnemies - 1);
+    const minSize = Math.min(GROUP_MIN_SIZE, GetTeamPlayers(gameState.team).length); // 1v1 mid has one hero
+    const needed = Math.max(Math.min(minSize, Math.max(2, nMayCome)), isNew ? nEnemies : nEnemies - 1);
     return { strong: size >= needed && strength >= enemyStrength * (isNew ? 1 : GROUP_STAY_STRENGTH), there: nThere >= needed };
 }
 
@@ -727,31 +736,43 @@ function SetPushPhase(push: TeamPush, phase: PushPhase): void {
     LogPush("phase", push);
 }
 
+/** Grows as the lane's buildings, the tier 4 towers and the Ancient's health (in tenths) fall. */
+function GetPushProgress(lane: Lane): number {
+    const enemyTeam = GetOpposingTeam();
+    let progress = GetLaneBuildingTier(lane) + (IsLaneT3Down(lane) ? 1 : 0);
+    for (const tower of [Tower.Base1, Tower.Base2]) {
+        if (GetTower(enemyTeam, tower) === null) progress++;
+    }
+    const ancient = getGlobalGameState().enemyAncient;
+    return ancient === null ? progress : progress + Math.floor(10 * (1 - ancient.GetHealth() / ancient.GetMaxHealth()));
+}
+
+function CreatePush(lane: Lane, phase: PushPhase, pinged: boolean): TeamPush {
+    const now = DotaTime();
+    return { lane, phase, phaseStart: now, start: now, ids: [], pinged, tier: GetLaneBuildingTier(lane), progress: GetPushProgress(lane), progressTime: now, doubtSince: null };
+}
+
+/** The push a human's ping asks for. A ping that can't be followed is dropped, so it doesn't stop other pushes. */
+function StartPingPush(): TeamPush | null {
+    if (pingPush === null) return null;
+    const push = CreatePush(pingPush.lane, "go", true);
+    if (!IsBaseInDanger() && ChooseMembers(push, GetLaneFrontLocation(GetTeam(), push.lane, 0)).strong) return push;
+    pingPush = null;
+    return null;
+}
+
 function StartTeamPush(bot: Unit): TeamPush | null {
     const now = DotaTime();
     const gameState = getGlobalGameState();
-    const create = (lane: Lane, phase: PushPhase, pinged: boolean): TeamPush => ({
-        lane,
-        phase,
-        phaseStart: now,
-        start: now,
-        ids: [],
-        pinged,
-        tier: GetLaneBuildingTier(lane),
-        tierTime: now,
-        doubtSince: null,
-    });
     const getFront = (lane: Lane) => GetLaneFrontLocation(gameState.team, lane, 0);
 
     // A human's ping, at any time
-    if (pingPush !== null && !IsBaseInDanger()) {
-        const push = create(pingPush.lane, "go", true);
-        if (ChooseMembers(push, getFront(push.lane)).strong) return push;
-    }
+    const pinged = StartPingPush();
+    if (pinged !== null) return pinged;
 
     const finishLane = now >= finishRestUntil ? GetFinishLane(null) : null;
     if (finishLane !== null) {
-        const push = create(finishLane, "finish", false);
+        const push = CreatePush(finishLane, "finish", false);
         ChooseMembers(push, getFront(finishLane));
         return push;
     }
@@ -771,14 +792,19 @@ function StartTeamPush(bot: Unit): TeamPush | null {
     }
     const front = getFront(lane);
     if (IsHumanCallingElsewhere(front)) return null;
-    const push = create(lane, "gather", false);
+    const push = CreatePush(lane, "gather", false);
     if (isTeamTime && push.tier >= 2 && gameState.aliveAllyCount <= gameState.aliveEnemyCount) {
         const minShare = push.tier >= 4 ? GATHER_MIN_NETWORTH_BASE : GATHER_MIN_NETWORTH;
         if (gameState.teamNetworth < minShare * gameState.enemyNetworth) return null;
     }
     const { strong, there } = ChooseMembers(push, front);
     if (!strong || !(there || isTeamTime)) return null;
-    if (there) push.phase = "go";
+    if (there) {
+        // Go with those who are there; far ones would walk in one by one
+        push.phase = "go";
+        push.ids = [];
+        if (!ChooseMembers(push, front).strong) return null;
+    }
     return push;
 }
 
@@ -786,24 +812,28 @@ function StartTeamPush(bot: Unit): TeamPush | null {
 function UpdateTeamPush(push: TeamPush): PushEnd | null {
     const now = DotaTime();
     const front = GetLaneFrontLocation(getGlobalGameState().team, push.lane, 0);
-    if ((pingPush !== null && pingPush.lane !== push.lane) || IsHumanCallingElsewhere(front)) return "human";
+    if ((pingPush !== null && pingPush.lane !== push.lane && StartPingPush() !== null) || IsHumanCallingElsewhere(front)) return "human";
     if (push.phase === "finish" ? IsLosingBaseRace() : IsBaseInDanger()) return "base";
 
     const wasPinged = push.pinged;
     push.pinged = pingPush !== null;
     const tier = GetLaneBuildingTier(push.lane);
-    if (tier !== push.tier || push.pinged) {
-        push.tier = tier;
-        push.tierTime = now;
+    const progress = GetPushProgress(push.lane);
+    push.tier = tier;
+    if (progress > push.progress || push.pinged) {
+        push.progress = Math.max(push.progress, progress);
+        push.progressTime = now;
     }
+    const isStuck = now - push.progressTime > PUSH_STUCK_TIME;
 
     const finishLane = push.phase === "finish" || now >= finishRestUntil ? GetFinishLane(push) : null;
     if (push.phase === "finish") {
+        if (isStuck && getGlobalGameState().aliveEnemyCount >= FINISH_STUCK_ENEMIES) return "stuck";
         if (finishLane === push.lane) push.doubtSince = null;
         else if (push.doubtSince === null) push.doubtSince = now;
         else if (now - push.doubtSince >= PUSH_DOUBT_TIME) {
             finishRestUntil = now + FINISH_REST_TIME;
-            push.tierTime = now;
+            push.progressTime = now;
             SetPushPhase(push, "go");
         }
         ChooseMembers(push, front);
@@ -811,6 +841,8 @@ function UpdateTeamPush(push: TeamPush): PushEnd | null {
     }
     if (finishLane !== null) {
         push.lane = finishLane;
+        push.progress = GetPushProgress(finishLane);
+        push.progressTime = now;
         SetPushPhase(push, "finish");
         ChooseMembers(push, front);
         return null;
@@ -827,16 +859,15 @@ function UpdateTeamPush(push: TeamPush): PushEnd | null {
     if (push.phase === "gather") {
         if (there && strong) SetPushPhase(push, "go");
         else if (now - push.phaseStart > PUSH_GATHER_TIME) return "late";
-    } else if (now - push.tierTime > PUSH_STUCK_TIME) return "stuck";
+    } else if (isStuck) return "stuck";
     return null;
 }
 
-/** The push is lost: the bots with enemies next to them get away together (mode_retreat reads the flag). */
-function FallBack(): void {
-    const team = GetTeam();
-    for (let slot = 1, n = GetTeamPlayers(team).length; slot <= n; slot++) {
+/** The push is lost: the members with enemies next to them get away together (mode_retreat reads the flag). */
+function FallBack(push: TeamPush): void {
+    for (let slot = 1, n = GetTeamPlayers(GetTeam()).length; slot <= n; slot++) {
         const member = GetTeamMember(slot);
-        if (member !== null && member.IsBot() && member.IsAlive() && getCachedEnemiesNearLoc(member.GetLocation(), GROUP_THERE_RADIUS).length > 0) {
+        if (member !== null && member.IsAlive() && IsPushMember(member, push) && getCachedEnemiesNearLoc(member.GetLocation(), GROUP_THERE_RADIUS).length > 0) {
             (member as any).pushFallBackUntil = DotaTime() + PUSH_FALL_BACK_TIME;
         }
     }
@@ -857,8 +888,10 @@ function GetTeamPush(bot: Unit): TeamPush | null {
     if (reason !== null) {
         LogPush(`end ${reason}`, teamPush);
         groupRestUntil = now + (IsFarAhead() ? PUSH_REST_TIME_AHEAD : PUSH_REST_TIME);
-        if (reason === "outmatched") FallBack();
-        if (teamPush.phase === "finish") finishRestUntil = now + FINISH_REST_TIME;
+        if (reason === "outmatched") FallBack(teamPush);
+        if (reason === "outmatched" || reason === "base") pingPush = null; // the human can ping again
+        if (reason === "stuck") finishRestUntil = now + PUSH_REST_TIME;
+        else if (teamPush.phase === "finish") finishRestUntil = now + FINISH_REST_TIME;
         teamPush = null;
     }
     return teamPush;
@@ -906,7 +939,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // --- The team's push: members stay in it at a steady desire until UpdateTeamPush ends it ---
     const push = GetTeamPush(bot);
-    const isMember = push !== null && push.ids.includes(bot.GetPlayerID());
+    const isMember = IsPushMember(bot, push);
     const isFinishing = push !== null && push.phase === "finish";
     (bot as any).pushHoldUntil = isMember ? DotaTime() + PUSH_FLAG_TIME : null;
     (bot as any).finishUntil = isMember && isFinishing ? DotaTime() + PUSH_FLAG_TIME : null;
@@ -916,8 +949,7 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         // While finishing, a clearly outnumbered enemy doesn't stop us
         const isFighting = isFinishing ? alliesHere.length < 2 * closeEnemies : closeEnemies > 0;
         (bot as any).isPushFighting = isFighting;
-        if (push.pinged) return PING_PUSH_DESIRE as BotModeDesire;
-        return (isFighting ? GROUP_FIGHT_DESIRE : isFinishing ? FINISH_DESIRE : GROUP_DESIRE) as BotModeDesire;
+        return (isFighting ? GROUP_FIGHT_DESIRE : isFinishing ? FINISH_DESIRE : push.pinged ? PING_PUSH_DESIRE : GROUP_DESIRE) as BotModeDesire;
     }
     // Everyone else farms and keeps the lanes; no pushes of their own next to the team's decision.
     // With nothing better to do they go to their own lane (PushThink keeps them behind the wave).
@@ -1579,7 +1611,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
     // Wait behind our wave, out of tower range: members until the group is there, and bots that are not
     // in the team's push. While finishing, only don't climb their high ground alone: that needs an ally,
     // a wave, or no enemy back for a while.
-    const isMember = teamPush !== null && teamPush.lane === lane && teamPush.ids.includes(bot.GetPlayerID());
+    const isMember = teamPush !== null && teamPush.lane === lane && IsPushMember(bot, teamPush);
     let isWaiting = IsTeamPushTime();
     if (teamPush !== null && isMember) {
         isWaiting =

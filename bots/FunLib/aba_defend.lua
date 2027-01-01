@@ -1011,7 +1011,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                 i = i + 1
             end
         end
-        if teamIsPushing then
+        if teamIsPushing and not jmz.Utils.IsOurAncientUnderAttack() then
             return BotModeDesire.VeryLow
         end
     end

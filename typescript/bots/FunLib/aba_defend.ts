@@ -748,7 +748,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         }
 
         // Don't abandon a team push to defend a tower from creeps.
-        // If 3+ allies are grouped together pushing, defend desire is very low.
+        // If 3+ allies are grouped together pushing, defend desire is very low. Not while our Ancient
+        // is under attack: that also ends the push (IsBaseInDanger in aba_push.ts).
         let teamIsPushing = false;
         for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
             const member = GetTeamMember(i);
@@ -763,7 +764,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                 }
             }
         }
-        if (teamIsPushing) {
+        if (teamIsPushing && !jmz.Utils.IsOurAncientUnderAttack()) {
             return BotModeDesire.VeryLow;
         }
     }

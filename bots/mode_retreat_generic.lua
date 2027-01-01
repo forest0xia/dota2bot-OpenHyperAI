@@ -284,8 +284,8 @@ function GetDesireHelper()
         end
     end
 
-    -- The group lost its push: back off together
-    if J.IsFallingBack(bot) then return BOT_MODE_DESIRE_VERYHIGH end
+    -- The group lost its push: back off together. Above any push (finish 0.92, ping 0.9 in aba_push.ts)
+    if J.IsFallingBack(bot) then return 0.95 end
 
     -- should directly run
     if bot:IsAlive() then

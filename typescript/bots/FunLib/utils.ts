@@ -492,6 +492,19 @@ export function CountEnemyHeroesNear(loc: Vector, r: number): number {
     return n;
 }
 
+/** Our Ancient can be hit, and an enemy hero or a real wave is next to it. A few creeps don't count: a bot leaving the base clears them. */
+export function IsOurAncientUnderAttack(): boolean {
+    const ancient = GetAncient(GetTeam());
+    if (ancient === null || ancient.IsInvulnerable()) return false;
+    const loc = ancient.GetLocation();
+    if (CountEnemyHeroesNear(loc, 2200) > 0) return true;
+    let creeps = 0;
+    for (const creep of GetUnitList(UnitType.EnemyCreeps)) {
+        if (IsValidUnit(creep) && GetUnitToLocationDistance(creep, loc) <= 900) creeps++;
+    }
+    return creeps >= 4;
+}
+
 const BARRACKS = [Barracks.TopMelee, Barracks.TopRanged, Barracks.MidMelee, Barracks.MidRanged, Barracks.BotMelee, Barracks.BotRanged];
 const LEVEL_3_TOWERS = [Tower.Top3, Tower.Mid3, Tower.Bot3];
 export function CountEnemyHeroesOnHighGround(team: Team): number {
