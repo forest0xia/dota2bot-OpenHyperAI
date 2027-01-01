@@ -11,7 +11,7 @@ require 'bots.FretBots.AwardBonus'
 require 'bots.FretBots.Settings'
 -- Game State Tracker
 require 'bots.FretBots.GameState'
-require 'bots.FretBots.modifiers.Modifier'
+require 'bots/FretBots/modifiers/Modifier'
 local Localization = require 'bots/FunLib/localization'
 
 -- local debug flag
