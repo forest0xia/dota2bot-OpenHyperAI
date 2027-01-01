@@ -436,7 +436,8 @@ function X.SupportFindTarget()
     local botAD   = bot:GetAttackDamage()
     local botBAD  = X.GetAttackDamageToCreep(bot) - 1
 
-    if X.CanBeAttacked(nTarget) and nTarget == targetUnit and GetUnitToUnitDistance(bot, nTarget) <= 1600 then
+    if X.CanBeAttacked(nTarget) and nTarget == targetUnit and GetUnitToUnitDistance(bot, nTarget) <= 1600
+    and not J.IsCreepReservedForCore(nTarget) then
         if nTarget:GetTeam() == bot:GetTeam() then
             if nTarget:GetHealth() > X.GetLastHitHealth(bot, nTarget) then
                 return nTarget, BOT_MODE_DESIRE_VERYHIGH * 1.08
