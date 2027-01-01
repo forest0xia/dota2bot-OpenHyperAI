@@ -232,7 +232,7 @@ function X.ConsiderSparkWraith()
 
 	local nRadius = SparkWraith:GetSpecialValueInt( "radius" )
 	local nCastRange = J.GetProperCastRange(false, bot, SparkWraith:GetCastRange())
-	local nDamage = SparkWraith:GetSpecialValueInt( "spark_damage" )
+	local nDamage = SparkWraith:GetSpecialValueInt( "spark_damage_base" ) -- 7.42 key
 	local nDelay = SparkWraith:GetSpecialValueInt( "activation_delay" ) + 0.1
 
 	if J.IsValidHero( botTarget )

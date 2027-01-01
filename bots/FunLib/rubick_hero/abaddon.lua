@@ -45,7 +45,7 @@ function X.ConsiderMistCoil()
 	end
 
     local nCastRange  = J.GetProperCastRange(false, bot, MistCoil:GetCastRange())
-	local nDamage = MistCoil:GetSpecialValueInt('target_damage')
+	local nDamage = MistCoil:GetSpecialValueInt('damage_heal') -- 7.42 key
     local nDamageType = DAMAGE_TYPE_MAGICAL
 
     local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)

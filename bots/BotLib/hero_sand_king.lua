@@ -650,7 +650,7 @@ function X.ConsiderR()
 	local nDamageType = DAMAGE_TYPE_MAGICAL
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
-	local nRadius = abilityR:GetSpecialValueInt( "epicenter_radius" )
+	local nRadius = abilityR:GetSpecialValueInt( "epicenter_radius_base" ) -- 7.42 key
 	local nPulses = abilityR:GetSpecialValueInt( "epicenter_pulses" )
 	local nMaxRadius = nRadius + nPulses * 50
 

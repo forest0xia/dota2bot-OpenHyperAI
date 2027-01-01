@@ -476,7 +476,7 @@ function X.ConsiderSparkWraith()
 
 	local nCastRange = J.GetProperCastRange(false, bot, SparkWraith:GetCastRange())
 	local nRadius = SparkWraith:GetSpecialValueInt('radius')
-	local nDamage = SparkWraith:GetSpecialValueInt('spark_damage')
+	local nDamage = SparkWraith:GetSpecialValueInt('spark_damage_base') -- 7.42 key
 	local nCastPoint = SparkWraith:GetCastPoint()
 	local nDelay = SparkWraith:GetSpecialValueInt('activation_delay') + nCastPoint
 

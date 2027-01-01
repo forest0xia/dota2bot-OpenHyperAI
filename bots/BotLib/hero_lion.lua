@@ -830,7 +830,7 @@ function X.ConsiderR()
 	local nRawDamage = 475 + 125 * nSkillLV
 	if bot:HasScepter()
 	then
-		nRadius = abilityR:GetSpecialValueInt( 'splash_radius_scepter' )
+		nRadius = abilityR:GetSpecialValueInt( 'splash_radius' ) -- 7.42 key
 		nRawDamage = 575 + 125 * nSkillLV
 	end
 
