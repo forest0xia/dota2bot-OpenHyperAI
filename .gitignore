@@ -66,3 +66,21 @@ dist
 
 # user's personal customized settings
 game/Customize
+
+# OS files
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# Logs, temp and backup files
+*.log
+*.tmp
+*.swp
+*~
+*.bak
+*.orig
+
+# Local environment files
+.env
+.env.*
