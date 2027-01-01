@@ -487,6 +487,7 @@ function X.ConsiderLittleFriends()
     for _, enemyHero in pairs(nEnemyHeroes)
     do
         if J.IsValidHero(enemyHero)
+        and J.CanCastOnNonMagicImmune(enemyHero)
         and J.GetHP(enemyHero) < 0.33
         and not J.IsSuspiciousIllusion(enemyHero)
         and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
@@ -504,6 +505,7 @@ function X.ConsiderLittleFriends()
         local nInRangeEnemy = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 
         if J.IsValidTarget(botTarget)
+        and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeAlly >= #nInRangeEnemy
@@ -523,6 +525,7 @@ function X.ConsiderLittleFriends()
         if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeEnemy > #nInRangeAlly
         and J.IsValidHero(nInRangeEnemy[1])
+        and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
         and J.IsInRange(bot, nInRangeEnemy[1], nCastRange)
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         then
