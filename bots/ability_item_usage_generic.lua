@@ -231,7 +231,7 @@ local function AbilityLevelUpComplement()
 			if bot.kez_mode == 'sai' then
 				for i = 0, 6 do
 					local hAbility = bot:GetAbilityInSlot(i)
-					local sAbilityName = hAbility:GetName()
+					local sAbilityName = hAbility ~= nil and hAbility:GetName() or nil
 					if hAbility ~= nil then
 						if sAbilityLevelUpList[1] == 'kez_echo_slash' and sAbilityName == 'kez_falcon_rush'
 						then
@@ -255,7 +255,7 @@ local function AbilityLevelUpComplement()
 			else
 				for i = 0, 6 do
 					local hAbility = bot:GetAbilityInSlot(i)
-					local sAbilityName = hAbility:GetName()
+					local sAbilityName = hAbility ~= nil and hAbility:GetName() or nil
 					if hAbility ~= nil then
 						if sAbilityLevelUpList[1] == 'kez_falcon_rush' and sAbilityName == 'kez_echo_slash'
 						then
