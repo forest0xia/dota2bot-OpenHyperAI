@@ -662,11 +662,15 @@ function ItemPurchaseThink()
 	-- Also skip when there is no free slot: the pickup can't succeed.
 	local dropped = GetDroppedItemList()
 	local bCanPickUp = Item.GetEmptyInventoryAmount(bot) > 0
+	-- Lone Druid drops items at the bear's feet to hand them over (below); don't take them back.
+	local hBear = (bot == Utils.GetLoneDruid(bot).hero) and Utils.GetLoneDruid(bot).bear or nil
+	if hBear ~= nil and (hBear:IsNull() or not hBear:IsAlive()) then hBear = nil end
 	for _, d in pairs(dropped) do
 		local dName = (d ~= nil and d.item ~= nil) and d.item:GetName() or nil
 		if bCanPickUp and dName ~= nil and d.owner == bot and not string.find(dName, 'token')
 		and not Utils.HasValue(Item['tEarlyConsumableItem'], dName)
 		and not ((dName == 'item_famango' or dName == 'item_great_famango') and currentTime > 30 * 60 and J.IsCore(bot))
+		and not (hBear ~= nil and GetUnitToLocationDistance(hBear, d.location) < 500)
 		then
 			local dist = GetUnitToLocationDistance(bot, d.location)
 			if dist > 200 and dist < 1000 then
