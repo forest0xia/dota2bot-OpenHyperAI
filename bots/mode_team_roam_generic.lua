@@ -1513,6 +1513,7 @@ function ItemOpsDesire()
     TrySwapInvItemForRefresherShard()
     TrySwapInvItemForClarity()
     TrySwapInvItemForFlask()
+    TrySwapInvItemForForagers()
     TrySwapInvItemForSmoke()
     TrySwapInvItemForMoonshard()
 end
@@ -1674,6 +1675,31 @@ function TrySwapInvItemForFlask()
 		end
 
 		SwappedFlaskTime = DotaTime()
+	end
+end
+
+-- Forager's Kit finds can only be used from the main inventory. Bring one forward when
+-- it would be used: the Ironwood Nut any time, the Toadstool / Ringcap when low.
+local SwappedForagersTime = -90
+function TrySwapInvItemForForagers()
+	if DotaTime() < SwappedForagersTime + 6.2 or bot:GetActiveMode() == BOT_MODE_WARD then return end
+	SwappedForagersTime = DotaTime()
+	local tWanted = {
+		{ 'item_foragers_stats', true },
+		{ 'item_foragers_health', J.GetHP(bot) < 0.75 },
+		{ 'item_foragers_mana', bot:GetMaxMana() > 0 and J.GetMP(bot) < 0.6 },
+	}
+	for _, t in ipairs(tWanted) do
+		if t[2] then
+			local cSlot = bot:FindItemSlot(t[1])
+			if cSlot >= 0 and bot:GetItemSlotType(cSlot) == ITEM_SLOT_TYPE_BACKPACK then
+				local lessValItem = J.Item.GetMainInvLessValItemSlot(bot)
+				if lessValItem ~= -1 then
+					bot:ActionImmediate_SwapItems(cSlot, lessValItem)
+				end
+				return
+			end
+		end
 	end
 end
 
