@@ -693,7 +693,9 @@ function ItemPurchaseThink()
 
 			local bearNetworth = Item.GetItemTotalWorthInSlots(bear)
 			if GetUnitToUnitDistance(bot, bear) < 400 then
-				for i = 0, 9
+				-- the bear picks items up after this frame, so count its free slots ourselves
+				local nBearFreeSlots = Utils.CountBackpackEmptySpace(bear)
+				for i = 0, 8 -- inventory + backpack (9+ is the stash)
 				do
 					local item = bot:GetItemInSlot( i )
 					if item ~= nil
@@ -705,7 +707,8 @@ function ItemPurchaseThink()
 						or itemName == 'item_tpscroll' and Item.HasItem(bear, 'item_tpscroll')
 						then
 							-- do nothing, keep it.
-						elseif Utils.CountBackpackEmptySpace(bear) >= 1 then
+						elseif nBearFreeSlots >= 1 then
+							nBearFreeSlots = nBearFreeSlots - 1
 							bot:Action_DropItem(item, bear:GetLocation())
 						end
 					end
@@ -727,7 +730,7 @@ function ItemPurchaseThink()
 				and not string.find(sName, 'token')
 				and not (string.find(sName, 'boot') and Item.HasItemWithName(bot, 'boot'))
 				and not Utils.HasValue(Item['tEarlyConsumableItem'], sName)
-				and not ((sName == 'item_famango' or sName == 'item_great_famango') and currentTime > 30 * 60)
+				and not ((sName == 'item_famango' or sName == 'item_great_famango') and currentTime > 30 * 60 and J.IsCore(hDruid))
 				then
 					local distance = GetUnitToLocationDistance(bot, tDropItem.location)
 					if distance > 200 and distance < 500
