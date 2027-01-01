@@ -4376,6 +4376,30 @@ function J.IsLateGame()
 	return false
 end
 
+-- Customize.Force_Group_Push_Level, clamped to 1-3 (1 when unset or invalid).
+function J.GetGroupPushLevel()
+	local n = J.Customize and tonumber(J.Customize.Force_Group_Push_Level) or nil
+	if n == nil then return 1 end
+	return math.max(1, math.min(3, math.floor(n)))
+end
+
+-- Other allied heroes that are pushing, defending, fighting, team-roaming or assembling.
+function J.CountGroupedAllies(bot)
+	local nGrouped = 0
+	for i = 1, #GetTeamPlayers(GetTeam()) do
+		local member = GetTeamMember(i)
+		if member ~= bot and J.IsValidHero(member) then
+			local mode = member:GetActiveMode()
+			if J.IsPushing(member) or J.IsDefending(member) or J.IsGoingOnSomeone(member)
+			or mode == BOT_MODE_ASSEMBLE
+			then
+				nGrouped = nGrouped + 1
+			end
+		end
+	end
+	return nGrouped
+end
+
 function J.DotProduct(A, B)
 	return A.x * B.x + A.y * B.y + A.z * B.z
 end

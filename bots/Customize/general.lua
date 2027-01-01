@@ -103,9 +103,11 @@ Customize.Dire_Names = {
     'Random',
 }
 
--- The desire level that the bots will group up and push the same lane. 
--- 1 is mild meaning bots will group up only when convenient; 3 is bots will almost always try to push together.
--- Group pushing may increase the difficulty but can reduce the game experience. 
+-- How strongly the bots group up to push (1-3). While 2+ allies push, defend or fight:
+-- 1 = only supports stop farming late game (default);
+-- 2 = every bot stops farming late game and may join a push two other bots started, even alone;
+-- 3 = the same from the end of the laning phase.
+-- Group pushing makes bots harder but games shorter.
 Customize.Force_Group_Push_Level = 1
 
 -- The Enhanced Fretbots mode settings:

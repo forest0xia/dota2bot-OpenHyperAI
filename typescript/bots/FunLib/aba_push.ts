@@ -382,9 +382,16 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     // If Ancient under direct pressure → strongly deprioritize pushes
     if (enemiesAtAncient >= 1) return BotModeDesire.ExtraLow;
 
+    // Customize.Force_Group_Push_Level: 2 = late game, 3 = after laning, a bot joins a lane two
+    // other bots are already pushing, even from far away (the alone and deep-push gates below).
+    const nGroupLevel = jmz.GetGroupPushLevel();
+    const bJoinGroup =
+        ((nGroupLevel >= 2 && gameState.isLateGame) || (nGroupLevel >= 3 && !jmz.IsInLaningPhase())) &&
+        GetPushingBotIds(lane).filter((id) => id !== bot.GetPlayerID()).length >= 2;
+
     // --- Push safety gates ---
     // Never push alone when 3+ enemies alive
-    if (alliesHere.length <= 1 && gameState.aliveEnemyCount >= 3) {
+    if (alliesHere.length <= 1 && gameState.aliveEnemyCount >= 3 && !bJoinGroup) {
         return BotModeDesire.None;
     }
     // Never push with 2+ hero count disadvantage
@@ -395,7 +402,9 @@ export function GetPushDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const enemyFountain = gameState.team === Team.Radiant ? DireFountainTpPoint : RadiantFountainTpPoint;
     const laneFront = GetLaneFrontLocation(gameState.team, lane, 0);
     if (GetLocationToLocationDistance(laneFront, enemyFountain) < 5000) {
-        if (alliesHere.length < 3 || gameState.aliveAllyCount < gameState.aliveEnemyCount) {
+        // A joining bot counts the group at the lane front, not the allies around itself.
+        const nAlliesForDeep = bJoinGroup ? getCachedAlliesNearLoc(laneFront, 1600).filter((u) => u !== bot).length + 1 : alliesHere.length;
+        if (nAlliesForDeep < 3 || gameState.aliveAllyCount < gameState.aliveEnemyCount) {
             nMaxDesire = math.min(nMaxDesire, 0.08);
         }
     }
