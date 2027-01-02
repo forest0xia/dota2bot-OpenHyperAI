@@ -29,8 +29,26 @@ sv_lan 1; dota_bot_practice_script 3246316298; dota_bot_practice_difficulty 4; d
 
 Optional, before `map dota`:
 
-- `dota_bot_practice_team 0;` your side: 0 Radiant, 1 Dire, 2 random
+- `dota_bot_practice_team 1;` your side: 0 Radiant, 1 Dire, 2 random (not tested yet)
 - `sv_cheats 1;` turns on cheats
+
+### Play on Dire
+
+```
+sv_lan 1; dota_bot_practice_team 1; dota_bot_practice_script 3246316298; dota_bot_practice_difficulty 4; dota_bot_practice_gamemode 1; dota_bot_practice_start 1; map dota
+```
+
+### Steam Launch Options instead of the console
+
+Not tested yet. In Steam, right-click Dota 2 → Properties → Launch Options. Put `+` before each command and leave out the semicolons:
+
+```
++sv_lan 1 +dota_bot_practice_script 3246316298 +dota_bot_practice_difficulty 4 +dota_bot_practice_gamemode 1 +dota_bot_practice_start 1 +map dota
+```
+
+- For Dire, add `+dota_bot_practice_team 1` before `+map dota`.
+- Every launch of Dota then goes straight into a bot game, until you remove the options.
+- Without `+map dota`, Dota should open normally. Type `map dota` in the console when you want a game.
 
 ### Game modes
 
@@ -49,7 +67,7 @@ The script does not support every mode; see [discussion #72](https://github.com/
 ### Known limits
 
 - Both teams use the same script.
-- **Workshop versions up to 0.7.42 (2026/12/31): Dire bots stay at the fountain** and repeat messages. Console games add the bots only after hero selection, and the script had already saved an empty Dire player list. Fixed in the repo on 2027-01-02. Until the next Workshop upload, use the local script (`dota_bot_practice_script 0`).
+- **Workshop versions up to 0.7.42 (2026/12/31): Dire bots stay at the fountain** and repeat messages. Console games add the bots only after hero selection, and the script had already saved an empty Dire player list. Fixed in the version dated 2027/01/01; the bots' welcome message shows the version. With an older one, update the Workshop item, or use a local copy of the fixed script (`dota_bot_practice_script 0`).
 - The bots are picked by Dota, not by our script, so picks set in `Customize` do not apply.
 - A comment in discussion #135 says `!pick HERO` does not work in games started this way.
 
