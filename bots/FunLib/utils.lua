@@ -509,7 +509,7 @@ local function __TS__ArrayIncludes(self, searchElement, fromIndex)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local avoidanceZones, IsHumanPlayerInTeamCache
+local ArePlayersSettled, avoidanceZones, IsHumanPlayerInTeamCache
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
 local Barracks = ____dota.Barracks
 local BotActionType = ____dota.BotActionType
@@ -519,6 +519,7 @@ local Team = ____dota.Team
 local Tower = ____dota.Tower
 local UnitType = ____dota.UnitType
 local BotScriptEnums = ____dota.BotScriptEnums
+local MatchState = ____dota.GameState
 local ____http_req = require(GetScriptDirectory().."/ts_libs/utils/http_utils/http_req")
 local Request = ____http_req.Request
 local ____native_2Doperators = require(GetScriptDirectory().."/ts_libs/utils/native-operators")
@@ -572,6 +573,10 @@ function ____exports.GetLocationToLocationDistance(fLoc, sLoc)
     local y2 = sLoc.y
     return math.sqrt((y2 - y1) * (y2 - y1) + (x2 - x1) * (x2 - x1))
 end
+function ArePlayersSettled()
+    local state = GetGameState()
+    return state == MatchState.PreGame or state == MatchState.GameInProgress
+end
 function ____exports.findSafePosition(currentPosition, targetPosition)
     local direction = sub(targetPosition, currentPosition):Normalized()
     local safeDistance = ____exports.getSafeDistance(currentPosition, targetPosition)
@@ -615,11 +620,15 @@ function ____exports.IsHumanPlayerInTeam(team)
     end
     for ____, playerdId in ipairs(GetTeamPlayers(team)) do
         if not IsPlayerBot(playerdId) then
-            IsHumanPlayerInTeamCache[team] = true
+            if ArePlayersSettled() then
+                IsHumanPlayerInTeamCache[team] = true
+            end
             return true
         end
     end
-    IsHumanPlayerInTeamCache[team] = false
+    if ArePlayersSettled() then
+        IsHumanPlayerInTeamCache[team] = false
+    end
     return false
 end
 --- Get the last seen enemy ids near a location.
@@ -1275,6 +1284,9 @@ function ____exports.NumHumanBotPlayersInTeam(team)
                 humans = humans + 1
             end
         end
+        if not ArePlayersSettled() then
+            return humans, bots
+        end
         humanCountCache[team] = {humans, bots}
     end
     return humanCountCache[team][1], humanCountCache[team][2]
@@ -1832,7 +1844,7 @@ function ____exports.CountMissingEnemyHeroes()
     local count = 0
     for ____, playerdId in ipairs(GetTeamPlayers(GetOpposingTeam())) do
         do
-            local __continue277
+            local __continue281
             repeat
                 if IsHeroAlive(playerdId) then
                     local lastSeenInfo = GetHeroLastSeenInfo(playerdId)
@@ -1840,14 +1852,14 @@ function ____exports.CountMissingEnemyHeroes()
                         local firstInfo = lastSeenInfo[1]
                         if firstInfo.time_since_seen >= 2.5 then
                             count = count + 1
-                            __continue277 = true
+                            __continue281 = true
                             break
                         end
                     end
                 end
-                __continue277 = true
+                __continue281 = true
             until true
-            if not __continue277 then
+            if not __continue281 then
                 break
             end
         end
@@ -1908,31 +1920,31 @@ local blinkBuffer = 1200
 function ____exports.IsAnySpecialAOEThreatNearby(bot, nRadius)
     for ____, enemy in ipairs(GetUnitList(UnitType.EnemyHeroes)) do
         do
-            local __continue305
+            local __continue309
             repeat
                 if not ____exports.IsValidHero(enemy) then
-                    __continue305 = true
+                    __continue309 = true
                     break
                 end
                 local enemyName = enemy:GetUnitName()
                 if not (SpecialAOEHeroesDetails[enemyName] ~= nil) then
-                    __continue305 = true
+                    __continue309 = true
                     break
                 end
                 if GetUnitToUnitDistance(bot, enemy) > nRadius + blinkBuffer then
-                    __continue305 = true
+                    __continue309 = true
                     break
                 end
                 if #bot:GetNearbyHeroes(nRadius, false, BotMode.None) <= 1 and #bot:GetNearbyLaneCreeps(nRadius, false) <= 2 then
-                    __continue305 = true
+                    __continue309 = true
                     break
                 end
                 if DoesHeroMeetThreatConditions(enemy, SpecialAOEHeroesDetails[enemyName]) then
                     return true
                 end
-                __continue305 = true
+                __continue309 = true
             until true
-            if not __continue305 then
+            if not __continue309 then
                 break
             end
         end

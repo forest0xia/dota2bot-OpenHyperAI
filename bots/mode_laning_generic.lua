@@ -278,7 +278,7 @@ function AnnounceMessages()
 	end
 
 	-- Close position selection after horn if humans and bots mixed
-	if GetGameMode() ~= GAMEMODE_1V1MID and not isChangePosMessageDone then
+	if GetGameMode() ~= GAMEMODE_1V1MID and not isChangePosMessageDone and bot.isAnnouncer then
 		if DotaTime() >= 0 and teamHumans > 0 and teamBots > 0 then
 			bot:ActionImmediate_Chat(Localization.Get('pos_select_closed'), true)
 			isChangePosMessageDone = true

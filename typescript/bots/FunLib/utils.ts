@@ -12,7 +12,7 @@
  * keep putting shared low level funtionalities in this file until it gets too big for to maintain.
  */
 require("bots/ts_libs/utils/json");
-import { Ability, Barracks, BotActionType, BotMode, Item, Lane, Ping, Team, Tower, Unit, UnitType, Vector, BotScriptEnums } from "bots/ts_libs/dota";
+import { Ability, Barracks, BotActionType, BotMode, Item, Lane, Ping, Team, Tower, Unit, UnitType, Vector, BotScriptEnums, GameState as MatchState } from "bots/ts_libs/dota";
 import { GameState, AvoidanceZone } from "bots/ts_libs/bots";
 import { Request } from "bots/ts_libs/utils/http_utils/http_req";
 import { add, dot, length2D, length3D, multiply, sub } from "bots/ts_libs/utils/native-operators";
@@ -690,6 +690,12 @@ export function NumActionTypeInQueue(bot: Unit, searchedActionType: BotActionTyp
     return count;
 }
 
+// A game started from the console adds its bots only after hero selection, so counts taken earlier must not be kept
+function ArePlayersSettled(): boolean {
+    const state = GetGameState();
+    return state === MatchState.PreGame || state === MatchState.GameInProgress;
+}
+
 const humanCountCache: { [key in Team]: [number, number] } = {};
 
 export function NumHumanBotPlayersInTeam(team: Team): LuaMultiReturn<[number, number]> {
@@ -704,6 +710,7 @@ export function NumHumanBotPlayersInTeam(team: Team): LuaMultiReturn<[number, nu
                 humans += 1;
             }
         }
+        if (!ArePlayersSettled()) return $multi(humans, bots);
         humanCountCache[team] = [humans, bots];
     }
     return $multi(humanCountCache[team][0], humanCountCache[team][1]);
@@ -1086,11 +1093,11 @@ export function IsHumanPlayerInTeam(team: Team): boolean {
 
     for (let playerdId of GetTeamPlayers(team)) {
         if (!IsPlayerBot(playerdId)) {
-            IsHumanPlayerInTeamCache[team] = true;
+            if (ArePlayersSettled()) IsHumanPlayerInTeamCache[team] = true;
             return true;
         }
     }
-    IsHumanPlayerInTeamCache[team] = false;
+    if (ArePlayersSettled()) IsHumanPlayerInTeamCache[team] = false;
     return false;
 }
 

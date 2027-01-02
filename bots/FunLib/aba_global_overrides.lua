@@ -14,6 +14,12 @@ local Utils = require( GetScriptDirectory()..'/FunLib/utils')
 -- Override this func for the script to use
 local orig_GetTeamPlayers = GetTeamPlayers
 local direTeamPlaters = nil
+-- A game started from the console adds its bots only after hero selection, seconds after the scripts load.
+-- Keep the list only once everyone is in, or Dire holds a stale one all game and no bot has a position.
+local function ArePlayersSettled()
+	local nState = GetGameState()
+	return nState == GAME_STATE_PRE_GAME or nState == GAME_STATE_GAME_IN_PROGRESS
+end
 function GetTeamPlayers(nTeam, bypass)
 	if bypass then return orig_GetTeamPlayers(nTeam) end
 	-- local cacheKey = 'GetTeamPlayers'..tostring(nTeam)
@@ -50,6 +56,11 @@ function GetTeamPlayers(nTeam, bypass)
 				end
 			end
 
+			-- A game started from the console gives the human an ID past the ten hero slots (10). It is a real ID, so list it.
+			for i = 1, #sHuman do
+				if sHuman[i] > 9 then nIDs[5] = sHuman[i] end
+			end
+
 			-- "Shift" > 4
 			for i = #nIDs, 1, -1 do
 				local hCount = 0
@@ -63,7 +74,7 @@ function GetTeamPlayers(nTeam, bypass)
 				end
 			end
 		end
-		direTeamPlaters = nIDs
+		if ArePlayersSettled() and #nIDs > 0 then direTeamPlaters = nIDs end
 	end
 	-- Utils.SetCachedVars(cacheKey, nIDs)
 	return nIDs
