@@ -33,14 +33,18 @@ function GetTeamPlayers(nTeam, bypass)
 		end
 		
 		local sHuman = {}
+		local bConsoleStart = false
 		for idx, id in pairs(nIDs) do
 			if not IsPlayerBot(id)
 			then
 				table.insert(sHuman, id)
+				-- A game started from the console gives the human an ID past the ten hero slots (10).
+				if id > 9 then bConsoleStart = true end
 			end
 		end
 
-		if #sHuman > 0 then
+		-- The IDs of a console game are real already; only lobby games need the mapping below
+		if #sHuman > 0 and not bConsoleStart then
 			local nBotIDs = {5, 6, 7, 8, 9}
 			nIDs = {}
 
@@ -54,11 +58,6 @@ function GetTeamPlayers(nTeam, bypass)
 						nIDs[j] = sHuman[i]
 					end
 				end
-			end
-
-			-- A game started from the console gives the human an ID past the ten hero slots (10). It is a real ID, so list it.
-			for i = 1, #sHuman do
-				if sHuman[i] > 9 then nIDs[5] = sHuman[i] end
 			end
 
 			-- "Shift" > 4

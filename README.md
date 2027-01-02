@@ -77,6 +77,8 @@ To keep settings across Workshop updates, copy `Customize` to `<Steam>/steamapps
 | Doc | Contents |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code map, naming, every system |
+| [SCRIPT_PATHS.md](docs/SCRIPT_PATHS.md) | Local dev and Workshop run from different folders: rules for loading files |
+| [LOBBY_BOTS_WORKAROUND.md](docs/LOBBY_BOTS_WORKAROUND.md) | Lobby always uses default bots: start from the console |
 | [PATCH_UPDATE_GUIDE.md](docs/PATCH_UPDATE_GUIDE.md) | Runbook for a new Dota patch |
 | [BOT_API_REFERENCE.md](docs/BOT_API_REFERENCE.md) | Valve bot API with examples |
 | [PERFORMANCE.md](docs/PERFORMANCE.md) | FPS rules: call frequency, caching, throttling |

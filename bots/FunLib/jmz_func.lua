@@ -2136,7 +2136,6 @@ end
 function J.GetAttackProDelayTime( bot, nCreep )
 	if nCreep == nil then
 		print('[ERROR] nil creep target')
-		print("Stack Trace:", debug.traceback())
 		return 0
 	end
 

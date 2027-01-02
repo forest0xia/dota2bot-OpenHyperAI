@@ -1,6 +1,6 @@
 # Lobby always uses the default bots
 
-**Status (2027-01-02):** a Dota problem, not a script problem. Only Valve can fix it. Starting the game from the console should get around it, but we have not tested that ourselves yet.
+**Status (2027-01-02):** a Dota problem, not a script problem. Only Valve can fix it. Starting the game from the console gets around it: our script loads and plays.
 
 - Our issue: [#181](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues/181)
 - Valve's issue: [Dota2-Gameplay #38847](https://github.com/ValveSoftware/Dota2-Gameplay/issues/38847)
@@ -49,6 +49,8 @@ The script does not support every mode; see [discussion #72](https://github.com/
 ### Known limits
 
 - Both teams use the same script.
+- **Workshop versions up to 0.7.42 (2026/12/31): Dire bots stay at the fountain** and repeat messages. Console games add the bots only after hero selection, and the script had already saved an empty Dire player list. Fixed in the repo on 2027-01-02. Until the next Workshop upload, use the local script (`dota_bot_practice_script 1`).
+- The bots are picked by Dota, not by our script, so picks set in `Customize` do not apply.
 - A comment in discussion #135 says `!pick HERO` does not work in games started this way.
 
 ## How to tell whose fault it is
@@ -65,6 +67,7 @@ Start Dota with `-console -condebug`, play, then look in `game/dota/console*.log
 
 - A game on 2027-01-01 at 21:32 (UTC+8) worked: `bot_radiant: 1`, and a Workshop ID for Dire. On 2027-01-02 at 22:19 both were 0. Same Dota version both times (client 7052, build 27633763).
 - The PC saved the choice correctly: fields 44 (`bot_radiant`) and 45 (`bot_dire`) in `scripts/lobby_settings.txt` held Workshop IDs. The lobby that came back from Valve's servers had 0 in both.
+- Valve's servers asked for version 7062 on 2027-01-01 and 7063 on 2027-01-02 (`Version out of date (GC wants 7063, we are 7052)`), while 7052 stayed the newest public client. So the server changed between the working and the failing lobby.
 - No script was loaded and there were no script errors, so it is not a crash in our code.
 - The reporter of Valve's issue had a working lobby at 11:01 and a failing one at 11:43 on 2027-01-02 (UTC+8), with the same client build. They also report that local map games still load scripts.
 

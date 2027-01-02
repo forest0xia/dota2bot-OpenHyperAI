@@ -536,6 +536,8 @@ end
 local ShuffledPickOrder = { TEAM_RADIANT = false, TEAM_DIRE = false }
 
 local function CorrectPotentialLaneAssignment()
+	-- A console game has no players yet when this first runs; wait for them
+	if #GetTeamPlayers(GetTeam()) == 0 then return end
 	if GetTeam() == TEAM_RADIANT and not CorrectRadiantAssignedLanes then
 		for i, id in pairs( GetTeamPlayers(TEAM_RADIANT) ) do
 			local role = Role.RoleAssignment['TEAM_RADIANT'][i]
