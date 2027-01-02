@@ -12,7 +12,22 @@
  * keep putting shared low level funtionalities in this file until it gets too big for to maintain.
  */
 require("bots/ts_libs/utils/json");
-import { Ability, Barracks, BotActionType, BotMode, Item, Lane, Ping, Team, Tower, Unit, UnitType, Vector, BotScriptEnums, GameState as MatchState } from "bots/ts_libs/dota";
+import {
+    Ability,
+    Barracks,
+    BotActionType,
+    BotMode,
+    Item,
+    Lane,
+    Ping,
+    Team,
+    Tower,
+    Unit,
+    UnitType,
+    Vector,
+    BotScriptEnums,
+    GameState as MatchState,
+} from "bots/ts_libs/dota";
 import { GameState, AvoidanceZone } from "bots/ts_libs/bots";
 import { Request } from "bots/ts_libs/utils/http_utils/http_req";
 import { add, dot, length2D, length3D, multiply, sub } from "bots/ts_libs/utils/native-operators";

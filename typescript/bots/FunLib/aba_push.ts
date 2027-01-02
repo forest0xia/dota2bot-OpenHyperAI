@@ -627,7 +627,11 @@ function GetMaxGroupSize(push: TeamPush): number {
 
 /** The next enemy tower on this lane, or their Ancient. */
 function GetLaneBuilding(lane: Lane): Unit | null {
-    const towers = { [Lane.Top]: [Tower.Top1, Tower.Top2, Tower.Top3], [Lane.Mid]: [Tower.Mid1, Tower.Mid2, Tower.Mid3], [Lane.Bot]: [Tower.Bot1, Tower.Bot2, Tower.Bot3] } as Record<Lane, Tower[]>;
+    const towers = {
+        [Lane.Top]: [Tower.Top1, Tower.Top2, Tower.Top3],
+        [Lane.Mid]: [Tower.Mid1, Tower.Mid2, Tower.Mid3],
+        [Lane.Bot]: [Tower.Bot1, Tower.Bot2, Tower.Bot3],
+    } as Record<Lane, Tower[]>;
     for (const id of towers[lane]) {
         const tower = GetTower(GetOpposingTeam(), id);
         if (tower !== null) return tower;
@@ -750,7 +754,18 @@ function GetPushProgress(lane: Lane): number {
 
 function CreatePush(lane: Lane, phase: PushPhase, pinged: boolean): TeamPush {
     const now = DotaTime();
-    return { lane, phase, phaseStart: now, start: now, ids: [], pinged, tier: GetLaneBuildingTier(lane), progress: GetPushProgress(lane), progressTime: now, doubtSince: null };
+    return {
+        lane,
+        phase,
+        phaseStart: now,
+        start: now,
+        ids: [],
+        pinged,
+        tier: GetLaneBuildingTier(lane),
+        progress: GetPushProgress(lane),
+        progressTime: now,
+        doubtSince: null,
+    };
 }
 
 /** The push a human's ping asks for. A ping that can't be followed is dropped, so it doesn't stop other pushes. */
@@ -1233,7 +1248,8 @@ function ObjectiveScore(bot: Unit, u: Unit | null, targetLoc?: Vector | null): n
     if (!UnitIsValidObjective(u)) return Number.POSITIVE_INFINITY;
     // Backdoor protection heals faster than one or two heroes can hit: wait for the wave instead
     const isProtected = HasBackdoorProtect(u);
-    if (isProtected && !(teamPush !== null && teamPush.phase === "finish" && getCachedAlliesNearLoc(bot.GetLocation(), 1600).length >= 3)) return Number.POSITIVE_INFINITY;
+    if (isProtected && !(teamPush !== null && teamPush.phase === "finish" && getCachedAlliesNearLoc(bot.GetLocation(), 1600).length >= 3))
+        return Number.POSITIVE_INFINITY;
 
     const base =
         (u === GetAncient(GetOpposingTeam()) && SCORE_ANCIENT) ||
@@ -1626,7 +1642,11 @@ export function PushThink(bot: Unit, lane: Lane): void {
     if (teamPush !== null && isMember) {
         isWaiting =
             teamPush.phase === "gather" ||
-            (teamPush.phase === "finish" && alliesHere.length < 2 && nAllyCreeps.length < 2 && botState.distanceToAncient < 4500 && CountEnemiesWithin(FINISH_CLIMB_MARGIN) > 0);
+            (teamPush.phase === "finish" &&
+                alliesHere.length < 2 &&
+                nAllyCreeps.length < 2 &&
+                botState.distanceToAncient < 4500 &&
+                CountEnemiesWithin(FINISH_CLIMB_MARGIN) > 0);
     }
     if (isWaiting) {
         const waitLoc = add(GetLaneFrontLocation(gameState.team, lane, -GATHER_WAIT_OFFSET), RandomVector(150));

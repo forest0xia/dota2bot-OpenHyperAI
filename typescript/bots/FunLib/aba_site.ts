@@ -371,12 +371,7 @@ export const GetClosestNeutralSpwan = function (bot: Unit, availableCampList: an
         let dist = GetUnitToLocationDistance(bot, camp.cattr.location);
         if (IsEnemyCamp(camp)) dist *= 1.5;
 
-        if (
-            dist < minDist &&
-            (bot.GetLevel() >= 10 || !IsAncientCamp(camp)) &&
-            IsTheClosestOne(bot, camp.cattr.location) &&
-            !IsCampTakenByHuman(camp.cattr.location)
-        ) {
+        if (dist < minDist && (bot.GetLevel() >= 10 || !IsAncientCamp(camp)) && IsTheClosestOne(bot, camp.cattr.location) && !IsCampTakenByHuman(camp.cattr.location)) {
             minDist = dist;
             closestCamp = camp;
         }
