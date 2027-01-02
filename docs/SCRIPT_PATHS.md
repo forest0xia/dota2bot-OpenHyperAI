@@ -7,7 +7,7 @@ Root below = `<Steam>/steamapps/common/dota 2 beta/game/dota/scripts/vscripts`
 | | Local dev script | Workshop subscriber |
 |---|---|---|
 | Lobby choice | Local Dev Script | Open Hyper AI |
-| Console start: `dota_bot_practice_script` | `1` | `3246316298` |
+| Console start: `dota_bot_practice_script` | `0` (not `1`, see [the workaround](LOBBY_BOTS_WORKAROUND.md)) | `3246316298` |
 | Folder that runs | `<root>/bots` (a link to this repo on the dev machine) | `<Steam>/steamapps/workshop/content/570/3246316298` |
 | `GetScriptDirectory()` | `bots`, or the full path to `<root>/bots` (seen in macOS logs) | the full Workshop path |
 | Does `<root>/bots` exist? | yes | **not unless they ran an installer** |
@@ -46,7 +46,7 @@ Per-hero files (`Customize/hero/<name>.lua`) follow the same order.
   ```
   grep -rnE "(require|dofile|loadfile) *\(? *['\"](bots|game)[./]" bots --include='*.lua' | grep -vE "^bots/(FretBots|Buff)[/.]"
   ```
-- [ ] Play one local game with script `1`.
+- [ ] Play one local game (console script `0`, or Local Dev Script in a lobby).
 - [ ] After the upload, let Steam update the subscribed copy and play one game with `3246316298`. Move `<root>/bots` and `<root>/game/Customize` away first, so nothing falls back to the local copy.
 - [ ] In the console log, `Radiant bot scripting using script path ...` shows the folder that ran. Look for `Script Runtime Error` and `module ... not found` with that path.
 

@@ -21,7 +21,7 @@ sv_lan 1; dota_bot_practice_script 3246316298; dota_bot_practice_difficulty 4; d
 | Command | Meaning |
 |---|---|
 | `sv_lan 1` | Runs the game as a local network server. Others on the same network can join with `connect <host IP>`. |
-| `dota_bot_practice_script 3246316298` | Script for both teams: `3246316298` is our Workshop version, `1` should be the local script in `vscripts/bots`, `0` is default bots. |
+| `dota_bot_practice_script 3246316298` | Script for both teams: `3246316298` is our Workshop version, `0` is the local script in `vscripts/bots` (default bots if that folder does not exist). **Do not use `1`**: it means the local script in a lobby, but here Dota treats it as a Workshop ID, gets an empty path and runs default bots. |
 | `dota_bot_practice_difficulty 4` | 0 Passive, 1 Easy, 2 Medium, 3 Hard, 4 Unfair |
 | `dota_bot_practice_gamemode 1` | Game mode, see below |
 | `dota_bot_practice_start 1` | Starts a bot match when the map loads |
@@ -49,7 +49,7 @@ The script does not support every mode; see [discussion #72](https://github.com/
 ### Known limits
 
 - Both teams use the same script.
-- **Workshop versions up to 0.7.42 (2026/12/31): Dire bots stay at the fountain** and repeat messages. Console games add the bots only after hero selection, and the script had already saved an empty Dire player list. Fixed in the repo on 2027-01-02. Until the next Workshop upload, use the local script (`dota_bot_practice_script 1`).
+- **Workshop versions up to 0.7.42 (2026/12/31): Dire bots stay at the fountain** and repeat messages. Console games add the bots only after hero selection, and the script had already saved an empty Dire player list. Fixed in the repo on 2027-01-02. Until the next Workshop upload, use the local script (`dota_bot_practice_script 0`).
 - The bots are picked by Dota, not by our script, so picks set in `Customize` do not apply.
 - A comment in discussion #135 says `!pick HERO` does not work in games started this way.
 
@@ -61,6 +61,7 @@ Start Dota with `-console -condebug`, play, then look in `game/dota/console*.log
 |---|---|
 | `CSODOTALobby.bot_radiant: 0`, `bot_dire: 0` and `Initscripting Team 2, UGC: 0` | The lobby asked for default bots. If you did pick a script, this is the problem described here. |
 | `UGC: 1` or `UGC: <Workshop ID>`, then `Radiant bot scripting using script path ...` and `LoadScript: ...` | Dota loaded the script. |
+| `Radiant bot scripting using script path` with nothing after it, then `LoadScript: /hero_selection.lua not found!` | Console start with `dota_bot_practice_script 1`. Use `0`. |
 | The lines above, then `Script Runtime Error` | The script loaded and has a bug. That one is ours. |
 
 ## Evidence from 2027-01-02
